@@ -19,7 +19,7 @@ void _fundido(Pincel p, Rect todo, double borde, void Function() f) {
   p.c.restore();
 }
 
-void _carro(Pincel p, double x, double y, double s, int col, {bool espejo = false}) {
+void carro(Pincel p, double x, double y, double s, int col, {bool espejo = false}) {
   p.c.save();
   p.c.translate(x, y);
   p.c.scale(espejo ? -s : s, s);
@@ -150,8 +150,8 @@ void entradaCascada(Pincel p) => _fundido(p, const Rect.fromLTRB(0, -560, 1000, 
     final y = -100.0 + f * 38, s = .42 + f * .24;
     for (var i = 0; i < 4 - f; i++) {
       final d = 150 + f * 60 + i * 108 * s;
-      _carro(p, 500 - d - 30 * s, y, s, pint[(f * 2 + i) % 6]);
-      _carro(p, 500 + d + 30 * s, y, s, pint[(f + i * 2 + 3) % 6], espejo: true);
+      carro(p, 500 - d - 30 * s, y, s, pint[(f * 2 + i) % 6]);
+      carro(p, 500 + d + 30 * s, y, s, pint[(f + i * 2 + 3) % 6], espejo: true);
     }
   }
   for (final (t, s) in const [(.06, .5), (.32, .74), (.72, 1.1)]) {

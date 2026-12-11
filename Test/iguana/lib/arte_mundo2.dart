@@ -235,18 +235,25 @@ void distribuidor(Pincel p) {
   // Carros sobre el puente.
   p.caja(250, -392, 112, 40, 0x8a2428, vert: true, rad: 8);
   p.caja(258, -386, 96, 16, 0x1c1c22, rad: 3);
-  for (final (x, k) in const [(700.0, 0xd8dce0), (1180.0, 0x2c4c88)]) {
+  for (final (x, k) in const [(420.0, 0xd8dce0), (1180.0, 0x2c4c88)]) {
     p.caja(x, -372, 66, 18, k, vert: true, rad: 7);
     p.caja(x + 14, -384, 36, 14, k, vert: true, rad: 6);
   }
   // Letreros verdes de la vía.
-  p.caja(806, -500, 9, 240, 0x70747c);
-  for (final (x, t, f) in const [(640.0, 'Av. Bolívar', '↑'), (830.0, 'Centro', '↑')]) {
-    p.caja(x, -520, 170, 78, 0xe8ecf0, rad: 4);
-    p.caja(x + 4, -516, 162, 70, 0x1c7a4c, vert: true, rad: 3);
-    p.caja(x + 4, -516, 162, 14, 0x8a2c3c, rad: 3);
-    p.letrero(t, x + 72, -490, 19, 0xffffff);
-    p.letrero(f, x + 142, -468, 24, 0xffffff);
+  // Bajo la altura de la barra de vida del jefe, para que se lean en la pelea.
+  for (final (x, a, b) in const [(540.0, 'Av.', 'Cruz Peraza'), (830.0, 'Av. Alirio', 'Ugarte Pelayo')]) {
+    p.caja(x + 38, -380, 9, 60, 0x70747c);
+    p.caja(x + 172, -380, 9, 60, 0x70747c);
+    p.caja(x, -462, 220, 96, 0xe8ecf0, rad: 5);
+    p.caja(x + 4, -458, 212, 88, 0x1c7a4c, vert: true, rad: 4);
+    p.caja(x + 4, -458, 212, 12, 0x8a2c3c, rad: 3);
+    p.letrero(a, x + 92, -428, 21, 0xffffff);
+    p.letrero(b, x + 94, -398, 20, 0xffffff);
+    // Flecha hacia adelante.
+    final k = p.tono(0xffffff);
+    p.linea(Offset(x + 196, -384), Offset(x + 196, -432), 4, k);
+    p.linea(Offset(x + 196, -434), Offset(x + 187, -421), 4, k);
+    p.linea(Offset(x + 196, -434), Offset(x + 205, -421), 4, k);
   }
   for (final x in [150.0, 560.0, 970.0, 1380.0]) {
     p.reflector(x, -120, 200, .3);

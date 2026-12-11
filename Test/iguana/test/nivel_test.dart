@@ -124,7 +124,7 @@ void main() {
     final m = Mundo(nivel: nivel2);
     m.iguanas.clear();
     final c = m.cuenta;
-    expect(c, greaterThan(80));
+    expect(c, greaterThan(60));
     pasos(m, 600);
     expect(m.cuenta, closeTo(c - 10, .5));
     m.agua = aguaMax - .01;
@@ -205,14 +205,61 @@ void main() {
     expect(m.vidas, 2);
   });
 
-  test('cada 10 mangos dan una vida', () {
-    final m = Mundo();
+  test('cada 20 mangos dan una vida, hasta 5; los acumulados no cuentan', () {
+    final m = Mundo(mangosPrevios: 19);
     m.iguanas.clear();
     m.mangos
       ..clear()
-      ..addAll([for (var i = 0; i < 20; i++) Mango(m.x, m.y - 40)]);
+      ..addAll([for (var i = 0; i < 19; i++) Mango(m.x, m.y - 40)]);
+    expect(m.vidas, 3);
     pasos(m, 1);
-    expect(m.vidas, 5);
+    expect(m.vidas, 3);
+    m.mangos.add(Mango(m.x, m.y - 40));
+    pasos(m, 1);
+    expect(m.vidas, 4);
+    m.mangos.addAll([for (var i = 0; i < 60; i++) Mango(m.x, m.y - 40), Mango(m.x, m.y - 40, dorado: true)]);
+    pasos(m, 1);
+    expect(m.vidas, 5, reason: 'nunca más de 5');
+    expect(m.cuentaMangos, 80, reason: 'pero los mangos se siguen acumulando');
+  });
+
+  test('cada poder dispara lo que dice: ráfaga, líneas y alcance', () {
+    for (final p in poderes) {
+      final m = Mundo(poder: p);
+      m.iguanas.clear();
+      m.entrada.luz = true;
+      pasos(m, 1);
+      expect(m.proyectiles, hasLength(p.lineas), reason: p.nombre);
+      final x0 = m.proyectiles.first.x;
+      m.entrada.luz = false;
+      pasos(m, 15);
+      expect(m.proyectiles, hasLength(p.lineas * p.rafaga), reason: p.nombre);
+      var lejos = 0.0;
+      for (var i = 0; i < 120 && m.proyectiles.isNotEmpty; i++) {
+        lejos = max(lejos, m.proyectiles.first.x - x0);
+        pasos(m, 1);
+      }
+      expect(m.proyectiles, isEmpty);
+      expect(lejos, closeTo(p.alcance, p.velocidad / 25), reason: p.nombre);
+    }
+    // Se tiene que notar la diferencia entre uno y otro.
+    expect(medio, greaterThan(corto * 1.5));
+    expect(largo, greaterThan(medio * 1.5));
+    for (final p in poderes.skip(1)) {
+      expect(p.precio, greaterThan(0));
+    }
+  });
+
+  test('más objetivos y menos tiempo dan más XP; sin completar no hay XP', () {
+    int xp(int hechos, double t, {bool gano = true}) => (Mundo()
+          ..gano = gano
+          ..reparados = hechos
+          ..tiempo = t)
+        .xp;
+    expect(xp(11, 100), greaterThan(xp(11, 200)));
+    expect(xp(11, 100), greaterThan(xp(5, 100)));
+    expect(xp(0, 9999), xpMundo);
+    expect(xp(11, 100, gano: false), 0);
   });
 
   test('reparar un poste da un bombillo', () {
@@ -224,8 +271,8 @@ void main() {
   });
 
   test('las mejoras del taller funcionan', () {
-    final m = Mundo(mejoras: {'vida', 'corazon'});
-    expect(m.vidas, 4);
+    final m = Mundo(mejoras: {'corazon'});
+    expect(m.vidas, 3);
     expect(m.corazones, 4);
   });
 
@@ -335,12 +382,13 @@ void main() {
       return (p.vx.roundToDouble(), p.vy.roundToDouble());
     }
 
-    expect(disparo((e) {}), (950, 0));
-    expect(disparo((e) => e.arriba = true), (0, -950));
+    final v = poderes.first.velocidad;
+    expect(disparo((e) {}), (v, 0));
+    expect(disparo((e) => e.arriba = true), (0, -v));
     expect(disparo((e) => e
       ..arriba = true
       ..izq = true).$1, lessThan(-600));
-    expect(disparo((e) => e.angulo = pi), (-950, 0));
+    expect(disparo((e) => e.angulo = pi), (-v, 0));
   });
 
   test('el escudo cubre por completo 3 segundos y tarda 7 en volver', () {

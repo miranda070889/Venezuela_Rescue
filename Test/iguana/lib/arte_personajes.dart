@@ -1,10 +1,12 @@
 import 'dart:math';
 import 'dart:ui';
 
+import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'poderes.dart';
 
 /// Miembro redondeado (brazo, pierna): cápsula con volumen.
-void _miembro(Pincel p, Offset a, Offset b, double ra, double rb, int col) {
+void miembro(Pincel p, Offset a, Offset b, double ra, double rb, int col) {
   final d = b - a;
   if (d.distance < .1) return;
   var n = Offset(-d.dy, d.dx) / d.distance;
@@ -24,10 +26,11 @@ void _miembro(Pincel p, Offset a, Offset b, double ra, double rb, int col) {
 
 Offset _pol(Offset o, double ang, double l) => o + Offset(sin(ang), cos(ang)) * l;
 
-/// El niño del rayo, con su gorra vinotinto. Pies en (0,0), mira a la derecha, mide unos 142 px.
+/// El niño del rayo, vestido según [atuendo]. Pies en (0,0), mira a la derecha, mide unos 142 px.
 void dibujarHeroe(Pincel p,
-    {required double fase, required double correr, required bool suelo, required double vy, required double apunta, required double t, double fogonazo = 0, double agache = 0}) {
-  const jean = 0x3f68b8, franela = 0xf6f4ee, sueter = 0x2f7fe0, piel = 0xffdcc0, zapato = 0xe23a34, gorra = 0x7a1230, pelo = 0x8a5428;
+    {required double fase, required double correr, required bool suelo, required double vy, required double apunta, required double t, double fogonazo = 0, double agache = 0, Atuendo? atuendo}) {
+  const piel = 0xffdcc0, pelo = 0x8a5428;
+  final a = atuendo ?? Atuendo();
   final c = p.c;
   c.save();
   final rebote = suelo ? -(sin(fase * 2)).abs() * 5 * correr + sin(t * 2.4) * 1.2 * (1 - correr) : 0.0;
@@ -49,71 +52,62 @@ void dibujarHeroe(Pincel p,
     rod += ((tono < 1 ? -.5 : -2.4) - ag - rod) * agache;
     final cad = Offset(tono < 1 ? -3 : 3, -50);
     final ro = _pol(cad, muslo, 23), pie = _pol(ro, muslo + rod, 21);
-    final col = tono < 1 ? 0x2c4a88 : jean;
-    _miembro(p, cad, ro, 10, 8, col);
-    _miembro(p, ro, pie, 8, 7, col);
-    // Ruedo doblado y media blanca.
-    final d = (pie - ro) / 21;
-    _miembro(p, ro + d * 14, ro + d * 16, 8.4, 8.4, tono < 1 ? 0x4a6aa8 : 0x7ea2e0);
+    int sombra(int k) => tono < 1 ? Pincelito.oscuro(k, .72) : k;
+    final col = sombra(a.pantalon), d = (pie - ro) / 21, u = (ro - cad) / 23;
+    miembro(p, cad, ro, 10, 8, col);
+    miembro(p, ro, pie, 8, 7, a.corte == 'corto' ? sombra(0xf4c8a8) : col);
+    switch (a.corte) {
+      case 'jean': // Ruedo doblado.
+        miembro(p, ro + d * 14, ro + d * 16, 8.4, 8.4, tono < 1 ? 0x4a6aa8 : 0x7ea2e0);
+      case 'corto':
+        miembro(p, ro - u * 2, ro, 9.5, 9.5, sombra(Pincelito.oscuro(a.pantalon, .85)));
+      case 'raya':
+        for (final k in [-2.4, 2.4]) {
+          final n = Offset(k, 0);
+          p.linea(cad + n, ro + n, 1.8, p.tono(sombra(0xffffff)));
+          p.linea(ro + n, pie + n, 1.8, p.tono(sombra(0xffffff)));
+        }
+      case 'reflectivo':
+        miembro(p, ro + d * 4, ro + d * 8, 8.4, 8.2, sombra(0xd8e020));
+        miembro(p, ro + d * 5, ro + d * 7, 8.6, 8.4, sombra(0xf0f2f4));
+      case 'camo':
+        for (final (k, q) in [(0, cad + u * 7), (1, cad + u * 16), (2, ro + d * 5), (3, ro + d * 13)]) {
+          c.drawOval(Rect.fromCenter(center: q + Offset(k.isEven ? 3 : -3, 0), width: 9, height: 6), Paint()..color = p.tono(sombra(k.isEven ? 0x2c3818 : 0x98a060)));
+        }
+      case 'armadura':
+        miembro(p, ro + d * 5, ro + d * 14, 8.6, 8, sombra(a.adorno));
+        p.bola(ro.dx + 2, ro.dy, 8.5, 8, sombra(a.adorno));
+    }
+    if (a.bota) miembro(p, ro + d * 9, pie, 9.2, 8.6, sombra(a.zapato));
     final an = muslo + rod;
     Offset q(double x, double y) => pie + Offset(cos(an) * x + sin(an) * y, -sin(an) * x + cos(an) * y);
-    // Zapato deportivo: rojo, con punta y suela blancas.
-    _miembro(p, q(-2, 1), q(11, 3), 8, 6.5, tono < 1 ? 0xa82824 : zapato);
-    p.bola(q(15, 4).dx, q(15, 4).dy, 5, 5, 0xf4f2ee);
-    _miembro(p, q(-6, 8.5), q(16, 8.5), 2.6, 2.6, 0xf8f6f0);
+    // Zapato deportivo, con punta y suela blancas; las botas las llevan oscuras.
+    miembro(p, q(-2, 1), q(11, 3), 8, 6.5, sombra(a.zapato));
+    p.bola(q(15, 4).dx, q(15, 4).dy, 5, 5, a.bota ? sombra(a.zapato) : 0xf4f2ee);
+    miembro(p, q(-6, 8.5), q(16, 8.5), 2.6, 2.6, a.bota ? Pincelito.oscuro(a.zapato, .45) : 0xf8f6f0);
+    if (a.bota) return;
     p.linea(q(3, -3), q(8, -1), 1.8, p.tono(0xffffff));
   }
 
-  // Bufanda roja al viento.
-  final viento = .35 + .65 * correr, onda = sin(t * 9) * 5 * viento;
-  for (final (dy, col) in const [(7.0, 0xb8242c), (0.0, 0xe8343a)]) {
-    p.camino(
-      Path()
-        ..moveTo(-4, -92)
-        ..cubicTo(-18, -92 + dy, -26, -84 + onda + dy, -32 - 22 * viento, -88 + onda * 1.4 + dy + 18 * (1 - viento))
-        ..lineTo(-28 - 22 * viento, -75 + onda * 1.4 + dy + 18 * (1 - viento))
-        ..cubicTo(-22, -74 + onda + dy, -14, -80 + dy, -2, -80)
-        ..close(),
-      col,
-      vert: true,
-      a: 1.15,
-      z: .8,
-    );
-  }
+  dibujarEspalda(p, a, correr: correr, t: t);
 
   // Brazo de atrás.
   final br = -sin(fase) * .8 * correr + (suelo ? .1 : -1.1);
   const hombro = Offset(-5, -84);
   final codoA = _pol(hombro, -br, 16), manoA = _pol(codoA, -br + .7, 14);
-  _miembro(p, hombro, codoA, 7, 6, 0x2058a8);
-  _miembro(p, codoA, manoA, 5, 4.6, 0xe8bc9c);
+  final manga = a.tela, gorda = a.mangaAncha ? 3.0 : 0.0, funda = a.mangaLarga ? 1.2 : 0.0;
+  miembro(p, hombro, codoA, 7 + gorda, 6 + gorda, Pincelito.oscuro(manga, .7));
+  miembro(p, codoA, manoA, 5 + funda + gorda, 4.6 + funda + gorda, a.mangaLarga ? Pincelito.oscuro(manga, .7) : 0xe8bc9c);
   p.bola(manoA.dx, manoA.dy, 6, 6, piel);
 
   pierna(fase + pi, .7);
   pierna(fase, 1);
 
-  // Franela con el relámpago y suéter abierto.
-  _miembro(p, const Offset(0, -55), const Offset(2, -80), 13, 15.5, sueter);
-  p.camino(
-    Path()
-      ..moveTo(4, -92)
-      ..quadraticBezierTo(0, -70, 3, -44)
-      ..quadraticBezierTo(14, -46, 14, -58)
-      ..quadraticBezierTo(19, -80, 14, -90)
-      ..close(),
-    franela,
-    vert: true,
-    a: 1.1,
-    z: .85,
-  );
-  c.drawPath(
-    Path()..addPolygon(const [Offset(13, -84), Offset(6, -70), Offset(10, -70), Offset(7, -58), Offset(16, -74), Offset(11, -74)], true),
-    Paint()..color = p.tono(0xffb818, 1.1),
-  );
-  p.linea(const Offset(3.5, -90), const Offset(2.5, -46), 1.6, p.tono(0x1c4c90));
-  p.caja(-13, -50, 27, 6, 0x5a3a20, vert: true, rad: 3);
+  dibujarFalda(p, a, fase: fase, correr: correr, agache: agache);
+  dibujarTorso(p, a);
+  dibujarCorreas(p, a);
   // Nudo de la bufanda.
-  _miembro(p, const Offset(-7, -90), const Offset(14, -89), 6, 5.5, 0xe8343a);
+  if (a.bufanda != null) miembro(p, const Offset(-7, -90), const Offset(14, -89), 6, 5.5, a.bufanda!);
 
   // Cabeza grande de niño.
   for (final (x, y) in const [(-18.0, -112.0), (-19.0, -104.0), (-14.0, -98.0)]) {
@@ -172,63 +166,28 @@ void dibujarHeroe(Pincel p,
   ]) {
     p.poli(pts, pelo, vert: true, a: .9, z: 1.25);
   }
-  // Gorra vinotinto de béisbol, con la visera hacia adelante.
-  final copa = Path()
-    ..moveTo(-20, -123)
-    ..quadraticBezierTo(-22, -152, 5, -152)
-    ..quadraticBezierTo(28, -151, 30, -128)
-    ..quadraticBezierTo(6, -134, -20, -123);
-  c.drawPath(
-    copa,
-    Paint()
-      ..shader = Gradient.radial(const Offset(0, -147), 42, [p.tono(gorra, 1.7), p.tono(gorra, 1), p.tono(gorra, .6)], [0, .45, 1]),
-  );
-  for (final (fin, ctrl) in const [(Offset(-13, -127), Offset(-12, -143)), (Offset(5, -134), Offset(4, -142))]) {
-    c.drawPath(
-      Path()
-        ..moveTo(4, -152)
-        ..quadraticBezierTo(ctrl.dx, ctrl.dy, fin.dx, fin.dy),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
-        ..color = p.tono(gorra, .5),
-    );
-  }
-  p.bola(4, -152, 3.2, 2.4, 0xa01c44);
-  p.camino(
-    Path()
-      ..moveTo(20, -132)
-      ..quadraticBezierTo(42, -135, 52, -124)
-      ..quadraticBezierTo(38, -121, 22, -124)
-      ..close(),
-    0x5c0c24,
-    vert: true,
-    a: 1.5,
-    z: .8,
-  );
-  // La V dorada.
-  final v = Path()
-    ..addPolygon(const [Offset(9, -147), Offset(13.5, -147), Offset(17, -138), Offset(20.5, -147), Offset(25, -147), Offset(19, -131.5), Offset(15, -131.5)], true);
-  c.drawPath(v, Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.6
-    ..color = const Color(0xffffffff));
-  c.drawPath(v, Paint()..color = p.tono(0xffd24a, 1.1));
+  dibujarSombrero(p, a, t);
 
-  // Brazo con el lanzarrayos.
+  // Brazo con el lanzador de poderes.
   c.save();
   const h2 = Offset(4, -84);
   c.translate(h2.dx, h2.dy);
   c.rotate(apunta - fogonazo * .8);
-  _miembro(p, Offset.zero, const Offset(16, 12), 7.5, 6.8, sueter);
-  _miembro(p, const Offset(16, 12), const Offset(30, 15), 5, 4.8, piel);
-  _miembro(p, const Offset(28, 15), const Offset(44, 15), 8, 7, 0xe8ecf4);
-  for (final x in [33.0, 39.0, 45.0]) {
-    p.linea(Offset(x, 8), Offset(x, 22), 2.6, Color.lerp(const Color(0xff38c8ff), const Color(0xffffffff), .5 + .5 * sin(t * 8 - x))!);
+  miembro(p, Offset.zero, const Offset(16, 12), 7.5 + gorda, 6.8 + gorda, manga);
+  miembro(p, const Offset(16, 12), const Offset(30, 15), 5 + funda + gorda, 4.8 + funda + gorda, a.mangaLarga ? manga : piel);
+  if (a.hombrera != null) {
+    for (final (x, y) in const [(9.0, 8.0), (4.0, 3.0), (-1.0, -2.0)]) {
+      p.bola(x, y, 11, 9, a.hombrera!);
+    }
   }
-  p.poli(const [Offset(46, 9), Offset(55, 6), Offset(55, 24), Offset(46, 21)], 0xffc020, vert: true);
-  c.drawOval(const Rect.fromLTWH(52, 6, 6, 18), Paint()..color = const Color(0xfffffbe0));
-  p.resplandor(57, 15, 24 + fogonazo * 320, Color(fogonazo > 0 ? 0xfffff4c0 : 0x88ffeeb0));
+  final (tubo0, tubo1, _) = coloresElemento[a.elemento]!;
+  miembro(p, const Offset(28, 15), const Offset(44, 15), 8, 7, 0xe8ecf4);
+  for (final x in [33.0, 39.0, 45.0]) {
+    p.linea(Offset(x, 8), Offset(x, 22), 2.6, Color.lerp(a.elemento == Elemento.rayo ? const Color(0xff38c8ff) : tubo1, const Color(0xffffffff), .5 + .5 * sin(t * 8 - x))!);
+  }
+  p.poli(const [Offset(46, 9), Offset(55, 6), Offset(55, 24), Offset(46, 21)], a.elemento == Elemento.rayo ? 0xffc020 : tubo1.toARGB32() & 0xffffff, vert: true);
+  c.drawOval(const Rect.fromLTWH(52, 6, 6, 18), Paint()..color = tubo0);
+  p.resplandor(57, 15, 24 + fogonazo * 320, tubo0.withValues(alpha: fogonazo > 0 ? 1 : .5));
   p.bola(31, 18, 5.5, 5, piel);
   c.restore();
   c.restore();
@@ -266,11 +225,11 @@ void dibujarIguana(Pincel p, PielIguana k,
         ? cad + Offset(tras ? -22 : 24, 12)
         : Offset(cad.dx + (tras ? 4 : 8) + cos(f) * 15 * mov, -5 - max(0, sin(f)) * 11 * mov);
     final rod = Offset.lerp(cad, pie, .5)! + Offset(tras ? 11 : -11, -5);
-    _miembro(p, cad, rod, tras ? 13 : 10, 7, col);
-    _miembro(p, rod, pie, 7, 5, col);
+    miembro(p, cad, rod, tras ? 13 : 10, 7, col);
+    miembro(p, rod, pie, 7, 5, col);
     for (var i = -1; i <= 1; i++) {
       final d = pie + Offset(12.0 - i.abs() * 2, 3 + i * 2.0);
-      _miembro(p, pie, d, 3.6, 2.2, col);
+      miembro(p, pie, d, 3.6, 2.2, col);
       p.linea(d, d + const Offset(5, 2), 1.8, p.tono(0x2c2620));
     }
   }
@@ -414,7 +373,7 @@ void dibujarIguana(Pincel p, PielIguana k,
   } else {
     c.drawOval(const Rect.fromLTWH(10, -17, 3.4, 10), Paint()..color = const Color(0xff140c06));
     c.drawCircle(const Offset(10, -14.5), 1.3, Paint()..color = const Color(0xffffffff));
-    _miembro(p, const Offset(2, -18), const Offset(19, -15), 2.6, 2.2, k.cabeza);
+    miembro(p, const Offset(2, -18), const Offset(19, -15), 2.6, 2.2, k.cabeza);
   }
   if (furia) p.resplandor(11, -12, 16, const Color(0x88ff6a20));
   c.restore();

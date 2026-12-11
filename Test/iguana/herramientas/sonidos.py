@@ -105,3 +105,9 @@ def sube(ac, k): return [(raiz + k, tuple(m + k for m in notas)) for raiz, notas
 pieza('musica2', .172, sube(B + A + B + A, 2), mover(mel_b, 0, 2) + mover(mel_a, 1, 2) + mover(mel_b, 2, -10) + mover(mel_a, 3, 2), 1.15, lluvia=.05)
 pieza('jefe2', .132, sube([Am, Am, Dm, E, Am, Fa, Gd, E] * 2, -2), [(i, m - 2, 1) for c in range(16) for i, m in
       ((c * 6, (69, 72, 74, 71, 76, 77, 74, 68)[c % 8]), (c * 6 + 2, (76, 74, 77, 74, 81, 76, 72, 71)[c % 8]), (c * 6 + 4, (72, 69, 77, 68, 72, 81, 71, 76)[c % 8]))], 1.5, lluvia=.05)
+
+# ---------------- Poderes de la tienda
+guarda('fuego', np.convolve(ruido(.3, 9), np.hanning(16), 'same') + .5 * seno(220, 90, .3, 10), .5)
+guarda('chorro', seno(700, 1500, .16, 14) * (1 + .5 * np.sin(2 * np.pi * 40 * t(.16))) + .4 * np.convolve(ruido(.16, 16), np.hanning(10), 'same'), .4)
+guarda('tierra', seno(180, 60, .22, 12) + .5 * ruido(.22, 18, 6), .6)
+guarda('compra', junta(*[(i * .07, seno(f, f, .3, 8)) for i, f in enumerate((784, 988, 1175, 1568))]), .5)

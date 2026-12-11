@@ -1,8 +1,10 @@
 import 'dart:math';
 
 import 'niveles.dart';
+import 'poderes.dart';
 
 export 'niveles.dart';
+export 'poderes.dart';
 
 /// Reglas del juego, sin nada gráfico. Suelo en y = 0; hacia arriba es negativo.
 const vidaJefe = 60, vidaFuria = 28;
@@ -18,13 +20,17 @@ const duraEscalon = 2.0, vuelveEscalon = 5.0;
 
 /// Mundo inundado: nivel mínimo del agua, cuánto sube por segundo, con cuánta se pierde,
 /// cuánto baja al abrir un desagüe y cuánto sube el mínimo con cada uno (el agua siempre gana terreno).
-const aguaMin = 22.0, aguaSube = 2.2, aguaMax = 240.0, aguaBaja = 95.0, aguaPiso = 12.0;
+const aguaMin = 22.0, aguaSube = 3.2, aguaMax = 240.0, aguaBaja = 95.0, aguaPiso = 8.0;
 
 /// Profundidad a la que el jugador se ahoga, y nivel del agua en la pelea con el bagre.
 const hondo = 58.0, aguaJefe = 118.0;
 
-/// Cada cuántos mangos se gana una vida.
-const mangosPorVida = 10;
+/// Cada cuántos mangos se gana una vida, con cuántas se empieza y hasta cuántas se llega.
+const mangosPorVida = 20, vidasInicio = 3, maxVidas = 5;
+
+/// XP al completar un mundo: por terminarlo, por cada objetivo, por cumplirlos todos
+/// y por cada segundo que sobre de Nivel.tiempoMeta.
+const xpMundo = 100, xpObjetivo = 20, xpTodos = 100, xpSegundo = 1;
 
 class Entrada {
   bool izq = false, der = false, salto = false, luz = false;
@@ -85,8 +91,11 @@ class Iguana {
 }
 
 class Proyectil {
-  Proyectil(this.tipo, this.x, this.y, this.vx, this.vy, {this.espera = 0});
+  Proyectil(this.tipo, this.x, this.y, this.vx, this.vy, {this.espera = 0, this.poder});
   TipoProy tipo;
+
+  /// El poder que lo lanzó; null si es de los enemigos.
+  final Poder? poder;
 
   /// Segundos de aviso antes de caer.
   double espera;
@@ -117,9 +126,9 @@ class Particula {
 }
 
 class Mundo {
-  /// [mejoras]: lo comprado en el taller con los bombillos.
-  Mundo({this.mejoras = const {}, this.nivel = nivel1}) {
-    if (mejoras.contains('vida')) vidas++;
+  /// [mejoras]: lo comprado con los bombillos. [mangosPrevios]: los acumulados antes de entrar
+  /// (solo se muestran: no cuentan para ganar vidas).
+  Mundo({this.mejoras = const {}, this.nivel = nivel1, Poder? poder, this.mangosPrevios = 0}) : poder = poder ?? poderes.first {
     corazones = maxCorazones;
     x = puntoX = sueloX = nivel.inicio.$1;
     y = puntoY = nivel.inicio.$2;
@@ -132,6 +141,8 @@ class Mundo {
   }
   final Nivel nivel;
   final Set<String> mejoras;
+  final Poder poder;
+  final int mangosPrevios;
   double get maxCorazones => mejoras.contains('corazon') ? 4 : 3;
   double get _duraEscudo => duraEscudo + (mejoras.contains('escudo') ? 1 : 0);
   final rnd = Random(4);
@@ -176,7 +187,7 @@ class Mundo {
 
   // Héroe
   double x = 200, y = 0, vx = 0, vy = 0;
-  int dir = 1, vidas = 3, cuentaMangos = 0;
+  int dir = 1, vidas = vidasInicio, cuentaMangos = 0;
   double corazones = 3;
 
   /// Postes reparados a mano y bombillos ganados en esta partida.
@@ -204,6 +215,22 @@ class Mundo {
   double avisoT = 0;
   bool perdio = false, gano = false;
   double ganoT = 0;
+
+  /// Puntos de experiencia ganados: más objetivos y menos tiempo, más XP.
+  int get xpTiempo => gano ? max(0, nivel.tiempoMeta - tiempo).floor() * xpSegundo : 0;
+  int get xpObjetivos => gano ? reparados * xpObjetivo + (reparados == postes.length ? xpTodos : 0) : 0;
+  int get xp => gano ? xpMundo + xpObjetivos + xpTiempo : 0;
+
+  /// Suma una vida si no se ha llegado al tope.
+  bool _sumarVida() {
+    if (vidas >= maxVidas) return false;
+    vidas++;
+    return true;
+  }
+
+  // Ráfaga en curso: disparos que faltan y segundos para el próximo.
+  int _rafaga = 0;
+  double _rafagaT = 0;
 
   int get listos => postes.where((p) => p.listo).length;
   Iguana? get jefe => iguanas.where((i) => i.tipo == Tipo.jefe).firstOrNull;
@@ -249,7 +276,10 @@ class Mundo {
       ig(Tipo.planea, x, -240);
     }
     for (final x in nivel.sardinas) {
-      ig(Tipo.sardina, x, -agua + 34);
+      // De dos en dos, separadas y a destiempo.
+      ig(Tipo.sardina, x - 130, -agua + 34);
+      ig(Tipo.sardina, x + 130, -agua + 34);
+      iguanas.last.reloj += 1;
     }
     ig(Tipo.jefe, finArena - 350);
     jefe!.vida = nivel.vidaJefe;
@@ -525,11 +555,14 @@ class Mundo {
     recarga -= dt;
     apunta += (ang - apunta) * min(1, dt * 24);
     if (e.luz && recarga <= 0) {
-      recarga = mejoras.contains('rayo') ? .19 : .26;
-      fogonazo = .1;
-      sonar('luz');
-      final mano = y - (agachado ? 44 : 72);
-      proyectiles.add(Proyectil(TipoProy.luz, x + dir * cos(ang) * 46, mano + sin(ang) * 46, dir * cos(ang) * 950, sin(ang) * 950));
+      recarga = poder.espera * (mejoras.contains('rayo') ? .73 : 1);
+      _rafaga = poder.rafaga;
+      _rafagaT = 0;
+    }
+    if (_rafaga > 0 && (_rafagaT -= dt) <= 0) {
+      _rafaga--;
+      _rafagaT = .09;
+      _disparar(ang);
     }
     for (final p in plataformas) {
       if (p.tipo == 'barra' && (p.x - x).abs() < 190 && _avisado.add('barra')) _avisar('¡Agáchate para pasar!');
@@ -543,10 +576,8 @@ class Mundo {
       sonar(m.dorado ? 'vida' : 'mango');
       _chispas(m.x, m.y, 8, 0xffffc93c);
       if (m.dorado) {
-        vidas++;
-        _avisar('¡Mango dorado! +1 vida');
-      } else if (++cuentaMangos % mangosPorVida == 0) {
-        vidas++;
+        _avisar(_sumarVida() ? '¡Mango dorado! +1 vida' : '¡Ya tienes $maxVidas vidas!');
+      } else if (++cuentaMangos % mangosPorVida == 0 && _sumarVida()) {
         sonar('vida');
         _avisar('¡$mangosPorVida mangos! +1 vida');
       }
@@ -593,6 +624,18 @@ class Mundo {
     }
   }
 
+  /// Un disparo del poder: una o más líneas paralelas hacia donde se apunta.
+  void _disparar(double ang) {
+    fogonazo = .1;
+    sonar(const ['luz', 'fuego', 'chorro', 'tierra'][poder.elemento.index]);
+    final ux = dir * cos(ang), uy = sin(ang), v = poder.velocidad;
+    final mano = y - (agachado ? 44 : 72);
+    for (var k = 0; k < poder.lineas; k++) {
+      final lado = (k - (poder.lineas - 1) / 2) * 44;
+      proyectiles.add(Proyectil(TipoProy.luz, x + ux * 46 - uy * lado, mano + uy * 46 + ux * lado, ux * v, uy * v, poder: poder));
+    }
+  }
+
   void _danar([double cuanto = 1]) {
     if (invul > 0 || muerto >= 0 || gano || _bloquea() > 0) return;
     sonar('dano');
@@ -611,6 +654,7 @@ class Mundo {
   void _morir() {
     if (muerto >= 0 || gano) return;
     muerto = 0;
+    _rafaga = 0;
     escudoT = 0;
     agachado = false;
     sonar('muerte');
@@ -1052,12 +1096,16 @@ class Mundo {
       if (p.tipo == TipoProy.ola) p.y = -agua;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.t > (p.tipo == TipoProy.luz ? .75 : 7)) p.muerto = true;
+      if (p.t > (p.poder == null ? 7 : p.poder!.alcance / p.poder!.velocidad)) {
+        p.muerto = true;
+        // Se apaga donde termina su alcance.
+        if (p.poder != null) _chispas(p.x, p.y, 7, const [0xffffd850, 0xffff8030, 0xff70c8ff, 0xffb08858][p.poder!.elemento.index], 130);
+      }
       if (p.tipo == TipoProy.luz || p.mia) {
         for (final i in iguanas) {
           if (!_alcanza(p, i)) continue;
           p.muerto = true;
-          _golpear(i, p.vx, p.mia ? 4 : 1);
+          _golpear(i, p.vx, p.mia ? 4 : p.poder?.fuerza ?? 1);
           break;
         }
         continue;

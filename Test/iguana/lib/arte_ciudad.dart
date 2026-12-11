@@ -6,6 +6,7 @@ import 'arte_base.dart';
 import 'arte_cascada.dart';
 import 'arte_maturin.dart';
 import 'arte_mundo2.dart';
+import 'arte_mundo2b.dart';
 
 /// Dibujo original de cada lugar. Suelo en y = 0, hacia arriba negativo.
 class Pieza {
@@ -50,6 +51,9 @@ final piezas = <String, Pieza>{
   'farmatodo': const Pieza(1000, 430, farmatodo, abajo: 10),
   'plaza_indio': const Pieza(1300, 560, plazaIndio, abajo: 10),
   'distribuidor': const Pieza(1700, 600, distribuidor, abajo: 10),
+  'avion': const Pieza(1000, 570, avion, abajo: 10),
+  'epa': const Pieza(800, 620, epa, abajo: 10),
+  'monagas_plaza': const Pieza(1420, 540, monagasPlaza, abajo: 10),
   'valvula': const Pieza(150, 150, valvula),
   'balsa': const Pieza(180, 4, balsa, abajo: 30),
   'datilera': Pieza(400, 430, (p) => datilera(p, 180, 265), abajo: 14),

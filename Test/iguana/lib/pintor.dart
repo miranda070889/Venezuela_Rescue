@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import 'arte_atuendo.dart';
 import 'arte_base.dart';
 import 'arte_ciudad.dart';
 import 'arte_maturin.dart' show ejeBalancin;
@@ -17,6 +18,9 @@ const _paralaje = .5;
 class Pintor {
   final _img = <String, (Image, Image)>{};
   static const _esc = 1.5;
+
+  /// Ropa del jugador, según lo escogido en la tienda.
+  Atuendo atuendo = Atuendo();
   double camX = 0, _t = 0;
   double? _camSuave;
   late Canvas _c;
@@ -400,7 +404,7 @@ class Pintor {
         _c.restore();
       }
     }
-    for (var i = 0; i < 88; i++) {
+    for (var i = 0; i < 100; i++) {
       final x = 30.0 + i * 197;
       if (!ve(x, 150) || _m.plataformas.any((p) => p.tipo == 'bus' && x > p.x - 130 && x < p.x + p.w) || _m.huecos.any((h) => x + 130 > h.a && x + 20 < h.b)) continue;
       if (_tipoSuelo(x) == 'cesped' || i % 4 == 0) _pieza('mata', x, 2, m.luzEn(x));
@@ -751,6 +755,7 @@ class Pintor {
       t: _t,
       fogonazo: m.fogonazo,
       agache: m.agache,
+      atuendo: atuendo,
     );
     if (m.escudo) _escudo(m);
     _c.restore();
@@ -784,28 +789,13 @@ class Pintor {
     switch (p.tipo) {
       case TipoProy.luz:
         final a = atan2(p.vy, p.vx);
-        // Relámpago corto y recto, como el del ícono.
+        final e = p.poder?.elemento ?? Elemento.rayo;
         _c.save();
         _c.translate(p.x, p.y);
         _c.rotate(a);
-        final rayo = Path()
-          ..addPolygon(const [
-            Offset(18, 0), Offset(-20, -11), Offset(-16, -3), Offset(-52, -8), Offset(-49, -2), Offset(-92, 0), //
-            Offset(-40, 8), Offset(-43, 2), Offset(-6, 9), Offset(-9, 3),
-          ], true);
-        _c.drawPath(rayo, Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 8
-          ..strokeJoin = StrokeJoin.round
-          ..color = const Color(0x55ffd840));
-        _c.drawPath(rayo, Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..strokeJoin = StrokeJoin.round
-          ..color = const Color(0xffffc820));
-        _c.drawPath(rayo, Paint()..color = const Color(0xfffffce0));
+        dibujarDisparo(_c, e, p.t);
         _c.restore();
-        _brillo(p.x, p.y, 64, const Color(0x66ffe080));
+        _brillo(p.x, p.y, 64, coloresElemento[e]!.$3);
       case TipoProy.chispa:
         _brillo(p.x, p.y, 34, const Color(0xaa40c8ff));
         final r = Random((_t * 30).floor());
@@ -958,9 +948,12 @@ class Pintor {
       Paint()..color = listo ? const Color(0xff58c8ff) : m.escudo ? const Color(0xffe8f8ff) : const Color(0xff7080a0),
     );
     texto(_c, m.escudo ? '¡Cubierto!' : listo ? 'Escudo listo' : 'Escudo en ${m.escudoEspera.ceil()}', const Offset(164, 74), 15);
-    texto(_c, 'Vidas × ${m.vidas}', Offset(170 + dx, 38), 22);
+    texto(_c, 'Vidas ${m.vidas}/$maxVidas', Offset(170 + dx, 38), 22);
     _mango(318 + dx, 38, false);
-    texto(_c, '${m.cuentaMangos % mangosPorVida}/$mangosPorVida', Offset(340 + dx, 38), 22);
+    // Con las vidas al tope, los mangos solo se acumulan.
+    final tope = m.vidas >= maxVidas;
+    if (!tope) texto(_c, '${m.cuentaMangos % mangosPorVida}/$mangosPorVida', Offset(340 + dx, 38), 22);
+    texto(_c, 'Total ${m.mangosPrevios + m.cuentaMangos}', Offset((tope ? 340 : 412) + dx, 38), tope ? 22 : 17, color: const Color(0xffffd890));
     // Bombillos: uno por poste.
     for (var i = 0; i < m.postes.length; i++) {
       final x = _w - 40 - (m.postes.length - 1 - i) * 34, on = m.postes[i].listo;

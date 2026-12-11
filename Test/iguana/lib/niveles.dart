@@ -39,6 +39,8 @@ class Nivel {
     required this.numero,
     required this.nombre,
     required this.jefe,
+    required this.mision,
+    this.tiempoMeta = 300,
     required this.largo,
     required this.inicioJefe,
     required this.finArena,
@@ -69,6 +71,11 @@ class Nivel {
     this.musicaJefe = 'jefe',
   });
   final int numero;
+  /// Lo que se cuenta al elegir el mundo: cuál es el problema y qué hay que hacer.
+  final String mision;
+
+  /// Segundos: si se termina antes, cada uno que sobre da XP.
+  final double tiempoMeta;
   final String nombre, jefe, musica, musicaJefe;
   final double largo, inicioJefe, finArena;
 
@@ -79,7 +86,7 @@ class Nivel {
   final List<Escalon> escalones;
   final List<double> arboles, apamates, datileras;
 
-  /// Dónde van las iguanas (piso, árbol, planeadoras) y las sardinas.
+  /// Dónde van las iguanas (piso, árbol, planeadoras) y las parejas de sardinas.
   final List<double> enPiso, enArbol, planeadoras, sardinas;
 
   /// Postes con una segunda iguana en la guaya.
@@ -112,6 +119,9 @@ const nivel1 = Nivel(
   numero: 1,
   nombre: 'El apagón',
   jefe: 'LA IGUANOTA',
+  mision:
+      '¡Maturín se quedó a oscuras! Una colonia de iguanas salvajes está atacando los postes de luz. '
+      'Espántalas, repara los 11 postes y vence a la Iguanota para que la luz vuelva a la ciudad.',
   largo: largoNivel,
   inicioJefe: inicioJefe,
   finArena: finArena,
@@ -212,9 +222,13 @@ const nivel2 = Nivel(
   numero: 2,
   nombre: 'La inundación',
   jefe: 'EL BAGRE',
-  largo: 14050,
-  inicioJefe: 12600,
-  finArena: 13850,
+  mision:
+      '¡No para de llover y Maturín se está inundando! Un bagre malvado y su cardumen de sardinas te quieren atrapar. '
+      'Abre las llaves de los desagües para que baje el agua y derrota al gran bagre.',
+  largo: 18400,
+  inicioJefe: 16950,
+  finArena: 18200,
+  tiempoMeta: 360,
   inundado: true,
   musica: 'musica2',
   musicaJefe: 'jefe2',
@@ -222,7 +236,7 @@ const nivel2 = Nivel(
   puntoJefe: (200, -172),
   vidaJefe: 55,
   vidaFuria: 26,
-  postes: [1500, 2950, 4400, 5850, 7300, 8750, 10200, 11650],
+  postes: [1500, 2950, 4400, 5850, 7300, 8750, 10200, 11650, 13100, 14550, 16000],
   plataformas: [
     // Las letras de Maturín: el agua apenas moja los zapatos.
     Plataforma('bus', 90, -172, 420),
@@ -270,40 +284,62 @@ const nivel2 = Nivel(
     Plataforma('toldo', 8090, -240, 210),
     Plataforma('balsa', 8390, 0, 150, flota: true),
     Plataforma('valvula', 8685, yValvula, 130),
-    // Hacia el distribuidor.
+    // El avión.
     Plataforma('bus', 8910, -172, 420),
     Plataforma('balsa', 9430, 0, 150, flota: true),
-    Plataforma('balsa', 9690, 0, 150, flota: true),
-    Plataforma('toldo', 9930, -240, 210),
+    Plataforma('toldo', 9680, -140, 210),
+    Plataforma('caja', 9950, -62, 62, solida: true),
+    Plataforma('caja', 9950, -124, 62, solida: true),
     Plataforma('valvula', 10135, yValvula, 130),
-    Plataforma('banco', 10290, -50, 130),
+    // EPA.
+    Plataforma('banco', 10280, -50, 130),
     Plataforma('toldo', 10360, -140, 210),
-    Plataforma('bus', 10660, -172, 420),
-    Plataforma('balsa', 11170, 0, 150, flota: true),
-    Plataforma('toldo', 11400, -240, 210),
+    Plataforma('toldo', 10590, -240, 210),
+    Plataforma('balsa', 10890, 0, 150, flota: true),
+    Plataforma('bus', 11130, -172, 420),
     Plataforma('valvula', 11585, yValvula, 130),
-    Plataforma('balsa', 11810, 0, 150, flota: true),
-    Plataforma('bus', 12050, -172, 420),
+    // Monagas Plaza.
+    Plataforma('balsa', 11820, 0, 150, flota: true),
+    Plataforma('caja', 12070, -62, 62, solida: true),
+    Plataforma('caja', 12070, -124, 62, solida: true),
+    Plataforma('toldo', 12210, -140, 210),
+    Plataforma('toldo', 12440, -240, 210),
+    Plataforma('balsa', 12740, 0, 150, flota: true),
+    Plataforma('valvula', 13035, yValvula, 130),
+    // Hacia el distribuidor.
+    Plataforma('bus', 13260, -172, 420),
+    Plataforma('balsa', 13780, 0, 150, flota: true),
+    Plataforma('balsa', 14040, 0, 150, flota: true),
+    Plataforma('toldo', 14280, -240, 210),
+    Plataforma('valvula', 14485, yValvula, 130),
+    Plataforma('banco', 14640, -50, 130),
+    Plataforma('toldo', 14710, -140, 210),
+    Plataforma('bus', 15010, -172, 420),
+    Plataforma('balsa', 15520, 0, 150, flota: true),
+    Plataforma('toldo', 15750, -240, 210),
+    Plataforma('valvula', 15935, yValvula, 130),
+    Plataforma('balsa', 16160, 0, 150, flota: true),
+    Plataforma('bus', 16400, -172, 420),
     // El distribuidor: la pelea con el bagre.
-    Plataforma('bus', 12660, -172, 420),
-    Plataforma('balsa', 13160, 0, 130, flota: true),
-    Plataforma('bus', 13370, -172, 420),
+    Plataforma('bus', 17010, -172, 420),
+    Plataforma('balsa', 17510, 0, 130, flota: true),
+    Plataforma('bus', 17720, -172, 420),
   ],
-  escalones: [Escalon(13100, -280, 110), Escalon(13250, -280, 110)],
-  arboles: [800, 1960, 3700, 5150, 6610, 8460, 9760, 11240],
-  apamates: [3050, 10250],
-  enArbol: [1960, 3700, 5150, 6610, 8460, 9760, 11240],
-  sardinas: [1000, 2300, 2760, 3250, 4250, 4800, 5450, 6100, 7000, 7780, 8200, 9100, 9560, 10450, 10900, 11500, 11900, 12300],
-  dorados: [(3455, -330), (6345, -330), (9765, -265), (12260, -270)],
+  escalones: [Escalon(17450, -280, 110), Escalon(17600, -280, 110)],
+  arboles: [800, 1960, 3700, 5150, 6610, 8460, 9500, 10960, 12810, 15590],
+  apamates: [3050],
+  enArbol: [1960, 3700, 5150, 6610, 8460, 9500, 10960, 12810, 15590],
+  sardinas: [1000, 2300, 2760, 3250, 4250, 4800, 5450, 6100, 7000, 7780, 8200, 9150, 9800, 10450, 11350, 12130, 12550, 13450, 13910, 14800, 15250, 15850, 16250, 16650],
+  dorados: [(3455, -330), (6345, -330), (10695, -330), (14115, -265), (16610, -270)],
   fondo: [
     ('edificio', -150), ('arboleda', 1100), ('letras', 300), ('casas', 1240),
     ('farmatodo', 2010), ('torre', 3000), ('arboleda', 3200), ('plaza_indio', 3510),
-    ('casas', 4800), ('edificio', 5560), ('torre', 5900), ('distribuidor', 6120),
+    ('avion', 4820), ('epa', 5850), ('monagas_plaza', 6680), ('torre', 8110), ('distribuidor', 8295),
   ],
   cielo: [
     (0, 0x2c3644, 0x4c5c6a, 0x8c969a),
     (7000, 0x242e3e, 0x404e5e, 0x78848c),
-    (14000, 0x1a2230, 0x323e4e, 0x5e6a74),
+    (18400, 0x1a2230, 0x323e4e, 0x5e6a74),
   ],
   suelos: [(6600, 'acera'), (8700, 'plaza'), (1e9, 'acera')],
 );

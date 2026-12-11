@@ -4,6 +4,10 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iguana/arte_atuendo.dart';
+import 'package:iguana/arte_base.dart';
+import 'package:iguana/arte_personajes.dart';
+import 'package:iguana/catalogo.dart';
 import 'package:iguana/mundo.dart';
 import 'package:iguana/pintor.dart';
 
@@ -17,8 +21,9 @@ void main() {
       }
       final dir = Directory('build/capturas')..createSync(recursive: true);
 
-      Future<void> foto(String n, double x, {int luces = 0, double y = 0, void Function(Mundo)? antes, Nivel nivel = nivel1}) async {
-        final m = Mundo(nivel: nivel)
+      Future<void> foto(String n, double x, {int luces = 0, double y = 0, void Function(Mundo)? antes, Nivel nivel = nivel1, List<String> puesto = const [], bool hud = true}) async {
+        final ropa = {for (final id in puesto) articulo(id)!.ranura: id};
+        final m = Mundo(nivel: nivel, poder: poderDe(ropa[Ranura.poder]), mangosPrevios: 134)
           ..x = x
           ..y = y
           ..vx = 330
@@ -35,11 +40,11 @@ void main() {
           g.t = g.x % 7;
         }
         // Cámara nueva para que cada foto quede centrada en el jugador.
-        final pintor = Pintor();
+        final pintor = Pintor()..atuendo = vestir(ropa);
         await pintor.cargar();
         final rec = PictureRecorder();
         final c = Canvas(rec);
-        pintor.pintar(c, const Size(1280, 720), m, .016);
+        pintor.pintar(c, const Size(1280, 720), m, .016, hud: hud);
         // Segunda pasada con la cámara ya en su sitio.
         final im = await rec.endRecording().toImage(1280, 720);
         final d = await im.toByteData(format: ImageByteFormat.png);
@@ -56,6 +61,35 @@ void main() {
             }
             antes?.call(m);
           });
+      // Las portadas de assets/menu son recortes de esta foto y de a7_bagre.
+      await foto('mundo1', 2080, luces: 1, hud: false, antes: (m) => m.iguanas.add(Iguana(Tipo.piso, 2330, 0)..reloj = 9));
+      // Toda la ropa de la tienda, y cada poder en el juego.
+      final rec = PictureRecorder();
+      final c = Canvas(rec)..drawColor(const Color(0xff22394a), BlendMode.src);
+      final ropa = [Articulo('nada', '', '', Ranura.traje, 0, (_) {}), ...catalogo.where((a) => a.seccion != Seccion.power)];
+      for (final (k, a) in ropa.indexed) {
+        c
+          ..save()
+          ..translate(75.0 + k % 11 * 150, 215.0 + k ~/ 11 * 215);
+        dibujarHeroe(Pincel(c, 1), fase: 2.2, correr: k.isEven ? 0 : 1, suelo: true, vy: 0, apunta: 0, t: .4, atuendo: a.precio == 0 ? Atuendo() : vestir({a.ranura: a.id}));
+        c.restore();
+      }
+      final im = await rec.endRecording().toImage(1650, 1100);
+      File('${dir.path}/ropa.png').writeAsBytesSync((await im.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
+      for (final p in poderes) {
+        await foto('p_${p.id}', 620, puesto: [p.id, 'sam_rojo', 'bol_cohete'], luces: 2, antes: (m) {
+          m
+            ..iguanas.clear()
+            ..entrada.luz = true;
+          for (var i = 0; i < 16; i++) {
+            m.actualizar(1 / 60);
+          }
+        });
+      }
+      await foto('r_agachado', 560, luces: 1, puesto: ['bata_roja', 'kasa'], antes: (m) => m
+        ..agachado = true
+        ..agache = 1);
+      await foto('r_salto', 1700, luces: 2, y: -90, puesto: ['arm_oro'], antes: (m) => m..apunta = -.6);
       await agua('a1_letras', 420, 24);
       await agua('a2_valvula', 1500, 40, y: -150, antes: (m) => m.postes[0].progreso = .6);
       await agua('a3_farmacia', 4300, 80, abiertos: 2, y: -140, antes: (m) {
@@ -73,22 +107,28 @@ void main() {
       await agua('a4_plaza', 7000, 120, abiertos: 4);
       await agua('a5_balsa', 7545, 150, abiertos: 5, y: -160);
       await agua('a6_hondo', 9100, 215, abiertos: 5);
-      await agua('a7_bagre', 12870, 118, abiertos: 8, antes: (m) {
+      await agua('b1_avion', 9920, 110, abiertos: 6);
+      await agua('b2_epa', 11400, 120, abiertos: 7);
+      await agua('b3_monagas', 13000, 130, abiertos: 8, y: -150);
+      await agua('b4_monagas', 14100, 60, abiertos: 8, y: -240, antes: (m) => m.avisoT = 0);
+      await agua('b5_elevado', 17300, 118, abiertos: 11, antes: (m) => m..avisoT = 0..enJefe = true);
+      await agua('a7_bagre', 17220, 118, abiertos: 11, antes: (m) {
         m
           ..enJefe = true
-          ..proyectiles.add(Proyectil(TipoProy.ola, 13050, -118, -330, 0))
-          ..proyectiles.add(Proyectil(TipoProy.gota, 13000, -250, -300, 60));
+          ..proyectiles.add(Proyectil(TipoProy.ola, 17400, -118, -330, 0))
+          ..proyectiles.add(Proyectil(TipoProy.gota, 17350, -250, -300, 60));
         m.jefe!
-          ..x = 13260
+          ..x = 17610
           ..y = -118 + 60 - 90
           ..dir = -1
           ..boca = 1
           ..estado = 'escupe';
       });
-      await agua('a8_bagre_salto', 12870, 118, abiertos: 8, antes: (m) {
+      await agua('a8_bagre_salto', 17220, 118, abiertos: 11, antes: (m) {
+        m.avisoT = 0;
         m.enJefe = true;
         m.jefe!
-          ..x = 13200
+          ..x = 17550
           ..y = -330
           ..vy = -300
           ..dir = -1

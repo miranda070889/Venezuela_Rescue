@@ -8,7 +8,8 @@ class Sonido {
   static const _efectos = {
     'salto': .45, 'luz': .22, 'golpe': .5, 'iguana': .6, 'mango': .55, 'vida': .8, 'poste': .8, //
     'dano': .8, 'muerte': .8, 'chispa': .4, 'lanza': .6, 'piedra': .8, 'escudo': .5, 'bloqueo': .7,
-    'roto': .7, 'ruge': .8, 'victoria': .9, 'agua': .5, 'desague': .8,
+    'roto': .7, 'ruge': .8, 'victoria': .9, 'agua': .5, 'desague': .8, //
+    'fuego': .3, 'chorro': .25, 'tierra': .4, 'compra': .6,
   };
   final _pools = <String, AudioPool>{};
   final _ultimo = <String, int>{};
@@ -33,7 +34,7 @@ class Sonido {
     await _seguro(() => AudioPlayer.global.setAudioContext(AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build()));
     await _seguro(() async => FlameAudio.bgm.initialize());
     for (final n in _efectos.keys) {
-      await _seguro(() async => _pools[n] = await FlameAudio.createPool('$n.wav', minPlayers: 1, maxPlayers: n == 'luz' || n == 'golpe' ? 4 : 2));
+      await _seguro(() async => _pools[n] = await FlameAudio.createPool('$n.wav', minPlayers: 1, maxPlayers: const {'luz', 'golpe', 'fuego', 'chorro', 'tierra'}.contains(n) ? 4 : 2));
     }
   }
 

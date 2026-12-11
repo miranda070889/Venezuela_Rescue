@@ -8,7 +8,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'arte_atuendo.dart' show coloresElemento;
+import 'catalogo.dart';
 import 'mundo.dart';
+import 'pantalla_menu.dart';
+import 'pantalla_tienda.dart';
 import 'pintor.dart';
 import 'progreso.dart';
 import 'sonido.dart';
@@ -30,7 +34,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   /// Carga del escudo para el botón táctil (negativo = está activo).
   final escudo = ValueNotifier<double>(1);
   final foco = FocusNode();
-  int _cobrados = 0;
+  int _cobrados = 0, _mangosCobrados = 0;
+  bool _premiado = false;
   bool jugando = false, _fin = false;
 
   @override
@@ -44,8 +49,15 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
 
   void empezar([Nivel? n]) {
     nivel = n ?? nivel;
-    mundo = Mundo(mejoras: {...progreso.compras}, nivel: nivel);
-    _cobrados = 0;
+    mundo = Mundo(
+      mejoras: {...progreso.compras},
+      nivel: nivel,
+      poder: poderDe(progreso.puesto[Ranura.poder]),
+      mangosPrevios: progreso.mangos,
+    );
+    pintor.atuendo = vestir(progreso.puesto);
+    _cobrados = _mangosCobrados = 0;
+    _premiado = false;
     _fin = false;
     jugando = true;
     foco.requestFocus();
@@ -62,9 +74,21 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     if (jugando) foco.requestFocus();
   }
 
-  void abrirTaller(bool v) {
-    v ? overlays.add('taller') : overlays.remove('taller');
-    if (!v) foco.requestFocus();
+  /// Pantallas que se abren encima de otra: 'mundos' y 'tienda'.
+  void abrir(String pantalla) => overlays.add(pantalla);
+  void cerrar(String pantalla) {
+    overlays.remove(pantalla);
+    foco.requestFocus();
+  }
+
+  bool get _enMenus => ['menu', 'mundos', 'tienda'].any(overlays.isActive);
+
+  void irAlMenu() {
+    jugando = false;
+    sonido.musica(null);
+    overlays
+      ..clear()
+      ..add('menu');
   }
 
   void pausar() {
@@ -85,6 +109,15 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     if (mundo.bombillos > _cobrados) {
       progreso.sumar(mundo.bombillos - _cobrados);
       _cobrados = mundo.bombillos;
+    }
+    if (mundo.cuentaMangos > _mangosCobrados) {
+      progreso.sumarMangos(mundo.cuentaMangos - _mangosCobrados);
+      _mangosCobrados = mundo.cuentaMangos;
+    }
+    if (mundo.gano && !_premiado) {
+      // Apenas gana queda guardado, aunque salga antes de ver el resumen.
+      _premiado = true;
+      progreso.superar(nivel.numero, mundo.xp);
     }
     escudo.value = mundo.escudo ? -mundo.cargaEscudo : mundo.cargaEscudo;
     mundo.sonidos
@@ -113,7 +146,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   @override
   void render(Canvas canvas) {
     super.render(canvas);
-    pintor.pintar(canvas, Size(size.x, size.y), mundo, jugando ? _dt : 1 / 60, hud: !overlays.isActive('menu'));
+    if (_enMenus) return; // Los menús tapan todo.
+    pintor.pintar(canvas, Size(size.x, size.y), mundo, jugando ? _dt : 1 / 60);
   }
 
   // Ratón (computadora): izquierdo dispara hacia el puntero, derecho es el escudo.
@@ -135,12 +169,14 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   KeyEventResult onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
     bool k(List<LogicalKeyboardKey> l) => l.any(keysPressed.contains);
     final abajo = event is KeyDownEvent;
-    if (overlays.isActive('taller')) {
-      if (abajo && event.logicalKey == LogicalKeyboardKey.escape) abrirTaller(false);
-      return KeyEventResult.ignored; // El taller usa el teclado normal.
+    for (final p in ['tienda', 'mundos']) {
+      if (!overlays.isActive(p)) continue;
+      if (abajo && event.logicalKey == LogicalKeyboardKey.escape) cerrar(p);
+      return KeyEventResult.ignored; // Estas pantallas usan el teclado normal.
     }
     if (abajo && event.logicalKey == LogicalKeyboardKey.escape) pausar();
-    if (abajo && event.logicalKey == LogicalKeyboardKey.enter && (overlays.isActive('menu') || overlays.isActive('fin'))) empezar();
+    if (abajo && event.logicalKey == LogicalKeyboardKey.enter && overlays.isActive('menu')) abrir('mundos');
+    if (abajo && event.logicalKey == LogicalKeyboardKey.enter && overlays.isActive('fin')) empezar();
     if (abajo && event.logicalKey == LogicalKeyboardKey.keyM) alternarMusica();
     mundo.entrada
       ..izq = k([LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.keyA])
@@ -165,7 +201,7 @@ class _AplicacionState extends State<Aplicacion> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: '¡Se fue la luz!',
+    title: 'Venezuela Rescue',
     debugShowCheckedModeBanner: false,
     theme: ThemeData.dark(),
     home: Scaffold(
@@ -180,17 +216,20 @@ class _AplicacionState extends State<Aplicacion> {
           focusNode: juego.foco,
           loadingBuilder: (_) => const Center(child: Text('Dibujando la ciudad…', style: TextStyle(fontSize: 24))),
           overlayBuilderMap: {
-            'menu': (_, j) => _Menu(j),
+            'menu': (_, j) => PantallaMenu(j),
+            'mundos': (_, j) => PantallaMundos(j),
+            'tienda': (_, j) => PantallaTienda(j),
             'controles': (_, j) => _Controles(j),
             'pausa': (_, j) => StatefulBuilder(
               builder: (_, pinta) => _Cartel(
                 titulo: 'Pausa',
-                texto: _ayuda,
+                texto: ayuda,
                 boton: 'Seguir',
                 accion: j.pausar,
                 extra: Wrap(
                   alignment: WrapAlignment.center,
                   children: [
+                    TextButton.icon(onPressed: j.irAlMenu, icon: const Icon(Icons.home), label: const Text('Salir al menú')),
                     TextButton.icon(
                       onPressed: () => pinta(j.alternarMusica),
                       icon: Icon(j.sonido.sinMusica ? Icons.music_off : Icons.music_note),
@@ -206,7 +245,6 @@ class _AplicacionState extends State<Aplicacion> {
               ),
             ),
             'fin': (_, j) => _Fin(j),
-            'taller': (_, j) => _Taller(j),
           },
         ),
       ),
@@ -216,30 +254,14 @@ class _AplicacionState extends State<Aplicacion> {
 
 bool get _esMovil => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
-String get _ayuda => _esMovil
+String get ayuda => _esMovil
     ? 'Palanca izquierda: caminar, apuntar arriba y agacharse.\n'
-          'Rayo: tócalo para lanzarlo, o arrástralo hacia donde quieras apuntar.\n'
+          'Poder: tócalo para lanzarlo, o arrástralo hacia donde quieras apuntar.\n'
           'Escudo: un toque te cubre por completo 3 segundos; luego espera 7.\n'
-          '$mangosPorVida mangos = 1 vida. Cada poste reparado = 1 bombillo para el taller.'
-    : 'Caminar: ← →     Agacharse: ↓     Saltar: espacio     Rayo: X     Escudo: C (cubre 3 s)\n'
+          '$mangosPorVida mangos = 1 vida (hasta $maxVidas). También son tu dinero para la tienda.'
+    : 'Caminar: ← →     Agacharse: ↓     Saltar: espacio     Poder: X     Escudo: C (cubre 3 s)\n'
           'Apuntar: mantén ↑ (o ↑ con → en diagonal; ↓ en el aire). Con el ratón: clic dispara al puntero.\n'
-          'Pausa: Esc     Música: M     $mangosPorVida mangos = 1 vida     1 poste = 1 bombillo para el taller';
-
-class _Menu extends StatelessWidget {
-  const _Menu(this.j);
-  final JuegoIguanas j;
-  @override
-  Widget build(BuildContext context) => _Cartel(
-    titulo: '¡SE FUE LA LUZ!',
-    grande: true,
-    texto: 'Mundo 1: las iguanas dejaron a Maturín sin luz. Mundo 2: llueve sin parar y hay que abrir los desagües.\n\n$_ayuda',
-    boton: 'Mundo 1 · El apagón',
-    accion: () => j.empezar(nivel1),
-    boton2: 'Mundo 2 · La inundación',
-    accion2: () => j.empezar(nivel2),
-    extra: _botonTaller(j),
-  );
-}
+          'Pausa: Esc     Música: M     $mangosPorVida mangos = 1 vida (hasta $maxVidas) y sirven para comprar en la tienda';
 
 class _Fin extends StatelessWidget {
   const _Fin(this.j);
@@ -256,17 +278,19 @@ class _Fin extends StatelessWidget {
       texto:
           '${m.gano ? 'Tiempo: ${reloj(m.tiempo)}   ·   ' : ''}Mangos: ${m.cuentaMangos}   ·   '
           '${agua ? 'Desagües abiertos' : 'Postes reparados'}: ${m.reparados} de ${m.postes.length}\n'
+          '${m.gano ? 'Ganaste ${m.xp} XP: misión $xpMundo + objetivos ${m.xpObjetivos} + tiempo ${m.xpTiempo}\n' : ''}'
           'Ganaste ${m.bombillos} bombillos 💡',
       boton: m.gano && !agua ? 'Ir al Mundo 2' : 'Jugar otra vez',
       accion: m.gano && !agua ? () => j.empezar(nivel2) : j.empezar,
       extra: Wrap(
         alignment: WrapAlignment.center,
         children: [
-          _botonTaller(j),
+          TextButton.icon(onPressed: () => j.abrir('tienda'), icon: const Icon(Icons.storefront), label: const Text('Tienda')),
+          TextButton.icon(onPressed: j.irAlMenu, icon: const Icon(Icons.home), label: const Text('Menú principal')),
           if (m.gano)
             TextButton(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: '¡Le devolví la luz a la ciudad en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? 🦎⚡'));
+                Clipboard.setData(ClipboardData(text: '¡${agua ? 'Salvé a la ciudad de la inundación' : 'Le devolví la luz a la ciudad'} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? 🦎⚡'));
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reto copiado: pégalo en WhatsApp')));
               },
               child: const Text('Copiar reto para WhatsApp'),
@@ -277,82 +301,12 @@ class _Fin extends StatelessWidget {
   }
 }
 
-Widget _botonTaller(JuegoIguanas j) => ListenableBuilder(
-  listenable: j.progreso,
-  builder: (_, _) => TextButton.icon(
-    onPressed: () => j.abrirTaller(true),
-    icon: const Icon(Icons.lightbulb, color: Color(0xffffe08a)),
-    label: Text('Taller: ${j.progreso.bombillos} bombillos'),
-  ),
-);
-
-/// Donde se gastan los bombillos ganados al reparar postes.
-class _Taller extends StatelessWidget {
-  const _Taller(this.j);
-  final JuegoIguanas j;
-  @override
-  Widget build(BuildContext context) => Material(
-    color: const Color(0xff080c20),
-    child: SafeArea(
-      child: ListenableBuilder(
-        listenable: j.progreso,
-        builder: (_, _) {
-          final p = j.progreso;
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Row(
-                    children: [
-                      IconButton(tooltip: 'Volver', onPressed: () => j.abrirTaller(false), icon: const Icon(Icons.arrow_back)),
-                      const Text(
-                        'El taller',
-                        style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: Color(0xffffe08a)),
-                      ),
-                      const Spacer(),
-                      const Icon(Icons.lightbulb, color: Color(0xffffe08a)),
-                      Text(' ${p.bombillos}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
-                    ],
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Text('Cada poste que reparas te da 1 bombillo, y repararlos todos, 4 más. Lo que compras es para siempre.'),
-                  ),
-                  for (final m in mejoras)
-                    ListTile(
-                      leading: Icon(m.icono, size: 32, color: const Color(0xff58c8ff)),
-                      title: Text(m.nombre, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(m.detalle),
-                      trailing: p.compras.contains(m.id)
-                          ? const Icon(Icons.check_circle, color: Color(0xff7ad860))
-                          : FilledButton.icon(
-                              onPressed: p.bombillos < m.precio ? null : () => p.comprar(m),
-                              icon: const Icon(Icons.lightbulb, size: 18),
-                              label: Text('${m.precio}'),
-                            ),
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    ),
-  );
-}
-
 class _Cartel extends StatelessWidget {
-  const _Cartel({required this.titulo, required this.boton, required this.accion, this.texto, this.extra, this.grande = false, this.boton2, this.accion2});
+  const _Cartel({required this.titulo, required this.boton, required this.accion, this.texto, this.extra});
   final String titulo, boton;
   final String? texto;
   final VoidCallback accion;
   final Widget? extra;
-  final String? boton2;
-  final VoidCallback? accion2;
-  final bool grande;
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: const Color(0x77060a1c),
@@ -366,7 +320,7 @@ class _Cartel extends StatelessWidget {
               titulo,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: grande ? 68 : 44,
+                fontSize: 44,
                 fontWeight: FontWeight.w900,
                 color: const Color(0xffffe08a),
                 shadows: const [
@@ -399,17 +353,6 @@ class _Cartel extends StatelessWidget {
                     textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
                   ),
                   child: Text(boton),
-                ),
-                if (boton2 != null)
-                FilledButton(
-                  onPressed: accion2,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xffffc030),
-                    foregroundColor: const Color(0xff2a1800),
-                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
-                    textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
-                  ),
-                  child: Text(boton2!),
                 ),
                 ?extra,
               ],
@@ -615,7 +558,7 @@ class _PalancaState extends State<_Palanca> {
   );
 }
 
-/// Rayo: tocar lo lanza; arrastrar apunta en cualquier dirección.
+/// Poder: tocar lo lanza; arrastrar apunta en cualquier dirección.
 class _Rayo extends StatefulWidget {
   const _Rayo(this.j);
   final JuegoIguanas j;
@@ -638,6 +581,8 @@ class _RayoState extends State<_Rayo> {
       ..luz = false
       ..angulo = null;
   }
+
+  Elemento get _elemento => widget.j.mundo.poder.elemento;
 
   @override
   Widget build(BuildContext context) => Listener(
@@ -663,11 +608,11 @@ class _RayoState extends State<_Rayo> {
       padding: const EdgeInsets.all(7),
       child: _Circulo(
         r: 46,
-        color: _dedo == null ? const Color(0x55e0a020) : const Color(0x99ffc030),
+        color: coloresElemento[_elemento]!.$2.withValues(alpha: _dedo == null ? .35 : .6),
         child: Transform.rotate(
           // El ícono apunta hacia arriba; se gira hacia donde va el disparo.
           angle: _ang == null ? 0 : _ang! + pi / 2,
-          child: Icon(_ang == null ? Icons.bolt : Icons.navigation, size: 44, color: Colors.white),
+          child: Icon(_ang == null ? const [Icons.bolt, Icons.local_fire_department, Icons.water_drop, Icons.landscape][_elemento.index] : Icons.navigation, size: 44, color: Colors.white),
         ),
       ),
     ),
