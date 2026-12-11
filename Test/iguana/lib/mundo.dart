@@ -246,7 +246,7 @@ class Mundo {
     return a > 500 &&
         (b < inicioJefe - 300 || (a > inicioJefe + 200 && b < finArena - 140)) &&
         (b < puntoX - 260 || a > puntoX + 260) &&
-        !huecos.any((h) => b > h.a - 200 && a < h.b + 200) &&
+        !huecos.any((h) => b > h.a - 280 && a < h.b + 280) &&
         !postes.any((p) => b > p.x - 170 && a < p.x + 170) &&
         !plataformas.any((p) => p.solida && b > p.x - 110 && a < p.x + p.w + 110);
   }
@@ -288,8 +288,16 @@ class Mundo {
     _avisar('¡Está temblando! Aléjate de la grieta');
     // Se raja hacia donde va el jugador: hay que frenar o saltar. Y caen rocas del cerro.
     _rajar(max(600, x + (vx * 1.6).clamp(-560.0, 560.0)));
-    for (final (k, d) in [(0, 260.0 + rnd.nextDouble() * 200), (1, -200.0 - rnd.nextDouble() * 200)]) {
-      proyectiles.add(Proyectil(TipoProy.roca, x + d + vx * .8, -780, 0, 0, espera: .7 + k * .7));
+    // Tres rocas: una cerca de donde estará el jugador al caer, y dos sueltas alrededor.
+    final orden = [0, 1, 2]..shuffle(rnd);
+    for (final (k, d) in [
+      (orden[0], (rnd.nextDouble() - .5) * 200),
+      (orden[1], (rnd.nextBool() ? 1 : -1) * (180 + rnd.nextDouble() * 280)),
+      (orden[2], (rnd.nextDouble() - .5) * 1000),
+    ]) {
+      final espera = .6 + k * .6;
+      // Cae en 1 s más o menos: apunta adonde irá si sigue igual.
+      proyectiles.add(Proyectil(TipoProy.roca, x + vx * (espera + 1) * .85 + d, -780, 0, 0, espera: espera));
     }
   }
 
@@ -1064,6 +1072,8 @@ class Mundo {
     if (i.tipo == Tipo.jefe && inundado && i.estado != 'aire') return;
     // Mareado en el piso, el Murcielagón no hace daño: es el momento de atacarlo.
     if (i.tipo == Tipo.jefe && cueva && (!enJefe || i.estado == 'mareada')) return;
+    // La rata cansada tampoco: es cuando más daño recibe.
+    if (i.tipo == Tipo.jefe && sismo && i.estado == 'mareada') return;
     if ((i.x - x).abs() < i.largo * .40 + 12 && y > i.y - i.alto && y - alto < i.y) {
       _danar(i.tipo == Tipo.sardina ? maxCorazones / 2 : i.tipo == Tipo.raton ? .5 : 1);
     }
@@ -1490,6 +1500,12 @@ class Mundo {
     }
   }
 
+  /// Arroja un ladrillo en arco, como la rata, para que caiga en [destino] (al nivel del jugador).
+  void _arrojar(double px, double py, double destino) {
+    const t = 1.0, g = 900.0;
+    proyectiles.add(Proyectil(TipoProy.ladrillo, px, py, (destino - px) / t, (y - 40 - py) / t - g * t / 2));
+  }
+
   /// Zamuros en pareja, siempre separados y por turnos:
   ///   el de arriba va y viene y suelta ladrillos; el de abajo avisa y se lanza en picada.
   void _zamuro(Iguana i, double dt, double dx, bool activo) {
@@ -1497,18 +1513,32 @@ class Mundo {
     // Solo, sin su pareja, ataca igual pero con calma.
     void cede() => otro?.reloj = max(otro.reloj, .9);
     if (i.alta) {
-      if ((i.x - i.x0).abs() > 330 && (i.x - i.x0) * i.dir > 0) i.dir = -i.dir;
-      // Persigue al jugador desde arriba.
-      i.dir = dx.abs() > 120 ? (dx > 0 ? 1 : -1) : i.dir;
-      // Pero sin alejarse mucho de su pareja.
-      if ((i.x - i.x0).abs() > 520 && (i.x - i.x0) * i.dir > 0) i.dir = -i.dir;
-      i.x += i.dir * (dx.abs() < 700 ? 230 : 165) * dt;
       i.y = i.y0 + sin(i.t * 1.8) * 20;
-      if (activo && i.reloj <= 0 && dx.abs() < 340 && otro?.estado != 'pica' && otro?.estado != 'avisa') {
+      if (dx.abs() < 700) {
+        // Persigue al jugador desde arriba, sin alejarse mucho de su pareja.
+        // Si llega al límite se queda ahí mirándolo, sin ir y venir.
+        final d = x.clamp(i.x0 - 520, i.x0 + 520) - i.x;
+        if (d.abs() > 24) {
+          i.dir = d > 0 ? 1 : -1;
+          i.x += i.dir * min(d.abs(), 230 * dt);
+        } else {
+          i.dir = dx > 0 ? 1 : -1;
+        }
+      } else {
+        if ((i.x - i.x0).abs() > 330 && (i.x - i.x0) * i.dir > 0) i.dir = -i.dir;
+        i.x += i.dir * 165 * dt;
+      }
+      final libre = otro?.estado != 'pica' && otro?.estado != 'avisa';
+      if (activo && i.reloj <= 0 && libre && dx.abs() < 650) {
         i.reloj = 1.7;
         cede();
         sonar('graznido');
-        proyectiles.add(Proyectil(TipoProy.ladrillo, i.x, i.y + 22, i.dir * 80, 30));
+        if (dx.abs() < 300) {
+          // Encima del jugador: lo suelta.
+          proyectiles.add(Proyectil(TipoProy.ladrillo, i.x, i.y + 22, i.dir * 80, 30));
+        } else {
+          _arrojar(i.x, i.y + 22, x + vx * .6);
+        }
       }
       return;
     }
@@ -1544,30 +1574,118 @@ class Mundo {
         i.y += ((i.y0 + sin(i.t * 3.3) * 40) - i.y) * min(1, dt * 4);
         i.vx = i.vy = 0;
         if (activo && i.reloj <= 0 && dx.abs() < 480) {
-          i
-            ..estado = 'avisa'
-            ..reloj = .5;
           cede();
           sonar('graznido');
+          if (rnd.nextDouble() < .35 && dx.abs() > 200) {
+            // A veces, en vez de lanzarse, le arroja un ladrillo.
+            i.dir = dx > 0 ? 1 : -1;
+            _arrojar(i.x, i.y + 22, x + vx * .5);
+            i.reloj = 1.6;
+          } else {
+            i
+              ..estado = 'avisa'
+              ..reloj = .5;
+          }
         }
     }
   }
 
-  /// Ratón: corre muy rápido hacia el jugador, se pasa de largo y vuelve.
+  /// Ratón: recorre un buen tramo, corre muy rápido hacia el jugador, se pasa de largo y vuelve.
+  /// Salta hacia el jugador si está arriba o muy cerca, y salta los escombros.
   void _raton(Iguana i, double dt, double dx, bool activo) {
+    const g = 1500.0;
+    if (i.estado == 'salta') {
+      i.vy += g * dt;
+      final ny = i.y + i.vy * dt;
+      i.x = (i.x + i.vx * dt).clamp(40.0, finArena - 30);
+      final s = i.vy > 0 ? _pisoRaton(i.x, i.y, ny) : null;
+      if (s != null) {
+        i
+          ..y = s
+          ..vy = 0
+          ..vx = 0
+          ..estado = 'corre';
+        return;
+      }
+      i.y = ny;
+      // Cayó en un hoyo.
+      if (i.y > 30) i.caida = 0;
+      return;
+    }
+    // Se le acabó el piso (borde de una losa, o se abrió un hoyo): cae.
+    if (_pisoRaton(i.x, i.y - 2, i.y + 2) == null) {
+      i
+        ..estado = 'salta'
+        ..vx = i.dir * 140
+        ..vy = 0;
+      return;
+    }
     final corre = activo && dx.abs() < 760;
+    final dy = y - i.y;
+    void salta(double alto, double ancho) {
+      final v = sqrt(2 * g * alto);
+      i
+        ..estado = 'salta'
+        ..vy = -v
+        ..vx = (ancho / (2 * v / g)).clamp(-430.0, 430.0)
+        ..reloj = 1.3;
+      sonar('raton');
+    }
+
+    if (activo && i.reloj <= 0) {
+      // El jugador está arriba (en una losa o saltando) y cerca: brinca hacia él.
+      if (dy < -60 && dy > -300 && dx.abs() < 320) {
+        i.dir = dx > 0 ? 1 : -1;
+        salta(min(-dy + 60, 300), dx * 1.1);
+        return;
+      }
+      // Muy cerca en el piso: a veces se le lanza encima.
+      if (dx.abs() < 190 && dy.abs() < 40 && rnd.nextDouble() < dt * 1.6) {
+        i.dir = dx > 0 ? 1 : -1;
+        salta(110, dx * 1.3);
+        return;
+      }
+    }
     if (i.reloj <= 0) {
       if (corre && dx * i.dir < -180) i.dir = -i.dir;
-      if (!corre && (i.x - i.x0).abs() > 140 && (i.x - i.x0) * i.dir > 0) i.dir = -i.dir;
+      // Sin el jugador cerca recorre un buen tramo, no se queda en un sitio.
+      if (!corre && (i.x - i.x0).abs() > 420 && (i.x - i.x0) * i.dir > 0) i.dir = -i.dir;
     }
-    final nx = i.x + i.dir * (corre ? 360 : 130) * dt;
-    final choca = plataformas.any((p) => p.solida && nx + i.dir * 34 > p.x && nx + i.dir * 34 < p.x + p.w);
-    if (choca || [60, 120, 180].any((d) => huecoEn(nx + i.dir * d) != null) || nx < 40 || nx > finArena - 30) {
+    final nx = i.x + i.dir * (corre ? 360 : 190) * dt;
+    final pila = plataformas.where((p) => p.solida && nx + i.dir * 34 > p.x && nx + i.dir * 34 < p.x + p.w && p.y < i.y - 5).firstOrNull;
+    if (pila != null && i.y > -5) {
+      // Un escombro adelante: lo salta.
+      salta(i.y - pila.y + 50, i.dir * (pila.w + 120));
+      i.reloj = .4;
+      return;
+    }
+    final hoyo = i.y > -5 ? [60, 120, 180].map((d) => huecoEn(nx + i.dir * d)).nonNulls.firstOrNull : null;
+    if (hoyo != null && corre && dx * i.dir > 0 && (x - (hoyo.a + hoyo.b) / 2) * i.dir > 0) {
+      // El jugador está al otro lado: salta el hoyo al llegar al borde.
+      final borde = i.dir > 0 ? hoyo.a : hoyo.b;
+      if ((borde - i.x).abs() < 70) {
+        salta(100, (i.dir > 0 ? hoyo.b + 80 : hoyo.a - 80) - i.x);
+        i.reloj = .6;
+      } else {
+        i.x = nx;
+      }
+    } else if (hoyo != null || nx < 40 || nx > finArena - 30) {
       i.dir = -i.dir;
       i.reloj = .5;
     } else {
       i.x = nx;
     }
+  }
+
+  /// Dónde se para un ratón que baja de [y0] a [y1] en [px]: una plataforma o el piso; null = aire o hoyo.
+  double? _pisoRaton(double px, double y0, double y1) {
+    double? mejor;
+    for (final p in plataformas) {
+      final py = yDe(p);
+      if (px > p.x - 6 && px < p.x + p.w + 6 && py >= y0 - 1 && py <= y1 && (mejor == null || py < mejor)) mejor = py;
+    }
+    if (mejor == null && y0 <= 1 && y1 >= 0 && huecoEn(px) == null) mejor = 0;
+    return mejor;
   }
 
   /// La Rata Terremoto: cada ataque se anuncia.
@@ -1618,7 +1736,7 @@ class Mundo {
             proyectiles.add(Proyectil(TipoProy.onda, i.x + s * 130, -16, s * 360, 0));
           }
           proyectiles.add(Proyectil(TipoProy.roca, x + (rnd.nextBool() ? 280 : -280), -780, 0, 0, espera: .6));
-          cansa(furia ? 1.2 : 1.5);
+          cansa(furia ? 1.0 : 1.3);
         }
       case 'escombro':
         i
@@ -1653,7 +1771,7 @@ class Mundo {
           if (i.x < inicioJefe + 130 || i.x > finArena - 130) {
             temblor = .4;
             sonar('piedra');
-            cansa(1.7);
+            cansa(1.4);
           }
         }
       case 'ratones':

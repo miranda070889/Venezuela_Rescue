@@ -6,6 +6,7 @@ import 'arte_base.dart';
 import 'arte_personajes.dart';
 import 'main.dart';
 import 'mundo.dart';
+import 'pantalla_perfil.dart';
 
 const dorado = Color(0xffffc030), crema = Color(0xffffe08a);
 
@@ -151,6 +152,8 @@ class PantallaMenu extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          FichaPerfil(j),
+          const SizedBox(height: 10),
           Acumulado(j),
           const SizedBox(height: 14),
           _boton(Icons.public, 'Mundos', () => j.abrir('mundos')),

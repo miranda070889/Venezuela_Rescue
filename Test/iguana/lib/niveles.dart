@@ -515,8 +515,8 @@ const nivel4 = Nivel(
   musica: 'costa',
   musicaJefe: 'jefe_sismo',
   puntoJefe: (60, 0),
-  vidaJefe: 95,
-  vidaFuria: 45,
+  vidaJefe: 120,
+  vidaFuria: 52,
   postes: [1500, 3200, 4900, 6600, 8300, 10000, 11700, 13400, 15950, 18750],
   huecos: [
     Hueco(2500, 2655),
@@ -587,6 +587,8 @@ const nivel4 = Nivel(
   ratones: [1150, 2260, 3000, 3820, 4720, 5900, 6800, 7560, 8520, 9350, 10250, 10900, 11950, 12500, 13600, 14280, 15150, 16250, 17000, 18150, 19300, 20050, 20700],
   zamuros: [1900, 2900, 4550, 5750, 7250, 9100, 10750, 12250, 14000, 15800, 17300, 19000, 20400],
   dorados: [(6030, -390), (9440, -370), (16460, -300), (20640, -400)],
+  // La torre de bienvenida, al bajar del cerro y entrar a la costa.
+  carteles: [('letrero_guaira', 8000)],
   fondo: [
     ('ladera', 2050), ('ladera', 2800), ('ladera', 3500),
     ('urbe', -80), ('urbe', 1330),

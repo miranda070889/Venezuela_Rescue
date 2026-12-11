@@ -4,7 +4,7 @@ import 'dart:ui';
 import 'arte_base.dart';
 
 /// Lugares del mundo del sismo: la ciudad del teleférico, el cerro, el puerto, la playa
-/// y los edificios (vacíos) que se vinieron abajo. Ninguno lleva nombre. Suelo en y = 0.
+/// y los edificios (vacíos) que se vinieron abajo. Solo la torre de bienvenida lleva un nombre. Suelo en y = 0.
 
 const rosa = 0xff5fa8;
 
@@ -678,4 +678,126 @@ void rota(Pincel p) {
     final x = 14 + p.r.nextDouble() * 372, s = 3 + p.r.nextDouble() * 5;
     p.poli([Offset(x - s, 4), Offset(x - s * .4, -s * .6), Offset(x + s * .8, -s * .3), Offset(x + s, 5)], i.isEven ? 0xc8c0b4 : 0xa86c50);
   }
+}
+
+/// Rótulo blanco, centrado en x.
+void _texto(Pincel p, String t, double x, double y, double tam, {int col = 0xffffff, double ancho = 300, double espacio = 0}) {
+  final b = ParagraphBuilder(ParagraphStyle(textAlign: TextAlign.center))
+    ..pushStyle(TextStyle(
+      color: Color(0xff000000 | col),
+      fontFamily: 'Segoe UI',
+      fontSize: tam,
+      fontWeight: FontWeight.w900,
+      letterSpacing: espacio,
+      height: 1,
+      shadows: const [Shadow(color: Color(0x88000000), offset: Offset(1, 1.5))],
+    ))
+    ..addText(t);
+  final g = b.build()..layout(ParagraphConstraints(width: ancho));
+  p.c.drawParagraph(g, Offset(x - ancho / 2, y - g.height / 2));
+}
+
+/// Torre de bienvenida a la entrada de la costa, como la de la carretera: caja azul arriba,
+/// jinete, bandera ondeando y el emblema del bicentenario.
+void letreroGuaira(Pincel p) {
+  final c = p.c;
+  // Base de concreto y matas.
+  p.caja(14, -34, 142, 34, 0xb8b4aa, vert: true, a: 1.15, z: .75, rad: 3);
+  p.caja(8, -10, 154, 10, 0xd8d4ca, rad: 2);
+  for (final (x, k) in const [(6.0, 0x4c9a3c), (150.0, 0x3c8a34), (24.0, 0x5aa844)]) {
+    p.copa(x, -14, 22, 14, k, 60);
+  }
+  // Columna: un poco más ancha abajo, con su lado en sombra.
+  final frente = Path()..addPolygon(const [Offset(30, -34), Offset(42, -412), Offset(124, -412), Offset(132, -34)], true);
+  final lado = Path()..addPolygon(const [Offset(132, -34), Offset(124, -412), Offset(138, -408), Offset(148, -38)], true);
+  c.drawPath(lado, Paint()..color = p.tono(0x8a1418));
+  c.drawPath(
+    frente,
+    Paint()..shader = Gradient.linear(const Offset(30, 0), const Offset(132, 0), [p.tono(0xc41e24), p.tono(0xe8343a, 1.1), p.tono(0xc41e24)], [0, .45, 1]),
+  );
+  c.save();
+  c.clipPath(frente);
+  // Bandera ondeando en diagonal: amarillo, azul con estrellas y rojo.
+  Path franja(double y0, double alto) => Path()
+    ..moveTo(20, y0 + 40)
+    ..cubicTo(55, y0 + 10, 95, y0 + 34, 140, y0 - 10)
+    ..lineTo(140, y0 - 10 + alto)
+    ..cubicTo(95, y0 + 34 + alto, 55, y0 + 10 + alto, 20, y0 + 40 + alto)
+    ..close();
+  c.drawPath(franja(-320, 40), Paint()..color = p.tono(0xffcf20, 1.05));
+  c.drawPath(franja(-280, 44), Paint()..color = p.tono(0x1c3fa8));
+  c.drawPath(franja(-236, 40), Paint()..color = p.tono(0xd8202c, .9));
+  for (var k = 0; k < 8; k++) {
+    final a = pi * (.15 + .7 * k / 7);
+    final o = Offset(82 - cos(a) * 30, -246 - sin(a) * 18 + sin(k * .9) * 4);
+    c.drawPath(
+      Path()..addPolygon([for (var q = 0; q < 10; q++) o + Offset(sin(q * pi / 5), -cos(q * pi / 5)) * (q.isEven ? 4.6 : 2)], true),
+      Paint()..color = p.tono(0xffffff),
+    );
+  }
+  // Jinete con la espada en alto, dibujado en líneas claras.
+  final linea = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.2
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..color = p.tono(0xfff0e8).withValues(alpha: .85);
+  c.drawPath(
+    Path()
+      // Caballo encabritado.
+      ..moveTo(52, -330)
+      ..quadraticBezierTo(60, -352, 82, -352)
+      ..quadraticBezierTo(98, -356, 104, -376)
+      ..lineTo(112, -372)
+      ..quadraticBezierTo(108, -356, 100, -346)
+      ..moveTo(60, -342)
+      ..lineTo(54, -322)
+      ..moveTo(92, -350)
+      ..lineTo(104, -334)
+      ..moveTo(52, -332)
+      ..quadraticBezierTo(42, -334, 40, -322)
+      // Jinete y espada.
+      ..moveTo(78, -354)
+      ..lineTo(80, -376)
+      ..moveTo(80, -376)
+      ..lineTo(96, -398)
+      ..moveTo(80, -368)
+      ..lineTo(66, -362),
+    linea,
+  );
+  c.drawCircle(const Offset(79, -382), 4.5, linea);
+  // Emblema: el arco del monumento y el 200.
+  final arco = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.4
+    ..color = p.tono(0xf4f4f0);
+  c.drawPath(
+    Path()
+      ..moveTo(52, -122)
+      ..lineTo(52, -158)
+      ..quadraticBezierTo(81, -190, 110, -158)
+      ..lineTo(110, -122)
+      ..moveTo(64, -122)
+      ..lineTo(64, -152)
+      ..quadraticBezierTo(81, -172, 98, -152)
+      ..lineTo(98, -122)
+      ..moveTo(46, -158)
+      ..lineTo(116, -158),
+    arco,
+  );
+  for (final x in [56.0, 70.0, 92.0, 106.0]) {
+    c.drawLine(Offset(x, -186 + (x - 81).abs() * .5), Offset(x, -176 + (x - 81).abs() * .5), arco);
+  }
+  _texto(p, '200', 81, -106, 38, col: 0x2c5cc8, espacio: -1);
+  _texto(p, '200', 80, -107.5, 38, col: 0xffffff, espacio: -1);
+  _texto(p, 'BATALLA DE', 81, -80, 11, espacio: .5);
+  _texto(p, 'CARABOBO', 81, -66, 13, espacio: .5);
+  c.restore();
+  // Caja de arriba: azul, con franja tricolor y la bienvenida.
+  p.caja(12, -484, 146, 76, 0x1c3a8a, vert: true, a: 1.2, z: .8, rad: 3);
+  p.caja(12, -490, 146, 8, 0xffcf20, rad: 2);
+  p.caja(12, -484, 146, 4, 0xd8202c);
+  p.caja(16, -412, 138, 6, 0x10204c);
+  _texto(p, 'Bienvenidos a', 85, -460, 15);
+  _texto(p, 'LA GUAIRA', 85, -434, 25, espacio: .5);
 }

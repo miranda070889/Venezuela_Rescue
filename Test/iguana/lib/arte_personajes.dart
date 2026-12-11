@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
 import 'arte_bici.dart' show pedalEn;
+import 'arte_nina.dart';
 import 'poderes.dart';
 
 /// Miembro redondeado (brazo, pierna): cápsula con volumen.
@@ -33,8 +34,9 @@ void dibujarHeroe(Pincel p,
   // En bicicleta agacharse es inclinarse sobre el manubrio.
   final inclina = pedal == null ? 0.0 : agache;
   if (pedal != null) agache = 0;
-  const piel = 0xffdcc0, pelo = 0x8a5428;
+  const piel = 0xffdcc0;
   final a = atuendo ?? Atuendo();
+  final pelo = a.nina ? rubio : 0x8a5428;
   final c = p.c;
   c.save();
   final rebote = suelo ? -(sin(fase * 2)).abs() * 5 * correr + sin(t * 2.4) * 1.2 * (1 - correr) : 0.0;
@@ -92,6 +94,10 @@ void dibujarHeroe(Pincel p,
     if (a.bota) miembro(p, ro + d * 9, pie, 9.2, 8.6, sombra(a.zapato));
     final an = muslo + rod;
     Offset q(double x, double y) => pie + Offset(cos(an) * x + sin(an) * y, -sin(an) * x + cos(an) * y);
+    if (a.baleta && !a.bota) {
+      dibujarBaleta(p, q, sombra(a.zapato));
+      return;
+    }
     // Zapato deportivo, con punta y suela blancas; las botas las llevan oscuras.
     miembro(p, q(-2, 1), q(11, 3), 8, 6.5, sombra(a.zapato));
     p.bola(q(15, 4).dx, q(15, 4).dy, 5, 5, a.bota ? sombra(a.zapato) : 0xf4f2ee);
@@ -110,6 +116,8 @@ void dibujarHeroe(Pincel p,
 
   c.save();
   tronco();
+  // La melena va detrás de la mochila y la bufanda.
+  if (a.nina) dibujarMelena(p, correr: correr, t: t);
   dibujarEspalda(p, a, correr: correr, t: t);
 
   // Brazo de atrás.
@@ -118,6 +126,8 @@ void dibujarHeroe(Pincel p,
   final codoA = pedal == null ? _pol(hombro, -br, 16) : const Offset(6, -70), manoA = pedal == null ? _pol(codoA, -br + .7, 14) : const Offset(19, -66);
   final manga = a.tela, gorda = a.mangaAncha ? 3.0 : 0.0, funda = a.mangaLarga ? 1.2 : 0.0;
   miembro(p, hombro, codoA, 7 + gorda, 6 + gorda, Pincelito.oscuro(manga, .7));
+  // La chama lleva manga corta abombada.
+  if (a.nina && !a.mangaLarga) p.bola(hombro.dx, hombro.dy + 3, 7.6, 7, Pincelito.oscuro(manga, .7));
   miembro(p, codoA, manoA, 5 + funda + gorda, 4.6 + funda + gorda, a.mangaLarga ? Pincelito.oscuro(manga, .7) : 0xe8bc9c);
   p.bola(manoA.dx, manoA.dy, 6, 6, piel);
 
@@ -129,13 +139,18 @@ void dibujarHeroe(Pincel p,
 
   dibujarFalda(p, a, fase: fase, correr: correr, agache: agache);
   dibujarTorso(p, a);
+  // Con vestido o blusa, la falda va por encima: la blusa queda metida en la falda.
+  if (faldaEncima(a)) dibujarFaldaNina(p, a, fase: fase, correr: correr, agache: agache);
   dibujarCorreas(p, a);
+  dibujarCollar(p, a);
   // Nudo de la bufanda.
   if (a.bufanda != null) miembro(p, const Offset(-7, -90), const Offset(14, -89), 6, 5.5, a.bufanda!);
 
   // Cabeza grande de niño.
-  for (final (x, y) in const [(-18.0, -112.0), (-19.0, -104.0), (-14.0, -98.0)]) {
-    p.poli([Offset(x - 6, y + 5), Offset(x + 4, y - 9), Offset(x + 12, y + 3)], pelo);
+  if (!a.nina) {
+    for (final (x, y) in const [(-18.0, -112.0), (-19.0, -104.0), (-14.0, -98.0)]) {
+      p.poli([Offset(x - 6, y + 5), Offset(x + 4, y - 9), Offset(x + 12, y + 3)], pelo);
+    }
   }
   // Sombra suave, para que la cara se vea clara.
   c.drawOval(
@@ -152,8 +167,12 @@ void dibujarHeroe(Pincel p,
       ..close(),
     pelo,
   );
-  p.bola(-4, -110, 5.5, 6.5, 0xf6c4a4);
-  p.linea(const Offset(-5, -112), const Offset(-4, -108), 1.6, p.tono(0xd89878));
+  if (a.nina) {
+    dibujarMechonLado(p);
+  } else {
+    p.bola(-4, -110, 5.5, 6.5, 0xf6c4a4);
+    p.linea(const Offset(-5, -112), const Offset(-4, -108), 1.6, p.tono(0xd89878));
+  }
   // Ojos grandes.
   final parpadea = t % 3.4 > 3.28;
   for (final (x, r) in const [(13.0, 6.6), (24.5, 5.4)]) {
@@ -162,18 +181,24 @@ void dibujarHeroe(Pincel p,
       continue;
     }
     c.drawOval(Rect.fromCenter(center: Offset(x, -112), width: r * 1.75, height: r * 2.4), Paint()..color = const Color(0xffffffff));
-    c.drawOval(Rect.fromCenter(center: Offset(x + 1.6, -111), width: r * 1.15, height: r * 1.7), Paint()..color = const Color(0xff2c84d8));
+    c.drawOval(Rect.fromCenter(center: Offset(x + 1.6, -111), width: r * 1.15, height: r * 1.7), Paint()..color = Color(a.nina ? 0xff2fa457 : 0xff2c84d8));
     c.drawOval(Rect.fromCenter(center: Offset(x + 2, -111), width: r * .66, height: r * 1.1), Paint()..color = const Color(0xff10203c));
     c.drawCircle(Offset(x + 3, -114), r * .27, Paint()..color = const Color(0xffffffff));
   }
-  p.linea(const Offset(7, -121), const Offset(17, -121.5), 2.6, p.tono(pelo, .8));
-  p.linea(const Offset(22, -121), const Offset(28, -119), 2.4, p.tono(pelo, .8));
+  if (a.nina && !parpadea) dibujarPestanas(p);
+  final ceja = a.nina ? rubioOscuro : pelo;
+  p.linea(const Offset(7, -121), const Offset(17, -121.5), 2.6, p.tono(ceja, .8));
+  p.linea(const Offset(22, -121), const Offset(28, -119), 2.4, p.tono(ceja, .8));
   // Cachetes, nariz, pecas y sonrisa.
-  c.drawOval(const Rect.fromLTWH(3, -104, 10, 6), Paint()..color = const Color(0x55ff6a5a));
-  c.drawOval(const Rect.fromLTWH(22, -104, 7, 5), Paint()..color = const Color(0x55ff6a5a));
+  if (!a.nina) {
+    c.drawOval(const Rect.fromLTWH(3, -104, 10, 6), Paint()..color = const Color(0x55ff6a5a));
+    c.drawOval(const Rect.fromLTWH(22, -104, 7, 5), Paint()..color = const Color(0x55ff6a5a));
+  }
   p.bola(29, -106, 3.6, 3.2, 0xffcdb0);
-  for (final o in const [Offset(6, -104), Offset(10, -105), Offset(9, -101.5)]) {
-    c.drawCircle(o, .9, Paint()..color = const Color(0x99b86a40));
+  if (!a.nina) {
+    for (final o in const [Offset(6, -104), Offset(10, -105), Offset(9, -101.5)]) {
+      c.drawCircle(o, .9, Paint()..color = const Color(0x99b86a40));
+    }
   }
   final sonrisa = Path()
     ..moveTo(12, -99.5)
@@ -182,8 +207,9 @@ void dibujarHeroe(Pincel p,
     ..close();
   c.drawPath(sonrisa, Paint()..color = const Color(0xff8a2a2a));
   p.linea(const Offset(14, -99), const Offset(24, -99.6), 1.8, const Color(0xffffffff));
-  // Mechones que se salen de la gorra.
-  for (final pts in const [
+  // Mechones que se salen de la gorra; la niña lleva flequillo.
+  if (a.nina) dibujarFlequillo(p);
+  for (final pts in a.nina ? const <List<Offset>>[] : const [
     [Offset(2, -128), Offset(6, -117), Offset(13, -128)],
     [Offset(10, -128), Offset(16, -119), Offset(21, -128)],
     [Offset(18, -128), Offset(26, -121), Offset(28, -128)],
@@ -198,6 +224,7 @@ void dibujarHeroe(Pincel p,
   c.translate(h2.dx, h2.dy);
   c.rotate(apunta - fogonazo * .8);
   miembro(p, Offset.zero, const Offset(16, 12), 7.5 + gorda, 6.8 + gorda, manga);
+  if (a.nina && !a.mangaLarga) p.bola(6, 5, 7.6, 7, manga);
   miembro(p, const Offset(16, 12), const Offset(30, 15), 5 + funda + gorda, 4.8 + funda + gorda, a.mangaLarga ? manga : piel);
   if (a.hombrera != null) {
     for (final (x, y) in const [(9.0, 8.0), (4.0, 3.0), (-1.0, -2.0)]) {

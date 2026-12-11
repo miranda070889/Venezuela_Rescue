@@ -125,14 +125,14 @@ void main() {
   });
 
   test('un novato también lo termina', () {
-    final (m, _) = partida(novato: true, vidas: 10);
+    final (m, _) = partida(novato: true, vidas: 7);
     expect(m.gano, isTrue);
   });
 
   test('tiembla cada 15 segundos, la tierra se raja y a los 2 se abre un hoyo', () {
     // Un lugar despejado, donde sí cabe un hoyo.
     late Mundo m;
-    for (final x in const <double>[1200, 12000, 13700, 18000]) {
+    for (final x in const <double>[1200, 12000, 13700, 16200]) {
       m = solo(x)..sismoT = sismoCada - .01;
       pasos(m, 2);
       if (m.derrumbes.isNotEmpty) break;
@@ -279,6 +279,71 @@ void main() {
     t.entrada.luz = true;
     pasos(t, 40);
     expect(t.iguanas.any((i) => i.tipo == Tipo.raton && i.viva), isFalse, reason: 'disparando de frente también');
+  });
+
+  test('el zamuro de arriba persigue sin trabarse, y también arroja ladrillos de lejos', () {
+    final m = Mundo(nivel: nivel4)
+      ..x = nivel4.zamuros[1]
+      ..vidas = 99
+      ..sismoT = -999;
+    final alto = m.iguanas.firstWhere((i) => i.tipo == Tipo.zamuro && i.alta && (i.x0 - nivel4.zamuros[1]).abs() < 400);
+    // El jugador se queda más allá de donde el zamuro puede seguirlo.
+    var giros = 0, dir = alto.dir, lejos = 0;
+    for (var k = 0; k < 60 * 12; k++) {
+      m
+        ..corazones = 3
+        ..x = alto.x0 + 600
+        ..y = 0;
+      pasos(m, 1);
+      if (alto.dir != dir) giros++;
+      dir = alto.dir;
+      if (m.proyectiles.any((p) => p.tipo == TipoProy.ladrillo && p.vx.abs() > 150)) lejos++;
+    }
+    expect(giros, lessThan(4), reason: 'no va y viene en el mismo sitio');
+    expect((alto.x - (alto.x0 + 520)).abs(), lessThan(30), reason: 'espera en su límite');
+    expect(lejos, greaterThan(0), reason: 'arroja ladrillos en arco');
+  });
+
+  test('el ratón recorre un buen tramo y salta hacia el jugador si está arriba', () {
+    final m = solo(2300)..vidas = 99;
+    final r = Iguana(Tipo.raton, 3300, 0);
+    m.iguanas.add(r);
+    var minX = r.x, maxX = r.x;
+    for (var k = 0; k < 60 * 12; k++) {
+      m.x = 2300;
+      pasos(m, 1);
+      minX = min(minX, r.x);
+      maxX = max(maxX, r.x);
+    }
+    expect(maxX - minX, greaterThan(600), reason: 'no se queda en un sitio');
+
+    // El jugador en una losa, el ratón abajo: brinca hacia él.
+    final l = nivel4.plataformas.firstWhere((p) => p.tipo == 'losa');
+    final s = solo(l.x + l.w / 2)
+      ..y = l.y
+      ..vidas = 99;
+    final q = Iguana(Tipo.raton, l.x + l.w / 2 + 160, 0)..reloj = 0;
+    s.iguanas.add(q);
+    var arriba = 0.0;
+    for (var k = 0; k < 60 * 3; k++) {
+      s.y = l.y;
+      s.vy = 0;
+      pasos(s, 1);
+      arriba = min(arriba, q.y);
+    }
+    expect(arriba, lessThan(l.y + 20), reason: 'llega a la altura de la losa');
+  });
+
+  test('en cada sismo caen tres rocas, alrededor de donde va el jugador', () {
+    var cerca = 0;
+    for (var k = 0; k < 20; k++) {
+      final m = solo(1200)..sismoT = sismoCada - .01;
+      pasos(m, 2);
+      final rocas = m.proyectiles.where((p) => p.tipo == TipoProy.roca).toList();
+      expect(rocas, hasLength(3));
+      if (rocas.any((p) => (p.x - m.x).abs() < 130)) cerca++;
+    }
+    expect(cerca, greaterThan(15), reason: 'casi siempre una cae justo donde está');
   });
 
   test('la rata usa todos sus ataques; tras pisar fuerte tiembla y queda cansada', () {

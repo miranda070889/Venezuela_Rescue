@@ -12,6 +12,7 @@ import 'arte_atuendo.dart' show coloresElemento;
 import 'catalogo.dart';
 import 'mundo.dart';
 import 'pantalla_menu.dart';
+import 'pantalla_perfil.dart';
 import 'pantalla_tienda.dart';
 import 'pintor.dart';
 import 'progreso.dart';
@@ -45,6 +46,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     sonido.ponerMusica(progreso.musica);
     unawaited(sonido.cargar());
     overlays.add('menu');
+    // La primera vez: crear el personaje (chamo o chama, y su nombre).
+    if (!progreso.conPerfil) overlays.add('perfil');
   }
 
   void empezar([Nivel? n]) {
@@ -55,7 +58,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       poder: poderDe(progreso.puesto[Ranura.poder]),
       mangosPrevios: progreso.mangos,
     );
-    pintor.atuendo = vestir(progreso.puesto);
+    pintor.atuendo = vestir(progreso.puesto, nina: progreso.nina);
     _cobrados = _mangosCobrados = 0;
     _premiado = false;
     _fin = false;
@@ -81,7 +84,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     foco.requestFocus();
   }
 
-  bool get _enMenus => ['menu', 'mundos', 'tienda'].any(overlays.isActive);
+  bool get _enMenus => ['menu', 'mundos', 'tienda', 'perfil'].any(overlays.isActive);
 
   void irAlMenu() {
     jugando = false;
@@ -166,9 +169,9 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   KeyEventResult onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
     bool k(List<LogicalKeyboardKey> l) => l.any(keysPressed.contains);
     final abajo = event is KeyDownEvent;
-    for (final p in ['tienda', 'mundos']) {
+    for (final p in ['perfil', 'tienda', 'mundos']) {
       if (!overlays.isActive(p)) continue;
-      if (abajo && event.logicalKey == LogicalKeyboardKey.escape) cerrar(p);
+      if (abajo && event.logicalKey == LogicalKeyboardKey.escape && (p != 'perfil' || progreso.conPerfil)) cerrar(p);
       return KeyEventResult.ignored; // Estas pantallas usan el teclado normal.
     }
     if (abajo && event.logicalKey == LogicalKeyboardKey.escape) pausar();
@@ -216,6 +219,7 @@ class _AplicacionState extends State<Aplicacion> {
             'menu': (_, j) => PantallaMenu(j),
             'mundos': (_, j) => PantallaMundos(j),
             'tienda': (_, j) => PantallaTienda(j),
+            'perfil': (_, j) => PantallaPerfil(j),
             'controles': (_, j) => _Controles(j),
             'pausa': (_, j) => StatefulBuilder(
               builder: (_, pinta) => _Cartel(

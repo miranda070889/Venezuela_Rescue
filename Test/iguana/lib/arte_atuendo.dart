@@ -2,12 +2,53 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'arte_base.dart';
+import 'arte_nina.dart';
 import 'arte_personajes.dart';
 import 'poderes.dart';
 
 /// Cómo va vestido el héroe. Sin cambios es su ropa de siempre; cada artículo de la
 /// tienda modifica una parte (ver catalogo.dart).
 class Atuendo {
+  Atuendo();
+
+  /// La ropa de siempre de la niña: vestido rosado, lazo y baletas.
+  Atuendo.nina()
+    : nina = true,
+      torso = 'vestido',
+      tela = 0xff7ab4,
+      adorno = 0xffffff,
+      cinto = 0xffffff,
+      pantalon = 0xf4cfae,
+      corte = 'piel',
+      falda = 0xff7ab4,
+      faldaCorte = 'vuelo',
+      zapato = 0xff4a8a,
+      baleta = true,
+      cabeza = 'lazo',
+      cabezaCol = 0xff3a86,
+      cabezaCol2 = 0xffffff,
+      bufanda = null;
+
+  /// Es la niña: cabello largo amarillo y su propia ropa.
+  bool nina = false;
+
+  /// Color de la falda (o de la parte de abajo del vestido); null = sin falda.
+  int? falda;
+
+  /// Ruedo de la falda (y cuadros).
+  int ruedo = 0xffffff;
+
+  /// Falda: vuelo, pliegues, cuadros, jean, flores, tricolor, tutu o princesa.
+  String faldaCorte = 'vuelo';
+
+  /// Collar (perlas o corazon); null = sin collar.
+  int? collar;
+  String collarTipo = 'perlas';
+  int collarDije = 0xff3a6a;
+
+  /// Zapato bajo de niña.
+  bool baleta = false;
+
   /// Torso: sueter, camisa, policia, bombero, electricista, doctor, estudiante, bata, samurai o armadura.
   String torso = 'sueter';
 
@@ -137,6 +178,7 @@ final _silueta = Path()
 void dibujarTorso(Pincel p, Atuendo a) {
   final c = p.c;
   miembro(p, const Offset(0, -55), const Offset(2, -80), 13, 15.5, a.tela);
+  if (a.nina) miembro(p, const Offset(-2, -88), const Offset(8, -89), 9, 9, a.tela);
   if (a.torso == 'sueter') {
     // Franela con el relámpago y suéter abierto.
     p.camino(
@@ -239,6 +281,19 @@ void dibujarTorso(Pincel p, Atuendo a) {
       p.linea(const Offset(4, -95), const Offset(11, -74), 3.4, p.tono(a.adorno));
       p.linea(const Offset(17, -95), const Offset(9, -66), 3.4, p.tono(a.adorno));
       _nube(p, const Offset(-4, -66), .62, a);
+    case 'vestido':
+      // Cuello redondo blanco (el lacito va en la pretina de la falda).
+      for (final x in [-3.0, 11.0]) {
+        p.bola(x, -92, 7, 4.2, a.adorno);
+      }
+    case 'camisa' when a.nina:
+      // Blusa: cuello redondo y botoncitos.
+      for (final x in [-3.0, 11.0]) {
+        p.bola(x, -92, 6.5, 4, aclarar(a.adorno == a.tela ? 0xffffff : a.adorno, .2));
+      }
+      for (final y in [-82.0, -72.0]) {
+        p.bola(6, y, 1.8, 1.8, 0xffffff);
+      }
     case 'samurai':
       for (var y = -86.0; y < -48; y += 8) {
         p.linea(Offset(-16, y), Offset(20, y), 2, oscuro);
@@ -271,6 +326,8 @@ void dibujarTorso(Pincel p, Atuendo a) {
 }
 
 void _cinto(Pincel p, Atuendo a) {
+  // Con falda encima, la pretina de la falda hace de cinto.
+  if (faldaEncima(a)) return;
   p.caja(-13, -50, 27, 6, a.cinto, vert: true, rad: 3);
   if (a.torso == 'policia' || a.torso == 'bombero' || a.torso == 'armadura') p.caja(5, -51, 8, 8, 0xffd24a, rad: 2);
 }
@@ -289,6 +346,7 @@ void _nube(Pincel p, Offset o, double e, Atuendo a) {
 
 /// Falda de la bata, del doctor, del samurái o del caballero. Va sobre las piernas.
 void dibujarFalda(Pincel p, Atuendo a, {required double fase, required double correr, required double agache}) {
+  if (!faldaEncima(a)) dibujarFaldaNina(p, a, fase: fase, correr: correr, agache: agache);
   final base = switch (a.torso) { 'bata' => 44.0, 'doctor' => 28.0, 'samurai' => 24.0, 'armadura' => 14.0, _ => 0.0 };
   if (base == 0) return;
   final c = p.c, vuelo = sin(fase * 2) * 4 * correr, largo = base * (1 - .45 * agache), bajo = -54 + largo;
@@ -327,7 +385,7 @@ void dibujarFalda(Pincel p, Atuendo a, {required double fase, required double co
 
 /// Correas y bolso tejido, sobre el torso.
 void dibujarCorreas(Pincel p, Atuendo a) {
-  if (a.bolso.isEmpty) return;
+  if (a.bolso.isEmpty || dibujarCartera(p, a)) return;
   final c = p.c;
   if (a.bolso != 'tejido') {
     c.drawPath(
@@ -385,6 +443,7 @@ void _domo(Pincel p, int col) => p.c.drawPath(
 );
 
 void dibujarSombrero(Pincel p, Atuendo a, double t) {
+  if (sombreroNina(p, a, t)) return;
   final c = p.c, k1 = a.cabezaCol, k2 = a.cabezaCol2;
   switch (a.cabeza) {
     case 'gorra':

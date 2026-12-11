@@ -10,7 +10,7 @@ enum Seccion { ropa, accesorios, power }
 enum Ranura { traje, camisa, pantalon, cabeza, cuello, bolso, pies, poder }
 
 class Articulo {
-  Articulo(this.id, this.nombre, this.grupo, this.ranura, this.precio, this.vestir, {this.premium = false}) : poder = null;
+  Articulo(this.id, this.nombre, this.grupo, this.ranura, this.precio, this.vestir, {this.premium = false, this.sexo = 'm'}) : poder = null;
   Articulo.poder(Poder p)
     : id = p.id,
       nombre = p.nombre,
@@ -19,6 +19,7 @@ class Articulo {
       precio = p.precio,
       premium = p.premium,
       vestir = ((a) => a.elemento = p.elemento),
+      sexo = '',
       poder = p;
   final String id, nombre, grupo;
   final Ranura ranura;
@@ -30,6 +31,12 @@ class Articulo {
   final bool premium;
   final void Function(Atuendo) vestir;
   final Poder? poder;
+
+  /// De quién es: 'm' niño, 'f' niña, '' de los dos (los poderes).
+  final String sexo;
+
+  /// Lo puede usar el personaje: el niño no usa cosas de niña, ni la niña de niño.
+  bool para(bool nina) => sexo.isEmpty || sexo == (nina ? 'f' : 'm');
 
   Seccion get seccion => switch (ranura) {
     Ranura.traje || Ranura.camisa || Ranura.pantalon => Seccion.ropa,
@@ -125,6 +132,95 @@ Articulo _armadura(String id, String n, int precio, int tela, int adorno, int ca
   premium: true,
 );
 
+// ---------------------------------------------------------------- Niña
+
+const _piel = 0xf4cfae;
+
+Articulo _vestido(String id, String n, int precio, int tela, int adorno, String corte, {bool premium = false, String? cabeza, int k1 = 0, int k2 = 0}) => Articulo(
+  id, n, 'Vestidos', Ranura.traje, precio,
+  (a) {
+    a
+      ..torso = 'vestido'
+      ..tela = tela
+      ..adorno = adorno
+      ..cinto = adorno
+      ..ruedo = adorno
+      ..falda = tela
+      ..faldaCorte = corte;
+    if (cabeza != null) _cabeza(a, cabeza, k1, k2);
+  },
+  premium: premium,
+  sexo: 'f',
+);
+
+/// Uniforme de niña: como el del niño, pero con falda.
+Articulo _uniformeF(String id, String n, int precio, void Function(Atuendo) base, int falda, {String corte = 'pliegues', bool botas = false}) => Articulo(
+  id, n, 'Uniformes', Ranura.traje, precio,
+  (a) {
+    base(a);
+    a
+      ..falda = falda
+      ..faldaCorte = corte
+      ..ruedo = Pincelito.oscuro(falda, .7)
+      ..pantalon = _piel
+      ..corte = 'piel'
+      ..bota = botas
+      ..baleta = !botas;
+  },
+  sexo: 'f',
+);
+
+Articulo _blusa(String id, String n, int precio, int tela, int adorno, String estampa) => Articulo(
+  id, n, 'Blusas', Ranura.camisa, precio,
+  (a) => a
+    ..torso = 'camisa'
+    ..estampa = estampa
+    ..tela = tela
+    ..adorno = adorno,
+  sexo: 'f',
+);
+
+Articulo _falda(String id, String n, int precio, int col, String corte, int ruedo) => Articulo(
+  id, n, 'Faldas', Ranura.pantalon, precio,
+  (a) => a
+    ..falda = col
+    ..faldaCorte = corte
+    ..ruedo = ruedo,
+  sexo: 'f',
+);
+
+Articulo _adorno(String id, String n, String grupo, int precio, String tipo, int k1, int k2, {bool premium = false}) =>
+    Articulo(id, n, grupo, Ranura.cabeza, precio, (a) => _cabeza(a, tipo, k1, k2), premium: premium, sexo: 'f');
+
+Articulo _cartera(String id, String n, int precio, String tipo, int col, {bool premium = false}) => Articulo(
+  id, n, 'Carteras', Ranura.bolso, precio,
+  (a) => a
+    ..bolso = tipo
+    ..bolsoCol = col,
+  premium: premium,
+  sexo: 'f',
+);
+
+Articulo _collar(String id, String n, int precio, String tipo, int col, [int dije = 0xff3a6a]) => Articulo(
+  id, n, 'Collares y bufandas', Ranura.cuello, precio,
+  (a) => a
+    ..bufanda = null
+    ..collar = col
+    ..collarTipo = tipo
+    ..collarDije = dije,
+  sexo: 'f',
+);
+
+Articulo _zapatoF(String id, String n, int precio, int col, bool bota, {bool premium = false}) => Articulo(
+  id, n, 'Zapatos y botas', Ranura.pies, precio,
+  (a) => a
+    ..zapato = col
+    ..bota = bota
+    ..baleta = !bota,
+  premium: premium,
+  sexo: 'f',
+);
+
 final catalogo = <Articulo>[
   // ---------------- Ropa
   Articulo('original', 'Ropa original', 'Clásico', Ranura.traje, 0, (_) {}),
@@ -192,6 +288,76 @@ final catalogo = <Articulo>[
   _bufanda('buf_dorada', 'Bufanda amarilla', 8, 0xffc820, 0xd89a10),
   _bufanda('buf_tricolor', 'Bufanda tricolor', 15, 0xffcf20, 0x1c3fa8),
 
+  // ---------------- Ropa de niña
+  Articulo('original_f', 'Vestido rosado', 'Clásico', Ranura.traje, 0, (_) {}, sexo: 'f'),
+  _vestido('ves_amarillo', 'Vestido amarillo', 25, 0xffc830, 0xffffff, 'vuelo'),
+  _vestido('ves_flores', 'Vestido de flores', 30, 0x38b8a8, 0xff7ab4, 'flores'),
+  _vestido('ves_tricolor', 'Vestido tricolor', 35, 0xffcf20, 0xffffff, 'tricolor'),
+  _vestido('ves_vinotinto', 'Vestido vinotinto', 30, 0x8a1538, 0xffd24a, 'pliegues'),
+  _vestido('ves_bailarina', 'Bailarina', 60, 0xffa8d0, 0xffffff, 'tutu', cabeza: 'cintillo', k1: 0xff5a9a, k2: 0xffffff),
+  _vestido('ves_princesa', 'Princesa', 150, 0xb070ff, 0xfff0a0, 'princesa', premium: true, cabeza: 'corona', k1: 0xffc830, k2: 0xff3a7a),
+  _vestido('ves_hada', 'Hada azul', 140, 0x58b8f0, 0xffffff, 'princesa', premium: true, cabeza: 'corona', k1: 0xd8dde8, k2: 0x58c8ff),
+  _uniformeF('policia_f', 'Policía', 45, (a) => _cabeza(_traje(a, 'policia', 0x2c4a80, 0xffd24a, _piel), 'policia', 0x24406e), 0x1c2c50, botas: true),
+  _uniformeF('bombera', 'Bombera', 50, (a) => _cabeza(_traje(a, 'bombero', 0xc8962e, 0xd8e020, _piel), 'bombero', 0xd8281e), 0xb8862a, botas: true),
+  _uniformeF(
+    'doctora', 'Doctora', 45,
+    (a) => _cabeza(_traje(a, 'doctor', 0xf4f6fa, 0x58c0c8, _piel, cinto: 0xe0e6ee)..zapato = 0xf0f2f6, 'cirujano', 0x58c0c8, 0x8ce0e0),
+    0x48a8b0,
+    corte: 'vuelo',
+  ),
+  _uniformeF(
+    'estudiante_f', 'Estudiante', 30,
+    (a) => _cabeza(
+      _traje(a, 'estudiante', 0xf6f8fc, 0xffffff, _piel)
+        ..mangaLarga = false
+        ..zapato = 0x22242c
+        ..bolso = 'morral'
+        ..bolsoCol = 0xff5a9a,
+      'lazo', 0x24345c, 0xffffff,
+    ),
+    0x24345c,
+  ),
+  _blusa('blu_rosa', 'Blusa rosada', 15, 0xff8ac0, 0xffffff, ''),
+  _blusa('blu_flores', 'Blusa de flores', 20, 0xfff4f8, 0xff5a9a, 'flores'),
+  _blusa('blu_rayas', 'Blusa marinera', 15, 0xf4f4f0, 0xff5a7a, 'rayas'),
+  _blusa('blu_tricolor', 'Blusa tricolor', 25, 0xffcf20, 0xffffff, 'tricolor'),
+  _falda('fal_jean', 'Falda de jean', 12, 0x4a72c0, 'jean', 0x3a5aa0),
+  _falda('fal_roja', 'Falda roja', 12, 0xd8283a, 'pliegues', 0xffffff),
+  _falda('fal_cuadros', 'Falda de cuadros', 15, 0x2c58a8, 'cuadros', 0xffd24a),
+  _falda('fal_tutu', 'Tutú lila', 20, 0xc8a0ff, 'tutu', 0xffffff),
+
+  // ---------------- Accesorios de niña
+  _adorno('lazo_rojo', 'Lazo rojo', 'Lazos y cintillos', 10, 'lazo', 0xe0242c, 0xffffff),
+  _adorno('lazo_amarillo', 'Lazo amarillo', 'Lazos y cintillos', 10, 'lazo', 0xffc020, 0xffffff),
+  _adorno('lazo_azul', 'Lazo azul', 'Lazos y cintillos', 10, 'lazo', 0x2c70e0, 0xffffff),
+  _adorno('cintillo_rosa', 'Cintillo rosado', 'Lazos y cintillos', 12, 'cintillo', 0xff5a9a, 0xffffff),
+  _adorno('cintillo_azul', 'Cintillo azul', 'Lazos y cintillos', 12, 'cintillo', 0x3a8ae0, 0xffd24a),
+  _adorno('flor_roja', 'Flor de cayena', 'Lazos y cintillos', 15, 'flor', 0xe8283a, 0xffd24a),
+  _adorno('flor_lila', 'Flor lila', 'Lazos y cintillos', 15, 'flor', 0xb070ff, 0xffffff),
+  _adorno('pelo_suelto', 'Pelo suelto', 'Lazos y cintillos', 5, 'melena', 0, 0),
+  _adorno('pamela', 'Sombrero de playa', 'Coronas y sombreros', 30, 'pamela', 0xf4e2b0, 0xff5a9a),
+  _adorno('corona', 'Corona dorada', 'Coronas y sombreros', 110, 'corona', 0xffc830, 0xff3a7a, premium: true),
+  _adorno('corona_plata', 'Corona de plata', 'Coronas y sombreros', 100, 'corona', 0xd8dde8, 0x58c8ff, premium: true),
+  _cartera('car_rosa', 'Cartera rosada', 20, 'cartera', 0xff5a9a),
+  _cartera('car_roja', 'Cartera roja', 20, 'cartera', 0xd82838),
+  _cartera('car_corazon', 'Cartera corazón', 30, 'corazon', 0xff3a6a),
+  _cartera('car_dorada', 'Cartera dorada', 120, 'dorada', 0xe8b030, premium: true),
+  _cartera('mochila_rosa', 'Mochila rosada', 20, 'morral', 0xff7ab4),
+  _collar('col_perlas', 'Collar de perlas', 15, 'perlas', 0xfaf6ee),
+  _collar('col_corazon', 'Collar de corazón', 20, 'corazon', 0xffd24a),
+  Articulo(
+    'buf_rosa', 'Bufanda rosada', 'Collares y bufandas', Ranura.cuello, 8,
+    (a) => a
+      ..bufanda = 0xff7ab4
+      ..bufanda2 = 0xe0508a,
+    sexo: 'f',
+  ),
+  _zapatoF('bal_rojas', 'Baletas rojas', 10, 0xd8283a, false),
+  _zapatoF('bal_blancas', 'Baletas blancas', 10, 0xf4f2ee, false),
+  _zapatoF('bal_doradas', 'Baletas doradas', 90, 0xe8b030, false, premium: true),
+  _zapatoF('bot_blancas', 'Botas blancas', 18, 0xf4f2ee, true),
+  _zapatoF('bot_rosadas', 'Botas rosadas', 18, 0xff5a9a, true),
+
   // ---------------- Power
   for (final p in poderes) Articulo.poder(p),
 ];
@@ -220,10 +386,12 @@ bool llevaPuesto(Map<Ranura, String> puesto, Articulo a) {
   return !puesto.containsKey(a.ranura);
 }
 
-Atuendo vestir(Map<Ranura, String> puesto) {
-  final a = Atuendo();
+/// La ropa puesta sobre la de siempre del niño o de la niña. Lo que no es suyo se ignora.
+Atuendo vestir(Map<Ranura, String> puesto, {bool nina = false}) {
+  final a = nina ? Atuendo.nina() : Atuendo();
   for (final r in Ranura.values) {
-    articulo(puesto[r])?.vestir(a);
+    final art = articulo(puesto[r]);
+    if (art != null && art.para(nina)) art.vestir(a);
   }
   return a;
 }

@@ -25,11 +25,21 @@ const mejoras = [
   Mejora('corazon', 'Corazón extra', 'Tienes 4 corazones en vez de 3.', 20, Icons.favorite),
 ];
 
+/// Nombre del personaje: solo letras (y un espacio entre palabras), hasta 15.
+const largoNombre = 15;
+final _soloLetras = RegExp(r'^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+( [A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$');
+bool nombreValido(String n) => n.length <= largoNombre && _soloLetras.hasMatch(n);
+
 /// Lo que se conserva entre partidas. Si no se puede guardar, el juego sigue igual.
 class Progreso extends ChangeNotifier {
   int bombillos = 0, mangos = 0, xp = 0;
   bool musica = true;
   final compras = <String>{};
+
+  /// Perfil: nombre del personaje y si es niño ('m') o niña ('f'); vacío = aún no lo escoge.
+  String nombre = '', sexo = '';
+  bool get nina => sexo == 'f';
+  bool get conPerfil => nombre.isNotEmpty && sexo.isNotEmpty;
 
   /// Artículos de la tienda que ya son del jugador, y los que lleva puestos.
   final articulos = <String>{};
@@ -46,6 +56,8 @@ class Progreso extends ChangeNotifier {
       mangos = p.getInt('mangos') ?? 0;
       xp = p.getInt('xp') ?? 0;
       musica = p.getBool('musica') ?? true;
+      nombre = p.getString('nombre') ?? '';
+      sexo = p.getString('sexo') ?? '';
       compras.addAll(p.getStringList('compras') ?? const []);
       articulos.addAll(p.getStringList('articulos') ?? const []);
       // Antes el apagón era el mundo 1 y la inundación el 2; ahora la cueva va de primera.
@@ -57,7 +69,7 @@ class Progreso extends ChangeNotifier {
       }
       for (final id in p.getStringList('puesto') ?? const <String>[]) {
         final a = articulo(id);
-        if (a != null) puesto[a.ranura] = id;
+        if (a != null && a.para(nina)) puesto[a.ranura] = id;
       }
       // La vida extra ya no existe (siempre se empieza con 3): se devuelven sus bombillos.
       if (compras.remove('vida')) {
@@ -99,8 +111,25 @@ class Progreso extends ChangeNotifier {
 
   bool tiene(Articulo a) => a.precio == 0 || articulos.contains(a.id);
 
+  /// Guarda el perfil. Al cambiar de niño a niña (o al revés) se quita lo que no es suyo;
+  /// lo comprado sigue siendo del jugador. false = nombre o sexo no válidos.
+  bool guardarPerfil(String n, String s) {
+    final limpio = n.trim();
+    if (!nombreValido(limpio) || (s != 'm' && s != 'f')) return false;
+    nombre = limpio;
+    sexo = s;
+    puesto = {
+      for (final MapEntry(key: r, value: id) in puesto.entries)
+        if (articulo(id)?.para(nina) ?? false) r: id,
+    };
+    _guardar();
+    return true;
+  }
+
   /// Compra el artículo si hace falta y se lo pone. false = no alcanzan los mangos.
   bool adquirir(Articulo a, {bool gratis = false}) {
+    // El niño no usa cosas de niña, ni la niña de niño.
+    if (!a.para(nina)) return false;
     if (!tiene(a)) {
       if (!gratis) {
         if (mangos < a.precio) return false;
@@ -138,6 +167,8 @@ class Progreso extends ChangeNotifier {
       await _p?.setInt('mangos', mangos);
       await _p?.setInt('xp', xp);
       await _p?.setBool('musica', musica);
+      await _p?.setString('nombre', nombre);
+      await _p?.setString('sexo', sexo);
       await _p?.setStringList('compras', [...compras]);
       await _p?.setStringList('articulos', [...articulos]);
       await _p?.setStringList('puesto', [...puesto.values]);

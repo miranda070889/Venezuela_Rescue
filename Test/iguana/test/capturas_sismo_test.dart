@@ -4,6 +4,8 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iguana/arte_atuendo.dart';
+import 'package:iguana/catalogo.dart';
 import 'package:iguana/mundo.dart';
 import 'package:iguana/pintor.dart';
 
@@ -58,6 +60,7 @@ void main() {
       await foto('q4_subida', 4250, listos: 2);
       await foto('q5_cerro', 6050, y: -182, listos: 3);
       await foto('q6_bajada', 7800, y: -120, listos: 4);
+      await foto('q6_letrero', 7900, listos: 4);
       await foto('q7_puerto', 8600, listos: 5);
       await foto('q8_puerto', 10300, listos: 6);
       await foto('q9_playa', 12100, listos: 7, antes: caza);
@@ -85,6 +88,18 @@ void main() {
           ..estado = 'pisoton';
         m.grietas.add(Grieta(21960)..t = 1.5);
       });
+      // La niña en bicicleta, y un ratón que le salta.
+      pintor.atuendo = Atuendo.nina();
+      await foto('r8_nina', 2950, listos: 1, antes: (m) {
+        caza(m);
+        m.iguanas.add(Iguana(Tipo.raton, 3080, -120)
+          ..estado = 'salta'
+          ..dir = -1
+          ..vy = -200);
+      });
+      pintor.atuendo = vestir({Ranura.traje: 'ves_princesa', Ranura.bolso: 'car_dorada'}, nina: true);
+      await foto('r9_princesa', 12100, listos: 7, y: -182);
+      pintor.atuendo = Atuendo();
       await foto('mundo_sismo', 12120, listos: 7, hud: false, antes: (m) {
         caza(m);
         m.y = -182;

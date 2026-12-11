@@ -11,7 +11,9 @@ import 'package:iguana/catalogo.dart';
 import 'package:iguana/main.dart';
 import 'package:iguana/mundo.dart';
 import 'package:iguana/pantalla_menu.dart';
+import 'package:iguana/pantalla_perfil.dart';
 import 'package:iguana/pantalla_tienda.dart';
+import 'package:iguana/progreso.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -76,6 +78,8 @@ void main() {
   testWidgets('recorrido completo: menú, mundo, ganar, XP y desbloqueo', (t) async {
     SharedPreferences.setMockInitialValues({
       'mangos': 7,
+      'nombre': 'Pepe',
+      'sexo': 'm',
       'articulos': ['policia', 'fuego1'],
       'puesto': ['policia', 'fuego1'],
     });
@@ -201,7 +205,7 @@ void main() {
     await t.pump();
     expect(p.puesto, isEmpty);
     expect(p.tiene(articulo('policia')!), isTrue, reason: 'lo comprado se conserva');
-    for (final n in ['Accesorios', 'Power', 'Mejoras']) {
+    for (final n in ['Accesorios de chamo', 'Power', 'Mejoras']) {
       await t.tap(find.text(n), warnIfMissed: false);
       await t.pump(const Duration(milliseconds: 400));
       await t.pump(const Duration(milliseconds: 400));
@@ -209,12 +213,86 @@ void main() {
         await tocar(t, 'rayo3');
         await t.pump(const Duration(milliseconds: 250));
       }
-      await foto(t, 'm3_tienda_${n.toLowerCase()}');
+      await foto(t, 'm3_tienda_${n.split(' ').first.toLowerCase()}');
     }
     await montar(t, PantallaTienda(j), tam: const Size(640, 320));
     await montar(t, PantallaTienda(j), tam: const Size(400, 800));
     await montar(t, PantallaTienda(j), tam: const Size(1280, 720));
     await foto(t, 'm3_tienda_grande');
+  });
+
+  testWidgets('la primera vez se crea el perfil: niño o niña, y un nombre solo de letras', (t) async {
+    final j = JuegoIguanas();
+    final p = j.progreso;
+    await montar(t, PantallaPerfil(j), tam: const Size(800, 400));
+    await foto(t, 'm0_perfil');
+    final listo = find.byKey(const Key('guardar_perfil'));
+    expect(t.widget<ButtonStyleButton>(listo).onPressed, isNull, reason: 'sin nombre ni sexo no se puede');
+    // Ni números ni símbolos, y como mucho 15.
+    await t.enterText(find.byKey(const Key('nombre')), 'Ana123! María#');
+    await t.pump();
+    expect(find.text('Ana María'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('nombre')), 'Mariangelinasofi');
+    await t.pump();
+    expect(find.text('Mariangelinasof'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('nombre')), 'Ana María');
+    await t.pump();
+    await t.tap(find.byKey(const Key('sexo_f')));
+    await t.pump(const Duration(milliseconds: 300));
+    await foto(t, 'm0_perfil_nina');
+    await t.tap(listo);
+    await t.pump();
+    expect((p.nombre, p.sexo, p.nina), ('Ana María', 'f', true));
+    await montar(t, PantallaPerfil(j), tam: const Size(400, 800));
+    await foto(t, 'm0_perfil_alto');
+    await montar(t, PantallaMenu(j), tam: const Size(1280, 720));
+    expect(find.text('Ana María'), findsOneWidget, reason: 'el menú muestra el personaje y su nombre');
+    await foto(t, 'm1_menu_nina');
+  });
+
+  test('el nombre: solo letras y un espacio entre palabras, hasta 15', () {
+    for (final n in ['Ana', 'José', 'Ana María', 'Ñandú', 'Mariangelinasof']) {
+      expect(nombreValido(n), isTrue, reason: n);
+    }
+    for (final n in ['', ' Ana', 'Ana ', 'Ana  Luz', 'Ana1', 'R2D2', 'Ana!', 'Ana-Luz', 'Mariangelinasofi']) {
+      expect(nombreValido(n), isFalse, reason: n);
+    }
+  });
+
+  testWidgets('la niña solo ve y usa cosas de niña, y el niño solo de niño', (t) async {
+    final j = JuegoIguanas();
+    final p = j.progreso..mangos = 500;
+    expect(p.guardarPerfil('Ana', 'f'), isTrue);
+    expect(p.adquirir(articulo('policia')!), isFalse, reason: 'el uniforme de niño no es para ella');
+    expect(p.adquirir(articulo('ves_amarillo')!), isTrue);
+    expect(p.adquirir(articulo('car_rosa')!), isTrue);
+    expect(p.adquirir(articulo('fuego1')!), isTrue, reason: 'los poderes son de los dos');
+    expect(vestir(p.puesto, nina: true).falda, 0xffc830);
+    await montar(t, PantallaTienda(j), tam: const Size(1280, 720));
+    expect(find.byKey(const Key('art_ves_amarillo')), findsOneWidget);
+    expect(find.byKey(const Key('art_policia')), findsNothing);
+    expect(find.byKey(const Key('art_original')), findsNothing);
+    expect(find.text('Ropa de chama'), findsOneWidget);
+    await tocar(t, 'ves_princesa');
+    await t.pump(const Duration(milliseconds: 300));
+    await foto(t, 'm3_tienda_nina');
+    await t.tap(find.text('Accesorios de chama'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('art_car_dorada')), findsOneWidget);
+    expect(find.byKey(const Key('art_cas_vikingo')), findsNothing);
+    await foto(t, 'm3_tienda_nina_accesorios');
+    // Pasa a niño: se quita lo de niña, pero lo comprado sigue siendo suyo.
+    p.guardarPerfil('Ana', 'm');
+    expect(p.puesto.values, ['fuego1']);
+    expect(p.tiene(articulo('ves_amarillo')!), isTrue);
+    expect(vestir({Ranura.traje: 'ves_amarillo'}).falda, isNull, reason: 'aunque se lo pongan, al niño no se le ve');
+    for (final a in catalogo) {
+      expect(a.sexo, anyOf('m', 'f', ''));
+      if (a.seccion == Seccion.power) expect(a.sexo, '');
+    }
+    expect(catalogo.where((a) => a.sexo == 'f' && a.seccion == Seccion.ropa).length, greaterThan(15));
+    expect(catalogo.where((a) => a.sexo == 'f' && a.seccion == Seccion.accesorios).length, greaterThan(15));
   });
 
   testWidgets('truco: 5 segundos presionando Confirmar lo da gratis', (t) async {

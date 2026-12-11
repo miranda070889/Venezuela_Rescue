@@ -78,6 +78,7 @@ final piezas = <String, Pieza>{
   'campamento': const Pieza(900, 200, campamento, abajo: 8, fija: true),
   'hotel_roto': const Pieza(820, 560, hotelRoto, abajo: 8, fija: true),
   'acopio': const Pieza(260, 264, acopio, abajo: 4, fija: true),
+  'letrero_guaira': const Pieza(170, 500, letreroGuaira, abajo: 2, fija: true),
   'escombro': Pieza(140, 24, (p) => _corrida(p, escombro), abajo: 66, fija: true),
   'derrumbe': Pieza(140, 24, (p) => _corrida(p, derrumbeTierra), abajo: 66, fija: true),
   'contenedor': Pieza(170, 4, (p) => _corrida(p, contenedor), abajo: 64, fija: true),

@@ -192,7 +192,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
 
   Widget _vista() {
     final a = _sel;
-    final atuendo = vestir(a == null ? _p.puesto : ponerse(_p.puesto, a));
+    final atuendo = vestir(a == null ? _p.puesto : ponerse(_p.puesto, a), nina: _p.nina);
     final poder = a?.poder;
     if (poder != null) atuendo.elemento = poder.elemento;
     return Container(
@@ -212,7 +212,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
             ),
           ),
           Text(
-            a?.nombre ?? 'Tu personaje',
+            a?.nombre ?? (_p.nombre.isEmpty ? 'Tu personaje' : _p.nombre),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: crema),
           ),
@@ -302,7 +302,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                   child: RepaintBoundary(
                     child: CustomPaint(
                       size: Size.infinite,
-                      painter: a.poder != null ? _PintaPoder(a.poder!) : _PintaHeroe(vestir(a.precio == 0 ? const {} : {a.ranura: a.id}), _encuadre(a.ranura)),
+                      painter: a.poder != null ? _PintaPoder(a.poder!) : _PintaHeroe(vestir(a.precio == 0 ? const {} : {a.ranura: a.id}, nina: _p.nina), _encuadre(a.ranura)),
                     ),
                   ),
                 ),
@@ -342,7 +342,8 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
 
   Widget _articulos() {
     final s = Seccion.values[_seccion], grupos = <String, List<Articulo>>{};
-    for (final a in catalogo.where((a) => a.seccion == s)) {
+    // Solo lo del personaje escogido: ropa de niño o de niña.
+    for (final a in catalogo.where((a) => a.seccion == s && a.para(_p.nina))) {
       grupos.putIfAbsent(a.grupo, () => []).add(a);
     }
     return CustomScrollView(
@@ -435,9 +436,9 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                           child: ListView(
                             scrollDirection: Axis.horizontal,
                             children: [
-                              for (final (k, (i, n)) in const [
-                                (Icons.checkroom, 'Ropa'),
-                                (Icons.backpack, 'Accesorios'),
+                              for (final (k, (i, n)) in [
+                                (Icons.checkroom, _p.nina ? 'Ropa de chama' : 'Ropa de chamo'),
+                                (_p.nina ? Icons.shopping_bag : Icons.backpack, _p.nina ? 'Accesorios de chama' : 'Accesorios de chamo'),
                                 (Icons.bolt, 'Power'),
                                 (Icons.lightbulb, 'Mejoras'),
                               ].indexed)
