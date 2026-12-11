@@ -11,7 +11,7 @@ void pasos(Mundo m, int n) {
   }
 }
 
-Mundo enArena() => Mundo()
+Mundo enArena() => Mundo(nivel: nivel2)
   ..x = inicioJefe + 300
   ..enJefe = true
   ..vidas = 99
@@ -20,7 +20,7 @@ Mundo enArena() => Mundo()
 /// Un "jugador automático" recorre el nivel para comprobar que se puede ganar.
 void main() {
   test('el nivel se puede terminar', () {
-    final m = Mundo()..vidas = 99;
+    final m = Mundo(nivel: nivel2)..vidas = 99;
     var t = 0.0;
     while (t < 500 && !m.gano && !m.perdio) {
       final v = m.vidas, px = m.x;
@@ -37,8 +37,8 @@ void main() {
     expect(m.listos, m.postes.length);
   });
 
-  test('el mundo 2 se puede terminar', () {
-    final m = Mundo(nivel: nivel2)..vidas = 99;
+  test('el mundo 3 se puede terminar', () {
+    final m = Mundo(nivel: nivel3)..vidas = 99;
     var t = 0.0, alta = 0.0;
     while (t < 500 && !m.gano && !m.perdio) {
       final v = m.vidas, px = m.x, n = m.listos;
@@ -58,8 +58,23 @@ void main() {
     expect(m.listos, m.postes.length);
   });
 
-  test('mundo 2: la sardina solo hace daño saltando y quita media vida', () {
-    final m = Mundo(nivel: nivel2);
+  test('mundo 3: se alterna nublado y sol, sin cambios bruscos', () {
+    final m = Mundo(nivel: nivel3);
+    var antes = 0.0;
+    for (var t = 0.0; t < 120; t += dt) {
+      m.tiempo = t;
+      expect((m.sol - antes).abs(), lessThan(.02));
+      antes = m.sol;
+    }
+    for (final (t, sol) in [(10.0, 0), (24.9, 0), (32.0, 1), (45.0, 1), (50.0, 0), (74.9, 0), (82.0, 1)]) {
+      m.tiempo = t;
+      expect(m.sol, sol);
+    }
+    expect((Mundo(nivel: nivel2)..tiempo = 32).sol, 0);
+  });
+
+  test('mundo 3: la sardina solo hace daño saltando y quita media vida', () {
+    final m = Mundo(nivel: nivel3);
     pasos(m, 5);
     m.iguanas.clear();
     final s = Iguana(Tipo.sardina, m.x, m.y - 40);
@@ -76,8 +91,8 @@ void main() {
     expect(m.vidas, 3);
   });
 
-  test('mundo 2: con el agua a la cintura se ahoga; mojarse los pies no', () {
-    final m = Mundo(nivel: nivel2)
+  test('mundo 3: con el agua a la cintura se ahoga; mojarse los pies no', () {
+    final m = Mundo(nivel: nivel3)
       ..x = 560
       ..y = 0;
     m.iguanas.clear();
@@ -88,8 +103,8 @@ void main() {
     expect(m.vidas, 2);
   });
 
-  test('mundo 2: el desagüe baja el agua, pero cada vez menos', () {
-    final m = Mundo(nivel: nivel2);
+  test('mundo 3: el desagüe baja el agua, pero cada vez menos', () {
+    final m = Mundo(nivel: nivel3);
     m.iguanas.clear();
     var antes = 0.0;
     for (final (k, v) in m.postes.indexed) {
@@ -111,8 +126,8 @@ void main() {
     expect(m.bombillos, m.postes.length - 1 + 5);
   });
 
-  test('mundo 2: desde el agua no se abre la válvula', () {
-    final m = Mundo(nivel: nivel2)
+  test('mundo 3: desde el agua no se abre la válvula', () {
+    final m = Mundo(nivel: nivel3)
       ..x = 1500
       ..y = 0;
     m.iguanas.clear();
@@ -120,8 +135,8 @@ void main() {
     expect(m.listos, 0);
   });
 
-  test('mundo 2: si el agua llega arriba se pierde', () {
-    final m = Mundo(nivel: nivel2);
+  test('mundo 3: si el agua llega arriba se pierde', () {
+    final m = Mundo(nivel: nivel3);
     m.iguanas.clear();
     final c = m.cuenta;
     expect(c, greaterThan(60));
@@ -134,8 +149,8 @@ void main() {
     expect(m.inundada, isTrue);
   });
 
-  test('mundo 2: la balsa sube con el agua y lleva al jugador', () {
-    final m = Mundo(nivel: nivel2);
+  test('mundo 3: la balsa sube con el agua y lleva al jugador', () {
+    final m = Mundo(nivel: nivel3);
     m.iguanas.clear();
     final b = m.plataformas.firstWhere((p) => p.flota);
     m
@@ -149,9 +164,9 @@ void main() {
     expect(m.vidas, 3);
   });
 
-  test('mundo 2: el bagre usa todos sus ataques y la ola se salta', () {
-    final m = Mundo(nivel: nivel2)
-      ..x = nivel2.inicioJefe + 200
+  test('mundo 3: el bagre usa todos sus ataques y la ola se salta', () {
+    final m = Mundo(nivel: nivel3)
+      ..x = nivel3.inicioJefe + 200
       ..y = -172
       ..vidas = 999;
     pasos(m, 600);
@@ -164,10 +179,10 @@ void main() {
     }
     expect(vistos, containsAll(['salto', 'aire', 'escupe', 'ola', 'cardumen']));
     // Las sardinas que llama no se acumulan.
-    expect(m.iguanas.where((i) => i.tipo == Tipo.sardina && i.x > nivel2.inicioJefe).length, lessThan(8));
+    expect(m.iguanas.where((i) => i.tipo == Tipo.sardina && i.x > nivel3.inicioJefe).length, lessThan(8));
 
-    final o = Mundo(nivel: nivel2)
-      ..x = nivel2.inicioJefe + 200
+    final o = Mundo(nivel: nivel3)
+      ..x = nivel3.inicioJefe + 200
       ..y = -172
       ..enJefe = true
       ..agua = aguaJefe;
@@ -176,8 +191,8 @@ void main() {
     o.proyectiles.add(Proyectil(TipoProy.ola, o.x + 60, -aguaJefe, -330, 0));
     pasos(o, 30);
     expect(o.corazones, lessThan(3), reason: 'la ola alcanza el techo del autobús');
-    final s = Mundo(nivel: nivel2)
-      ..x = nivel2.inicioJefe + 200
+    final s = Mundo(nivel: nivel3)
+      ..x = nivel3.inicioJefe + 200
       ..y = -172
       ..enJefe = true
       ..agua = aguaJefe;
@@ -190,7 +205,7 @@ void main() {
   });
 
   test('una piedra quita media vida; la segunda mata', () {
-    final m = Mundo();
+    final m = Mundo(nivel: nivel2);
     m.iguanas.clear();
     void piedra() {
       m.invul = 0;
@@ -206,7 +221,7 @@ void main() {
   });
 
   test('cada 20 mangos dan una vida, hasta 5; los acumulados no cuentan', () {
-    final m = Mundo(mangosPrevios: 19);
+    final m = Mundo(nivel: nivel2, mangosPrevios: 19);
     m.iguanas.clear();
     m.mangos
       ..clear()
@@ -225,7 +240,7 @@ void main() {
 
   test('cada poder dispara lo que dice: ráfaga, líneas y alcance', () {
     for (final p in poderes) {
-      final m = Mundo(poder: p);
+      final m = Mundo(nivel: nivel2, poder: p);
       m.iguanas.clear();
       m.entrada.luz = true;
       pasos(m, 1);
@@ -251,19 +266,27 @@ void main() {
   });
 
   test('más objetivos y menos tiempo dan más XP; sin completar no hay XP', () {
-    int xp(int hechos, double t, {bool gano = true}) => (Mundo()
+    int xp(int hechos, double t, {bool gano = true}) => (Mundo(nivel: nivel2)
           ..gano = gano
           ..reparados = hechos
           ..tiempo = t)
         .xp;
     expect(xp(11, 100), greaterThan(xp(11, 200)));
     expect(xp(11, 100), greaterThan(xp(5, 100)));
-    expect(xp(0, 9999), xpMundo);
+    expect(xp(3, 9999), xpMundo + 3 * xpObjetivo);
+    for (final n in niveles) {
+      for (final (hechos, gana) in [(0, false), (2, false), (3, true)]) {
+        final m = Mundo(nivel: n)
+          ..gano = true
+          ..reparados = hechos;
+        expect(m.xp > 0, gana, reason: '${n.nombre} con $hechos');
+      }
+    }
     expect(xp(11, 100, gano: false), 0);
   });
 
   test('reparar un poste da un bombillo', () {
-    final m = Mundo()..x = 760;
+    final m = Mundo(nivel: nivel2)..x = 760;
     m.iguanas.clear();
     pasos(m, 90);
     expect(m.bombillos, 1);
@@ -271,7 +294,7 @@ void main() {
   });
 
   test('las mejoras del taller funcionan', () {
-    final m = Mundo(mejoras: {'corazon'});
+    final m = Mundo(nivel: nivel2, mejoras: {'corazon'});
     expect(m.vidas, 3);
     expect(m.corazones, 4);
   });
@@ -298,7 +321,7 @@ void main() {
   test('los escalones de la jefa pasan por encima, duran 2 segundos y vuelven', () {
     final m = enArena();
     final j = m.jefe!..reloj = 999;
-    final bajo = nivel1.escalones[0], alto = nivel1.escalones[1];
+    final bajo = nivel2.escalones[0], alto = nivel2.escalones[1];
     // Se alcanzan saltando: del piso al primero y de ahí al segundo.
     expect(-bajo.y, lessThan(190));
     expect(bajo.y - alto.y, lessThan(190));
@@ -344,9 +367,9 @@ void main() {
   });
 
   test('se pasa por debajo de la barrera solo agachado', () {
-    final p = nivel1.plataformas.firstWhere((p) => p.tipo == 'barra');
+    final p = nivel2.plataformas.firstWhere((p) => p.tipo == 'barra');
     for (final agachado in [true, false]) {
-      final m = Mundo()..x = p.x - 60;
+      final m = Mundo(nivel: nivel2)..x = p.x - 60;
       m.iguanas.clear();
       m.entrada
         ..der = true
@@ -355,7 +378,7 @@ void main() {
       expect(m.x > p.x + p.w, agachado);
     }
     // Debajo no se puede parar ni saltar a través.
-    final m = Mundo()..x = p.x - 60;
+    final m = Mundo(nivel: nivel2)..x = p.x - 60;
     m.iguanas.clear();
     m.entrada
       ..der = true
@@ -374,7 +397,7 @@ void main() {
 
   test('la linterna va a donde se apunta', () {
     (double, double) disparo(void Function(Entrada) f) {
-      final m = Mundo();
+      final m = Mundo(nivel: nivel2);
       m.iguanas.clear();
       f(m.entrada..luz = true);
       pasos(m, 1);
@@ -392,7 +415,7 @@ void main() {
   });
 
   test('el escudo cubre por completo 3 segundos y tarda 7 en volver', () {
-    final m = Mundo();
+    final m = Mundo(nivel: nivel2);
     m.iguanas.clear();
     m.entrada.escudo = true; // Un solo toque.
     pasos(m, 30);
@@ -467,14 +490,14 @@ void main() {
   });
 
   test('mangos dispersos y alcanzables', () {
-    final l = Mundo().mangos.toList()..sort((a, b) => a.x.compareTo(b.x));
+    final l = Mundo(nivel: nivel2).mangos.toList()..sort((a, b) => a.x.compareTo(b.x));
     for (var i = 0; i + 2 < l.length; i++) {
       expect(l[i + 2].x - l[i].x, greaterThan(90), reason: 'grupo en ${l[i].x}');
     }
     for (final m in l) {
       // Salto (unos 200) + altura del jugador, desde el piso o desde una tarima.
       var base = 0.0;
-      for (final p in nivel1.plataformas) {
+      for (final p in nivel2.plataformas) {
         if (m.x > p.x - 60 && m.x < p.x + p.w + 60) base = min(base, p.y);
       }
       expect(m.y, greaterThan(base - 315), reason: 'mango en ${m.x}');
@@ -548,7 +571,7 @@ void _saltar(Mundo m, int d) {
   }
 }
 
-/// Jugador automático del mundo 2: va de tarima en tarima sin tocar el fondo.
+/// Jugador automático del mundo 3: va de tarima en tarima sin tocar el fondo.
 void jugarAgua(Mundo m, double t) {
   final e = m.entrada;
   e.luz = true;

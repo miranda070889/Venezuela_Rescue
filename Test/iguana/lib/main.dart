@@ -123,13 +123,10 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     mundo.sonidos
       ..forEach(sonido.efecto)
       ..clear();
-    sonido.musica(
-      mundo.gano
-          ? null
-          : mundo.enJefe
-          ? nivel.musicaJefe
-          : nivel.musica,
-    );
+    final pista = mundo.pista;
+    sonido
+      ..musica(pista)
+      ..fuerza(pista == 'bulla' ? mundo.bulla : 1);
     if (!_fin && (mundo.perdio || (mundo.gano && mundo.ganoT > 4))) {
       _fin = true;
       sonido.musica(null);
@@ -268,20 +265,22 @@ class _Fin extends StatelessWidget {
   final JuegoIguanas j;
   @override
   Widget build(BuildContext context) {
-    final m = j.mundo, agua = m.inundado;
+    final m = j.mundo, n = m.nivel;
+    final sigue = m.gano ? niveles.where((o) => o.numero == n.numero + 1).firstOrNull : null;
     return _Cartel(
       titulo: m.gano
-          ? (agua ? '¡Ciudad a salvo!' : '¡Volvió la luz!')
+          ? n.exito
           : m.inundada
           ? '¡Se inundó la ciudad!'
           : 'Se acabaron las vidas',
       texto:
           '${m.gano ? 'Tiempo: ${reloj(m.tiempo)}   ·   ' : ''}Mangos: ${m.cuentaMangos}   ·   '
-          '${agua ? 'Desagües abiertos' : 'Postes reparados'}: ${m.reparados} de ${m.postes.length}\n'
-          '${m.gano ? 'Ganaste ${m.xp} XP: misión $xpMundo + objetivos ${m.xpObjetivos} + tiempo ${m.xpTiempo}\n' : ''}'
+          '${n.objetivos}: ${m.reparados} de ${m.postes.length}\n'
+          '${m.gano && !m.ganaXp ? 'Ganaste 0 XP: cumple al menos $minObjetivos objetivos para ganar XP\n' : ''}'
+          '${m.ganaXp ? 'Ganaste ${m.xp} XP: misión $xpMundo + objetivos ${m.xpObjetivos} + tiempo ${m.xpTiempo}\n' : ''}'
           'Ganaste ${m.bombillos} bombillos 💡',
-      boton: m.gano && !agua ? 'Ir al Mundo 2' : 'Jugar otra vez',
-      accion: m.gano && !agua ? () => j.empezar(nivel2) : j.empezar,
+      boton: sigue != null ? 'Ir al Mundo ${sigue.numero}' : 'Jugar otra vez',
+      accion: sigue != null ? () => j.empezar(sigue) : j.empezar,
       extra: Wrap(
         alignment: WrapAlignment.center,
         children: [
@@ -290,7 +289,7 @@ class _Fin extends StatelessWidget {
           if (m.gano)
             TextButton(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: '¡${agua ? 'Salvé a la ciudad de la inundación' : 'Le devolví la luz a la ciudad'} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? 🦎⚡'));
+                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.cueva ? '🦇' : n.sismo ? '🚲' : '🦎'}⚡'));
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reto copiado: pégalo en WhatsApp')));
               },
               child: const Text('Copiar reto para WhatsApp'),

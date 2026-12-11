@@ -48,7 +48,13 @@ class Progreso extends ChangeNotifier {
       musica = p.getBool('musica') ?? true;
       compras.addAll(p.getStringList('compras') ?? const []);
       articulos.addAll(p.getStringList('articulos') ?? const []);
-      superados.addAll((p.getStringList('superados') ?? const []).map(int.parse));
+      // Antes el apagón era el mundo 1 y la inundación el 2; ahora la cueva va de primera.
+      final corre = (p.getInt('orden') ?? 1) < 2 ? 1 : 0;
+      superados.addAll((p.getStringList('superados') ?? const []).map((s) => int.parse(s) + corre));
+      if (corre > 0) {
+        await p.setStringList('superados', [for (final s in superados) '$s']);
+        await p.setInt('orden', 2);
+      }
       for (final id in p.getStringList('puesto') ?? const <String>[]) {
         final a = articulo(id);
         if (a != null) puesto[a.ranura] = id;

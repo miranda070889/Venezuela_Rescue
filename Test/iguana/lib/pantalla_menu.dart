@@ -284,11 +284,12 @@ class _PantallaMundosState extends State<PantallaMundos> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      'Mundo ${n.numero} · ${n.nombre}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: sel ? crema : Colors.white),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Mundo ${n.numero} · ${n.nombre}',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: sel ? crema : Colors.white),
+                      ),
                     ),
                     if (sel) ...[
                       Text(
@@ -338,7 +339,20 @@ class _PantallaMundosState extends State<PantallaMundos> {
                     builder: (_, c) {
                       // Las tarjetas llenan la pantalla; si algún día no caben, se desliza.
                       const margen = 16.0, sep = 14.0;
-                      final cols = (c.maxWidth / 300).floor().clamp(1, min(3, niveles.length)).toInt(), filas = (niveles.length / cols).ceil();
+                      if (c.maxWidth > c.maxHeight) {
+                        // Acostado: una fila que ocupa todo el alto y se desliza hacia los lados.
+                        final justo = (c.maxWidth - margen * 2 - sep * (niveles.length - 1)) / niveles.length;
+                        // Si no caben todas, se asoma la siguiente para que se note que hay más.
+                        final ancho = justo >= 225 ? justo : max(225.0, c.maxWidth / 3.4);
+                        return ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.fromLTRB(margen, 2, margen, 12),
+                          itemCount: niveles.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: sep),
+                          itemBuilder: (_, i) => SizedBox(width: ancho, child: _tarjeta(niveles[i])),
+                        );
+                      }
+                      final cols = (c.maxWidth / 250).floor().clamp(1, min(3, niveles.length)).toInt(), filas = (niveles.length / cols).ceil();
                       final alto = (c.maxHeight - 14 - sep * (filas - 1)) / filas;
                       return GridView(
                         padding: const EdgeInsets.fromLTRB(margen, 2, margen, 12),

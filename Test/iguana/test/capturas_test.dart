@@ -21,7 +21,7 @@ void main() {
       }
       final dir = Directory('build/capturas')..createSync(recursive: true);
 
-      Future<void> foto(String n, double x, {int luces = 0, double y = 0, void Function(Mundo)? antes, Nivel nivel = nivel1, List<String> puesto = const [], bool hud = true}) async {
+      Future<void> foto(String n, double x, {int luces = 0, double y = 0, void Function(Mundo)? antes, Nivel nivel = nivel2, List<String> puesto = const [], bool hud = true}) async {
         final ropa = {for (final id in puesto) articulo(id)!.ranura: id};
         final m = Mundo(nivel: nivel, poder: poderDe(ropa[Ranura.poder]), mangosPrevios: 134)
           ..x = x
@@ -52,7 +52,7 @@ void main() {
       }
 
       Future<void> agua(String n, double x, double nivelAgua, {int abiertos = 0, double y = -172, void Function(Mundo)? antes}) =>
-          foto(n, x, luces: abiertos, y: y, nivel: nivel2, antes: (m) {
+          foto(n, x, luces: abiertos, y: y, nivel: nivel3, antes: (m) {
             m
               ..agua = nivelAgua
               ..suelo = true;
@@ -104,6 +104,11 @@ void main() {
           ..x = 4050
           ..estado = 'avisa';
       });
+      for (final (n, t) in [('s1_nublado', 10.0), ('s2_cambio', 27.0), ('s3_sol', 32.0)]) {
+        await agua(n, 4300, 80, abiertos: 2, y: -140, antes: (m) => m
+          ..tiempo = t
+          ..avisoT = 0);
+      }
       await agua('a4_plaza', 7000, 120, abiertos: 4);
       await agua('a5_balsa', 7545, 150, abiertos: 5, y: -160);
       await agua('a6_hondo', 9100, 215, abiertos: 5);

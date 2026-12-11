@@ -2,7 +2,7 @@
 /// Suelo en y = 0; hacia arriba es negativo.
 library;
 
-/// Medidas del mundo 1.
+/// Medidas del mundo 2 (el apagón).
 const largoNivel = 17500.0;
 const inicioJefe = 16150.0;
 const finArena = 17300.0;
@@ -10,7 +10,7 @@ const finArena = 17300.0;
 /// Barrera colgante: se pasa agachado por debajo o saltando por encima.
 const barraArriba = -150.0, barraAbajo = -88.0;
 
-/// Altura de la tarima de las válvulas de desagüe (mundo 2).
+/// Altura de la tarima de las válvulas de desagüe (mundo 3).
 const yValvula = -150.0;
 
 class Plataforma {
@@ -29,9 +29,12 @@ class Escalon {
 }
 
 class Hueco {
-  const Hueco(this.a, this.b, {this.agua = false});
+  const Hueco(this.a, this.b, {this.agua = false, this.grieta = false});
   final double a, b;
   final bool agua;
+
+  /// Lo abrió un sismo: queda para siempre.
+  final bool grieta;
 }
 
 class Nivel {
@@ -67,6 +70,21 @@ class Nivel {
     this.vidaJefe = 60,
     this.vidaFuria = 28,
     this.inundado = false,
+    this.sismo = false,
+    this.ratones = const [],
+    this.zamuros = const [],
+    this.boca,
+    this.dentro = 0,
+    this.pozos = const [],
+    this.serpientes = const [],
+    this.monos = const [],
+    this.murcielagos = const [],
+    this.avisoInicio,
+    this.avisoObjetivo = '¡Volvió la luz! +1 bombillo',
+    this.avisoTodos = '¡Todo encendido! +5 bombillos',
+    this.objetivos = 'Postes reparados',
+    this.exito = '¡Volvió la luz!',
+    this.reto = 'Le devolví la luz a la ciudad',
     this.musica = 'musica',
     this.musicaJefe = 'jefe',
   });
@@ -79,7 +97,7 @@ class Nivel {
   final String nombre, jefe, musica, musicaJefe;
   final double largo, inicioJefe, finArena;
 
-  /// Mundo 1: postes de luz. Mundo 2: válvulas de desagüe.
+  /// Los objetivos. Mundo 1: cornetas. Mundo 2: postes de luz. Mundo 3: válvulas de desagüe.
   final List<double> postes;
   final List<Hueco> huecos;
   final List<Plataforma> plataformas;
@@ -110,13 +128,137 @@ class Nivel {
 
   /// La ciudad se inunda: llueve, el agua sube y hay que abrir desagües.
   final bool inundado;
-  bool get guayas => !inundado;
+  bool get guayas => !inundado && !cueva && !sismo;
+
+  /// La tierra tiembla: se va en bicicleta y caen edificios (vacíos). Los objetivos son centros de acopio.
+  final bool sismo;
+  final List<double> ratones;
+
+  /// Dónde vuela cada pareja de zamuros.
+  final List<double> zamuros;
+
+  /// Mundo de la cueva: x de la boca, donde termina el bosque, y x donde se aparece adentro.
+  /// Es el mundo para aprender: cada golpe quita solo medio corazón.
+  final double? boca;
+  final double dentro;
+  bool get cueva => boca != null;
+
+  /// Hasta dónde llega la pantalla del bosque, pasada la boca.
+  double get finBosque => boca! + 470;
+
+  /// Charcos de la cueva: hondos hasta la rodilla, frenan pero no ahogan.
+  final List<Hueco> pozos;
+  final List<double> serpientes, monos;
+  final List<(double, double)> murcielagos;
+
+  /// Lo que se dice al empezar, con cada objetivo, con el último y al terminar.
+  final String? avisoInicio;
+  final String avisoObjetivo, avisoTodos, objetivos, exito, reto;
 
   String suelo(double x) => suelos.firstWhere((s) => x < s.$1).$2;
 }
 
+/// Mundo 1: de la plaza del Guácharo, por el bosque, hasta el fondo de la cueva. Es el más sencillo:
+/// el único hueco es el río subterráneo y casi todo el recorrido es adentro.
 const nivel1 = Nivel(
   numero: 1,
+  nombre: 'La cueva ruidosa',
+  jefe: 'EL MURCIELAGÓN',
+  mision:
+      '¡Alguien llenó de cornetas la Cueva del Guácharo! La bulla no deja dormir a los guácharos y enloqueció a los murciélagos. '
+      'Apaga las cornetas y vence al Murcielagón para que vuelva la calma.',
+  largo: 23400,
+  boca: 4500,
+  dentro: 6000,
+  inicioJefe: 21200,
+  finArena: 22450,
+  tiempoMeta: 300,
+  musica: 'bosque',
+  musicaJefe: 'jefe_cueva',
+  puntoJefe: (60, 0),
+  vidaJefe: 48,
+  vidaFuria: 18,
+  avisoInicio: '¡Corre a la Cueva del Guácharo!',
+  avisoObjetivo: '¡Corneta apagada! +1 bombillo',
+  avisoTodos: '¡Qué silencio! Todos duermen. +5 bombillos',
+  objetivos: 'Cornetas apagadas',
+  exito: '¡Shhh… ya duermen!',
+  reto: 'Devolví la calma a la Cueva del Guácharo',
+  postes: [6900, 8000, 9050, 10150, 11250, 12350, 13400, 14500, 15750, 17200, 19300, 20920],
+  // El río: se cruza saltando por los peldaños. La corneta de la isla guarda el avance.
+  huecos: [Hueco(18000, 19150, agua: true), Hueco(19450, 20600, agua: true)],
+  pozos: [
+    Hueco(7330, 7590),
+    Hueco(8420, 8720),
+    Hueco(9680, 9900),
+    Hueco(10640, 10960),
+    Hueco(11760, 12020),
+    Hueco(12860, 13140),
+    Hueco(13800, 14050),
+    Hueco(14860, 15100),
+    Hueco(16150, 16600),
+  ],
+  plataformas: [
+    // La plaza del Guácharo.
+    Plataforma('bus', 960, -172, 420),
+    Plataforma('bus', 1480, -172, 420),
+    // Adentro: piedras para brincar y repisas con cornetas.
+    Plataforma('roca', 7180, -62, 62, solida: true),
+    Plataforma('roca', 8230, -62, 62, solida: true),
+    Plataforma('repisa', 8950, -150, 200),
+    Plataforma('roca', 9470, -62, 62, solida: true),
+    Plataforma('roca', 10440, -62, 62, solida: true),
+    Plataforma('repisa', 10720, -150, 200),
+    Plataforma('repisa', 11150, -150, 200),
+    Plataforma('roca', 12160, -62, 62, solida: true),
+    Plataforma('roca', 12640, -62, 62, solida: true),
+    Plataforma('repisa', 13300, -150, 200),
+    Plataforma('roca', 14150, -62, 62, solida: true),
+    Plataforma('roca', 15250, -62, 62, solida: true),
+    Plataforma('roca', 15312, -62, 62, solida: true),
+    Plataforma('roca', 15312, -124, 62, solida: true),
+    Plataforma('repisa', 15650, -150, 200),
+    Plataforma('repisa', 16270, -150, 200),
+    Plataforma('roca', 16850, -62, 62, solida: true),
+    Plataforma('roca', 17600, -62, 62, solida: true),
+    // Peldaños del río.
+    Plataforma('peldano', 18110, -60, 140),
+    Plataforma('peldano', 18370, -120, 140),
+    Plataforma('peldano', 18630, -180, 140),
+    Plataforma('peldano', 18890, -100, 140),
+    Plataforma('peldano', 19560, -80, 140),
+    Plataforma('peldano', 19820, -150, 140),
+    Plataforma('peldano', 20080, -210, 140),
+    Plataforma('peldano', 20340, -110, 140),
+    // La guarida del Murcielagón.
+    Plataforma('repisa', 21420, -150, 200),
+    Plataforma('repisa', 22020, -150, 200),
+  ],
+  escalones: [],
+  arboles: [2080, 2440, 2800, 3160, 3500],
+  serpientes: [2440, 3160],
+  monos: [2080, 2800, 3500],
+  murcielagos: [
+    (6560, -250), (7250, -270), (7700, -230), (8300, -260), (8850, -300), (9560, -240), (9980, -280), //
+    (10560, -290), (11020, -310), (11620, -250), (12180, -270), (12760, -250), (13220, -310), (13700, -260), (14220, -250), //
+    (14950, -280), (15420, -300), (15980, -260), (16420, -300), (16820, -250), (17300, -280),
+  ],
+  dorados: [(3330, -250), (10820, -260), (13400, -285), (20150, -360)],
+  fondo: [
+    ('arboleda', -330), ('arboleda', 1010), ('monumento', 190),
+    ('selva', 1300), ('selva', 2050), ('selva', 2800), ('selva', 3550),
+  ],
+  cielo: [
+    (0, 0x2c86d8, 0x7cc0ee, 0xd8eef4),
+    (2200, 0x3a8cc8, 0x8cc8d8, 0xdcecc8),
+    (4500, 0x3a8cc8, 0x8cc8d8, 0xdcecc8),
+  ],
+  suelos: [(1950, 'acera'), (5400, 'cesped'), (1e9, 'suelo_cueva')],
+  carteles: [('letrero_cueva', 3640), ('boca', 4000)],
+);
+
+const nivel2 = Nivel(
+  numero: 2,
   nombre: 'El apagón',
   jefe: 'LA IGUANOTA',
   mision:
@@ -215,11 +357,11 @@ const nivel1 = Nivel(
   palmas: (9300, 11100),
 );
 
-/// Mundo 2: de las letras de Maturín al distribuidor, con el agua subiendo.
+/// Mundo 3: de las letras de Maturín al distribuidor, con el agua subiendo.
 /// Cada tramo termina en una válvula. Al principio se puede caminar por la calle;
 /// más adelante solo sirve lo alto (toldos, autobuses) y lo que flota (balsas).
-const nivel2 = Nivel(
-  numero: 2,
+const nivel3 = Nivel(
+  numero: 3,
   nombre: 'La inundación',
   jefe: 'EL BAGRE',
   mision:
@@ -230,6 +372,12 @@ const nivel2 = Nivel(
   finArena: 18200,
   tiempoMeta: 360,
   inundado: true,
+  avisoInicio: '¡Abre los desagües antes de que se inunde!',
+  avisoObjetivo: '¡Desagüe abierto! +1 bombillo',
+  avisoTodos: '¡Todos los desagües abiertos! +5 bombillos',
+  objetivos: 'Desagües abiertos',
+  exito: '¡Ciudad a salvo!',
+  reto: 'Salvé a la ciudad de la inundación',
   musica: 'musica2',
   musicaJefe: 'jefe2',
   inicio: (300, -172),
@@ -344,4 +492,116 @@ const nivel2 = Nivel(
   suelos: [(6600, 'acera'), (8700, 'plaza'), (1e9, 'acera')],
 );
 
-const niveles = [nivel1, nivel2];
+/// Mundo 4: de la ciudad del teleférico, por el cerro, al puerto y a la playa. Todo en bicicleta.
+/// Tema delicado: no se nombra ningún sitio, los edificios están vacíos y el mensaje es de ayuda.
+const nivel4 = Nivel(
+  numero: 4,
+  nombre: 'El gran sismo',
+  jefe: 'LA RATA TERREMOTO',
+  mision:
+      '¡La tierra tiembla! Todos salieron a tiempo de los edificios, pero necesitan medicinas. '
+      'Llévalas en tu bicicleta a los 10 centros de acopio, cuidado con lo que se derrumba, y vence a la Rata Terremoto.',
+  largo: 23700,
+  inicioJefe: 21400,
+  finArena: 22650,
+  tiempoMeta: 340,
+  sismo: true,
+  avisoInicio: '¡Lleva las medicinas! Si tiembla, aléjate de las grietas',
+  avisoObjetivo: '¡Suministro entregado! +1 bombillo',
+  avisoTodos: '¡Todos los suministros entregados! +5 bombillos',
+  objetivos: 'Centros de acopio',
+  exito: '¡La tierra se calmó!',
+  reto: 'Llevé las medicinas en bicicleta en medio del sismo',
+  musica: 'costa',
+  musicaJefe: 'jefe_sismo',
+  puntoJefe: (60, 0),
+  vidaJefe: 95,
+  vidaFuria: 45,
+  postes: [1500, 3200, 4900, 6600, 8300, 10000, 11700, 13400, 15950, 18750],
+  huecos: [
+    Hueco(2500, 2655),
+    Hueco(4000, 4155),
+    Hueco(5300, 5455),
+    Hueco(6230, 6385),
+    Hueco(7810, 7965),
+    Hueco(9600, 9755, agua: true),
+    Hueco(11050, 11205, agua: true),
+    Hueco(12700, 12855),
+    Hueco(14400, 14555),
+    Hueco(15550, 15705),
+    Hueco(16900, 17055),
+    Hueco(17500, 17655),
+    Hueco(18350, 18505),
+    Hueco(19800, 19955),
+    Hueco(20850, 21005),
+  ],
+  plataformas: [
+    // La ciudad del teleférico.
+    Plataforma('escombro', 850, -50, 110, solida: true),
+    Plataforma('losa', 1850, -182, 380),
+    Plataforma('escombro', 2000, -62, 120, solida: true),
+    Plataforma('losa', 2760, -182, 280),
+    Plataforma('escombro', 3560, -56, 120, solida: true),
+    // El cerro.
+    Plataforma('pasarela', 4330, -182, 400),
+    Plataforma('derrumbe', 4480, -62, 120, solida: true),
+    Plataforma('pasarela', 5540, -182, 320),
+    Plataforma('derrumbe', 5680, -62, 120, solida: true),
+    Plataforma('pasarela', 5900, -290, 530),
+    Plataforma('derrumbe', 6950, -70, 150, solida: true),
+    Plataforma('pasarela', 7120, -182, 380),
+    Plataforma('derrumbe', 7330, -62, 120, solida: true),
+    // El puerto.
+    Plataforma('contenedor', 8700, -62, 150, solida: true),
+    Plataforma('colgante', 8950, -182, 260),
+    Plataforma('contenedor', 9060, -62, 150, solida: true),
+    Plataforma('colgante', 9310, -270, 480),
+    Plataforma('contenedor', 10400, -62, 150, solida: true),
+    Plataforma('contenedor', 10550, -62, 150, solida: true),
+    Plataforma('contenedor', 10550, -124, 150, solida: true),
+    Plataforma('colgante', 10790, -182, 440),
+    // La playa.
+    Plataforma('pasarela', 12060, -182, 340),
+    Plataforma('escombro', 12220, -62, 130, solida: true),
+    Plataforma('pasarela', 12960, -182, 260),
+    Plataforma('escombro', 13940, -62, 130, solida: true),
+    Plataforma('pasarela', 13880, -182, 720),
+    // Lo que se derrumbó.
+    Plataforma('losa', 14720, -182, 260),
+    Plataforma('escombro', 15080, -70, 140, solida: true),
+    Plataforma('losa', 16300, -182, 320),
+    Plataforma('escombro', 16420, -62, 120, solida: true),
+    Plataforma('losa', 17200, -182, 620),
+    // El muelle roto y el campamento.
+    Plataforma('losa', 19100, -182, 300),
+    Plataforma('escombro', 19230, -62, 140, solida: true),
+    Plataforma('losa', 20150, -182, 300),
+    Plataforma('escombro', 20330, -62, 120, solida: true),
+    Plataforma('pasarela', 20520, -290, 250),
+    // La guarida de la rata.
+    Plataforma('losa', 21600, -176, 220),
+    Plataforma('losa', 22230, -176, 220),
+  ],
+  escalones: [],
+  arboles: [480, 4700, 7050],
+  ratones: [1150, 2260, 3000, 3820, 4720, 5900, 6800, 7560, 8520, 9350, 10250, 10900, 11950, 12500, 13600, 14280, 15150, 16250, 17000, 18150, 19300, 20050, 20700],
+  zamuros: [1900, 2900, 4550, 5750, 7250, 9100, 10750, 12250, 14000, 15800, 17300, 19000, 20400],
+  dorados: [(6030, -390), (9440, -370), (16460, -300), (20640, -400)],
+  fondo: [
+    ('ladera', 2050), ('ladera', 2800), ('ladera', 3500),
+    ('urbe', -80), ('urbe', 1330),
+    ('puerto', 4880),
+    ('playa', 6220), ('playa', 7500), ('playa', 8900),
+    ('escombrera', 7950), ('ruina_torre', 8050), ('escombrera', 9000), ('ruina_lado', 8480), ('ruina_losas', 9180),
+    ('muelle_roto', 9400), ('campamento', 9700), ('ruina_torre', 10550), ('escombrera', 10600), ('ruina_lado', 11150), ('hotel_roto', 11650), ('escombrera', 11900),
+  ],
+  cielo: [
+    (0, 0x1f7fe0, 0x6cbcf4, 0xd2eefa),
+    (8000, 0x1f7fe0, 0x6cbcf4, 0xd2eefa),
+    (12000, 0x1478e4, 0x58b8f8, 0xc8f2fa),
+  ],
+  suelos: [(4250, 'acera'), (8000, 'carretera'), (11300, 'muelle'), (14500, 'malecon'), (1e9, 'rota')],
+  palmas: (11300, 14600),
+);
+
+const niveles = [nivel1, nivel2, nivel3, nivel4];

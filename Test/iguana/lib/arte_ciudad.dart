@@ -4,13 +4,18 @@ import 'dart:ui';
 
 import 'arte_base.dart';
 import 'arte_cascada.dart';
+import 'arte_costa.dart';
+import 'arte_cueva.dart';
 import 'arte_maturin.dart';
 import 'arte_mundo2.dart';
 import 'arte_mundo2b.dart';
 
 /// Dibujo original de cada lugar. Suelo en y = 0, hacia arriba negativo.
 class Pieza {
-  const Pieza(this.ancho, this.alto, this.dibujar, {this.abajo = 0});
+  const Pieza(this.ancho, this.alto, this.dibujar, {this.abajo = 0, this.fija = false});
+
+  /// Se ve igual con o sin apagón: basta una imagen.
+  final bool fija;
   final double ancho, alto, abajo;
   final void Function(Pincel) dibujar;
 }
@@ -46,7 +51,44 @@ final piezas = <String, Pieza>{
   'cartel_redoma': const Pieza(360, 170, cartelRedoma, abajo: 12),
   'barra': const Pieza(150, 152, barrera),
   'apamate': const Pieza(520, 450, _apamate, abajo: 12),
-  // Mundo 2
+  // Mundo de la cueva
+  'montes': const Pieza(1600, 330, montes, fija: true),
+  'monumento': const Pieza(900, 540, monumento, abajo: 20, fija: true),
+  'selva': const Pieza(900, 588, selva, abajo: 10, fija: true),
+  'letrero_cueva': const Pieza(520, 250, letreroCueva, fija: true),
+  'boca': const Pieza(1100, 600, boca, abajo: 60, fija: true),
+  'pared_cueva': const Pieza(1400, 600, paredCueva, abajo: 10, fija: true),
+  'techo_cueva': const Pieza(900, 240, techoCueva, fija: true),
+  'suelo_cueva': const Pieza(400, 4, sueloCueva, abajo: 166, fija: true),
+  'repisa': const Pieza(220, 160, repisa, fija: true),
+  'peldano': const Pieza(180, 10, peldano, abajo: 360, fija: true),
+  'roca': const Pieza(62, 64, roca, fija: true),
+  // Mundo del sismo
+  'macizo': const Pieza(1600, 450, macizo, abajo: 4, fija: true),
+  'ladera': const Pieza(1700, 500, ladera, abajo: 4, fija: true),
+  'urbe': const Pieza(1500, 350, urbe, abajo: 6, fija: true),
+  'cabina': const Pieza(160, 8, cabina, abajo: 200, fija: true),
+  'puerto': const Pieza(1500, 460, puerto, abajo: 6, fija: true),
+  'playa': const Pieza(1600, 340, playa, abajo: 8, fija: true),
+  'escombrera': const Pieza(1400, 150, escombrera, abajo: 8, fija: true),
+  'ruina_torre': const Pieza(600, 530, ruinaTorre, abajo: 8, fija: true),
+  'ruina_lado': const Pieza(780, 340, ruinaLado, abajo: 24, fija: true),
+  'ruina_losas': const Pieza(860, 370, ruinaLosas, abajo: 8, fija: true),
+  'muelle_roto': const Pieza(900, 330, muelleRoto, abajo: 8, fija: true),
+  'campamento': const Pieza(900, 200, campamento, abajo: 8, fija: true),
+  'hotel_roto': const Pieza(820, 560, hotelRoto, abajo: 8, fija: true),
+  'acopio': const Pieza(260, 264, acopio, abajo: 4, fija: true),
+  'escombro': Pieza(140, 24, (p) => _corrida(p, escombro), abajo: 66, fija: true),
+  'derrumbe': Pieza(140, 24, (p) => _corrida(p, derrumbeTierra), abajo: 66, fija: true),
+  'contenedor': Pieza(170, 4, (p) => _corrida(p, contenedor), abajo: 64, fija: true),
+  'losa': Pieza(420, 4, (p) => _corrida(p, losa), abajo: 190, fija: true),
+  'pasarela': Pieza(420, 4, (p) => _corrida(p, pasarela), abajo: 310, fija: true),
+  'colgante': Pieza(420, 484, (p) => _corrida(p, colgante), abajo: 60, fija: true),
+  'carretera': const Pieza(400, 16, carretera, abajo: 170, fija: true),
+  'muelle': const Pieza(400, 2, muelle, abajo: 170, fija: true),
+  'malecon': const Pieza(400, 2, malecon, abajo: 170, fija: true),
+  'rota': const Pieza(400, 8, rota, abajo: 170, fija: true),
+  // Mundo de la inundación
   'letras': const Pieza(900, 520, letrasMaturin, abajo: 10),
   'farmatodo': const Pieza(1000, 430, farmatodo, abajo: 10),
   'plaza_indio': const Pieza(1300, 560, plazaIndio, abajo: 10),
@@ -58,6 +100,12 @@ final piezas = <String, Pieza>{
   'balsa': const Pieza(180, 4, balsa, abajo: 30),
   'datilera': Pieza(400, 430, (p) => datilera(p, 180, 265), abajo: 14),
 };
+
+/// Deja un borde de 10 a cada lado, para lo que se estira.
+void _corrida(Pincel p, void Function(Pincel) f) {
+  p.c.translate(10, 0);
+  f(p);
+}
 
 const _crema = 0xe6c583, _blanco = 0xf2e8d2, _teja = 0xa83a26, _ocre = 0xa87444;
 

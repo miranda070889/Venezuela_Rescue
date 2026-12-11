@@ -111,3 +111,48 @@ guarda('fuego', np.convolve(ruido(.3, 9), np.hanning(16), 'same') + .5 * seno(22
 guarda('chorro', seno(700, 1500, .16, 14) * (1 + .5 * np.sin(2 * np.pi * 40 * t(.16))) + .4 * np.convolve(ruido(.16, 16), np.hanning(10), 'same'), .4)
 guarda('tierra', seno(180, 60, .22, 12) + .5 * ruido(.22, 18, 6), .6)
 guarda('compra', junta(*[(i * .07, seno(f, f, .3, 8)) for i, f in enumerate((784, 988, 1175, 1568))]), .5)
+
+# ---------------- La cueva: animales, cornetas y su música
+x = t(.34)
+guarda('chillido', np.sin(2 * np.pi * np.cumsum(2600 - 2200 * x + 420 * np.sin(2 * np.pi * 34 * x)) / F) * np.minimum(1, x / .01) * np.exp(-8 * x), .35)
+guarda('siseo', np.diff(R.standard_normal(int(F * .45) + 1)) * env(int(F * .45), .05, 6), .35)
+guarda('corneta', junta((0, seno(420, 45, .9, 3.2) + .4 * seno(840, 90, .9, 4)), (0, .4 * ruido(.06, 40)), (.75, seno(523, 525, .5, 6)), (.87, seno(784, 786, .7, 5))), .7)
+pieza('bosque', .190, A + B, [(i, n + 3, d) for i, n, d in mover(mel_b, 0) + mover(mel_a, 1)], 1)
+
+# La bulla: puro bombo, bajo y sirena, a todo volumen.
+paso = .115; n = int(F * paso * 64); o = np.zeros(n)
+def pon(i, s, v):
+    a = int(F * paso * i); np.add.at(o, (a + np.arange(len(s))) % n, s * v)
+def cuad(m, d): return np.sign(np.sin(2 * np.pi * hz(m) * t(d))) * env(int(F * d), k=9)
+for c in range(4):
+    for i in (0, 4, 8, 12): pon(c * 16 + i, seno(150, 42, .28, 11), 1)
+    for i in (3, 6, 11, 14): pon(c * 16 + i, ruido(.12, 26, 2) + seno(330, 180, .12, 22), .5)
+    for i in range(0, 16, 2): pon(c * 16 + i + 1, np.diff(R.standard_normal(int(F * .05) + 1)) * env(int(F * .05), k=60), .12)
+    for i, m in ((0, 33), (3, 33), (6, 36), (8, 33), (11, 40), (14, 36)): pon(c * 16 + i, cuad(m + (0, 0, -4, -2)[c], .3), .3)
+    for i, m in ((2, 69), (5, 69), (7, 72), (10, 69), (13, 76)): pon(c * 16 + i, cuad(m + (0, 0, -4, -2)[c], .14), .16)
+pon(48, np.sin(2 * np.pi * np.cumsum(700 + 350 * np.sin(2 * np.pi * 2.2 * t(1.8))) / F) * np.minimum(1, t(1.8)[::-1] / .3), .18)
+guarda('bulla', np.tanh(1.6 * o), .7, cola=False)
+
+# El silencio: gotas que caen y un arpa suave.
+n = int(F * 16); o = np.zeros(n)
+def suelta(seg, s, v):
+    a = int(F * seg); np.add.at(o, (a + np.arange(len(s))) % n, s * v)
+for i, m in enumerate((57, 64, 69, 72, 55, 62, 67, 71, 53, 60, 65, 69, 52, 59, 64, 68)): suelta(i, arpa(m, 2.4, .998), .5)
+for seg in (.6, 2.9, 4.2, 6.7, 8.1, 9.6, 11.3, 13.4, 14.8):
+    for k in range(4): suelta(seg + k * .23, seno(1500 + 200 * (seg % 3), 2100, .12, 24), .3 * .45 ** k)
+guarda('cueva', o, .5, cola=False)
+pieza('jefe_cueva', .136, sube([Am, Am, Dm, E, Am, Fa, Gd, E] * 2, -4), [(i, m - 4, 1) for c in range(16) for i, m in
+      ((c * 6, (81, 80, 77, 76, 81, 77, 74, 68)[c % 8]), (c * 6 + 1, (80, 76, 74, 71, 76, 72, 71, 76)[c % 8]), (c * 6 + 3, (76, 72, 69, 68, 72, 69, 68, 71)[c % 8]))], 1.5)
+
+# ---------------- El sismo: temblor, derrumbe, timbre de bicicleta, animales y su música
+n = int(F * 2.0); x = t(2.0)
+guarda('sismo', (np.convolve(R.standard_normal(n), np.ones(90) / 90, 'same') * 9 + .7 * np.sin(2 * np.pi * (38 + 6 * np.sin(2 * np.pi * 7 * x)) * x)) * np.minimum(1, x / .15) * np.minimum(1, (2 - x) / .7), .9)
+guarda('derrumbe', junta((0, seno(90, 30, .9, 4)), (0, 1.2 * ruido(1.3, 3.2, 14)), *[(.12 + .13 * k, .5 * ruido(.18, 18, 4)) for k in range(6)]), .95)
+guarda('timbre', junta(*[(i, seno(f, f, .4, 8) + .5 * seno(f * 2.4, f * 2.4, .4, 12)) for i, f in ((0, 1760), (.13, 1760), (.34, 1047), (.44, 1319), (.54, 1568))]), .55)
+x = t(.22)
+guarda('raton', np.sin(2 * np.pi * np.cumsum(2100 + 900 * np.sin(2 * np.pi * 11 * x)) / F) * np.minimum(1, x / .01) * np.exp(-9 * x), .35)
+x = t(.4)
+guarda('graznido', np.tanh(3 * np.sin(2 * np.pi * np.cumsum(520 - 380 * x) / F) * (1 + .9 * np.sign(np.sin(2 * np.pi * 47 * x)))) * np.minimum(1, x / .02) * np.exp(-6 * x), .4)
+pieza('costa', .165, sube(A + B + B + A, 5), mover(mel_a, 0, 5) + mover(mel_b, 1, 5) + mover(mel_b, 2, -7) + mover(mel_a, 3, 5), 1.2)
+pieza('jefe_sismo', .128, sube([Am, E, Am, Dm, Fa, Gd, E, Am] * 2, -5), [(i, m - 5, 1) for c in range(16) for i, m in
+      ((c * 6, (69, 76, 72, 77, 81, 74, 68, 76)[c % 8]), (c * 6 + 2, (72, 71, 76, 74, 77, 71, 71, 72)[c % 8]), (c * 6 + 3, (76, 68, 81, 69, 72, 68, 76, 69)[c % 8]))], 1.6)

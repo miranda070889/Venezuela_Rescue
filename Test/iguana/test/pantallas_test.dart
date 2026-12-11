@@ -116,11 +116,12 @@ void main() {
     await espera(2);
     expect(j.progreso.mangos, 19);
     j.mundo
-      ..reparados = 11
+      ..reparados = 12
       ..invul = 999
       ..gano = true;
     await espera(90);
     expect(find.textContaining('XP: misión'), findsOneWidget);
+    expect(find.text('Ir al Mundo 2'), findsOneWidget);
     expect(j.progreso.xp, j.mundo.xp);
     expect(j.progreso.abierto(2), isTrue);
     await t.tap(find.text('Menú principal'));
@@ -146,15 +147,16 @@ void main() {
     await montar(t, PantallaMenu(j), tam: const Size(400, 800));
   });
 
-  testWidgets('el mundo 2 empieza con candado y se abre al completar el 1', (t) async {
+  testWidgets('los mundos 2, 3 y 4 empiezan con candado y se abren al completar el anterior', (t) async {
     final j = JuegoIguanas();
     await montar(t, PantallaMundos(j));
     await foto(t, 'm2_mundos');
-    expect(find.textContaining('iguanas salvajes'), findsOneWidget);
+    expect(find.textContaining('llenó de cornetas'), findsOneWidget);
+    expect(find.byIcon(Icons.lock), findsNWidgets(3));
     expect(find.text('Aceptar misión'), findsOneWidget);
-    await t.tap(find.byIcon(Icons.lock));
+    await t.tap(find.byIcon(Icons.lock).first);
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.textContaining('bagre malvado'), findsOneWidget, reason: 'bloqueado también se describe');
+    expect(find.textContaining('iguanas salvajes'), findsOneWidget, reason: 'bloqueado también se describe');
     expect(find.text('Aceptar misión'), findsNothing);
     await foto(t, 'm2_mundos_candado');
     j.progreso.superar(1, 400);
@@ -162,7 +164,14 @@ void main() {
     expect(find.text('Aceptar misión'), findsOneWidget);
     expect(j.progreso.xp, 400);
     expect(j.progreso.abierto(1), isTrue);
+    expect(j.progreso.abierto(3), isFalse);
     await montar(t, PantallaMundos(j), tam: const Size(640, 320));
+    await t.drag(find.byType(ListView), const Offset(-900, 0));
+    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(find.textContaining('El gran sismo'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('centros de acopio'), findsOneWidget);
+    await foto(t, 'm2_mundo4');
     await montar(t, PantallaMundos(j), tam: const Size(400, 800));
     await montar(t, PantallaMundos(j), tam: const Size(1280, 720));
     await foto(t, 'm2_mundos_grande');
@@ -262,6 +271,18 @@ void main() {
           expect(p, greaterThan(n), reason: '$r');
         }
       }
+    }
+  });
+
+  test('lo que ya se había superado se corre un puesto, una sola vez', () async {
+    SharedPreferences.setMockInitialValues({
+      'superados': ['1', '2'],
+    });
+    for (var k = 0; k < 2; k++) {
+      final p = JuegoIguanas().progreso;
+      await p.cargar();
+      expect(p.superados, {2, 3});
+      expect([p.abierto(1), p.abierto(2), p.abierto(3)], [true, true, true]);
     }
   });
 

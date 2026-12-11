@@ -18,6 +18,13 @@ const duraEscudo = 3.0, esperaEscudo = 7.0;
 /// Escalones de luz de la jefa: segundos que aguantan y segundos que tardan en volver.
 const duraEscalon = 2.0, vuelveEscalon = 5.0;
 
+/// Mundo de la cueva: hondura de los charcos, lo que tarda el jugador en entrar caminando
+/// y lo que tarda en aclararse adentro.
+const hondoPozo = 30.0, duraEntrada = 2.0, duraAclara = 1.2;
+
+/// Hasta dónde baja la serpiente al atacar: agachado no alcanza.
+const ySerpiente = -205.0, yMordida = -78.0;
+
 /// Mundo inundado: nivel mínimo del agua, cuánto sube por segundo, con cuánta se pierde,
 /// cuánto baja al abrir un desagüe y cuánto sube el mínimo con cada uno (el agua siempre gana terreno).
 const aguaMin = 22.0, aguaSube = 3.2, aguaMax = 240.0, aguaBaja = 95.0, aguaPiso = 8.0;
@@ -32,6 +39,19 @@ const mangosPorVida = 20, vidasInicio = 3, maxVidas = 5;
 /// y por cada segundo que sobre de Nivel.tiempoMeta.
 const xpMundo = 100, xpObjetivo = 20, xpTodos = 100, xpSegundo = 1;
 
+/// Con menos objetivos cumplidos que estos no se gana XP, aunque se derrote al jefe.
+const minObjetivos = 3;
+
+/// Clima del mundo inundado: segundos nublado, segundos con sol y lo que tarda el cambio.
+/// Nunca deja de llover.
+const duraNublado = 25.0, duraSol = 25.0, duraCambio = 4.0;
+
+/// Mundo del sismo: cada cuánto tiembla, lo que tarda en abrirse la grieta y el ancho del hoyo que queda.
+const sismoCada = 15.0, sismoAviso = 2.0, sismoAncho = 150.0;
+
+/// La bicicleta: velocidad máxima, hacia atrás y agachado.
+const veloBici = 450.0, veloAtras = 300.0, veloBiciBajo = 270.0;
+
 class Entrada {
   bool izq = false, der = false, salto = false, luz = false;
   bool arriba = false, abajo = false, escudo = false;
@@ -40,9 +60,9 @@ class Entrada {
   double? angulo;
 }
 
-enum Tipo { piso, cable, arbol, planea, jefe, sardina }
+enum Tipo { piso, cable, arbol, planea, jefe, sardina, serpiente, mono, murcielago, zamuro, raton }
 
-enum TipoProy { luz, chispa, piedra, rodante, roca, lanzada, onda, gota, ola }
+enum TipoProy { luz, chispa, piedra, rodante, roca, lanzada, onda, gota, ola, sonido, ladrillo }
 
 class Poste {
   Poste(this.x);
@@ -62,6 +82,23 @@ class Grieta {
   bool get abierta => t >= aviso && t < aviso + dura;
 }
 
+/// Grieta del sismo: el piso se raja y a los 2 segundos se abre un hoyo que ya no se cierra.
+class Derrumbe {
+  Derrumbe(this.x, [this.t = 0]);
+  final double x;
+  double t;
+}
+
+/// Guácharo posado en el muro. No es enemigo: se duerme cuando apagan la corneta de su zona.
+class Guacharo {
+  Guacharo(this.x, this.y, this.corneta);
+  final double x, y;
+  final Poste corneta;
+
+  /// 0 = despierto y atormentado, 1 = dormido.
+  double sueno = 0;
+}
+
 class Mango {
   Mango(this.x, this.y, {this.dorado = false});
   final double x, y;
@@ -72,10 +109,21 @@ class Mango {
 class Iguana {
   Iguana(this.tipo, this.x, this.y, {this.poste = -1})
     : x0 = x,
-      vida = tipo == Tipo.jefe ? vidaJefe : tipo == Tipo.sardina ? 1 : 2;
+      y0 = y,
+      vida = switch (tipo) {
+        Tipo.jefe => vidaJefe,
+        Tipo.sardina || Tipo.serpiente || Tipo.mono || Tipo.murcielago || Tipo.raton => 1,
+        _ => 2,
+      };
   final Tipo tipo;
-  final double x0;
+  final double x0, y0;
   final int poste;
+
+  /// El otro zamuro de la pareja.
+  Iguana? par;
+
+  /// Punto hacia donde se lanza (murciélagos).
+  double metaX = 0, metaY = 0;
   double x, y, vx = 0, vy = 0, t = 0, reloj = 1.2, golpe = 0, boca = 0;
   int dir = -1, vida;
   bool bajo = false, alta = false, segunda = false;
@@ -85,9 +133,27 @@ class Iguana {
   double caida = -1;
   String estado = 'espera';
   bool get viva => caida < 0;
-  double altoJefe = 200;
-  double get largo => tipo == Tipo.jefe ? 330 : tipo == Tipo.sardina ? 76 : 120;
-  double get alto => tipo == Tipo.jefe ? altoJefe : tipo == Tipo.sardina ? 30 : 62;
+  double altoJefe = 200, largoJefe = 330;
+  double get largo => switch (tipo) {
+    Tipo.jefe => largoJefe,
+    Tipo.sardina => 76,
+    Tipo.serpiente => 54,
+    Tipo.mono => 76,
+    Tipo.murcielago => 84,
+    Tipo.zamuro => 96,
+    Tipo.raton => 62,
+    _ => 120,
+  };
+  double get alto => switch (tipo) {
+    Tipo.jefe => altoJefe,
+    Tipo.sardina => 30,
+    Tipo.serpiente => 50,
+    Tipo.mono => 78,
+    Tipo.murcielago => 46,
+    Tipo.zamuro => 44,
+    Tipo.raton => 32,
+    _ => 62,
+  };
 }
 
 class Proyectil {
@@ -114,6 +180,8 @@ class Proyectil {
     TipoProy.onda => 20,
     TipoProy.gota => 14,
     TipoProy.ola => 30,
+    TipoProy.sonido => 20,
+    TipoProy.ladrillo => 24,
   };
 }
 
@@ -134,8 +202,8 @@ class Mundo {
     y = puntoY = nivel.inicio.$2;
     if (inundado) agua = aguaMin;
     _crear();
-    if (inundado) {
-      _avisar('¡Abre los desagües antes de que se inunde!');
+    if (nivel.avisoInicio != null) {
+      _avisar(nivel.avisoInicio!);
       avisoT = 4.5;
     }
   }
@@ -148,8 +216,9 @@ class Mundo {
   final rnd = Random(4);
   final entrada = Entrada();
   late final postes = [for (final x in nivel.postes) Poste(x)];
-  List<Hueco> get huecos => nivel.huecos;
-  List<Plataforma> get plataformas => nivel.plataformas;
+  /// Los del nivel más los que abren los sismos, en orden.
+  late final huecos = [...nivel.huecos];
+  late final plataformas = [...nivel.plataformas];
   List<Escalon> get escalones => nivel.escalones;
   List<double> get arboles => nivel.arboles;
   List<double> get apamates => nivel.apamates;
@@ -164,8 +233,122 @@ class Mundo {
   final grietas = <Grieta>[];
   Grieta? grietaEn(double x) => grietas.where((g) => g.abierta && x > g.a && x < g.b).firstOrNull;
 
-  // Inundación (mundo 2).
+  // El sismo (mundo 4).
+  bool get sismo => nivel.sismo;
+
+  /// Segundos desde el último sismo, y lo que se está cayendo.
+  double sismoT = 0;
+  final derrumbes = <Derrumbe>[];
+
+  /// ¿Se puede abrir un hoyo aquí sin tapar nada importante?
+  bool _cabeHoyo(double c) {
+    final a = c - sismoAncho / 2, b = c + sismoAncho / 2;
+    return a > 500 &&
+        (b < inicioJefe - 300 || (a > inicioJefe + 200 && b < finArena - 140)) &&
+        (b < puntoX - 260 || a > puntoX + 260) &&
+        !huecos.any((h) => b > h.a - 200 && a < h.b + 200) &&
+        !postes.any((p) => b > p.x - 170 && a < p.x + 170) &&
+        !plataformas.any((p) => p.solida && b > p.x - 110 && a < p.x + p.w + 110);
+  }
+
+  /// La tierra se raja cerca de [c]; si no cabe un hoyo, no pasa nada.
+  void _rajar(double c, [double t = 0]) {
+    for (final d in [0.0, 180, -180, 360, -360, 540, -540]) {
+      if (_cabeHoyo(c + d) && !derrumbes.any((o) => (o.x - c - d).abs() < 450)) {
+        derrumbes.add(Derrumbe(c + d, t));
+        return;
+      }
+    }
+  }
+
+  void _sismo(double dt) {
+    for (final d in derrumbes) {
+      d.t += dt;
+      if (d.t < sismoAviso) continue;
+      // Se abre el hoyo, para siempre.
+      temblor = max(temblor, .6);
+      sonar('derrumbe');
+      for (var k = -3; k <= 3; k++) {
+        _chispas(d.x + k * 25, -6, 9, k.isEven ? 0xffb8a890 : 0xff6c6258, 380);
+      }
+      for (final i in iguanas) {
+        if (i.tipo == Tipo.raton && i.viva && (i.x - d.x).abs() < sismoAncho / 2 + 20) i.caida = 0;
+      }
+      huecos
+        ..add(Hueco(d.x - sismoAncho / 2, d.x + sismoAncho / 2, grieta: true))
+        ..sort((p, q) => p.a.compareTo(q.a));
+    }
+    derrumbes.removeWhere((d) => d.t >= sismoAviso);
+    if (muerto >= 0 || enJefe || gano || x > inicioJefe - 1000) return;
+    sismoT += dt;
+    if (sismoT < sismoCada) return;
+    sismoT = 0;
+    temblor = 1.5;
+    sonar('sismo');
+    _avisar('¡Está temblando! Aléjate de la grieta');
+    // Se raja hacia donde va el jugador: hay que frenar o saltar. Y caen rocas del cerro.
+    _rajar(max(600, x + (vx * 1.6).clamp(-560.0, 560.0)));
+    for (final (k, d) in [(0, 260.0 + rnd.nextDouble() * 200), (1, -200.0 - rnd.nextDouble() * 200)]) {
+      proyectiles.add(Proyectil(TipoProy.roca, x + d + vx * .8, -780, 0, 0, espera: .7 + k * .7));
+    }
+  }
+
+  // La cueva (mundo 1).
+  bool get cueva => nivel.cueva;
+
+  /// Ya está adentro, y segundos desde que entró.
+  bool dentro = false;
+  double dentroT = 0;
+
+  /// Segundos caminando hacia la boca; negativo = no está entrando.
+  double entrando = -1;
+  final guacharos = <Guacharo>[];
+
+  /// Cruzando el río: ahí los murciélagos no atacan.
+  bool get enRio => cueva && huecos.isNotEmpty && x > huecos.first.a - 120 && x < huecos.last.b + 80;
+
+  /// Altura del piso: baja dentro de los charcos.
+  double pisoEn(double x) {
+    for (final h in nivel.pozos) {
+      if (x > h.a && x < h.b) return hondoPozo * min(1, min(x - h.a, h.b - x) / 60);
+    }
+    return 0;
+  }
+
+  /// Altura a la que hay que estar parado para cumplir el objetivo.
+  double yPoste(Poste p) {
+    if (inundado) return yValvula;
+    return cueva ? plataformas.where((q) => q.tipo == 'repisa' && p.x > q.x && p.x < q.x + q.w).firstOrNull?.y ?? 0 : 0;
+  }
+
+  /// Qué tanto se oye la bulla donde está el jugador (0 a 1).
+  double get bulla {
+    var b = 0.0;
+    for (final p in postes) {
+      if (!p.listo) b = max(b, 1 - (p.x - x).abs() / 1500);
+    }
+    return .25 + .75 * b;
+  }
+
+  /// La música que toca ahora.
+  String? get pista => gano
+      ? null
+      : enJefe
+      ? nivel.musicaJefe
+      : dentro
+      ? (listos < postes.length ? 'bulla' : 'cueva')
+      : nivel.musica;
+
+  // Inundación (mundo 3).
   bool get inundado => nivel.inundado;
+
+  /// 0 = nublado, 1 = sol radiante. Cambia poco a poco.
+  double get sol {
+    if (!inundado) return 0;
+    final t = tiempo % (duraNublado + duraSol);
+    final u = min((t - duraNublado) / duraCambio, (duraNublado + duraSol - t) / duraCambio).clamp(0.0, 1.0);
+    return u * u * (3 - 2 * u);
+  }
 
   /// Altura del agua sobre la calle, y lo que falta por bajar tras abrir un desagüe.
   double agua = 0, _drena = 0;
@@ -217,9 +400,10 @@ class Mundo {
   double ganoT = 0;
 
   /// Puntos de experiencia ganados: más objetivos y menos tiempo, más XP.
-  int get xpTiempo => gano ? max(0, nivel.tiempoMeta - tiempo).floor() * xpSegundo : 0;
-  int get xpObjetivos => gano ? reparados * xpObjetivo + (reparados == postes.length ? xpTodos : 0) : 0;
-  int get xp => gano ? xpMundo + xpObjetivos + xpTiempo : 0;
+  bool get ganaXp => gano && reparados >= minObjetivos;
+  int get xpTiempo => ganaXp ? max(0, nivel.tiempoMeta - tiempo).floor() * xpSegundo : 0;
+  int get xpObjetivos => ganaXp ? reparados * xpObjetivo + (reparados == postes.length ? xpTodos : 0) : 0;
+  int get xp => ganaXp ? xpMundo + xpObjetivos + xpTiempo : 0;
 
   /// Suma una vida si no se ha llegado al tope.
   bool _sumarVida() {
@@ -243,6 +427,7 @@ class Mundo {
         : const [-58.0, -205.0, -110.0, -255.0, -70.0, -160.0, -235.0, -95.0];
     var k = 0;
     for (var mx = 350.0; mx < inicioJefe - 150; mx += 150 + rnd.nextDouble() * 210) {
+      if (cueva && mx > nivel.boca! - 880 && mx < nivel.dentro + 120) continue; // Entre el bosque y la cueva no hay nada.
       var my = alturas[k++ % alturas.length] + (rnd.nextDouble() - .5) * 30;
       if (huecos.any((h) => mx > h.a - 30 && mx < h.b + 30)) my = min(my, -140);
       for (final p in plataformas) {
@@ -281,8 +466,45 @@ class Mundo {
       ig(Tipo.sardina, x + 130, -agua + 34);
       iguanas.last.reloj += 1;
     }
+    for (final x in nivel.serpientes) {
+      ig(Tipo.serpiente, x - 100, ySerpiente); // De la rama izquierda.
+    }
+    for (final x in nivel.monos) {
+      ig(Tipo.mono, x + 88, -220); // En la rama derecha.
+    }
+    for (final (k, p) in nivel.murcielagos.indexed) {
+      ig(Tipo.murcielago, p.$1, p.$2);
+      iguanas.last.t = k * 1.7;
+    }
+    if (cueva) {
+      for (final (k, p) in postes.indexed) {
+        for (final (dx, y) in const [(-320.0, -262.0), (-70.0, -338.0), (240.0, -286.0)]) {
+          guacharos.add(Guacharo(p.x + dx + k * 53 % 60, y - k * 37 % 30, p));
+        }
+      }
+    }
+    for (final x in nivel.ratones) {
+      ig(Tipo.raton, x);
+    }
+    for (final x in nivel.zamuros) {
+      // En pareja: uno alto que suelta ladrillos y otro más bajo que se lanza en picada.
+      ig(Tipo.zamuro, x - 230, -350);
+      final a = iguanas.last..alta = true;
+      ig(Tipo.zamuro, x + 270, -225);
+      iguanas.last
+        ..par = a
+        ..dir = 1
+        ..reloj = 2.2;
+      a.par = iguanas.last;
+    }
     ig(Tipo.jefe, finArena - 350);
     jefe!.vida = nivel.vidaJefe;
+    if (cueva) {
+      jefe!
+        ..altoJefe = 150
+        ..largoJefe = 230
+        ..y = -150;
+    }
     if (inundado) {
       jefe!
         ..altoJefe = 130
@@ -303,7 +525,7 @@ class Mundo {
   }
 
   double luzEn(double wx) {
-    if (inundado) return 1; // En el mundo 2 no hay apagón.
+    if (inundado || cueva || sismo) return 1; // Solo en el mundo 2 hay apagón.
     var l = 0.0;
     for (final p in postes) {
       final d = (wx - p.x).abs();
@@ -363,6 +585,11 @@ class Mundo {
     }
     grietas.removeWhere((g) => g.t > Grieta.aviso + Grieta.dura);
     if (inundado) _marea(dt);
+    if (sismo) _sismo(dt);
+    if (dentro) dentroT += dt;
+    for (final g in guacharos) {
+      if (g.corneta.listo) g.sueno = min(1, g.sueno + dt * .6);
+    }
     for (final p in postes) {
       if (p.listo) p.luz = min(1, p.luz + dt * .9);
     }
@@ -379,6 +606,10 @@ class Mundo {
       vy += 1800 * dt;
       y += vy * dt;
       if (muerto > 1.5) _revivir();
+    } else if (entrando >= 0) {
+      entrando += dt;
+      fase += dt * 9;
+      if (entrando >= duraEntrada) _entrar();
     } else {
       _heroe(dt);
     }
@@ -451,10 +682,17 @@ class Mundo {
     agachado = encima != null || (suelo && e.abajo);
     agache += ((agachado ? 1 : 0) - agache) * min(1, dt * 18);
     // Con el agua por las rodillas se camina más lento.
-    final vado = inundado && y + agua > 14 ? .72 : 1.0;
+    final vado = inundado && y + agua > 14 || y > 12 ? .72 : 1.0;
     final meta = quiere * (agachado ? 180.0 : 345.0) * vado;
-    final ac = (suelo ? 3600 : 2800) * dt;
-    vx += (meta - vx).clamp(-ac, ac);
+    if (sismo) {
+      // La bicicleta toma velocidad y frena poco a poco.
+      final tope = quiere * (agachado ? veloBiciBajo : quiere < 0 ? veloAtras : veloBici);
+      final ac = (quiere == 0 ? 800 : quiere * vx < 0 ? 1600 : 720) * (suelo ? 1 : .8) * dt;
+      vx += (tope - vx).clamp(-ac, ac);
+    } else {
+      final ac = (suelo ? 3600 : 2800) * dt;
+      vx += (meta - vx).clamp(-ac, ac);
+    }
     fase += vx.abs() * dt * .031;
 
     _coyote = suelo ? .13 : _coyote - dt;
@@ -481,16 +719,26 @@ class Mundo {
     vy = min(vy + g * dt, 1100);
     // Lo que flota sube y baja con el agua, y el jugador con ello.
     if (suelo && (_sobre?.flota ?? false)) y = yDe(_sobre!);
-    final yAntes = y;
+    final yAntes = y, sueloAntes = suelo;
     x += vx * dt;
-    x = x.clamp(enJefe ? inicioJefe - 60 : 40, finArena);
-    // Cajas y barreras: chocan de lado.
+    x = x.clamp(enJefe ? inicioJefe - 60 : dentro ? nivel.dentro - 120 : 40, cueva && !dentro ? nivel.boca! : finArena);
+    if (cueva && !dentro && suelo && x >= nivel.boca! - 2) {
+      // Llegó al final del bosque: entra caminando.
+      entrando = 0;
+      dir = 1;
+      _rafaga = 0;
+      agachado = false;
+      proyectiles.clear();
+      return;
+    }
+    // Cajas y barreras: chocan de lado. La bicicleta es más larga.
+    final lado = sismo ? 36.0 : 18.0;
     for (final p in plataformas) {
       final barra = p.tipo == 'barra';
       if (!p.solida && !barra) continue;
       final abajo = barra ? barraAbajo : p.y + 62;
-      if (x > p.x - 18 && x < p.x + p.w + 18 && y > p.y + 6 && y - (barra ? alto : 100) < abajo) {
-        x = x < p.x + p.w / 2 ? p.x - 18 : p.x + p.w + 18;
+      if (x > p.x - lado && x < p.x + p.w + lado && y > p.y + 6 && y - (barra ? alto : 100) < abajo) {
+        x = x < p.x + p.w / 2 ? p.x - lado : p.x + p.w + lado;
         vx = 0;
       }
     }
@@ -519,12 +767,18 @@ class Mundo {
         if (escalonT[k] < 0) escalonT[k] = 0;
       }
     }
-    if (huecoEn(x) == null && grietaEn(x) == null && y >= 0 && yAntes <= 24) {
-      y = 0;
+    final piso = pisoEn(x);
+    if (sueloAntes && !suelo && vy >= 0 && piso > 0 && y > 0 && y < piso) y = piso; // Baja pegado al charco.
+    if (huecoEn(x) == null && grietaEn(x) == null && y >= piso && yAntes <= 24 + piso) {
+      if (piso > 12 && vy > 250) {
+        _chispas(x, 6, 10, 0xffa8c8d0, 200);
+        sonar('agua');
+      }
+      y = piso;
       vy = 0;
       suelo = true;
       sueloX = x;
-    } else if (y > 24) {
+    } else if (y > 24 + piso) {
       // Dentro del hueco: no atraviesa las paredes.
       for (final h in huecos) {
         if (x > h.a - 40 && x < h.b + 40) x = x.clamp(h.a + 18, h.b - 18);
@@ -545,6 +799,13 @@ class Mundo {
         _morir();
         return;
       }
+    }
+    if (cueva && y > 70) {
+      // Cayó al río.
+      _chispas(x, 12, 26, 0xffa8d8e8, 300);
+      sonar('agua');
+      _morir();
+      return;
     }
     if (y > 330) {
       _morir();
@@ -584,18 +845,18 @@ class Mundo {
     }
     for (var k = 0; k < postes.length; k++) {
       final p = postes[k];
-      if (p.listo || (p.x - x).abs() > 70) continue;
-      if (inundado && (y - yValvula).abs() > 3) continue; // Hay que subirse a la tarima.
+      if (p.listo || (p.x - x).abs() > (sismo ? 100 : 70)) continue;
+      if ((inundado || cueva || sismo) && (y - yPoste(p)).abs() > 3) continue; // Hay que subirse a la tarima.
       if (iguanas.any((i) => i.poste == k && i.viva)) {
         if (avisoT < 0) _avisar('¡Primero espanta a la iguana de la guaya!');
       } else if (suelo) {
         p.progreso += dt;
-        if (rnd.nextDouble() < .3) _chispas(p.x, -90, 2, 0xff8fe3ff, 160);
+        if (rnd.nextDouble() < .3) _chispas(p.x, (cueva ? yPoste(p) : 0) - 90, 2, sismo ? 0xffff80b8 : 0xff8fe3ff, 160);
         if (p.progreso >= 1) {
           p.listo = true;
           puntoX = p.x;
-          puntoY = inundado ? yValvula : 0;
-          sonar('poste');
+          puntoY = yPoste(p);
+          sonar(cueva ? 'corneta' : sismo ? 'timbre' : 'poste');
           if (inundado) {
             _drena += aguaBaja;
             sonar('desague');
@@ -605,13 +866,20 @@ class Mundo {
           final todos = listos == postes.length;
           bombillos += todos ? 5 : 1; // El último trae 4 de premio.
           temblor = .15;
-          _chispas(p.x, -330, 40, 0xffffe08a, 420);
-          _avisar(
-            inundado
-                ? (todos ? '¡Todos los desagües abiertos! +5 bombillos' : '¡Desagüe abierto! +1 bombillo')
-                : (todos ? '¡Todo encendido! +5 bombillos' : '¡Volvió la luz! +1 bombillo'),
-          );
+          _chispas(p.x, cueva ? yPoste(p) - 90 : sismo ? -150 : -330, 40, cueva ? 0xff8fb8ff : sismo ? 0xffff80b8 : 0xffffe08a, 420);
+          _avisar(todos ? nivel.avisoTodos : nivel.avisoObjetivo);
         }
+      }
+    }
+    if (sismo && !enJefe) {
+      for (final (k, p) in postes.indexed) {
+        if (!p.listo && x > p.x + 380 && _avisado.add('falta$k')) _avisar('¡Te faltó un centro de acopio! Está atrás');
+      }
+    }
+    if (cueva && !enJefe) {
+      if (enRio && _avisado.add('rio')) _avisar('¡El río! Salta los peldaños sin caer');
+      for (final (k, p) in postes.indexed) {
+        if (!p.listo && x > p.x + 330 && _avisado.add('falta$k')) _avisar('¡Te faltó una corneta! Está atrás');
       }
     }
     if (!enJefe && x > inicioJefe) {
@@ -636,10 +904,22 @@ class Mundo {
     }
   }
 
+  /// Aparece adentro de la cueva.
+  void _entrar() {
+    entrando = -1;
+    dentro = true;
+    x = puntoX = sueloX = nivel.dentro;
+    y = puntoY = 0;
+    vx = vy = 0;
+    suelo = true;
+    _avisar('¡Apaga las cornetas para que duerman los guácharos!');
+    avisoT = 4.5;
+  }
+
   void _danar([double cuanto = 1]) {
-    if (invul > 0 || muerto >= 0 || gano || _bloquea() > 0) return;
+    if (invul > 0 || muerto >= 0 || gano || entrando >= 0 || _bloquea() > 0) return;
     sonar('dano');
-    corazones -= cuanto;
+    corazones -= cueva ? .5 : cuanto;
     invul = 1.4;
     temblor = .25;
     if (corazones <= 0) {
@@ -647,7 +927,8 @@ class Mundo {
       _morir();
     } else {
       vy = -420;
-      vx = -dir * 300;
+      // El golpe no te tira a un hoyo: si hay uno detrás, solo te levanta.
+      vx = huecoEn(x - dir * 190) != null || huecoEn(x - dir * 95) != null ? 0 : -dir * 300;
     }
   }
 
@@ -682,13 +963,15 @@ class Mundo {
     invul = 2;
     escudoEspera = 0;
     grietas.clear();
+    derrumbes.clear();
+    sismoT = min(sismoT, sismoCada - 6); // Un respiro antes del próximo.
     escalonT.fillRange(0, escalonT.length, -1);
     proyectiles.clear();
     final j = jefe;
     if (enJefe && j != null) {
       j
         ..x = finArena - 350
-        ..y = 0
+        ..y = cueva ? -150 : 0
         ..vx = 0
         ..vy = 0
         ..estado = 'espera'
@@ -716,7 +999,7 @@ class Mundo {
     final dx = x - i.x, cerca = dx.abs();
     if (cerca > 1500) return;
     i.reloj -= dt;
-    final activo = muerto < 0 && !gano;
+    final activo = muerto < 0 && !gano && entrando < 0;
     switch (i.tipo) {
       case Tipo.piso:
         _piso(i, dt, dx);
@@ -729,11 +1012,11 @@ class Mundo {
           sonar('chispa');
           _lanzar(TipoProy.chispa, i.x + i.dir * 60, i.y - 20, 250);
         }
-      case Tipo.arbol:
+      case Tipo.arbol || Tipo.mono:
         i.dir = dx > 0 ? 1 : -1;
         i.boca = i.reloj < .4 ? 1 : 0;
         if (activo && i.reloj <= 0 && cerca < 600 && cerca > 60) {
-          i.reloj = 2.7;
+          i.reloj = i.tipo == Tipo.mono ? 3.4 : 2.7;
           // Tiro en parábola hacia donde está el jugador.
           const t = 1.15, g = 1100.0;
           final destino = -40 - (i.y - 40);
@@ -756,14 +1039,33 @@ class Mundo {
       case Tipo.sardina:
         _sardina(i, dt, dx, activo);
       case Tipo.jefe:
-        if (enJefe) inundado ? _bagre(i, dt, dx, activo) : _jefe(i, dt, dx, activo);
+        if (enJefe) {
+          inundado
+              ? _bagre(i, dt, dx, activo)
+              : cueva
+              ? _murcielagon(i, dt, dx, activo)
+              : sismo
+              ? _rata(i, dt, dx, activo)
+              : _jefe(i, dt, dx, activo);
+        }
+      case Tipo.serpiente:
+        _serpiente(i, dt, dx, activo);
+      case Tipo.murcielago:
+        _murcielago(i, dt, dx, activo);
+      case Tipo.zamuro:
+        _zamuro(i, dt, dx, activo);
+      case Tipo.raton:
+        _raton(i, dt, dx, activo);
     }
     if (!activo) return;
+    if (i.tipo == Tipo.murcielago && enRio) return;
     // Los peces solo hacen daño cuando saltan fuera del agua.
     if (i.tipo == Tipo.sardina && i.estado != 'salta') return;
     if (i.tipo == Tipo.jefe && inundado && i.estado != 'aire') return;
+    // Mareado en el piso, el Murcielagón no hace daño: es el momento de atacarlo.
+    if (i.tipo == Tipo.jefe && cueva && (!enJefe || i.estado == 'mareada')) return;
     if ((i.x - x).abs() < i.largo * .40 + 12 && y > i.y - i.alto && y - alto < i.y) {
-      _danar(i.tipo == Tipo.sardina ? maxCorazones / 2 : 1);
+      _danar(i.tipo == Tipo.sardina ? maxCorazones / 2 : i.tipo == Tipo.raton ? .5 : 1);
     }
   }
 
@@ -1076,13 +1378,414 @@ class Mundo {
     i.x = i.x.clamp(inicioJefe + 150, finArena - 150);
   }
 
+  /// Serpiente colgada de una rama: sisea y después se descuelga. Se pasa corriendo, agachado o espantándola.
+  void _serpiente(Iguana i, double dt, double dx, bool activo) {
+    i.dir = dx > 0 ? 1 : -1;
+    void hacia(double meta, double v) => i.y += (meta - i.y).clamp(-v * dt, v * dt);
+    i.boca = i.estado == 'espera' || i.estado == 'sube' ? 0 : 1;
+    switch (i.estado) {
+      case 'avisa':
+        if (i.reloj <= 0) {
+          i.estado = 'ataca';
+          i.reloj = .7;
+        }
+      case 'ataca':
+        hacia(yMordida, 700);
+        if (i.reloj <= 0) {
+          i.estado = 'sube';
+          i.reloj = 1.6;
+        }
+      default:
+        hacia(i.y0, 160);
+        if (i.reloj <= 0) {
+          i.estado = 'espera';
+          if (activo && dx.abs() < 190) {
+            i.estado = 'avisa';
+            i.reloj = .6;
+            sonar('siseo');
+          }
+        }
+    }
+  }
+
+  /// Vuela suavemente hacia un punto.
+  void _vuela(Iguana i, double px, double py, double v, double dt) {
+    final ex = px - i.x, ey = py - i.y, d = max(1.0, sqrt(ex * ex + ey * ey)), k = min(v, d * 4), f = min(1.0, dt * 6);
+    i
+      ..vx += (ex / d * k - i.vx) * f
+      ..vy += (ey / d * k - i.vy) * f
+      ..x += i.vx * dt
+      ..y += i.vy * dt;
+  }
+
+  /// Onda de sonido desde la boca de un murciélago.
+  void _grita(double px, double py, double v, [double giro = 0]) {
+    final a = atan2(y - 60 - py, x - px) + giro;
+    proyectiles.add(Proyectil(TipoProy.sonido, px, py, cos(a) * v, sin(a) * v));
+  }
+
+  /// Murciélago: ronda arriba; a ratos avisa y se lanza, o baja y grita una onda de sonido.
+  /// Nunca atacan más de dos a la vez.
+  void _murcielago(Iguana i, double dt, double dx, bool activo) {
+    i.dir = dx > 0 ? 1 : -1;
+    i.boca = 0;
+    if (enRio && i.estado != 'espera') i.estado = 'espera'; // Lo dejan cruzar tranquilo.
+    switch (i.estado) {
+      case 'mira':
+        _vuela(i, i.x, i.y, 60, dt);
+        if (i.reloj <= 0) {
+          if (i.alta) {
+            i
+              ..estado = 'pica'
+              ..metaX = x + i.dir * 90
+              ..metaY = y - 48
+              ..reloj = 1.6;
+          } else {
+            i
+              ..estado = 'baja'
+              ..reloj = 1.3;
+          }
+        }
+      case 'pica':
+        i.dir = i.metaX > i.x ? 1 : -1;
+        _vuela(i, i.metaX, i.metaY, 300, dt);
+        if (i.reloj <= 0 || (i.metaX - i.x).abs() < 30) {
+          i
+            ..estado = 'sube'
+            ..reloj = 1.3;
+        }
+      case 'baja':
+        _vuela(i, x - i.dir * 250, y - 46, 260, dt);
+        if (i.reloj <= 0) {
+          i
+            ..estado = 'grita'
+            ..reloj = .6;
+        }
+      case 'grita':
+        i.boca = 1;
+        _vuela(i, i.x, y - 46, 70, dt);
+        if (i.reloj <= 0) {
+          sonar('chillido');
+          if (activo) _grita(i.x + i.dir * 34, i.y - 24, 240);
+          i
+            ..estado = 'sube'
+            ..reloj = 1.4;
+        }
+      case 'sube':
+        _vuela(i, i.x - i.dir * 60, i.y0, 230, dt);
+        if (i.reloj <= 0) {
+          i
+            ..estado = 'espera'
+            ..reloj = 1.4 + rnd.nextDouble() * 1.2;
+        }
+      default:
+        _vuela(i, i.x0 + sin(i.t * .9) * 150, i.y0 + sin(i.t * 2.1) * 34, 190, dt);
+        final atacan = iguanas.where((o) => o.tipo == Tipo.murcielago && o.viva && o.estado != 'espera' && o.estado != 'sube').length;
+        if (activo && dentro && !enRio && i.reloj <= 0 && dx.abs() < 540 && atacan < 2) {
+          i
+            ..estado = 'mira'
+            ..alta = rnd.nextBool()
+            ..reloj = .5;
+        }
+    }
+  }
+
+  /// Zamuros en pareja, siempre separados y por turnos:
+  ///   el de arriba va y viene y suelta ladrillos; el de abajo avisa y se lanza en picada.
+  void _zamuro(Iguana i, double dt, double dx, bool activo) {
+    final otro = i.par!.viva ? i.par : null;
+    // Solo, sin su pareja, ataca igual pero con calma.
+    void cede() => otro?.reloj = max(otro.reloj, .9);
+    if (i.alta) {
+      if ((i.x - i.x0).abs() > 330 && (i.x - i.x0) * i.dir > 0) i.dir = -i.dir;
+      // Persigue al jugador desde arriba.
+      i.dir = dx.abs() > 120 ? (dx > 0 ? 1 : -1) : i.dir;
+      // Pero sin alejarse mucho de su pareja.
+      if ((i.x - i.x0).abs() > 520 && (i.x - i.x0) * i.dir > 0) i.dir = -i.dir;
+      i.x += i.dir * (dx.abs() < 700 ? 230 : 165) * dt;
+      i.y = i.y0 + sin(i.t * 1.8) * 20;
+      if (activo && i.reloj <= 0 && dx.abs() < 340 && otro?.estado != 'pica' && otro?.estado != 'avisa') {
+        i.reloj = 1.7;
+        cede();
+        sonar('graznido');
+        proyectiles.add(Proyectil(TipoProy.ladrillo, i.x, i.y + 22, i.dir * 80, 30));
+      }
+      return;
+    }
+    switch (i.estado) {
+      case 'avisa':
+        i.dir = dx > 0 ? 1 : -1;
+        if (i.reloj <= 0) {
+          i
+            ..estado = 'pica'
+            ..reloj = 1.3
+            ..metaX = x + vx * .5
+            ..metaY = y - 42;
+        }
+      case 'pica':
+        i.dir = i.metaX > i.x ? 1 : -1;
+        _vuela(i, i.metaX, i.metaY, 480, dt);
+        if (i.reloj <= 0 || (i.metaX - i.x).abs() + (i.metaY - i.y).abs() < 45) {
+          i
+            ..estado = 'sube'
+            ..reloj = 1.5;
+        }
+      case 'sube':
+        _vuela(i, i.x + i.dir * 160, i.y0, 260, dt);
+        if (i.reloj <= 0) {
+          i
+            ..estado = 'espera'
+            ..reloj = 1.4;
+        }
+      default:
+        // Vuela más rápido y ondulado que su pareja.
+        if ((i.x - i.x0).abs() > 240 && (i.x - i.x0) * i.dir > 0) i.dir = -i.dir;
+        i.x += i.dir * 215 * dt;
+        i.y += ((i.y0 + sin(i.t * 3.3) * 40) - i.y) * min(1, dt * 4);
+        i.vx = i.vy = 0;
+        if (activo && i.reloj <= 0 && dx.abs() < 480) {
+          i
+            ..estado = 'avisa'
+            ..reloj = .5;
+          cede();
+          sonar('graznido');
+        }
+    }
+  }
+
+  /// Ratón: corre muy rápido hacia el jugador, se pasa de largo y vuelve.
+  void _raton(Iguana i, double dt, double dx, bool activo) {
+    final corre = activo && dx.abs() < 760;
+    if (i.reloj <= 0) {
+      if (corre && dx * i.dir < -180) i.dir = -i.dir;
+      if (!corre && (i.x - i.x0).abs() > 140 && (i.x - i.x0) * i.dir > 0) i.dir = -i.dir;
+    }
+    final nx = i.x + i.dir * (corre ? 360 : 130) * dt;
+    final choca = plataformas.any((p) => p.solida && nx + i.dir * 34 > p.x && nx + i.dir * 34 < p.x + p.w);
+    if (choca || [60, 120, 180].any((d) => huecoEn(nx + i.dir * d) != null) || nx < 40 || nx > finArena - 30) {
+      i.dir = -i.dir;
+      i.reloj = .5;
+    } else {
+      i.x = nx;
+    }
+  }
+
+  /// La Rata Terremoto: cada ataque se anuncia.
+  ///   pisoton  -> se alza y pisa: tiembla, se abren grietas y salen ondas; después queda cansada (doble daño)
+  ///   escombro -> arroja tres ladrillos: moverse entre las sombras
+  ///   roca     -> con el temblor cae un peñasco sobre la sombra roja
+  ///   embiste  -> corre: subirse a una losa o saltarla; si choca queda cansada
+  ///   ratones  -> llama a dos ratones
+  void _rata(Iguana i, double dt, double dx, bool activo) {
+    final furia = i.vida < nivel.vidaFuria;
+    void cansa(double s) {
+      i
+        ..estado = 'mareada'
+        ..reloj = s;
+    }
+
+    // Descansa poco: es más agresiva que los otros jefes.
+    void descansa(double s) => _descansa(i, s * .72);
+
+    i.boca = 0;
+    switch (i.estado) {
+      case 'espera':
+        i.dir = dx > 0 ? 1 : -1;
+        if (dx.abs() > 220) i.x += i.dir * 80 * dt;
+        if (i.reloj <= 0 && activo) {
+          final solo = !iguanas.any((o) => o.tipo == Tipo.raton && o.viva && o.x > inicioJefe - 100);
+          // Pisotea más que nada: cada pisotón raja el piso.
+          final op = y < -120 ? ['roca', 'escombro', 'pisoton'] : ['pisoton', 'pisoton', 'escombro', 'roca', 'embiste', if (solo) 'ratones'];
+          op.remove(i.ultimo);
+          i.ultimo = i.estado = op[rnd.nextInt(op.length)];
+          i.reloj = i.estado == 'pisoton' ? .95 : .8;
+          sonar('ruge');
+        }
+      case 'pisoton':
+        i.boca = .6;
+        if (i.reloj <= 0) {
+          temblor = 1.3;
+          sonar('sismo');
+          sonar('piedra');
+          _chispas(i.x + i.dir * 70, -8, 30, 0xffb8a890, 380);
+          // Raja el piso donde está el jugador (el hoyo queda) y, con furia, también a un lado.
+          final antes = derrumbes.length;
+          if (huecos.where((h) => h.a > inicioJefe).length < 2) _rajar(x, .7);
+          if (furia) _rajar(x + (x < (inicioJefe + finArena) / 2 ? 330 : -330), .7);
+          // Si ya no cabe un hoyo, la grieta se abre un rato y se cierra.
+          if (derrumbes.length == antes) grietas.add(Grieta(x.clamp(inicioJefe + 120, finArena - 100)));
+          for (final s in [-1, 1]) {
+            proyectiles.add(Proyectil(TipoProy.onda, i.x + s * 130, -16, s * 360, 0));
+          }
+          proyectiles.add(Proyectil(TipoProy.roca, x + (rnd.nextBool() ? 280 : -280), -780, 0, 0, espera: .6));
+          cansa(furia ? 1.2 : 1.5);
+        }
+      case 'escombro':
+        i
+          ..boca = 1
+          ..dir = dx > 0 ? 1 : -1;
+        if (i.reloj <= 0) {
+          sonar('lanza');
+          const t = 1.1, g = 900.0;
+          final px = i.x + i.dir * 60, py = i.y - 190;
+          for (var k = -1; k <= (furia ? 2 : 1); k++) {
+            final destino = x + k * 180 - px;
+            proyectiles.add(Proyectil(TipoProy.ladrillo, px, py, destino / t, (-40 - py) / t - g * t / 2));
+          }
+          descansa(1.5);
+        }
+      case 'roca':
+        i.boca = 1;
+        temblor = max(temblor, .25);
+        if (i.reloj <= 0) {
+          proyectiles.add(Proyectil(TipoProy.roca, x, -780, 0, 0, espera: .5));
+          proyectiles.add(Proyectil(TipoProy.roca, x + (rnd.nextBool() ? 320 : -320), -780, 0, 0, espera: .9));
+          if (furia) proyectiles.add(Proyectil(TipoProy.roca, x + (rnd.nextBool() ? 560 : -560), -780, 0, 0, espera: 1.3));
+          descansa(1.8);
+        }
+      case 'embiste':
+        if (i.reloj > 0) {
+          i.dir = dx > 0 ? 1 : -1;
+          i.boca = .6;
+        } else {
+          i.boca = 1;
+          i.x += i.dir * (furia ? 640 : 540) * dt;
+          if (i.x < inicioJefe + 130 || i.x > finArena - 130) {
+            temblor = .4;
+            sonar('piedra');
+            cansa(1.7);
+          }
+        }
+      case 'ratones':
+        i.boca = 1;
+        if (i.reloj <= 0) {
+          sonar('raton');
+          for (final s in [-1, 1]) {
+            final rx = (x + s * 420).clamp(inicioJefe + 40, finArena - 60);
+            if (huecoEn(rx) != null) continue;
+            _nuevas.add(Iguana(Tipo.raton, rx, 0)
+              ..dir = -s
+              ..reloj = 0);
+          }
+          descansa(2);
+        }
+      case 'mareada':
+        if (i.reloj <= 0) descansa(1);
+    }
+    i.x = i.x.clamp(inicioJefe + 120, finArena - 120);
+  }
+
+  /// El Murcielagón: ataca por aire y por tierra, y cada ataque se anuncia.
+  ///   sonido -> grita ondas de sonido en abanico: pasar entre ellas o cubrirse
+  ///   picada -> sube, marca una sombra roja y cae: apartarse; queda mareado (doble daño)
+  ///   tierra -> aterriza, se arrastra hacia el jugador y golpea el piso: alejarse y saltar la onda
+  ///   llama  -> llama a dos murciélagos
+  void _murcielagon(Iguana i, double dt, double dx, bool activo) {
+    final furia = i.vida < nivel.vidaFuria;
+    void ondas() {
+      temblor = .4;
+      sonar('piedra');
+      _chispas(i.x, -8, 20, 0xff9a8f80);
+      for (final s in [-1, 1]) {
+        proyectiles.add(Proyectil(TipoProy.onda, i.x + s * 110, -16, s * 300, 0));
+      }
+    }
+
+    i.boca = 0;
+    switch (i.estado) {
+      case 'espera':
+        i.dir = dx > 0 ? 1 : -1;
+        // Sube y baja: en lo más bajo se le puede pegar de frente.
+        _vuela(i, x - i.dir * 290, -100 - 60 * sin(i.t * 1.6), 190, dt);
+        if (i.reloj <= 0 && activo) {
+          final solo = !iguanas.any((o) => o.tipo == Tipo.murcielago && o.viva && o.x > inicioJefe);
+          final op = ['sonido', 'picada', 'tierra', if (solo) 'llama']..remove(i.ultimo);
+          i.ultimo = i.estado = op[rnd.nextInt(op.length)];
+          i.segunda = false;
+          i.reloj = i.estado == 'picada' ? 1.3 : 1;
+          sonar(i.estado == 'sonido' || i.estado == 'llama' ? 'chillido' : 'ruge');
+        }
+      case 'sonido':
+        i.dir = dx > 0 ? 1 : -1;
+        i.boca = 1;
+        _vuela(i, i.x, -70, 120, dt);
+        if (i.reloj <= 0) {
+          sonar('chillido');
+          for (var k = -1; k <= 1; k++) {
+            _grita(i.x + i.dir * 60, i.y - 105, 270, k * .34);
+          }
+          if (furia && !i.segunda) {
+            i.segunda = true;
+            i.reloj = .9;
+          } else {
+            _descansa(i, 1.9);
+          }
+        }
+      case 'picada':
+        // Sigue al jugador desde arriba y deja de moverse un instante antes de caer.
+        _vuela(i, i.reloj > .5 ? x : i.x, -290, 420, dt);
+        if (i.reloj <= 0) {
+          i
+            ..estado = 'cae'
+            ..vx = 0
+            ..vy = 350;
+        }
+      case 'cae':
+        i.boca = 1;
+        i.vy += 2400 * dt;
+        i.y += i.vy * dt;
+        if (i.y >= 0) {
+          i
+            ..y = 0
+            ..vy = 0
+            ..estado = 'mareada'
+            ..reloj = 2.2;
+          temblor = .4;
+          sonar('piedra');
+          _chispas(i.x, -8, 24, 0xff9a8f80);
+          if (furia) ondas();
+        }
+      case 'mareada':
+        if (i.reloj <= 0) _descansa(i, 1.4);
+      case 'tierra':
+        i.dir = dx > 0 ? 1 : -1;
+        i.vx = 0;
+        i.y = min(0, i.y + 330 * dt);
+        if (i.y >= 0) {
+          i
+            ..estado = 'arrastra'
+            ..reloj = 1.9;
+        }
+      case 'arrastra':
+        i.boca = .5;
+        if (dx.abs() > 60) i.dir = dx > 0 ? 1 : -1;
+        i.x += i.dir * (furia ? 200 : 160) * dt;
+        if (i.reloj <= 0) {
+          ondas();
+          _descansa(i, 2);
+        }
+      case 'llama':
+        i.boca = 1;
+        _vuela(i, i.x, -180, 150, dt);
+        if (i.reloj <= 0) {
+          sonar('chillido');
+          for (final s in [-1, 1]) {
+            _nuevas.add(Iguana(Tipo.murcielago, (x + s * 300).clamp(inicioJefe + 60, finArena - 60), -280)..reloj = 1.2);
+          }
+          _descansa(i, 2);
+        }
+    }
+    i.x = i.x.clamp(inicioJefe + 110, finArena - 110);
+    i.y = min(0, i.y);
+  }
+
   void _descansa(Iguana i, double s) {
     i.estado = 'espera';
     i.reloj = i.vida < nivel.vidaFuria ? s * .8 : s;
   }
 
   bool _alcanza(Proyectil p, Iguana i) =>
-      i.viva && (i.tipo != Tipo.jefe || enJefe) && (p.x - i.x).abs() < i.largo * .5 + 14 && p.y > i.y - i.alto - 16 && p.y < i.y + 16;
+      i.viva && (i.tipo != Tipo.jefe || enJefe) && (p.x - i.x).abs() < i.largo * .5 + 14 && p.y > i.y - i.alto - (i.tipo == Tipo.raton ? 44 : 16) && p.y < i.y + 16;
 
   void _proyectiles(double dt) {
     for (final p in proyectiles.toList()) {
@@ -1093,10 +1796,12 @@ class Mundo {
       }
       if (p.tipo == TipoProy.piedra) p.vy += 1100 * dt;
       if (p.tipo == TipoProy.roca) p.vy += 1500 * dt;
+      if (p.tipo == TipoProy.ladrillo) p.vy += 900 * dt;
+      if (p.tipo == TipoProy.sonido && enRio) p.muerto = true;
       if (p.tipo == TipoProy.ola) p.y = -agua;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (p.t > (p.poder == null ? 7 : p.poder!.alcance / p.poder!.velocidad)) {
+      if (p.t > (p.poder == null ? (p.tipo == TipoProy.sonido ? 3.5 : 7) : p.poder!.alcance / p.poder!.velocidad)) {
         p.muerto = true;
         // Se apaga donde termina su alcance.
         if (p.poder != null) _chispas(p.x, p.y, 7, const [0xffffd850, 0xffff8030, 0xff70c8ff, 0xffb08858][p.poder!.elemento.index], 130);
@@ -1110,7 +1815,7 @@ class Mundo {
         }
         continue;
       }
-      final cae = p.tipo == TipoProy.piedra || p.tipo == TipoProy.roca;
+      final cae = p.tipo == TipoProy.piedra || p.tipo == TipoProy.roca || p.tipo == TipoProy.ladrillo;
       if (cae && p.y > -p.radio - agua && huecoEn(p.x) == null) {
         p.muerto = true;
         _chispas(p.x, -8 - agua, p.tipo == TipoProy.roca ? 26 : 10, inundado ? 0xffc8ecff : 0xff9a8f80);
@@ -1156,7 +1861,7 @@ class Mundo {
     _chispas(i.x, i.y - i.alto * .6, 8, 0xfffff3b0);
     if (i.vida > 0) return;
     i.caida = 0;
-    sonar(i.tipo == Tipo.jefe ? 'victoria' : 'iguana');
+    sonar(i.tipo == Tipo.jefe ? 'victoria' : i.tipo == Tipo.murcielago ? 'chillido' : i.tipo == Tipo.raton ? 'raton' : i.tipo == Tipo.zamuro ? 'graznido' : 'iguana');
     if (i.tipo == Tipo.jefe) {
       gano = true;
       temblor = 1;

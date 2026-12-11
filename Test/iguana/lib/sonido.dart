@@ -9,7 +9,9 @@ class Sonido {
     'salto': .45, 'luz': .22, 'golpe': .5, 'iguana': .6, 'mango': .55, 'vida': .8, 'poste': .8, //
     'dano': .8, 'muerte': .8, 'chispa': .4, 'lanza': .6, 'piedra': .8, 'escudo': .5, 'bloqueo': .7,
     'roto': .7, 'ruge': .8, 'victoria': .9, 'agua': .5, 'desague': .8, //
-    'fuego': .3, 'chorro': .25, 'tierra': .4, 'compra': .6,
+    'fuego': .3, 'chorro': .25, 'tierra': .4, 'compra': .6, //
+    'chillido': .45, 'siseo': .5, 'corneta': .8, //
+    'sismo': .9, 'derrumbe': .9, 'timbre': .8, 'raton': .45, 'graznido': .4,
   };
   final _pools = <String, AudioPool>{};
   final _ultimo = <String, int>{};
@@ -19,7 +21,15 @@ class Sonido {
   bool _silencio = false, _sinMusica = false;
   bool get silencio => _silencio;
   bool get sinMusica => _sinMusica;
-  double get _vol => _silencio || _sinMusica ? 0 : _volMusica;
+  double _fuerza = 1;
+  double get _vol => _silencio || _sinMusica ? 0 : _volMusica * _fuerza;
+
+  /// Qué tan fuerte suena la música (la bulla de las cornetas baja al alejarse).
+  void fuerza(double f) {
+    if (f == _fuerza || ((f - _fuerza).abs() < .06 && f != 1)) return;
+    _fuerza = f;
+    _aplicar();
+  }
 
   Future<void> _seguro(Future<void> Function() f) async {
     try {

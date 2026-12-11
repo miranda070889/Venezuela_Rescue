@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_bici.dart' show pedalEn;
 import 'poderes.dart';
 
 /// Miembro redondeado (brazo, pierna): cápsula con volumen.
@@ -28,7 +29,10 @@ Offset _pol(Offset o, double ang, double l) => o + Offset(sin(ang), cos(ang)) * 
 
 /// El niño del rayo, vestido según [atuendo]. Pies en (0,0), mira a la derecha, mide unos 142 px.
 void dibujarHeroe(Pincel p,
-    {required double fase, required double correr, required bool suelo, required double vy, required double apunta, required double t, double fogonazo = 0, double agache = 0, Atuendo? atuendo}) {
+    {required double fase, required double correr, required bool suelo, required double vy, required double apunta, required double t, double fogonazo = 0, double agache = 0, Atuendo? atuendo, double? pedal, void Function()? montura}) {
+  // En bicicleta agacharse es inclinarse sobre el manubrio.
+  final inclina = pedal == null ? 0.0 : agache;
+  if (pedal != null) agache = 0;
   const piel = 0xffdcc0, pelo = 0x8a5428;
   final a = atuendo ?? Atuendo();
   final c = p.c;
@@ -51,6 +55,13 @@ void dibujarHeroe(Pincel p,
     muslo += ((tono < 1 ? -1.0 : 1.35) + ag - muslo) * agache;
     rod += ((tono < 1 ? -.5 : -2.4) - ag - rod) * agache;
     final cad = Offset(tono < 1 ? -3 : 3, -50);
+    if (pedal != null) {
+      // La pierna sigue al pedal.
+      final d = pedalEn(pedal + (tono < 1 ? pi : 0)) - cad, l = d.distance.clamp(20.0, 43.5);
+      muslo = atan2(d.dx, d.dy) + acos(((23 * 23 + l * l - 21 * 21) / (2 * 23 * l)).clamp(-1.0, 1.0));
+      final r = Offset(sin(muslo), cos(muslo)) * 23, e = d / d.distance * l - r;
+      rod = atan2(e.dx, e.dy) - muslo;
+    }
     final ro = _pol(cad, muslo, 23), pie = _pol(ro, muslo + rod, 21);
     int sombra(int k) => tono < 1 ? Pincelito.oscuro(k, .72) : k;
     final col = sombra(a.pantalon), d = (pie - ro) / 21, u = (ro - cad) / 23;
@@ -89,19 +100,32 @@ void dibujarHeroe(Pincel p,
     p.linea(q(3, -3), q(8, -1), 1.8, p.tono(0xffffff));
   }
 
+  void tronco() {
+    if (inclina <= 0) return;
+    c
+      ..translate(0, -50)
+      ..rotate(.55 * inclina)
+      ..translate(0, 50);
+  }
+
+  c.save();
+  tronco();
   dibujarEspalda(p, a, correr: correr, t: t);
 
   // Brazo de atrás.
   final br = -sin(fase) * .8 * correr + (suelo ? .1 : -1.1);
   const hombro = Offset(-5, -84);
-  final codoA = _pol(hombro, -br, 16), manoA = _pol(codoA, -br + .7, 14);
+  final codoA = pedal == null ? _pol(hombro, -br, 16) : const Offset(6, -70), manoA = pedal == null ? _pol(codoA, -br + .7, 14) : const Offset(19, -66);
   final manga = a.tela, gorda = a.mangaAncha ? 3.0 : 0.0, funda = a.mangaLarga ? 1.2 : 0.0;
   miembro(p, hombro, codoA, 7 + gorda, 6 + gorda, Pincelito.oscuro(manga, .7));
   miembro(p, codoA, manoA, 5 + funda + gorda, 4.6 + funda + gorda, a.mangaLarga ? Pincelito.oscuro(manga, .7) : 0xe8bc9c);
   p.bola(manoA.dx, manoA.dy, 6, 6, piel);
 
+  c.restore();
   pierna(fase + pi, .7);
+  montura?.call();
   pierna(fase, 1);
+  tronco();
 
   dibujarFalda(p, a, fase: fase, correr: correr, agache: agache);
   dibujarTorso(p, a);

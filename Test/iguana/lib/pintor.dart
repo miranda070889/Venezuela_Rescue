@@ -5,11 +5,18 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_bici.dart';
 import 'arte_ciudad.dart';
+import 'arte_costa.dart' show cruzRosada;
+import 'arte_cueva.dart' show bocaCentro, bocaInicio, caminoBoca;
+import 'arte_fauna.dart';
 import 'arte_maturin.dart' show ejeBalancin;
 import 'arte_peces.dart';
 import 'arte_personajes.dart';
 import 'mundo.dart';
+
+part 'pintor_costa.dart';
+part 'pintor_cueva.dart';
 
 const altoVista = 720.0;
 const ySuelo = 588.0;
@@ -41,10 +48,11 @@ class Pintor {
 
   /// Dibuja todos los lugares, con apagón (0) y con luz (1).
   /// Solo lo usa herramientas/hornear_arte.dart para crear assets/arte.
-  static Stream<(String, Image)> hornearTodo() async* {
+  static Stream<(String, Image)> hornearTodo([String solo = '']) async* {
     final todas = {...piezas, 'lejos': const Pieza(1600, 330, _lejos)};
     for (final MapEntry(key: n, value: p) in todas.entries) {
-      for (final l in [0, 1]) {
+      if (solo.isNotEmpty && !solo.split(',').contains(n)) continue;
+      for (final l in [if (!p.fija) 0, 1]) {
         yield ('${n}_$l', await _hornear(p.ancho, p.alto, p.abajo, l.toDouble(), p.dibujar));
       }
     }
@@ -60,7 +68,8 @@ class Pintor {
     await Future.wait([
       for (final n in [...piezas.keys, 'lejos'])
         () async {
-          _img[n] = (await leer('${n}_0'), await leer('${n}_1'));
+          final luz = await leer('${n}_1');
+          _img[n] = (piezas[n]?.fija ?? false ? luz : await leer('${n}_0'), luz);
         }(),
     ]);
   }
@@ -104,6 +113,7 @@ class Pintor {
     _c.translate(x + (espejo ? p.ancho : 0), y);
     if (espejo) _c.scale(-1, 1);
     final q = Paint()..filterQuality = FilterQuality.medium;
+    if (p.fija) luz = 1;
     if (luz < 1) _c.drawImageRect(a, src, dst, q);
     if (luz > 0) _c.drawImageRect(b, src, dst, q..color = Color.fromRGBO(255, 255, 255, luz));
     _c.restore();
@@ -167,20 +177,29 @@ class Pintor {
     _c.clipRect(Offset.zero & tam);
     _c.scale(esc);
     var meta = m.x - _w * .38 + m.dir * 40;
-    meta = meta.clamp(m.enJefe ? min(m.inicioJefe - 110, m.finArena + 60 - _w) : 0.0, max(0.0, m.finArena + 60 - _w));
+    final fin = m.cueva && !m.dentro ? m.nivel.finBosque : m.finArena + 60;
+    meta = meta.clamp(m.enJefe ? min(m.inicioJefe - 110, fin - _w) : m.dentro ? m.nivel.dentro - 300 : 0.0, max(0.0, fin - _w));
     _camSuave = _camSuave == null || (meta - _camSuave!).abs() > 1500 ? meta : _camSuave! + (meta - _camSuave!) * min(1, dt * 7);
     camX = _camSuave!;
     if (m.temblor > 0) {
       final f = min(m.temblor, .4) * 22;
       _c.translate(sin(_t * 71) * f, cos(_t * 63) * f);
     }
-    _cielo(m);
-    _capaFondo(m);
+    _c.save();
+    if (m.entrando >= 0) _acercar(m);
+    if (m.dentro) {
+      _pared();
+    } else {
+      _cielo(m);
+      _capaFondo(m);
+    }
     _c.save();
     _c.translate(-camX, ySuelo);
     _capaJuego(m);
     _c.restore();
-    _frente(m);
+    m.dentro ? _oscuridad(m) : _frente(m);
+    if (m.cueva) _telon(m);
+    _c.restore();
     _c.restore();
     if (hud) {
       _c.save();
@@ -199,8 +218,16 @@ class Pintor {
     }
     final a = hora[i], b = hora[i + 1], u = ((m.x - a.$1) / (b.$1 - a.$1)).clamp(0.0, 1.0);
     final k = [Color.lerp(k3(a.$2), k3(b.$2), u)!, Color.lerp(k3(a.$3), k3(b.$3), u)!, Color.lerp(k3(a.$4), k3(b.$4), u)!];
+    final sol = m.sol;
+    if (sol > 0) {
+      for (final (n, dia) in const [0xff1c84e4, 0xff62b8f2, 0xffccecfa].indexed) {
+        k[n] = Color.lerp(k[n], Color(dia), sol)!;
+      }
+    }
     final r = Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40);
     _c.drawRect(r, Paint()..shader = Gradient.linear(Offset.zero, const Offset(0, ySuelo), k, [0, .55, 1]));
+    if (m.cueva) return _dia(m);
+    if (m.sismo) return _cieloCosta(m);
     if (!m.inundado) {
     final az = Random(3);
     for (var s = 0; s < 110; s++) {
@@ -227,14 +254,15 @@ class Pintor {
         _mancha(o, Color.lerp(k[1], const Color(0xffffffff), .25)!.withValues(alpha: .3), mezcla: BlendMode.srcOver);
       }
     }
+    if (sol > 0) _sol(sol);
     if (m.inundado) {
       // Nubarrones y, de vez en cuando, un relámpago.
       for (var n = 0; n < 9; n++) {
         final x = (n * 310 - camX * .08 + _t * 14) % (_w + 700) - 350, y = 40.0 + n * 53 % 170;
-        _mancha(Rect.fromCenter(center: Offset(x, y), width: 520, height: 150), const Color(0x99283040), mezcla: BlendMode.srcOver);
+        _mancha(Rect.fromCenter(center: Offset(x, y), width: 520, height: 150), const Color(0xff283040).withValues(alpha: .6 * (1 - sol)), mezcla: BlendMode.srcOver);
       }
       final ry = _t % 9;
-      if (ry < .08 || (ry > .16 && ry < .26)) _c.drawRect(r, Paint()..color = const Color(0x55ffffff));
+      if (sol == 0 && (ry < .08 || (ry > .16 && ry < .26))) _c.drawRect(r, Paint()..color = const Color(0x55ffffff));
     }
     // Ciudad lejana.
     final (d, l) = _img['lejos']!;
@@ -243,7 +271,7 @@ class Pintor {
     for (var x = ox - 1600; x < _w; x += 1600) {
       final src = Rect.fromLTWH(0, 0, d.width.toDouble(), d.height.toDouble());
       final dst = Rect.fromLTWH(x, ySuelo - 330, 1600.5, 330);
-      _c.drawImageRect(d, src, dst, Paint()..color = const Color(0xd0ffffff));
+      _c.drawImageRect(d, src, dst, Paint()..color = Color.fromRGBO(255, 255, 255, .82 - .4 * sol));
       if (frac > 0) _c.drawImageRect(l, src, dst, Paint()..color = Color.fromRGBO(255, 255, 255, frac));
     }
     _c.drawRect(
@@ -271,11 +299,33 @@ class Pintor {
         _c.restore();
       }
     }
+    if (m.cueva) return _rayos(m, paralaje: .7, f: .6, cada: 250);
+    if (m.sismo) return _telefericos();
     // Bruma que separa el fondo de la calle.
     _c.drawRect(
       Rect.fromLTWH(-20, 150, _w + 40, ySuelo - 140),
-      Paint()..shader = Gradient.linear(const Offset(0, 150), const Offset(0, ySuelo), const [Color(0x00203058), Color(0x66203058)]),
+      Paint()..shader = Gradient.linear(const Offset(0, 150), const Offset(0, ySuelo), [const Color(0x00203058), Color.lerp(const Color(0x66203058), const Color(0x22c8e8f8), m.sol)!]),
     );
+  }
+
+  /// Sol radiante que asoma entre la lluvia.
+  void _sol(double f) {
+    final o = Offset(_w * .72 - camX * .01, 130);
+    _brillo(o.dx, o.dy, 420, const Color(0xfffff0b0).withValues(alpha: .75 * f));
+    _c.save();
+    _c.translate(o.dx, o.dy);
+    _c.rotate(_t * .05);
+    for (var n = 0; n < 12; n++) {
+      _c.rotate(pi / 6);
+      _c.drawPath(
+        Path()..addPolygon(const [Offset(-7, -58), Offset(7, -58), Offset(34, -330), Offset(-34, -330)], true),
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..shader = Gradient.linear(const Offset(0, -50), const Offset(0, -330), [const Color(0xfffff0b0).withValues(alpha: .24 * f), const Color(0x00fff0b0)]),
+      );
+    }
+    _c.restore();
+    _c.drawCircle(o, 50, Paint()..color = const Color(0xfffffae0).withValues(alpha: f));
   }
 
   /// Chorros de agua de la laguna.
@@ -352,6 +402,7 @@ class Pintor {
   void _capaJuego(Mundo m) {
     final x0 = camX - 60, x1 = camX + _w + 60;
     bool ve(double x, double w) => x + w > x0 && x < x1;
+    if (m.dentro) _muros(m, x0, x1);
     for (var i = 0; i < 68; i++) {
       final x = 90.0 + i * 257;
       if (_m.huecos.any((h) => x + 150 > h.a && x < h.b) || !ve(x, 400)) continue;
@@ -368,7 +419,7 @@ class Pintor {
       if (ve(x - 180, 400)) _pieza('datilera', x - 180, 2, m.luzEn(x));
     }
     for (final (n, x) in m.nivel.carteles) {
-      if (ve(x, 420)) _pieza(n, x, 0, max(.45, m.luzEn(x + 150)));
+      if (n != 'boca' && ve(x, piezas[n]!.ancho)) _pieza(n, x, 0, max(.45, m.luzEn(x + 150)));
     }
     if (m.nivel.guayas) {
       for (final p in m.postes) {
@@ -378,7 +429,11 @@ class Pintor {
       _cables(m, x0, x1);
     }
     for (final p in _m.plataformas) {
-      if (p.tipo == 'tabla' || p.flota) continue;
+      if (p.tipo == 'tabla' || p.tipo == 'peldano' || p.flota) continue;
+      if (_estiradas.containsKey(p.tipo)) {
+        if (ve(p.x - 20, p.w + 40)) _estirada(p);
+        continue;
+      }
       final q = piezas[p.tipo]!;
       if (ve(p.x, q.ancho)) _pieza(p.tipo, p.x - (q.ancho - p.w) / 2, p.y + (q.alto - (p.tipo == 'toldo' ? 10 : p.tipo == 'bus' ? 14 : p.tipo == 'banco' ? 20 : 0)), m.luzEn(p.x));
       if (p.tipo == 'toldo' && p.y < -200) {
@@ -392,10 +447,19 @@ class Pintor {
         if (ve(p.x - 120, 240)) _valvula(m, p);
       }
     }
+    if (m.dentro) _cornetas(m, x0, x1);
+    if (m.sismo) _acopios(m, x0, x1);
     _suelo(m, x0, x1);
+    if (m.dentro) _pozos(m, x0, x1);
+    if (m.sismo) _hoyos(m, x0, x1);
+    for (final (n, x) in m.nivel.carteles) {
+      // Su camino va por encima de la grama.
+      if (n == 'boca' && ve(x, 1100)) _pieza(n, x, 0, 1);
+    }
     _grietas(m);
     _escalones(m);
     for (final p in _m.plataformas) {
+      if (p.tipo == 'peldano' && ve(p.x - 20, 180)) _pieza('peldano', p.x - 20, p.y, 1);
       if ((p.tipo == 'tabla' || p.flota) && ve(p.x, 200)) {
         _c.save();
         _c.translate(p.x, m.yDe(p));
@@ -406,6 +470,9 @@ class Pintor {
     }
     for (var i = 0; i < 100; i++) {
       final x = 30.0 + i * 197;
+      if (m.cueva && x > m.nivel.boca! - 900) break; // Ni en el letrero, ni en la boca, ni adentro.
+      if (m.cueva && i.isOdd) continue;
+      if (m.sismo && (x > m.nivel.suelos[1].$1 - 150 || i.isOdd || m.postes.any((p) => (p.x - x - 75).abs() < 220) || m.plataformas.any((p) => x > p.x - 160 && x < p.x + p.w + 20))) continue;
       if (!ve(x, 150) || _m.plataformas.any((p) => p.tipo == 'bus' && x > p.x - 130 && x < p.x + p.w) || _m.huecos.any((h) => x + 130 > h.a && x + 20 < h.b)) continue;
       if (_tipoSuelo(x) == 'cesped' || i % 4 == 0) _pieza('mata', x, 2, m.luzEn(x));
     }
@@ -428,6 +495,10 @@ class Pintor {
     }
     if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _heroe(m);
     if (m.inundado) _agua(m, x0, x1);
+    if (m.dentro) _aguaPozos(m, x0, x1);
+    if (m.dentro) _avisoCornetas(m);
+    if (m.sismo) _avisoAcopios(m);
+    if (m.sismo) _derrumbes(m);
     for (final p in m.proyectiles) {
       _proyectil(m, p);
     }
@@ -439,7 +510,7 @@ class Pintor {
         ..color = k.withValues(alpha: .14 * a));
     }
     // Cocuyos (con lluvia no salen).
-    for (var i = (x0 / 170).floor(); i < x1 / 170 && !m.inundado; i++) {
+    for (var i = (x0 / 170).floor(); i < x1 / 170 && !m.inundado && !m.cueva && !m.sismo; i++) {
       final x = i * 170 + sin(_t * .7 + i * 1.7) * 50, y = -60 - (i * 73 % 190) + sin(_t * 1.1 + i) * 24;
       _brillo(x, y, 9, Color.fromRGBO(200, 255, 130, .55 * max(0, sin(_t * 2 + i * 2.1))));
     }
@@ -542,7 +613,7 @@ class Pintor {
     }
     // Conos de seguridad junto a los huecos de la calle.
     for (final h in _m.huecos) {
-      if (h.agua) continue;
+      if (h.agua || h.grieta) continue;
       for (final x in [h.a - 22, h.b + 22]) {
         final p = Pincel(_c, max(.5, m.luzEn(x)));
         p.caja(x - 13, -5, 26, 6, 0xe06018, rad: 2);
@@ -681,6 +752,13 @@ class Pintor {
     final jefe = i.tipo == Tipo.jefe;
     if (i.tipo == Tipo.sardina) return _sardina(m, i);
     if (jefe && m.inundado) return _bagre(m, i);
+    if (jefe && m.cueva) return _murcielagon(m, i);
+    if (jefe && m.sismo) return _rata(m, i);
+    if (i.tipo == Tipo.zamuro) return _zamuro(i);
+    if (i.tipo == Tipo.raton) return _raton(i);
+    if (i.tipo == Tipo.murcielago) return _murcielago(m, i);
+    if (i.tipo == Tipo.serpiente) return _serpiente(m, i);
+    if (i.tipo == Tipo.mono) return _mono(m, i);
     final piel = jefe ? pielVolcan : i.tipo == Tipo.arbol || i.tipo == Tipo.planea ? pielNaranja : pielVerde;
     if (i.viva && i.y > -20) _sombra(i.x, jefe ? 420 : 170);
     _c.save();
@@ -717,16 +795,27 @@ class Pintor {
   }
 
   void _heroe(Mundo m) {
-    if (m.muerto < 0 && m.y > -260) _sombra(m.x, 62, (1 + m.y / 260).clamp(0, 1));
+    final entra = m.entrando >= 0;
+    if (m.muerto < 0 && m.y > -260 && !entra) _sombra(m.x, 62, (1 + m.y / 260).clamp(0, 1));
     _c.save();
-    _c.translate(m.x, m.y + 2);
-    _c.scale(m.dir.toDouble(), 1);
+    if (entra) {
+      // Camina hacia el fondo: cada vez más pequeño y más oscuro.
+      final u = (m.entrando / duraEntrada).clamp(0.0, 1.0);
+      final (o, tam) = caminoBoca(u);
+      _c.translate(m.nivel.boca! - bocaInicio.dx + o.dx, o.dy + 2);
+      _c.scale(tam);
+      final k = 1 - .8 * u * u;
+      _c.saveLayer(const Rect.fromLTWH(-120, -200, 240, 230), Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate));
+    } else {
+      _c.translate(m.x, m.y + 2);
+      _c.scale(m.dir.toDouble(), 1);
+    }
     if (m.muerto >= 0) {
       _c.translate(0, -60);
       _c.rotate(-m.muerto * 5);
       _c.translate(0, 60);
-    } else {
-      // Haz de luz.
+    } else if (!m.sismo && !m.cueva || m.dentro || m.fogonazo > 0) {
+      // Haz de luz (de día no se nota).
       final o = Offset(4 + cos(m.apunta) * 56 - sin(m.apunta) * 15, -84 + sin(m.apunta) * 56 + cos(m.apunta) * 15);
       _c.save();
       _c.translate(o.dx, o.dy + 40 * m.agache);
@@ -745,11 +834,19 @@ class Pintor {
       );
       _c.restore();
     }
+    if (m.sismo) {
+      // En el aire la bicicleta se inclina un poco.
+      if (!m.suelo && m.muerto < 0) _c.rotate((m.vy / 1000).clamp(-.8, .8) * .22);
+      _c.translate(0, -altoSillin);
+    }
+    final pedal = m.sismo ? m.x / 60 * m.dir : null;
     dibujarHeroe(
       Pincel(_c, max(.72, m.luzEn(m.x))),
       fase: m.fase,
-      correr: (m.vx.abs() / 330).clamp(0, 1),
-      suelo: m.suelo,
+      correr: entra ? 1 : m.sismo ? 0 : (m.vx.abs() / 330).clamp(0, 1),
+      suelo: m.suelo || m.sismo,
+      pedal: pedal,
+      montura: pedal == null ? null : () => dibujarBici(Pincel(_c, 1), rueda: m.x / 23.5 * m.dir, pedal: pedal, carga: 1 - m.listos / m.postes.length),
       vy: m.vy,
       apunta: m.apunta,
       t: _t,
@@ -758,6 +855,7 @@ class Pintor {
       atuendo: atuendo,
     );
     if (m.escudo) _escudo(m);
+    if (entra) _c.restore();
     _c.restore();
   }
 
@@ -824,6 +922,17 @@ class Pintor {
           _c.drawCircle(Offset(p.x - cos(a) * i * 11, p.y - sin(a) * i * 11), 13 - i * 2.6, Paint()..color = Color.fromRGBO(120, 200, 240, .9 - i * .2));
         }
         _c.drawCircle(Offset(p.x - 4, p.y - 4), 4, Paint()..color = const Color(0xccffffff));
+      case TipoProy.sonido:
+        _ondaSonido(p);
+      case TipoProy.ladrillo:
+        // Sombra roja: avisa dónde va a caer.
+        if (!p.mia) _c.drawOval(Rect.fromCenter(center: Offset(p.x, 4), width: 66 - ((-p.y) / 700).clamp(0.0, 1.0) * 30, height: 13), Paint()..color = const Color(0x88d02010));
+        _c.save();
+        _c.translate(p.x, p.y);
+        _c.rotate(p.t * 4);
+        _c.scale(1.6);
+        dibujarLadrillo(l);
+        _c.restore();
       case TipoProy.ola:
         final d = p.vx.sign, s = -m.agua;
         final ola = Path()
@@ -861,6 +970,8 @@ class Pintor {
   }
 
   void _frente(Mundo m) {
+    if (m.cueva) _rayos(m, paralaje: 1.15, f: .28, cada: 620);
+    if (m.sismo) return; // Todo claro y con color.
     // Hojas muy cercanas, oscuras y desenfocadas: dan profundidad.
     final ox = camX * 1.35;
     for (var i = (ox / 940).floor() - 1; i < (ox + _w) / 940 + 1; i++) {
@@ -887,7 +998,7 @@ class Pintor {
     }
     if (m.inundado) {
       // Aguacero.
-      _c.drawRect(Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40), Paint()..color = const Color(0x1c0c1830));
+      _c.drawRect(Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40), Paint()..color = Color.lerp(const Color(0x1c0c1830), const Color(0x14ffe8a0), m.sol)!);
       final q = Paint()
         ..strokeWidth = 1.6
         ..color = const Color(0x70d8e8ff);
@@ -898,7 +1009,7 @@ class Pintor {
       }
     }
     final r = Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40);
-    _c.drawRect(r, Paint()..shader = Gradient.radial(r.center, _w * .66, const [Color(0x00000010), Color(0x00000010), Color(0x88000010)], const [0, .6, 1]));
+    _c.drawRect(r, Paint()..shader = Gradient.radial(r.center, _w * .66, [const Color(0x00000010), const Color(0x00000010), Color.lerp(Color(m.cueva ? 0x33102008 : 0x88000010), const Color(0x22000010), m.sol)!], const [0, .6, 1]));
   }
 
   void texto(Canvas c, String t, Offset o, double tam, {Color color = const Color(0xffffffff), TextAlign al = TextAlign.left, double ancho = 900}) {
@@ -965,6 +1076,22 @@ class Pintor {
           _c.drawLine(Offset(x - 7, 34 + d), Offset(x + 7, 34 + d), Paint()
             ..strokeWidth = 2
             ..color = on ? const Color(0xff10405c) : const Color(0x88808aa8));
+        }
+        continue;
+      }
+      if (m.sismo) {
+        // Cajas de medicina: con su cruz rosada cuando ya se entregaron.
+        if (on) _brillo(x, 34, 26, const Color(0x99ff70b0));
+        _c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, 34), width: 25, height: 25), const Radius.circular(5)), Paint()..color = on ? const Color(0xffffffff) : const Color(0x99303a58));
+        cruzRosada(_c, x, 34, 16, on ? const Color(0xffff4f9c) : const Color(0x88c0c8e0));
+        continue;
+      }
+      if (m.cueva) {
+        // Cornetas: azul y tranquila cuando ya está apagada.
+        if (on) _brillo(x, 34, 24, const Color(0x9970e0a0));
+        _c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, 35), width: 20, height: 30), const Radius.circular(4)), Paint()..color = on ? const Color(0xff58d088) : const Color(0xcc303a58));
+        for (final (dy, r) in const [(27.0, 4.0), (40.0, 6.5)]) {
+          _c.drawCircle(Offset(x, dy), r, Paint()..color = on ? const Color(0xff10502c) : const Color(0xffff6a50));
         }
         continue;
       }
