@@ -37,6 +37,22 @@ class Hueco {
   final bool grieta;
 }
 
+/// Obstáculo del vuelo: aguja de roca, nube de tormenta o árbol seco.
+/// Ocupa de [x] a [x] + [w] a lo ancho, y de [arriba] a [abajo] a lo alto (hacia arriba es negativo).
+class Obstaculo {
+  const Obstaculo(this.tipo, this.x, this.w, this.arriba, [this.abajo = 0]);
+  final String tipo;
+  final double x, w, arriba, abajo;
+}
+
+/// Cañón de un castillo (mundo 6): parado en el piso o en una muralla, en [x] y a la altura [y]
+/// (la de lo que pisa), mirando hacia [dir]. Dispara balas en línea recta cada cierto tiempo.
+class Canon {
+  const Canon(this.x, this.y, [this.dir = -1, this.desfase = 0]);
+  final double x, y, desfase;
+  final int dir;
+}
+
 class Nivel {
   const Nivel({
     required this.numero,
@@ -79,9 +95,18 @@ class Nivel {
     this.serpientes = const [],
     this.monos = const [],
     this.murcielagos = const [],
+    this.vuelo = false,
+    this.obstaculos = const [],
+    this.orilla,
+    this.fondoMar = 0,
+    this.canones = const [],
+    this.banderas = const [],
+    this.medusas = const [],
+    this.cardumenes = const [],
+    this.pecesY = const [],
     this.avisoInicio,
-    this.avisoObjetivo = '¡Volvió la luz! +1 bombillo',
-    this.avisoTodos = '¡Todo encendido! +5 bombillos',
+    this.avisoObjetivo = '¡Objetivo completado! +1 crédito',
+    this.avisoTodos = '¡Todos los objetivos completados! +5 créditos',
     this.objetivos = 'Postes reparados',
     this.exito = '¡Volvió la luz!',
     this.reto = 'Le devolví la luz a la ciudad',
@@ -128,7 +153,11 @@ class Nivel {
 
   /// La ciudad se inunda: llueve, el agua sube y hay que abrir desagües.
   final bool inundado;
-  bool get guayas => !inundado && !cueva && !sismo;
+  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita;
+
+  /// Se juega volando en la avioneta: los objetivos son incendios que se apagan con agua.
+  final bool vuelo;
+  final List<Obstaculo> obstaculos;
 
   /// La tierra tiembla: se va en bicicleta y caen edificios (vacíos). Los objetivos son centros de acopio.
   final bool sismo;
@@ -150,6 +179,20 @@ class Nivel {
   final List<Hueco> pozos;
   final List<double> serpientes, monos;
   final List<(double, double)> murcielagos;
+
+  /// Mundo de Margarita: x de la orilla (ahí se entra al mar) y x donde empieza el fondo del mar.
+  /// Primero se camina por la playa y los castillos; después se bucea.
+  final double? orilla;
+  final double fondoMar;
+  bool get margarita => orilla != null;
+  final List<Canon> canones;
+
+  /// Puntos de control en tierra: al pasar por la bandera, ahí se revive.
+  final List<double> banderas;
+
+  /// Bajo el agua: medusas (x, y), cardúmenes de sardinas (x, y) y la altura de cada pez atrapado.
+  final List<(double, double)> medusas, cardumenes;
+  final List<double> pecesY;
 
   /// Lo que se dice al empezar, con cada objetivo, con el último y al terminar.
   final String? avisoInicio;
@@ -179,8 +222,6 @@ const nivel1 = Nivel(
   vidaJefe: 48,
   vidaFuria: 18,
   avisoInicio: '¡Corre a la Cueva del Guácharo!',
-  avisoObjetivo: '¡Corneta apagada! +1 bombillo',
-  avisoTodos: '¡Qué silencio! Todos duermen. +5 bombillos',
   objetivos: 'Cornetas apagadas',
   exito: '¡Shhh… ya duermen!',
   reto: 'Devolví la calma a la Cueva del Guácharo',
@@ -373,8 +414,6 @@ const nivel3 = Nivel(
   tiempoMeta: 360,
   inundado: true,
   avisoInicio: '¡Abre los desagües antes de que se inunde!',
-  avisoObjetivo: '¡Desagüe abierto! +1 bombillo',
-  avisoTodos: '¡Todos los desagües abiertos! +5 bombillos',
   objetivos: 'Desagües abiertos',
   exito: '¡Ciudad a salvo!',
   reto: 'Salvé a la ciudad de la inundación',
@@ -507,8 +546,6 @@ const nivel4 = Nivel(
   tiempoMeta: 340,
   sismo: true,
   avisoInicio: '¡Lleva las medicinas! Si tiembla, aléjate de las grietas',
-  avisoObjetivo: '¡Suministro entregado! +1 bombillo',
-  avisoTodos: '¡Todos los suministros entregados! +5 bombillos',
   objetivos: 'Centros de acopio',
   exito: '¡La tierra se calmó!',
   reto: 'Llevé las medicinas en bicicleta en medio del sismo',
@@ -606,4 +643,165 @@ const nivel4 = Nivel(
   palmas: (11300, 14600),
 );
 
-const niveles = [nivel1, nivel2, nivel3, nivel4];
+/// Mundo 5: en avioneta, de Maiquetía a la selva del Amazonas, pasando por la Gran Sabana, Canaima,
+/// el Roraima, el Salto Ángel, las cataratas y los ríos. Los objetivos son incendios: solo hay fuego
+/// donde hay bosque, y el agua solo se suelta encima de un incendio.
+const nivel5 = Nivel(
+  numero: 5,
+  nombre: 'El incendio',
+  jefe: 'EL ÁGUILA ARPÍA',
+  mision:
+      'La Gran Sabana y el Amazonas están en peligro. Un incendio está consumiendo la vegetación y la fauna se ha salido de control. '
+      'Rocía agua para apagar el incendio y enfrenta al Águila Arpía para que regrese la calma.',
+  vuelo: true,
+  largo: 25500,
+  inicioJefe: 24000,
+  finArena: 25300,
+  tiempoMeta: 200,
+  inicio: (260, 0),
+  puntoJefe: (200, -260),
+  vidaJefe: 150,
+  vidaFuria: 64,
+  musica: 'vuelo',
+  musicaJefe: 'jefe_vuelo',
+  avisoInicio: '¡Despegamos desde Maiquetía!',
+  objetivos: 'Incendios apagados',
+  exito: '¡La selva está a salvo!',
+  reto: 'Apagué el incendio de la Gran Sabana y el Amazonas',
+  // Incendios: cada uno en medio de un bosque (ver suelos).
+  postes: [5600, 7900, 10800, 13300, 16200, 19800, 21900],
+  plataformas: [],
+  escalones: [],
+  // Árboles grandes de la selva, con monos y serpientes.
+  arboles: [17700, 18400, 21000, 22600],
+  monos: [18400, 22600],
+  serpientes: [17700, 21000],
+  zamuros: [4600, 8500, 11800, 14800, 18800, 22400],
+  murcielagos: [
+    (3600, -330), (6400, -300), (9600, -380), (12000, -330), (14200, -360), //
+    (17000, -320), (18900, -380), (20300, -300), (21700, -360), (23300, -330),
+  ],
+  obstaculos: [
+    // La Gran Sabana, Canaima y Roraima: agujas de arenisca y nubes de tormenta.
+    Obstaculo('aguja', 4400, 110, -250),
+    Obstaculo('nube', 6600, 300, -490, -300),
+    Obstaculo('aguja', 9500, 130, -290),
+    Obstaculo('nube', 11700, 300, -490, -290),
+    // Salto Ángel y cataratas.
+    Obstaculo('aguja', 12400, 120, -240),
+    Obstaculo('nube', 14100, 280, -410, -250),
+    Obstaculo('aguja', 17000, 100, -220),
+    // Los ríos y la selva.
+    Obstaculo('nube', 18600, 300, -490, -300),
+    Obstaculo('nube', 20400, 300, -490, -280),
+    // Lo que dejaron la tala y la quema.
+    Obstaculo('seco', 23300, 70, -290),
+    Obstaculo('seco', 23700, 70, -270),
+  ],
+  dorados: [(9565, -350), (15000, -440), (21000, -420)],
+  // Cada lugar una sola vez (el fondo va a mitad de velocidad: x del mundo ≈ 2·x − 450).
+  fondo: [
+    ('maiquetia', -60), ('sabana', 1640), ('canaima', 3240), ('roraima', 4840), ('salto_angel', 6340), ('cataratas', 7540),
+    ('rio_selva', 9040), ('selva', 10640), ('quemado', 11540), ('selva', 12840),
+  ],
+  cielo: [
+    (0, 0x1f78d8, 0x62b4f0, 0xd4eefa),
+    (14000, 0x1f78d8, 0x66b8ee, 0xd8f2ee),
+    (20000, 0x2a74c8, 0x70b0dc, 0xe0e8d8),
+    (25000, 0x3070b8, 0x80a8c8, 0xe8d8c0),
+  ],
+  // Cómo es el suelo hasta cada x. Los incendios solo van en 'bosque' o 'selva'.
+  suelos: [
+    (2800, 'pista'), (4000, 'mar'), (5000, 'sabana'), (6200, 'bosque'),
+    (6800, 'sabana'), (7300, 'laguna'), (8600, 'bosque'), (9300, 'sabana'),
+    (10200, 'sabana'), (11400, 'bosque'), (12300, 'sabana'),
+    (12700, 'rio'), (14000, 'bosque'), (14400, 'rio'),
+    (15400, 'bosque'), (15700, 'rio'), (16800, 'bosque'), (17300, 'rio'),
+    (18800, 'selva'), (19200, 'rio'), (20500, 'selva'), (20800, 'rio'),
+    (23000, 'selva'), (1e9, 'quemado'),
+  ],
+);
+
+const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6];
+
+/// Mundo 6: las playas de Margarita. Primero a pie por la playa, entre castillos con cañones;
+/// después se entra al mar y se bucea entre arrecifes para liberar a los peces atrapados.
+const nivel6 = Nivel(
+  numero: 6,
+  nombre: 'Isla contaminada',
+  jefe: 'SERENA LA SIRENA',
+  mision:
+      'Las playas de Margarita se han contaminado y los peces han comenzado a tomar venganza dirigidos por Serena la Sirena. '
+      'Libera a los peces y acaba con la Sirena para que todo vuelva a la normalidad.',
+  largo: 19900,
+  orilla: 9400,
+  fondoMar: 10400,
+  inicioJefe: 18400,
+  finArena: 19700,
+  tiempoMeta: 300,
+  inicio: (220, 0),
+  puntoJefe: (220, -280),
+  vidaJefe: 140,
+  vidaFuria: 60,
+  musica: 'margarita',
+  musicaJefe: 'jefe_sirena',
+  avisoInicio: '¡Bienvenido a Margarita! Cuidado con los cañones',
+  objetivos: 'Peces liberados',
+  exito: '¡El mar de Margarita está limpio!',
+  reto: 'Liberé a los peces de Margarita y calmé a Serena la Sirena',
+  // Los peces atrapados en plástico, bajo el agua.
+  postes: [11300, 12500, 13700, 14900, 16100, 17300],
+  pecesY: [-220, -380, -200, -320, -420, -230],
+  plataformas: [
+    // Castillo de San Carlos de Borromeo: murallas con su adarve.
+    Plataforma('muralla', 2100, -182, 520),
+    Plataforma('muralla', 2780, -290, 360),
+    Plataforma('muralla', 3240, -182, 420),
+    // Castillo de Santa Rosa: las murallas suben por el cerro.
+    Plataforma('muralla', 5900, -150, 400),
+    Plataforma('muralla', 6380, -260, 380),
+    Plataforma('muralla', 6840, -370, 300),
+    Plataforma('muralla', 7220, -260, 300),
+    // El fortín, junto al faro.
+    Plataforma('muralla', 8650, -182, 320),
+  ],
+  canones: [
+    Canon(1750, 0),
+    Canon(2545, -182, -1, .8),
+    Canon(3000, 0, -1, 1.6),
+    Canon(3585, -182, -1, .4),
+    Canon(5650, 0),
+    Canon(6685, -260, -1, .6),
+    Canon(7000, 0, -1, 1.4),
+    Canon(7445, -260, -1, .2),
+    Canon(7760, 0, -1, 1.0),
+    Canon(8500, 0),
+    Canon(8895, -182, -1, .9),
+  ],
+  banderas: [2000, 4300, 5750, 8000],
+  escalones: [],
+  arboles: [],
+  ratones: [1200, 2400, 3500, 4700, 5200, 6500, 8300, 8800],
+  medusas: [
+    (11800, -300), (12200, -160), (13100, -420), (13300, -250), (14400, -350), //
+    (15300, -180), (15600, -420), (16600, -300), (17000, -150), (17800, -380),
+  ],
+  cardumenes: [(11600, -420), (12900, -220), (14100, -400), (15500, -280), (16800, -440), (17700, -260)],
+  dorados: [(2960, -390), (6990, -470), (13950, -480), (16350, -100)],
+  // El letrero de bienvenida, en la arena.
+  carteles: [('bienvenidos', 380)],
+  palmas: (3800, 5600),
+  fondo: [
+    ('pampatar', -100), ('castillo_san_carlos', 1050), ('basilica', 2350), ('castillo_santa_rosa', 3350), ('fortin', 4500), ('faro', 5000),
+    // Bajo el agua.
+    ('arrecife', 5300), ('naufragio', 6900), ('arrecife_b', 8300), ('arrecife', 9900),
+  ],
+  cielo: [
+    (0, 0x3a86c8, 0x86bce0, 0xd8e8ee),
+    (5000, 0x3c84c0, 0x8ab8d8, 0xdce6ea),
+    (9400, 0x3a80b8, 0x8cb4d0, 0xdee4e6),
+  ],
+  suelos: [
+    (1900, 'arena'), (3800, 'empedrado'), (5600, 'arena'), (7900, 'empedrado'), (9100, 'arena'), (9400, 'orilla'), (10400, 'mar'), (1e9, 'lecho'),
+  ],
+);

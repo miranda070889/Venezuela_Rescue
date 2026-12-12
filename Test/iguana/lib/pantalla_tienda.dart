@@ -369,18 +369,18 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
     );
   }
 
-  /// Lo que se compra con los bombillos ganados al reparar.
+  /// Lo que se compra con los créditos ganados al completar objetivos.
   Widget _mejoras() => ListView(
     children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
         child: Row(
           children: [
-            const Icon(Icons.lightbulb, color: crema),
-            Text(' ${_p.bombillos} bombillos', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            const Icon(Icons.toll, color: crema),
+            Text(' ${_p.bombillos} ${_p.bombillos == 1 ? 'crédito' : 'créditos'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
             const SizedBox(width: 12),
             const Expanded(
-              child: Text('Cada reparación te da 1 bombillo, y hacerlas todas, 4 más.', style: TextStyle(color: Colors.white70)),
+              child: Text('Cada objetivo completado te da 1 crédito, y completarlos todos, 4 más.', style: TextStyle(color: Colors.white70)),
             ),
           ],
         ),
@@ -394,7 +394,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
               ? const Icon(Icons.check_circle, color: Color(0xff7ad860))
               : FilledButton.icon(
                   onPressed: _p.bombillos < m.precio ? null : () => _p.comprar(m),
-                  icon: const Icon(Icons.lightbulb, size: 18),
+                  icon: const Icon(Icons.toll, size: 18),
                   label: Text('${m.precio}'),
                 ),
         ),
@@ -437,8 +437,8 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                             scrollDirection: Axis.horizontal,
                             children: [
                               for (final (k, (i, n)) in [
-                                (Icons.checkroom, _p.nina ? 'Ropa de chama' : 'Ropa de chamo'),
-                                (_p.nina ? Icons.shopping_bag : Icons.backpack, _p.nina ? 'Accesorios de chama' : 'Accesorios de chamo'),
+                                (Icons.checkroom, 'Ropa'),
+                                (_p.nina ? Icons.shopping_bag : Icons.backpack, 'Accesorios'),
                                 (Icons.bolt, 'Power'),
                                 (Icons.lightbulb, 'Mejoras'),
                               ].indexed)

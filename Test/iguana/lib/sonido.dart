@@ -11,9 +11,14 @@ class Sonido {
     'roto': .7, 'ruge': .8, 'victoria': .9, 'agua': .5, 'desague': .8, //
     'fuego': .3, 'chorro': .25, 'tierra': .4, 'compra': .6, //
     'chillido': .45, 'siseo': .5, 'corneta': .8, //
-    'sismo': .9, 'derrumbe': .9, 'timbre': .8, 'raton': .45, 'graznido': .4,
+    'sismo': .9, 'derrumbe': .9, 'timbre': .8, 'raton': .45, 'graznido': .4, //
+    'soltar': .5, 'vapor': .45, 'apagado': .8, 'tornado': .6, 'llamarada': .55, 'aguila': .6,
+    'canon': .7, 'canonazo': .95, 'mecha': .35, 'zambullida': .6, 'corrientazo': .5, 'libre': .8, 'canto': .5, 'grito': .55, 'burbujas': .35,
   };
-  final _pools = <String, AudioPool>{};
+  /// Reproductores de cada efecto, en modo de baja latencia (SoundPool en Android).
+  /// Los de MediaPlayer se acumulaban y, al terminar en mal estado, cerraban el juego.
+  final _efectosCargados = <String, List<AudioPlayer>>{};
+  final _turno = <String, int>{};
   final _ultimo = <String, int>{};
   final _reloj = Stopwatch()..start();
   String? _pista;
@@ -44,17 +49,36 @@ class Sonido {
     await _seguro(() => AudioPlayer.global.setAudioContext(AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build()));
     await _seguro(() async => FlameAudio.bgm.initialize());
     for (final n in _efectos.keys) {
-      await _seguro(() async => _pools[n] = await FlameAudio.createPool('$n.wav', minPlayers: 1, maxPlayers: const {'luz', 'golpe', 'fuego', 'chorro', 'tierra'}.contains(n) ? 4 : 2));
+      await _seguro(() async {
+        final varios = const {'luz', 'golpe', 'fuego', 'chorro', 'tierra'}.contains(n) ? 3 : 2;
+        _efectosCargados[n] = [
+          for (var k = 0; k < varios; k++)
+            await () async {
+              final p = AudioPlayer();
+              await p.setPlayerMode(PlayerMode.lowLatency);
+              await p.setReleaseMode(ReleaseMode.stop);
+              await p.setSource(AssetSource('audio/$n.wav'));
+              return p;
+            }(),
+        ];
+      });
     }
   }
 
   void efecto(String n) {
-    final p = _pools[n];
-    if (_silencio || p == null) return;
+    final l = _efectosCargados[n];
+    if (_silencio || l == null || l.isEmpty) return;
     final t = _reloj.elapsedMilliseconds;
     if (t - (_ultimo[n] ?? -999) < 70) return;
     _ultimo[n] = t;
-    unawaited(_seguro(() async => p.start(volume: _efectos[n]!)));
+    // Se turnan: así un sonido puede sonar encima del anterior.
+    final k = _turno[n] = ((_turno[n] ?? -1) + 1) % l.length;
+    final p = l[k];
+    unawaited(_seguro(() async {
+      await p.stop();
+      await p.setVolume(_efectos[n]!);
+      await p.resume();
+    }));
   }
 
   void musica(String? pista) {

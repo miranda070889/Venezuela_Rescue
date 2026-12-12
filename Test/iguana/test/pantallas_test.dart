@@ -81,6 +81,8 @@ void main() {
       'nombre': 'Pepe',
       'sexo': 'm',
       'articulos': ['policia', 'fuego1'],
+      'records': ['2:2:251.0', '3:3:305.4'],
+      'creditosTotales': 42,
       'puesto': ['policia', 'fuego1'],
     });
     t.view
@@ -97,7 +99,7 @@ void main() {
     // Sin sonido en las pruebas.
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global/events'), (_) async => null);
     await t.pumpWidget(const Aplicacion());
-    for (var i = 0; i < 60 && find.text('Mundos').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 60 && find.text('Misiones').evaluate().isEmpty; i++) {
       await espera(5);
     }
     final j = t.widget<GameWidget<JuegoIguanas>>(find.byType(GameWidget<JuegoIguanas>)).game!;
@@ -107,7 +109,7 @@ void main() {
     await t.tap(find.byTooltip('Volver'));
     await espera(2);
     expect(find.byType(PantallaTienda), findsNothing);
-    await t.tap(find.text('Mundos'));
+    await t.tap(find.text('Misiones'));
     await espera(2);
     await t.tap(find.text('Aceptar misión'));
     await espera(3);
@@ -125,12 +127,16 @@ void main() {
       ..gano = true;
     await espera(90);
     expect(find.textContaining('XP: misión'), findsOneWidget);
-    expect(find.text('Ir al Mundo 2'), findsOneWidget);
+    expect(find.text('Ir a la Misión 2'), findsOneWidget);
     expect(j.progreso.xp, j.mundo.xp);
     expect(j.progreso.abierto(2), isTrue);
+    expect(find.text('¡Nuevo récord!'), findsOneWidget);
+    await t.ensureVisible(find.text('Menú principal'));
+    await t.pump();
     await t.tap(find.text('Menú principal'));
     await espera(2);
     expect(find.byType(PantallaMenu), findsOneWidget);
+    expect(find.textContaining('créditos'), findsOneWidget);
     expect(find.text('19'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
@@ -141,8 +147,10 @@ void main() {
     final j = JuegoIguanas();
     j.progreso
       ..mangos = 137
-      ..xp = 560;
+      ..xp = 560
+      ..creditosTotales = 42;
     await montar(t, PantallaMenu(j));
+    expect(find.text('42 créditos'), findsOneWidget);
     expect(find.text('137'), findsOneWidget);
     expect(find.text('560 XP'), findsOneWidget);
     await foto(t, 'm1_menu');
@@ -151,14 +159,30 @@ void main() {
     await montar(t, PantallaMenu(j), tam: const Size(400, 800));
   });
 
+  testWidgets('cada mundo muestra su mejor récord de estrellas y su tiempo', (t) async {
+    final j = JuegoIguanas();
+    j.progreso
+      ..superados.addAll([1, 2])
+      ..records[1] = (estrellas: 3, tiempo: 305)
+      ..records[2] = (estrellas: 1, tiempo: 251);
+    await montar(t, PantallaMundos(j), tam: const Size(1280, 600));
+    await foto(t, 'm2_mundos_estrellas');
+    // Cada misión con récord muestra sus estrellas, y la escogida además su tiempo.
+    expect(find.byType(Estrellas), findsNWidgets(3));
+    expect(find.text('Récord: 5:05'), findsOneWidget);
+    await t.tap(find.text('Misión 2'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Récord: 4:11'), findsOneWidget);
+  });
+
   testWidgets('los mundos 2, 3 y 4 empiezan con candado y se abren al completar el anterior', (t) async {
     final j = JuegoIguanas();
     await montar(t, PantallaMundos(j));
     await foto(t, 'm2_mundos');
     expect(find.textContaining('llenó de cornetas'), findsOneWidget);
-    expect(find.byIcon(Icons.lock), findsNWidgets(3));
+    expect(find.byIcon(Icons.lock), findsNWidgets(niveles.length - 1));
     expect(find.text('Aceptar misión'), findsOneWidget);
-    await t.tap(find.byIcon(Icons.lock).first);
+    await t.tap(find.text('Misión 2').first);
     await t.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('iguanas salvajes'), findsOneWidget, reason: 'bloqueado también se describe');
     expect(find.text('Aceptar misión'), findsNothing);
@@ -170,9 +194,7 @@ void main() {
     expect(j.progreso.abierto(1), isTrue);
     expect(j.progreso.abierto(3), isFalse);
     await montar(t, PantallaMundos(j), tam: const Size(640, 320));
-    await t.drag(find.byType(ListView), const Offset(-900, 0));
-    await t.pump(const Duration(milliseconds: 600));
-    await t.tap(find.textContaining('El gran sismo'));
+    await t.tap(find.text('Misión 4'));
     await t.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('centros de acopio'), findsOneWidget);
     await foto(t, 'm2_mundo4');
@@ -205,7 +227,7 @@ void main() {
     await t.pump();
     expect(p.puesto, isEmpty);
     expect(p.tiene(articulo('policia')!), isTrue, reason: 'lo comprado se conserva');
-    for (final n in ['Accesorios de chamo', 'Power', 'Mejoras']) {
+    for (final n in ['Accesorios', 'Power', 'Mejoras']) {
       await t.tap(find.text(n), warnIfMissed: false);
       await t.pump(const Duration(milliseconds: 400));
       await t.pump(const Duration(milliseconds: 400));
@@ -231,10 +253,10 @@ void main() {
     // Ni números ni símbolos, y como mucho 15.
     await t.enterText(find.byKey(const Key('nombre')), 'Ana123! María#');
     await t.pump();
-    expect(find.text('Ana María'), findsOneWidget);
+    expect(find.text('Ana María'), findsNWidgets(3), reason: 'en el campo y debajo de cada personaje');
     await t.enterText(find.byKey(const Key('nombre')), 'Mariangelinasofi');
     await t.pump();
-    expect(find.text('Mariangelinasof'), findsOneWidget);
+    expect(find.text('Mariangelinasof'), findsNWidgets(3));
     await t.enterText(find.byKey(const Key('nombre')), 'Ana María');
     await t.pump();
     await t.tap(find.byKey(const Key('sexo_f')));
@@ -272,11 +294,11 @@ void main() {
     expect(find.byKey(const Key('art_ves_amarillo')), findsOneWidget);
     expect(find.byKey(const Key('art_policia')), findsNothing);
     expect(find.byKey(const Key('art_original')), findsNothing);
-    expect(find.text('Ropa de chama'), findsOneWidget);
+    expect(find.text('Ropa'), findsOneWidget);
     await tocar(t, 'ves_princesa');
     await t.pump(const Duration(milliseconds: 300));
     await foto(t, 'm3_tienda_nina');
-    await t.tap(find.text('Accesorios de chama'));
+    await t.tap(find.text('Accesorios'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const Key('art_car_dorada')), findsOneWidget);

@@ -308,8 +308,8 @@ void main() {
   });
 
   test('los otros mundos quedaron igual: postes, válvulas y su orden', () {
-    expect([for (final n in niveles) n.nombre], ['La cueva ruidosa', 'El apagón', 'La inundación', 'El gran sismo']);
-    expect([for (final n in niveles) n.numero], [1, 2, 3, 4]);
+    expect([for (final n in niveles) n.nombre], ['La cueva ruidosa', 'El apagón', 'La inundación', 'El gran sismo', 'El incendio', 'Isla contaminada']);
+    expect([for (final n in niveles) n.numero], [1, 2, 3, 4, 5, 6]);
     expect(nivel2.guayas, isTrue);
     expect(nivel3.inundado, isTrue);
     expect(Mundo(nivel: nivel2).guacharos, isEmpty);

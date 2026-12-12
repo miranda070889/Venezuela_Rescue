@@ -128,8 +128,11 @@ class _PantallaPerfilState extends State<PantallaPerfil> {
               ),
             ),
             const SizedBox(height: 4),
+            // Su nombre debajo; mientras no lo escriba, el espacio queda reservado.
             Text(
-              titulo,
+              titulo.isEmpty ? ' ' : titulo,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: sel ? crema : Colors.white),
             ),
           ],
@@ -188,7 +191,7 @@ class _PantallaPerfilState extends State<PantallaPerfil> {
         style: estiloDorado,
         onPressed: _listo ? _guardar : null,
         icon: const Icon(Icons.check),
-        label: Text(_sexo.isEmpty ? 'Escoge chamo o chama' : 'Listo'),
+        label: Text(_sexo.isEmpty ? 'Escoge tu personaje' : 'Listo'),
       ),
     ],
   );
@@ -223,9 +226,9 @@ class _PantallaPerfilState extends State<PantallaPerfil> {
                   final ancho = c.maxWidth > c.maxHeight;
                   final opciones = Row(
                     children: [
-                      Expanded(child: _opcion('m', 'Chamo')),
+                      Expanded(child: _opcion('m', _limpio)),
                       const SizedBox(width: 12),
-                      Expanded(child: _opcion('f', 'Chama')),
+                      Expanded(child: _opcion('f', _limpio)),
                     ],
                   );
                   final form = SingleChildScrollView(child: _formulario());

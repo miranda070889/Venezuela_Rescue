@@ -6,9 +6,11 @@ import 'arte_base.dart';
 import 'arte_cascada.dart';
 import 'arte_costa.dart';
 import 'arte_cueva.dart';
+import 'arte_margarita.dart';
 import 'arte_maturin.dart';
 import 'arte_mundo2.dart';
 import 'arte_mundo2b.dart';
+import 'arte_vuelo.dart';
 
 /// Dibujo original de cada lugar. Suelo en y = 0, hacia arriba negativo.
 class Pieza {
@@ -78,6 +80,20 @@ final piezas = <String, Pieza>{
   'campamento': const Pieza(900, 200, campamento, abajo: 8, fija: true),
   'hotel_roto': const Pieza(820, 560, hotelRoto, abajo: 8, fija: true),
   'acopio': const Pieza(260, 264, acopio, abajo: 4, fija: true),
+  // Mundo del vuelo
+  'avila': const Pieza(1600, 330, avila, fija: true),
+  'tepuyes': const Pieza(1600, 330, tepuyes, fija: true),
+  'selva_lejos': const Pieza(1600, 330, selvaLejana, fija: true),
+  'maiquetia': const Pieza(1700, 560, maiquetia, abajo: 6, fija: true),
+  'sabana': Pieza(1600, 330, (p) => sabana(p), abajo: 6, fija: true),
+  'sabana_b': Pieza(1600, 330, (p) => sabana(p, b: true), abajo: 6, fija: true),
+  'canaima': const Pieza(1600, 470, canaima, abajo: 6, fija: true),
+  'roraima': const Pieza(1500, 560, roraima, abajo: 6, fija: true),
+  'salto_angel': const Pieza(1200, 600, saltoAngel, abajo: 6, fija: true),
+  'cataratas': const Pieza(1500, 480, cataratas, abajo: 6, fija: true),
+  'rio_selva': Pieza(1600, 330, (p) => rioSelva(p), abajo: 6, fija: true),
+  'rio_selva_b': Pieza(1600, 330, (p) => rioSelva(p, b: true), abajo: 6, fija: true),
+  'quemado': const Pieza(1300, 380, quemado, abajo: 6, fija: true),
   'letrero_guaira': const Pieza(170, 500, letreroGuaira, abajo: 2, fija: true),
   'escombro': Pieza(140, 24, (p) => _corrida(p, escombro), abajo: 66, fija: true),
   'derrumbe': Pieza(140, 24, (p) => _corrida(p, derrumbeTierra), abajo: 66, fija: true),
@@ -100,7 +116,25 @@ final piezas = <String, Pieza>{
   'valvula': const Pieza(150, 150, valvula),
   'balsa': const Pieza(180, 4, balsa, abajo: 30),
   'datilera': Pieza(400, 430, (p) => datilera(p, 180, 265), abajo: 14),
+  // Mundo de Margarita
+  'pampatar': const Pieza(1150, 340, pampatar, abajo: 6, fija: true),
+  'castillo_san_carlos': const Pieza(1300, 470, castilloSanCarlos, abajo: 6, fija: true),
+  'basilica': Pieza(800, 600, (p) => _escalada(p, .8, basilica), abajo: 6, fija: true),
+  'castillo_santa_rosa': const Pieza(1150, 540, castilloSantaRosa, abajo: 6, fija: true),
+  'fortin': const Pieza(520, 480, fortin, abajo: 6, fija: true),
+  'faro': const Pieza(420, 560, faro, abajo: 6, fija: true),
+  'bienvenidos': const Pieza(560, 280, bienvenidos, abajo: 2, fija: true),
+  'arrecife': Pieza(1600, 440, (p) => arrecife(p), abajo: 6, fija: true),
+  'arrecife_b': Pieza(1600, 440, (p) => arrecife(p, b: true), abajo: 6, fija: true),
+  'naufragio': const Pieza(1400, 460, naufragio, abajo: 6, fija: true),
+  for (final t in ['arena', 'empedrado', 'orilla', 'mar', 'lecho']) t: Pieza(400, 2, (p) => sueloMargarita(p, t), abajo: 170, fija: true),
 };
+
+/// Dibuja más pequeño, desde el suelo.
+void _escalada(Pincel p, double e, void Function(Pincel) f) {
+  p.c.scale(e);
+  f(p);
+}
 
 /// Deja un borde de 10 a cada lado, para lo que se estira.
 void _corrida(Pincel p, void Function(Pincel) f) {

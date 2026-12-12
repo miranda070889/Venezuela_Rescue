@@ -39,9 +39,12 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   bool _premiado = false;
   bool jugando = false, _fin = false;
 
+  /// Estrellas ganadas al completar el nivel, y si fueron un récord nuevo.
+  int estrellas = 0;
+  bool recordNuevo = false;
+
   @override
   Future<void> onLoad() async {
-    await pintor.cargar();
     await progreso.cargar();
     sonido.ponerMusica(progreso.musica);
     unawaited(sonido.cargar());
@@ -59,6 +62,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       mangosPrevios: progreso.mangos,
     );
     pintor.atuendo = vestir(progreso.puesto, nina: progreso.nina);
+    unawaited(pintor.prepararNivel(nivel));
     _cobrados = _mangosCobrados = 0;
     _premiado = false;
     _fin = false;
@@ -105,7 +109,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   @override
   void update(double dt) {
     super.update(dt);
-    if (!jugando) return;
+    if (!jugando || !pintor.listo) return;
     // El jugador y la cámara se mueven: el ángulo se recalcula en cada cuadro.
     if (_ratonIzq) mundo.entrada.angulo = pintor.anguloHacia(_puntero, Size(size.x, size.y), mundo);
     mundo.actualizar(dt);
@@ -121,6 +125,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       // Apenas gana queda guardado, aunque salga antes de ver el resumen.
       _premiado = true;
       progreso.superar(nivel.numero, mundo.xp);
+      estrellas = mundo.estrellas;
+      recordNuevo = progreso.registrar(nivel.numero, estrellas, mundo.tiempo);
     }
     escudo.value = mundo.escudo ? -mundo.cargaEscudo : mundo.cargaEscudo;
     mundo.sonidos
@@ -224,7 +230,7 @@ class _AplicacionState extends State<Aplicacion> {
             'pausa': (_, j) => StatefulBuilder(
               builder: (_, pinta) => _Cartel(
                 titulo: 'Pausa',
-                texto: ayuda,
+                texto: j.mundo.vuelo ? ayudaVuelo : j.mundo.buceo ? ayudaMar : j.mundo.inundado ? '$ayuda\n$ayudaInundacion' : ayuda,
                 boton: 'Seguir',
                 accion: j.pausar,
                 extra: Wrap(
@@ -264,6 +270,28 @@ String get ayuda => _esMovil
           'Apuntar: mantén ↑ (o ↑ con → en diagonal; ↓ en el aire). Con el ratón: clic dispara al puntero.\n'
           'Pausa: Esc     Música: M     $mangosPorVida mangos = 1 vida (hasta $maxVidas) y sirven para comprar en la tienda';
 
+/// Cómo se juega el Mundo 5, que es todo en avioneta.
+String get ayudaVuelo => _esMovil
+    ? 'Palanca izquierda: subir, bajar, acelerar o frenar la avioneta.\n'
+          'Gota: suelta el agua (solo cae si hay un incendio debajo: mira el aro verde).\n'
+          'Poder: dispara la avioneta.   Escudo: un toque te cubre 3 segundos.\n'
+          'Esquiva las rocas, las nubes de tormenta y los árboles secos. Las guacamayas son amigas.'
+    : 'Subir y bajar: ↑ ↓     Acelerar y frenar: → ←     Soltar agua: espacio     Disparar: X     Escudo: C\n'
+          'El agua solo cae si tienes un incendio debajo (aro verde). Tres descargas lo apagan.\n'
+          'Esquiva rocas, nubes de tormenta y árboles secos. Las guacamayas son amigas: no las ataques.';
+
+/// En la inundación el agua no ahoga.
+const ayudaInundacion = 'El agua no te hace daño: con poca caminas por la calle y con mucha nadas y disparas dentro de ella. '
+    'En la superficie, salta para salir. Solo pierdes si la ciudad se inunda por completo.';
+
+String get ayudaMar => _esMovil
+    ? 'Palanca izquierda: nadar hacia cualquier lado.   Flecha: una brazada fuerte hacia arriba.\n'
+          'Poder: dispara.   Escudo: un toque te cubre 3 segundos.\n'
+          'Quédate junto a cada pez atrapado para liberarlo. Cuidado con las sardinas que embisten y con las medusas: dan corrientazo.'
+    : 'Nadar: ← → ↑ ↓     Brazada hacia arriba: espacio     Disparar: X     Escudo: C\n'
+          'Quédate junto a cada pez atrapado para liberarlo.\n'
+          'Cuidado con las sardinas que embisten y con las medusas: dan corrientazo.';
+
 class _Fin extends StatelessWidget {
   const _Fin(this.j);
   final JuegoIguanas j;
@@ -272,6 +300,7 @@ class _Fin extends StatelessWidget {
     final m = j.mundo, n = m.nivel;
     final sigue = m.gano ? niveles.where((o) => o.numero == n.numero + 1).firstOrNull : null;
     return _Cartel(
+      arriba: m.gano ? Estrellas(j.estrellas, tam: 56, nota: j.recordNuevo ? '¡Nuevo récord!' : null) : null,
       titulo: m.gano
           ? n.exito
           : m.inundada
@@ -280,10 +309,11 @@ class _Fin extends StatelessWidget {
       texto:
           '${m.gano ? 'Tiempo: ${reloj(m.tiempo)}   ·   ' : ''}Mangos: ${m.cuentaMangos}   ·   '
           '${n.objetivos}: ${m.reparados} de ${m.postes.length}\n'
+          '${m.gano ? 'Mangos del nivel: ${m.cuentaMangos} de ${m.mangosNivel}\n' : ''}'
           '${m.gano && !m.ganaXp ? 'Ganaste 0 XP: cumple al menos $minObjetivos objetivos para ganar XP\n' : ''}'
           '${m.ganaXp ? 'Ganaste ${m.xp} XP: misión $xpMundo + objetivos ${m.xpObjetivos} + tiempo ${m.xpTiempo}\n' : ''}'
-          'Ganaste ${m.bombillos} bombillos 💡',
-      boton: sigue != null ? 'Ir al Mundo ${sigue.numero}' : 'Jugar otra vez',
+          'Ganaste ${m.bombillos} ${m.bombillos == 1 ? 'crédito' : 'créditos'} 🪙',
+      boton: sigue != null ? 'Ir a la Misión ${sigue.numero}' : 'Jugar otra vez',
       accion: sigue != null ? () => j.empezar(sigue) : j.empezar,
       extra: Wrap(
         alignment: WrapAlignment.center,
@@ -293,7 +323,7 @@ class _Fin extends StatelessWidget {
           if (m.gano)
             TextButton(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.cueva ? '🦇' : n.sismo ? '🚲' : '🦎'}⚡'));
+                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.vuelo ? '✈️🔥' : n.margarita ? '🐠🧜‍♀️' : n.cueva ? '🦇' : n.sismo ? '🚲' : '🦎'}⚡'));
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reto copiado: pégalo en WhatsApp')));
               },
               child: const Text('Copiar reto para WhatsApp'),
@@ -305,8 +335,9 @@ class _Fin extends StatelessWidget {
 }
 
 class _Cartel extends StatelessWidget {
-  const _Cartel({required this.titulo, required this.boton, required this.accion, this.texto, this.extra});
+  const _Cartel({required this.titulo, required this.boton, required this.accion, this.texto, this.extra, this.arriba});
   final String titulo, boton;
+  final Widget? arriba;
   final String? texto;
   final VoidCallback accion;
   final Widget? extra;
@@ -319,6 +350,7 @@ class _Cartel extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ?arriba,
             Text(
               titulo,
               textAlign: TextAlign.center,
@@ -397,7 +429,7 @@ class _Controles extends StatelessWidget {
         children: [
           if (_esMovil) ...[
             Positioned(left: 0, bottom: 0, top: 90, width: MediaQuery.sizeOf(context).width * .42, child: _Palanca(j)),
-            Positioned(right: 6, bottom: 4, child: _b(Icons.arrow_upward, (v) => j.mundo.entrada.salto = v, 48, const Color(0x553fa860))),
+            Positioned(right: 6, bottom: 4, child: _b(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, (v) => j.mundo.entrada.salto = v, 48, const Color(0x553fa860))),
             Positioned(right: 124, bottom: 4, child: _Rayo(j)),
             Positioned(right: 18, bottom: 124, child: _BotonEscudo(j)),
           ],
@@ -494,12 +526,13 @@ class _PalancaState extends State<_Palanca> {
   Offset _base = Offset.zero, _d = Offset.zero;
 
   void _aplicar() {
-    final d = _d / _radio;
+    final d = _d / _radio, vuelo = widget.j.mundo.vuelo || widget.j.mundo.buceo || widget.j.mundo.nada;
     widget.j.mundo.entrada
       ..izq = d.dx < -.28
       ..der = d.dx > .28
-      ..arriba = d.dy < -.5
-      ..abajo = d.dy > .55;
+      // En la avioneta subir y bajar se usa todo el tiempo: responde antes.
+      ..arriba = d.dy < (vuelo ? -.3 : -.5)
+      ..abajo = d.dy > (vuelo ? .3 : .55);
   }
 
   void _soltar(PointerEvent e) {

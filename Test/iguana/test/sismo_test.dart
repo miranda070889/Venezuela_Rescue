@@ -125,7 +125,8 @@ void main() {
   });
 
   test('un novato también lo termina', () {
-    final (m, _) = partida(novato: true, vidas: 7);
+    // Con un hoyo del sismo dentro de la arena de la rata al novato le cuesta bastante más: va con vidas de sobra.
+    final (m, _) = partida(novato: true, vidas: 12);
     expect(m.gano, isTrue);
   });
 
@@ -281,27 +282,42 @@ void main() {
     expect(t.iguanas.any((i) => i.tipo == Tipo.raton && i.viva), isFalse, reason: 'disparando de frente también');
   });
 
-  test('el zamuro de arriba persigue sin trabarse, y también arroja ladrillos de lejos', () {
+  test('el zamuro de arriba patrulla su zona sin perseguir, y ataca de vez en cuando y al azar', () {
     final m = Mundo(nivel: nivel4)
       ..x = nivel4.zamuros[1]
       ..vidas = 99
       ..sismoT = -999;
     final alto = m.iguanas.firstWhere((i) => i.tipo == Tipo.zamuro && i.alta && (i.x0 - nivel4.zamuros[1]).abs() < 400);
-    // El jugador se queda más allá de donde el zamuro puede seguirlo.
-    var giros = 0, dir = alto.dir, lejos = 0;
-    for (var k = 0; k < 60 * 12; k++) {
+    alto.par!.vida = 0; // Solo, para contar sus ataques.
+    var lejos = 0.0, ataques = 0, sueltos = 0, arco = 0;
+    final vistos = <Proyectil>{}, caen = <double>[];
+    for (var k = 0; k < 60 * 40; k++) {
+      // El jugador se queda quieto a un lado de su zona.
       m
         ..corazones = 3
-        ..x = alto.x0 + 600
+        ..invul = 1
+        ..x = alto.x0 + 300
         ..y = 0;
       pasos(m, 1);
-      if (alto.dir != dir) giros++;
-      dir = alto.dir;
-      if (m.proyectiles.any((p) => p.tipo == TipoProy.ladrillo && p.vx.abs() > 150)) lejos++;
+      lejos = max(lejos, (alto.x - alto.x0).abs());
+      for (final p in m.proyectiles) {
+        if (p.tipo != TipoProy.ladrillo || !vistos.add(p)) continue;
+        ataques++;
+        if (p.vx.abs() <= 81) {
+          sueltos++;
+        } else {
+          arco++;
+          caen.add(p.x - p.vx * p.t + p.vx * 1.0); // El arco tarda un segundo en caer.
+        }
+      }
     }
-    expect(giros, lessThan(4), reason: 'no va y viene en el mismo sitio');
-    expect((alto.x - (alto.x0 + 520)).abs(), lessThan(30), reason: 'espera en su límite');
-    expect(lejos, greaterThan(0), reason: 'arroja ladrillos en arco');
+    expect(lejos, lessThan(400), reason: 'no persigue: se queda en su zona');
+    expect(ataques, inInclusiveRange(4, 16), reason: 'un ataque cada 2,6 a 5 segundos, no seguidos');
+    expect(sueltos, greaterThan(0), reason: 'a veces lo suelta donde va');
+    expect(arco, greaterThan(0), reason: 'a veces lo arroja en arco');
+    // Los que arroja caen regados alrededor del jugador, no siempre encima.
+    expect(caen.where((c) => (c - m.x).abs() > 60), isNotEmpty);
+    expect(caen.every((c) => (c - m.x).abs() < 280), isTrue);
   });
 
   test('el ratón recorre un buen tramo y salta hacia el jugador si está arriba', () {

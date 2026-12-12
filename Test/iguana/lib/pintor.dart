@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 
@@ -10,20 +11,39 @@ import 'arte_ciudad.dart';
 import 'arte_costa.dart' show cruzRosada;
 import 'arte_cueva.dart' show bocaCentro, bocaInicio, caminoBoca;
 import 'arte_fauna.dart';
+import 'arte_margarita.dart';
 import 'arte_maturin.dart' show ejeBalancin;
 import 'arte_peces.dart';
+import 'arte_vuelo.dart';
 import 'arte_personajes.dart';
 import 'mundo.dart';
 
 part 'pintor_costa.dart';
 part 'pintor_cueva.dart';
+part 'pintor_mar.dart';
+part 'pintor_vuelo.dart';
 
 const altoVista = 720.0;
 const ySuelo = 588.0;
 const _paralaje = .5;
 
 class Pintor {
-  final _img = <String, (Image, Image)>{};
+  /// Imágenes de los lugares ya cargadas: con luz y con apagón ('n' y 'n_0').
+  /// Solo se tienen en memoria las del mundo que se juega: todas juntas no caben en un teléfono modesto.
+  final _img = <String, Image>{};
+  final _pedidas = <String>{};
+
+  /// Mientras se recorre el nivel para saber qué imágenes usa, solo se anotan.
+  Set<String>? _anotar;
+
+  /// Ya están cargadas las imágenes del mundo que se va a jugar.
+  bool listo = true;
+
+  /// Veces que se quiso dibujar un lugar que no estaba cargado (para las pruebas).
+  int faltaron = 0;
+
+  /// Memoria que ocupan las imágenes de los lugares, en bytes.
+  int get memoria => _img.values.fold(0, (s, im) => s + im.width * im.height * 4);
   static const _esc = 1.5;
 
   /// Ropa del jugador, según lo escogido en la tienda.
@@ -58,20 +78,100 @@ class Pintor {
     }
   }
 
-  Future<void> cargar() async {
-    Future<Image> leer(String n) async {
-      final d = await rootBundle.load('assets/arte/$n.webp');
-      final codec = await instantiateImageCodec(d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes));
-      return (await codec.getNextFrame()).image;
-    }
+  /// Nombre del archivo de un lugar: con luz, o con apagón si no es fijo.
+  static String _archivo(String n, bool oscura) => oscura && !(piezas[n]?.fija ?? false) ? '${n}_0' : '${n}_1';
 
+  /// Imagen de un lugar, o null si todavía no está cargada (entonces se pide).
+  Image? _imagen(String n, {bool oscura = false}) {
+    final a = _archivo(n, oscura);
+    if (_anotar != null) {
+      _anotar!.add(a);
+      return null;
+    }
+    final im = _img[a];
+    if (im == null) {
+      faltaron++;
+      unawaited(_leer(a));
+    }
+    return im;
+  }
+
+  Future<void> _leer(String a) async {
+    if (_img.containsKey(a) || !_pedidas.add(a)) return;
+    try {
+      final d = await rootBundle.load('assets/arte/$a.webp');
+      final codec = await instantiateImageCodec(d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes));
+      final im = (await codec.getNextFrame()).image;
+      codec.dispose();
+      if (_pedidas.contains(a)) {
+        _img[a] = im;
+      } else {
+        im.dispose(); // Ya se cambió de mundo.
+      }
+    } finally {
+      _pedidas.remove(a);
+    }
+  }
+
+  /// Carga todos los lugares de todos los mundos (para las capturas y pruebas).
+  Future<void> cargar() async {
     await Future.wait([
       for (final n in [...piezas.keys, 'lejos'])
-        () async {
-          final luz = await leer('${n}_1');
-          _img[n] = (piezas[n]?.fija ?? false ? luz : await leer('${n}_0'), luz);
-        }(),
+        for (final o in [false, true]) _leer(_archivo(n, o)),
     ]);
+  }
+
+  /// Antes de jugar un mundo: recorre el nivel para saber qué imágenes usa, carga esas
+  /// y suelta las demás. Así la memoria no se llena aunque haya muchos mundos.
+  Future<void> prepararNivel(Nivel nivel) async {
+    listo = false;
+    final usadas = <String>{};
+    final (t, cam, suave, mundo) = (_t, camX, _camSuave, _mm);
+    _anotar = usadas;
+    try {
+      void recorrer(void Function(Mundo) poner, double desde, double hasta) {
+        for (var x = desde; x <= hasta; x += 400) {
+          final m = Mundo(nivel: nivel)..x = x;
+          poner(m);
+          m.enJefe = x > nivel.inicioJefe;
+          _camSuave = null;
+          pintar(Canvas(PictureRecorder()), const Size(1600, altoVista), m, 0, hud: false);
+        }
+      }
+
+      recorrer((_) {}, 0, nivel.largo);
+      if (nivel.margarita) recorrer((m) => m.buceo = true, nivel.fondoMar, nivel.largo);
+      if (nivel.boca != null) recorrer((m) => m.dentro = true, nivel.dentro, nivel.largo);
+    } finally {
+      _anotar = null;
+      _t = t;
+      camX = cam;
+      _camSuave = suave;
+      if (mundo != null) _m = mundo;
+    }
+    // Con apagón también se ven las versiones con luz, y la ciudad lejana tiene las dos.
+    for (final a in usadas.toList()) {
+      if (a.endsWith('_0')) usadas.add('${a.substring(0, a.length - 2)}_1');
+    }
+    if (usadas.any((a) => a.startsWith('lejos'))) usadas.addAll(['lejos_0', 'lejos_1']);
+    for (final a in _img.keys.where((a) => !usadas.contains(a)).toList()) {
+      _img.remove(a)!.dispose();
+    }
+    _pedidas.removeWhere((a) => !usadas.contains(a));
+    for (final im in _cache.values) {
+      im.dispose();
+    }
+    _cache.clear();
+    await Future.wait(usadas.map(_leer));
+    listo = true;
+  }
+
+  Mundo? get _mm {
+    try {
+      return _m;
+    } catch (_) {
+      return null;
+    }
   }
 
   static void _lejos(Pincel p) {
@@ -106,16 +206,17 @@ class Pintor {
 
   void _pieza(String n, double x, double y, double luz, {bool espejo = false}) {
     final p = piezas[n]!;
-    final (a, b) = _img[n]!;
+    if (p.fija) luz = 1;
+    final a = luz < 1 ? _imagen(n, oscura: true) : null, b = luz > 0 ? _imagen(n) : null;
+    if ((luz < 1 && a == null) || (luz > 0 && b == null)) return;
     final dst = Rect.fromLTWH(0, -p.alto, p.ancho, p.alto + p.abajo);
-    final src = Rect.fromLTWH(0, 0, a.width.toDouble(), a.height.toDouble());
+    final src = Rect.fromLTWH(0, 0, (a ?? b)!.width.toDouble(), (a ?? b)!.height.toDouble());
     _c.save();
     _c.translate(x + (espejo ? p.ancho : 0), y);
     if (espejo) _c.scale(-1, 1);
     final q = Paint()..filterQuality = FilterQuality.medium;
-    if (p.fija) luz = 1;
-    if (luz < 1) _c.drawImageRect(a, src, dst, q);
-    if (luz > 0) _c.drawImageRect(b, src, dst, q..color = Color.fromRGBO(255, 255, 255, luz));
+    if (luz < 1) _c.drawImageRect(a!, src, dst, q);
+    if (luz > 0) _c.drawImageRect(b!, src, dst, q..color = Color.fromRGBO(255, 255, 255, luz));
     _c.restore();
   }
 
@@ -164,10 +265,16 @@ class Pintor {
   /// Ángulo desde la linterna del jugador hasta un punto de la pantalla.
   double anguloHacia(Offset punto, Size tam, Mundo m) {
     final e = tam.height / altoVista;
-    return atan2(punto.dy / e - ySuelo - (m.y - (m.agachado ? 44 : 72)), punto.dx / e + camX - m.x);
+    return atan2(punto.dy / e - ySuelo - (m.y - (m.vuelo ? 24 : m.buceo || m.nada ? 30 : m.agachado ? 44 : 72)), punto.dx / e + camX - m.x);
   }
 
   void pintar(Canvas lienzo, Size tam, Mundo m, double dt, {bool hud = true}) {
+    if (!listo && _anotar == null) {
+      // Mientras se cargan las imágenes del mundo.
+      lienzo.drawRect(Offset.zero & tam, Paint()..color = const Color(0xff10141c));
+      texto(lienzo, 'Cargando…', Offset(tam.width / 2, tam.height / 2 - 20), 34, al: TextAlign.center, ancho: 400, color: const Color(0xffe8eef8));
+      return;
+    }
     _c = lienzo;
     _m = m;
     _t += dt;
@@ -176,9 +283,9 @@ class Pintor {
     _c.save();
     _c.clipRect(Offset.zero & tam);
     _c.scale(esc);
-    var meta = m.x - _w * .38 + m.dir * 40;
-    final fin = m.cueva && !m.dentro ? m.nivel.finBosque : m.finArena + 60;
-    meta = meta.clamp(m.enJefe ? min(m.inicioJefe - 110, fin - _w) : m.dentro ? m.nivel.dentro - 300 : 0.0, max(0.0, fin - _w));
+    var meta = m.vuelo ? m.x - _w * .30 + m.dir * 60 : m.x - _w * .38 + m.dir * 40;
+    final fin = m.cueva && !m.dentro ? m.nivel.finBosque : m.margarita && !m.buceo ? m.nivel.orilla! + 900 : m.finArena + 60;
+    meta = meta.clamp(m.enJefe ? min(m.inicioJefe - 110, fin - _w) : m.dentro ? m.nivel.dentro - 300 : m.buceo ? m.nivel.fondoMar - 300 : 0.0, max(0.0, fin - _w));
     _camSuave = _camSuave == null || (meta - _camSuave!).abs() > 1500 ? meta : _camSuave! + (meta - _camSuave!) * min(1, dt * 7);
     camX = _camSuave!;
     if (m.temblor > 0) {
@@ -226,6 +333,8 @@ class Pintor {
     }
     final r = Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40);
     _c.drawRect(r, Paint()..shader = Gradient.linear(Offset.zero, const Offset(0, ySuelo), k, [0, .55, 1]));
+    if (m.vuelo) return _cieloVuelo(m);
+    if (m.margarita) return _cieloMar(m);
     if (m.cueva) return _dia(m);
     if (m.sismo) return _cieloCosta(m);
     if (!m.inundado) {
@@ -265,10 +374,10 @@ class Pintor {
       if (sol == 0 && (ry < .08 || (ry > .16 && ry < .26))) _c.drawRect(r, Paint()..color = const Color(0x55ffffff));
     }
     // Ciudad lejana.
-    final (d, l) = _img['lejos']!;
+    final d = _imagen('lejos', oscura: true), l = _imagen('lejos');
     final frac = m.gano ? 1.0 : m.listos / m.postes.length;
     final ox = -(camX * .13) % 1600;
-    for (var x = ox - 1600; x < _w; x += 1600) {
+    for (var x = ox - 1600; x < _w && d != null && l != null; x += 1600) {
       final src = Rect.fromLTWH(0, 0, d.width.toDouble(), d.height.toDouble());
       final dst = Rect.fromLTWH(x, ySuelo - 330, 1600.5, 330);
       _c.drawImageRect(d, src, dst, Paint()..color = Color.fromRGBO(255, 255, 255, .82 - .4 * sol));
@@ -283,6 +392,7 @@ class Pintor {
   void _capaFondo(Mundo m) {
     final ox = -camX * _paralaje;
     for (final (n, x) in m.nivel.fondo) {
+      if (m.margarita && _piezasBajoAgua.contains(n) != m.buceo) continue;
       final p = piezas[n]!, sx = x + ox;
       if (sx > _w + 40 || sx + p.ancho < -40) continue;
       // Punto del nivel donde este lugar queda en el centro de la pantalla.
@@ -299,6 +409,8 @@ class Pintor {
         _c.restore();
       }
     }
+    if (m.vuelo) return _fondoVuelo(m);
+    if (m.margarita) return _fondoMar(m);
     if (m.cueva) return _rayos(m, paralaje: .7, f: .6, cada: 250);
     if (m.sismo) return _telefericos();
     // Bruma que separa el fondo de la calle.
@@ -397,10 +509,17 @@ class Pintor {
     }
   }
 
-  String _tipoSuelo(double x) => _m.nivel.suelo(x);
+  String _tipoSuelo(double x) {
+    final t = _m.nivel.suelo(x);
+    // Bajo el agua, el mar bajito de la orilla ya es fondo.
+    // Fuera del agua, la arena sigue igual hasta meterse en el mar (el agua la pone el pintor).
+    return t == 'mar' ? (_m.buceo ? 'lecho' : 'orilla') : t;
+  }
 
   void _capaJuego(Mundo m) {
     final x0 = camX - 60, x1 = camX + _w + 60;
+    if (m.vuelo) return _capaVuelo(m);
+    if (m.margarita) return _capaMar(m);
     bool ve(double x, double w) => x + w > x0 && x < x1;
     if (m.dentro) _muros(m, x0, x1);
     for (var i = 0; i < 68; i++) {
@@ -563,8 +682,9 @@ class Pintor {
   }
 
   void _suelo(Mundo m, double x0, double x1) {
-    _c.drawRect(Rect.fromLTWH(x0, 2, x1 - x0, 178),
-        Paint()..shader = Gradient.linear(const Offset(0, 0), const Offset(0, 130), const [Color(0xff1a1620), Color(0xff050408)]));
+    // Debajo de las piezas, un fondo del mismo color: así no se notan las juntas.
+    final base = m.buceo ? const [Color(0xff9aa89a), Color(0xff5a665e)] : m.margarita ? const [Color(0xffe0c690), Color(0xffa88c5c)] : const [Color(0xff1a1620), Color(0xff050408)];
+    _c.drawRect(Rect.fromLTWH(x0, 2, x1 - x0, 178), Paint()..shader = Gradient.linear(const Offset(0, 0), const Offset(0, 130), base));
     for (final h in _m.huecos) {
       if (!h.agua || h.b < x0 || h.a > x1) continue;
       final l = m.luzEn((h.a + h.b) / 2);
@@ -750,9 +870,12 @@ class Pintor {
 
   void _iguana(Mundo m, Iguana i) {
     final jefe = i.tipo == Tipo.jefe;
-    if (i.tipo == Tipo.sardina) return _sardina(m, i);
+    if (i.tipo == Tipo.medusa) return _medusa(i);
+    if (i.tipo == Tipo.sardina) return m.buceo ? _sardinaMar(i) : _sardina(m, i);
+    if (jefe && m.margarita) return _sirena(m, i);
     if (jefe && m.inundado) return _bagre(m, i);
     if (jefe && m.cueva) return _murcielagon(m, i);
+    if (jefe && m.vuelo) return _aguila(m, i);
     if (jefe && m.sismo) return _rata(m, i);
     if (i.tipo == Tipo.zamuro) return _zamuro(i);
     if (i.tipo == Tipo.raton) return _raton(i);
@@ -795,6 +918,7 @@ class Pintor {
   }
 
   void _heroe(Mundo m) {
+    if (m.buceo || m.nada && m.muerto < 0) return _buzo(m);
     final entra = m.entrando >= 0;
     if (m.muerto < 0 && m.y > -260 && !entra) _sombra(m.x, 62, (1 + m.y / 260).clamp(0, 1));
     _c.save();
@@ -814,7 +938,7 @@ class Pintor {
       _c.translate(0, -60);
       _c.rotate(-m.muerto * 5);
       _c.translate(0, 60);
-    } else if (!m.sismo && !m.cueva || m.dentro || m.fogonazo > 0) {
+    } else if (!m.sismo && !m.cueva && !m.margarita || m.dentro || m.fogonazo > 0) {
       // Haz de luz (de día no se nota).
       final o = Offset(4 + cos(m.apunta) * 56 - sin(m.apunta) * 15, -84 + sin(m.apunta) * 56 + cos(m.apunta) * 15);
       _c.save();
@@ -843,7 +967,7 @@ class Pintor {
     dibujarHeroe(
       Pincel(_c, max(.72, m.luzEn(m.x))),
       fase: m.fase,
-      correr: entra ? 1 : m.sismo ? 0 : (m.vx.abs() / 330).clamp(0, 1),
+      correr: entra || m.zambullida >= 0 ? 1 : m.sismo ? 0 : (m.vx.abs() / 330).clamp(0, 1),
       suelo: m.suelo || m.sismo,
       pedal: pedal,
       montura: pedal == null ? null : () => dibujarBici(Pincel(_c, 1), rueda: m.x / 23.5 * m.dir, pedal: pedal, carga: 1 - m.listos / m.postes.length),
@@ -853,6 +977,7 @@ class Pintor {
       fogonazo: m.fogonazo,
       agache: m.agache,
       atuendo: atuendo,
+      buceo: m.margarita,
     );
     if (m.escudo) _escudo(m);
     if (entra) _c.restore();
@@ -923,10 +1048,20 @@ class Pintor {
         }
         _c.drawCircle(Offset(p.x - 4, p.y - 4), 4, Paint()..color = const Color(0xccffffff));
       case TipoProy.sonido:
-        _ondaSonido(p);
+        if (m.margarita) {
+          // El grito de la sirena: una onda grande.
+          _c.save();
+          _c.translate(p.x, p.y);
+          _c.scale(3);
+          _c.translate(-p.x, -p.y);
+          _ondaSonido(p);
+          _c.restore();
+        } else {
+          _ondaSonido(p);
+        }
       case TipoProy.ladrillo:
         // Sombra roja: avisa dónde va a caer.
-        if (!p.mia) _c.drawOval(Rect.fromCenter(center: Offset(p.x, 4), width: 66 - ((-p.y) / 700).clamp(0.0, 1.0) * 30, height: 13), Paint()..color = const Color(0x88d02010));
+        if (!p.mia && !m.vuelo) _c.drawOval(Rect.fromCenter(center: Offset(p.x, 4), width: 66 - ((-p.y) / 700).clamp(0.0, 1.0) * 30, height: 13), Paint()..color = const Color(0x88d02010));
         _c.save();
         _c.translate(p.x, p.y);
         _c.rotate(p.t * 4);
@@ -957,7 +1092,7 @@ class Pintor {
           if ((_t * 8).floor().isEven) texto(_c, '!', Offset(p.x, -150), 44, al: TextAlign.center, ancho: 100, color: const Color(0xffff5030));
           if (p.espera > 0) return;
         }
-        if (p.tipo == TipoProy.piedra) {
+        if (p.tipo == TipoProy.piedra && !m.vuelo) {
           // Sombra roja: avisa dónde va a caer.
           final caida = ((-p.y) / 700).clamp(0.0, 1.0);
           _c.drawOval(Rect.fromCenter(center: Offset(p.x, 4), width: 70 - caida * 30, height: 13), Paint()..color = const Color(0x77d02010));
@@ -966,10 +1101,16 @@ class Pintor {
         _c.translate(p.x, p.y);
         dibujarPiedra(l, p.radio, p.tipo == TipoProy.roca ? p.t * 2 : p.x / p.radio);
         _c.restore();
+      case TipoProy.agua || TipoProy.llama || TipoProy.tornado:
+        _proyectilVuelo(p);
+      case TipoProy.bala || TipoProy.nota:
+        _proyectilMar(p);
     }
   }
 
   void _frente(Mundo m) {
+    if (m.vuelo) return _frenteVuelo(m);
+    if (m.margarita) return _frenteMar(m);
     if (m.cueva) _rayos(m, paralaje: 1.15, f: .28, cada: 620);
     if (m.sismo) return; // Todo claro y con color.
     // Hojas muy cercanas, oscuras y desenfocadas: dan profundidad.
@@ -1077,6 +1218,14 @@ class Pintor {
             ..strokeWidth = 2
             ..color = on ? const Color(0xff10405c) : const Color(0x88808aa8));
         }
+        continue;
+      }
+      if (m.vuelo) {
+        _iconoIncendio(x, on);
+        continue;
+      }
+      if (m.margarita) {
+        _iconoPez(x, on);
         continue;
       }
       if (m.sismo) {

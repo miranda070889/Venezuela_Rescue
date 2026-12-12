@@ -30,7 +30,7 @@ Offset _pol(Offset o, double ang, double l) => o + Offset(sin(ang), cos(ang)) * 
 
 /// El niño del rayo, vestido según [atuendo]. Pies en (0,0), mira a la derecha, mide unos 142 px.
 void dibujarHeroe(Pincel p,
-    {required double fase, required double correr, required bool suelo, required double vy, required double apunta, required double t, double fogonazo = 0, double agache = 0, Atuendo? atuendo, double? pedal, void Function()? montura}) {
+    {required double fase, required double correr, required bool suelo, required double vy, required double apunta, required double t, double fogonazo = 0, double agache = 0, Atuendo? atuendo, double? pedal, void Function()? montura, bool buceo = false}) {
   // En bicicleta agacharse es inclinarse sobre el manubrio.
   final inclina = pedal == null ? 0.0 : agache;
   if (pedal != null) agache = 0;
@@ -94,6 +94,17 @@ void dibujarHeroe(Pincel p,
     if (a.bota) miembro(p, ro + d * 9, pie, 9.2, 8.6, sombra(a.zapato));
     final an = muslo + rod;
     Offset q(double x, double y) => pie + Offset(cos(an) * x + sin(an) * y, -sin(an) * x + cos(an) * y);
+    if (buceo) {
+      // Chapaleta: zapatilla de goma y una aleta larga que se dobla al patalear.
+      final dobla = sin(fase * 2 + (tono < 1 ? pi : 0)) * 3;
+      p.poli([q(0, -5), q(22, -4), q(44, -3 + dobla), q(48, 5 + dobla), q(44, 12 + dobla), q(20, 10), q(-4, 9)], sombra(0x1798c8));
+      for (final y in [-1.0, 4.0]) {
+        p.linea(q(10, y), q(42, y + dobla), 1.4, p.tono(sombra(0x0a5a80)));
+      }
+      miembro(p, q(-4, 1), q(12, 3), 9, 8, sombra(0x22303c));
+      p.poli([q(40, -3 + dobla), q(48, 5 + dobla), q(44, 12 + dobla), q(42, 4 + dobla)], sombra(0xf2d040));
+      return;
+    }
     if (a.baleta && !a.bota) {
       dibujarBaleta(p, q, sombra(a.zapato));
       return;
@@ -217,6 +228,7 @@ void dibujarHeroe(Pincel p,
     p.poli(pts, pelo, vert: true, a: .9, z: 1.25);
   }
   dibujarSombrero(p, a, t);
+  if (buceo) dibujarCareta(p);
 
   // Brazo con el lanzador de poderes.
   c.save();
@@ -516,4 +528,40 @@ void dibujarMango(Pincel p, double t, bool dorado) {
   );
   p.linea(const Offset(0, -24), const Offset(22, -28), 1, const Color(0x88d8f0a0));
   c.restore();
+}
+
+/// Careta de buceo con su tubo de respirar (el snorkel), sobre la cara del héroe.
+void dibujarCareta(Pincel p) {
+  final c = p.c;
+  // Correa que rodea la cabeza.
+  p.linea(const Offset(-18, -118), const Offset(6, -116), 5, p.tono(0x202a34));
+  // Tubo: sale de la boca, pasa junto a la oreja y sube por encima de la cabeza.
+  final tubo = Path()
+    ..moveTo(18, -97)
+    ..quadraticBezierTo(2, -92, -8, -100)
+    ..quadraticBezierTo(-16, -112, -14, -150);
+  c.drawPath(tubo, Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 6.5
+    ..strokeCap = StrokeCap.round
+    ..color = p.tono(0xe8641c));
+  c.drawPath(tubo, Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2
+    ..strokeCap = StrokeCap.round
+    ..color = p.tono(0xffa868));
+  p.caja(-19, -158, 10, 10, 0x2a3440, rad: 3);
+  p.bola(18, -97, 4.6, 4.2, 0x2a3440);
+  // Marco de goma y vidrio con reflejo.
+  final marco = RRect.fromRectAndRadius(const Rect.fromLTRB(3, -125, 34, -100), const Radius.circular(8));
+  c.drawRRect(marco, Paint()..color = p.tono(0x1f2e3c));
+  final vidrio = marco.deflate(3.2);
+  c.drawRRect(
+    vidrio,
+    Paint()..shader = Gradient.linear(vidrio.outerRect.topLeft, vidrio.outerRect.bottomRight, const [Color(0x99d8f4ff), Color(0x4458b8e0), Color(0x88a8e8ff)], const [0, .55, 1]),
+  );
+  p.linea(const Offset(8, -119), const Offset(14, -122), 2.2, const Color(0xccffffff));
+  p.linea(const Offset(26, -106), const Offset(30, -108), 1.6, const Color(0x88ffffff));
+  // La nariz queda dentro del faldón de la careta.
+  p.bola(31, -103, 4.6, 4, 0x1f2e3c);
 }

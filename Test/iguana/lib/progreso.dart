@@ -47,6 +47,12 @@ class Progreso extends ChangeNotifier {
 
   /// Mundos completados: abren el siguiente y se pueden volver a jugar.
   final superados = <int>{};
+
+  /// Mejor récord de cada mundo: más estrellas y, con las mismas estrellas, el menor tiempo.
+  final records = <int, ({int estrellas, double tiempo})>{};
+
+  /// Todos los créditos ganados desde el principio (aunque ya se hayan gastado).
+  int creditosTotales = 0;
   SharedPreferences? _p;
 
   Future<void> cargar() async {
@@ -67,6 +73,12 @@ class Progreso extends ChangeNotifier {
         await p.setStringList('superados', [for (final s in superados) '$s']);
         await p.setInt('orden', 2);
       }
+      for (final r in p.getStringList('records') ?? const <String>[]) {
+        final [m, e, t] = r.split(':');
+        records[int.parse(m)] = (estrellas: int.parse(e), tiempo: double.parse(t));
+      }
+      // Quien ya jugaba antes de contarlos: lo que tiene más lo que gastó en la tienda.
+      creditosTotales = p.getInt('creditosTotales') ?? bombillos + mejoras.where((m) => compras.contains(m.id)).fold(0, (s, m) => s + m.precio);
       for (final id in p.getStringList('puesto') ?? const <String>[]) {
         final a = articulo(id);
         if (a != null && a.para(nina)) puesto[a.ranura] = id;
@@ -91,8 +103,18 @@ class Progreso extends ChangeNotifier {
     _guardar();
   }
 
+  /// Guarda el resultado si mejora el récord del mundo. true = es un récord nuevo.
+  bool registrar(int mundo, int estrellas, double tiempo) {
+    final r = records[mundo];
+    if (r != null && (estrellas < r.estrellas || (estrellas == r.estrellas && tiempo >= r.tiempo))) return false;
+    records[mundo] = (estrellas: estrellas, tiempo: tiempo);
+    _guardar();
+    return true;
+  }
+
   void sumar(int n) {
     bombillos += n;
+    creditosTotales += n;
     _guardar();
   }
 
@@ -173,6 +195,8 @@ class Progreso extends ChangeNotifier {
       await _p?.setStringList('articulos', [...articulos]);
       await _p?.setStringList('puesto', [...puesto.values]);
       await _p?.setStringList('superados', [for (final s in superados) '$s']);
+      await _p?.setStringList('records', [for (final MapEntry(key: m, value: r) in records.entries) '$m:${r.estrellas}:${r.tiempo}']);
+      await _p?.setInt('creditosTotales', creditosTotales);
     } catch (e) {
       debugPrint('Progreso: $e');
     }

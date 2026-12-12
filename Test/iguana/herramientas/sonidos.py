@@ -156,3 +156,40 @@ guarda('graznido', np.tanh(3 * np.sin(2 * np.pi * np.cumsum(520 - 380 * x) / F) 
 pieza('costa', .165, sube(A + B + B + A, 5), mover(mel_a, 0, 5) + mover(mel_b, 1, 5) + mover(mel_b, 2, -7) + mover(mel_a, 3, 5), 1.2)
 pieza('jefe_sismo', .128, sube([Am, E, Am, Dm, Fa, Gd, E, Am] * 2, -5), [(i, m - 5, 1) for c in range(16) for i, m in
       ((c * 6, (69, 76, 72, 77, 81, 74, 68, 76)[c % 8]), (c * 6 + 2, (72, 71, 76, 74, 77, 71, 71, 72)[c % 8]), (c * 6 + 3, (76, 68, 81, 69, 72, 68, 76, 69)[c % 8]))], 1.6)
+
+# ---------------- El vuelo: agua que cae, vapor, viento, llamaradas, el águila y su música
+guarda('soltar', junta((0, np.convolve(ruido(.5, 5), np.hanning(30), 'same')), (0, .4 * seno(260, 120, .4, 6))), .5)
+guarda('vapor', np.convolve(np.diff(R.standard_normal(int(F * .9) + 1)), np.hanning(6), 'same') * env(int(F * .9), .08, 3.5), .45)
+guarda('apagado', junta((0, np.convolve(ruido(.7, 4), np.hanning(20), 'same')), *[(.25 + i * .09, .7 * seno(f, f, .55, 5)) for i, f in enumerate((587, 740, 880, 1175))]), .7)
+x = t(1.2)
+guarda('tornado', np.convolve(R.standard_normal(len(x)), np.ones(12) / 12, 'same') * (1 + .8 * np.sin(2 * np.pi * (3 + 5 * x) * x)) * np.minimum(1, x / .2) * np.minimum(1, (1.2 - x) / .4), .7)
+guarda('llamarada', np.convolve(ruido(.55, 4), np.hanning(12), 'same') + .6 * seno(160, 60, .55, 4), .6)
+x = t(.9)
+guarda('aguila', np.sin(2 * np.pi * np.cumsum(1900 + 500 * np.sin(2 * np.pi * 2.5 * x) - 900 * x) / F) * (1 + .3 * np.sin(2 * np.pi * 31 * x)) * np.minimum(1, x / .03) * np.exp(-2.5 * x), .45)
+pieza('vuelo', .160, sube(A + B + A + B, 7), mover(mel_a, 0, 7) + mover(mel_b, 1, 7) + mover(mel_a, 2, -5) + mover(mel_b, 3, 7), 1.1)
+pieza('jefe_vuelo', .124, sube([Am, Dm, E, Am, Fa, Dm, Gd, E] * 2, -3), [(i, m - 3, 1) for c in range(16) for i, m in
+      ((c * 6, (76, 77, 71, 81, 77, 74, 71, 68)[c % 8]), (c * 6 + 2, (72, 74, 68, 76, 72, 77, 74, 71)[c % 8]), (c * 6 + 4, (69, 81, 76, 72, 81, 69, 68, 76)[c % 8]))], 1.6)
+
+# ---------------- Margarita: cañones, mecha, zambullida, medusas, peces libres, la sirena y su música
+guarda('canon', junta((0, 1.4 * ruido(.7, 6, 8)), (0, seno(130, 38, .7, 5)), (.03, .5 * ruido(.25, 14))), .85)
+x = t(.7)
+guarda('mecha', np.diff(R.standard_normal(int(F * .7) + 1)) * (.55 + .45 * np.sign(np.sin(2 * np.pi * 23 * x))) * env(int(F * .7), .05, 1.5), .3)
+guarda('zambullida', junta((0, np.convolve(ruido(.7, 4.5), np.hanning(50), 'same')), (0, .6 * seno(420, 110, .55, 5)),
+       *[(.3 + k * .09, .35 * seno(600 + k * 160, 950 + k * 160, .09, 24)) for k in range(6)]), .6)
+x = t(.55)
+guarda('corrientazo', np.sign(np.sin(2 * np.pi * np.cumsum(95 + 45 * np.sin(2 * np.pi * 13 * x)) / F)) * (.6 + .4 * R.uniform(-1, 1, len(x))) * np.exp(-4 * x), .45)
+guarda('libre', junta(*[(i * .08, junta((0, seno(f, f * 1.01, .5, 6)), (0, .3 * seno(f * 2, f * 2, .3, 9)))) for i, f in enumerate((659, 784, 988, 1319, 1568))]), .65)
+x = t(1.1)
+guarda('canto', (np.sin(2 * np.pi * np.cumsum(880 + 220 * np.sin(2 * np.pi * 1.4 * x) + 22 * np.sin(2 * np.pi * 6 * x)) / F)
+                 + .3 * np.sin(4 * np.pi * np.cumsum(880 + 220 * np.sin(2 * np.pi * 1.4 * x)) / F)) * np.sin(np.pi * x / 1.1), .4)
+x = t(.75)
+guarda('grito', np.tanh(2.5 * np.sin(2 * np.pi * np.cumsum(1250 - 520 * x + 70 * np.sin(2 * np.pi * 9 * x)) / F)) * np.minimum(1, x / .03) * np.exp(-2.2 * x), .45)
+guarda('burbujas', junta(*[(k * .055, seno(480 + k * 170, 950 + k * 170, .07, 30)) for k in range(5)]), .35)
+pieza('margarita', .150, sube(B + A + A + B, 4), mover(mel_b, 0, 4) + mover(mel_a, 1, 4) + mover(mel_a, 2, -8) + mover(mel_b, 3, 4), 1.15)
+pieza('mar', .230, sube(A + B, -3), mover(mel_a, 0, -3) + mover(mel_b, 1, -3), .55, lluvia=.02)
+pieza('jefe_sirena', .122, sube([Am, Fa, Dm, E, Am, Gd, E, Am] * 2, 1), [(i, m + 1, 1) for c in range(16) for i, m in
+      ((c * 6, (81, 77, 74, 76, 81, 80, 76, 69)[c % 8]), (c * 6 + 2, (76, 72, 77, 71, 72, 77, 68, 72)[c % 8]), (c * 6 + 3, (72, 69, 69, 68, 76, 71, 71, 76)[c % 8]))], 1.6)
+
+# Cañonazo grande: estampido seco, trueno grave y eco.
+guarda('canonazo', junta((0, 1.6 * ruido(.12, 16)), (0, 1.5 * np.convolve(ruido(1.1, 4.5), np.hanning(18), 'same')), (0, 1.3 * seno(105, 30, 1.0, 3.6)),
+       (.05, .7 * seno(62, 34, .9, 3)), (.22, .45 * np.convolve(ruido(.8, 5), np.hanning(60), 'same'))), .95)

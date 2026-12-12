@@ -91,16 +91,47 @@ void main() {
     expect(m.vidas, 3);
   });
 
-  test('mundo 3: con el agua a la cintura se ahoga; mojarse los pies no', () {
+  test('mundo 3: el agua no ahoga: con poca se camina por la calle y con mucha se nada', () {
     final m = Mundo(nivel: nivel3)
       ..x = 560
       ..y = 0;
     m.iguanas.clear();
-    pasos(m, 30);
-    expect(m.vidas, 3);
     m.agua = 70;
-    pasos(m, 2);
-    expect(m.vidas, 2);
+    m.entrada.der = true;
+    pasos(m, 60);
+    expect(m.vidas, 3);
+    expect(m.nada, isFalse);
+    expect(m.y, 0);
+    expect(m.x, greaterThan(600));
+    // Agua honda: flota hasta la superficie sin perder vida.
+    m
+      ..agua = 160
+      ..entrada.der = false;
+    pasos(m, 240);
+    expect(m.vidas, 3);
+    expect(m.corazones, 3);
+    expect(m.nada, isTrue);
+    expect(m.y + m.agua, closeTo(flote, 3));
+    // Bucea hacia abajo y dispara dentro del agua.
+    m.entrada
+      ..abajo = true
+      ..luz = true;
+    pasos(m, 60);
+    expect(m.y + m.agua, greaterThan(100));
+    expect(m.proyectiles.where((p) => p.tipo == TipoProy.luz), isNotEmpty);
+    // De vuelta en la superficie, el salto lo saca del agua.
+    m.entrada
+      ..abajo = false
+      ..luz = false;
+    pasos(m, 200);
+    m.entrada.salto = true;
+    var arriba = 0.0;
+    for (var k = 0; k < 40; k++) {
+      pasos(m, 1);
+      arriba = min(arriba, m.y + m.agua);
+    }
+    expect(arriba, lessThan(-80));
+    expect(m.vidas, 3);
   });
 
   test('mundo 3: el desagüe baja el agua, pero cada vez menos', () {
@@ -601,7 +632,15 @@ void jugarAgua(Mundo m, double t) {
     final gota = m.proyectiles.any((p) => p.tipo == TipoProy.gota && (p.x - m.x).abs() < 170);
     final sardina = m.iguanas.any((i) => i.tipo == Tipo.sardina && i.estado == 'salta' && (i.x - m.x).abs() < 150);
     if (ola && m.suelo) e.salto = true;
+    // Si cayó al agua: nada hasta la superficie y salta para volver al techo.
+    if (m.nada && m.y + m.agua < flote + 5) e.salto = true;
     e.escudo = gota || sardina;
+    return;
+  }
+  if (m.nada) {
+    // En el agua honda: nada hacia adelante y, en la superficie, salta para subirse a lo que haya.
+    e.der = true;
+    if (m.y + m.agua < flote + 5) e.salto = true;
     return;
   }
   bool tapada(Plataforma p) => m.plataformas.any((q) => q != p && q.x == p.x && q.y < p.y && q.y > p.y - 130);
