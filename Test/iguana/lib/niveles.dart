@@ -2,6 +2,8 @@
 /// Suelo en y = 0; hacia arriba es negativo.
 library;
 
+import 'dart:math';
+
 /// Medidas del mundo 2 (el apagón).
 const largoNivel = 17500.0;
 const inicioJefe = 16150.0;
@@ -105,6 +107,7 @@ class Nivel {
     this.cardumenes = const [],
     this.pecesY = const [],
     this.lago = false,
+    this.muelle,
     this.rampas = const [],
     this.tiburones = const [],
     this.catatumbo,
@@ -202,6 +205,13 @@ class Nivel {
   /// Mundo del lago: se va en moto de agua. Los objetivos son manchas de petróleo y los
   /// obstáculos están en [obstaculos] (pasarelas, palafitos, murallas…).
   final bool lago;
+
+  /// Mundo del lago: primero se camina por la ciudad (x negativas) y en [muelle] se sube a la
+  /// moto de agua. Sin muelle se empieza ya en la moto.
+  final double? muelle;
+
+  /// Donde empieza el recorrido (la cámara no va más atrás).
+  double get desde => min(0.0, inicio.$1 - 400);
 
   /// Dónde termina cada rampa flotante, y dónde nada cada tiburón.
   final List<double> rampas, tiburones;
@@ -824,9 +834,11 @@ const nivel6 = Nivel(
   ],
 );
 
-/// Mundo 7: el Lago de Maracaibo, en moto de agua. Se pasa bajo el puente, entre balancines
-/// petroleros, entre los palafitos de Santa Rosa, por los relámpagos del Catatumbo y por el
-/// castillo de San Carlos. Las manchas de petróleo se limpian pasando (frenando) por encima.
+/// Mundo 7: Maracaibo. Primero a pie por la ciudad (x negativas): el letrero, las casitas de
+/// colores de la calle Carabobo, la avenida con árboles y autobuses, el paseo de la Chinita y
+/// San Sebastián. En el muelle se sube a la moto de agua y sigue por el lago: bajo el puente,
+/// entre balancines petroleros, palafitos, los relámpagos del Catatumbo y el castillo de San
+/// Carlos. Las manchas de petróleo se limpian pasando (frenando) por encima.
 const nivel7 = Nivel(
   numero: 7,
   nombre: 'El derrame',
@@ -837,8 +849,9 @@ const nivel7 = Nivel(
   largo: 33400,
   inicioJefe: 31600,
   finArena: 33200,
-  tiempoMeta: 320,
-  inicio: (220, 0),
+  tiempoMeta: 370,
+  inicio: (-12600, 0),
+  muelle: 150,
   puntoJefe: (200, 0),
   vidaJefe: 130,
   vidaFuria: 55,
@@ -855,7 +868,7 @@ const nivel7 = Nivel(
   postes: [3600, 7000, 11400, 15300, 17900, 22000, 25400, 29900],
   catatumbo: (19800, 26400),
   zonas: [(13400, 'puente'), (16000, 'petroleo'), (19800, 'palafitos'), (26400, 'catatumbo'), (1e9, 'castillo')],
-  banderas: [9400, 13400, 16000, 19800, 24200, 26400],
+  banderas: [-8000, -3700, 9400, 13400, 16000, 19800, 24200, 26400],
   // Reglas para que siempre haya agua libre donde caer (normal 430, turbo 700):
   //  - tras saltar algo bajo se cae hasta ~600 más allá: lo siguiente va a 790 o más;
   //  - una rampa: nada desde 820 antes hasta 1050 después, salvo la muralla o el tanque a +240;
@@ -898,11 +911,21 @@ const nivel7 = Nivel(
     (22600, 40), (23900, 40), (24800, 40), (25900, 40), (27600, 40), (29500, 40), (30500, 40),
   ],
   tiburones: [2000, 4300, 6200, 7700, 8900, 10200, 13000, 14600, 18400, 20200, 21100, 22500, 24100, 25600, 27500, 29600],
-  dorados: [(5290, -540), (12690, -540), (23490, -540), (28290, -540), (30890, -540)],
+  dorados: [(-5590, -330), (5290, -540), (12690, -540), (23490, -540), (28290, -540), (30890, -540)],
   escalones: [],
-  arboles: [],
-  plataformas: [],
-  fondo: [],
-  cielo: [(0, 0x1a86f0, 0x62c8ff, 0xffd88a), (33400, 0x1a86f0, 0x62c8ff, 0xffd88a)],
-  suelos: [(1e9, 'lago')],
+  // El paseo a pie: árboles con iguanas, autobuses rojos para subirse y lugares de fondo.
+  arboles: [-6300, -5100, -3200, -2300],
+  enArbol: [-6300, -5100, -3200, -2300],
+  enPiso: [-11200, -9800, -8600, -7400, -3600, -1900],
+  plataformas: [
+    Plataforma('bus', -6900, -172, 420),
+    Plataforma('bus', -5800, -172, 420),
+    Plataforma('bus', -4700, -172, 420),
+  ],
+  carteles: [('letrero_maracaibo', -12450), ('san_sebastian', -1500)],
+  fondo: [
+    ('casas_carabobo', -5800), ('casas_carabobo_b', -4200), ('arboleda', -2600), ('plaza_chinita', -1880),
+  ],
+  cielo: [(-13000, 0x1a86f0, 0x62c8ff, 0xffd88a), (33400, 0x1a86f0, 0x62c8ff, 0xffd88a)],
+  suelos: [(-3900, 'carretera'), (-700, 'empedrado'), (150, 'muelle'), (1e9, 'lago')],
 );

@@ -15,6 +15,7 @@ void main() {
       for (var semilla = 0; semilla < 6; semilla++) {
         final r = Random(semilla);
         final m = Mundo(nivel: nivel7, mascota: semilla.isEven ? 'michu' : 'tsunami')
+          ..montado = true
           ..x = nivel7.inicioJefe - 300;
         for (final p in m.postes) {
           p

@@ -85,9 +85,9 @@ void main() {
     fakeAsync((a) {
       s.musica('menu');
       a.flushMicrotasks();
-      motor.trabar = 1;
+      motor.trabar = 2;
       s.musica('lago');
-      pasar(a, 8000);
+      pasar(a, 16000);
       expect(motor.renovaciones, greaterThan(0));
       expect(motor.pista, 'lago');
       expect(motor.sonando, isTrue);
@@ -102,7 +102,7 @@ void main() {
     fakeAsync((a) {
       motor.fallar = 5;
       s.musica('lago');
-      pasar(a, 10000);
+      pasar(a, 20000);
       expect(motor.pista, 'lago');
       expect(s.sonando, 'lago');
     });

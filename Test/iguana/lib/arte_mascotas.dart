@@ -83,9 +83,9 @@ void dibujarMichu(Pincel p, {required double t, double fase = 0, double correr =
     // El zarpazo: la pata se levanta hacia adelante con las uñas afuera.
     final mano = Offset(26 + 10 * accion, -30 - 14 * accion);
     miembro(p, const Offset(12, -24), mano, 5.5, 4.5, pelo);
-    p.bola(mano.dx + 2, mano.dy, 6.5, 5.5, blanco);
-    for (final d in [-3.0, 0.0, 3.0]) {
-      p.linea(mano + Offset(6, d), mano + Offset(11, d - 1), 1.4, const Color(0xffffffff));
+    p.bola(mano.dx + 2, mano.dy, 7.5, 6.5, blanco);
+    for (final d in [-4.5, 0.0, 4.5]) {
+      p.linea(mano + Offset(7, d), mano + Offset(16, d - 2), 2.4, const Color(0xffffffff));
     }
   } else {
     _pata(p, 14, -16, v, cos(a + pi) * correr, pelo, blanco);

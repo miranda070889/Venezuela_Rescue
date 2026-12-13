@@ -342,8 +342,8 @@ extension PintorLago on Pintor {
     _manchas(m);
   }
 
-  /// El malecón del comienzo: un espigón con el letrero gigante de MARACAIBO, un árbol y
-  /// faroles. Detrás sigue el lago.
+  /// El malecón donde se sube a la moto: un espigón con un árbol y faroles. Detrás sigue el lago.
+  /// (El letrero de MARACAIBO está al comienzo del paseo a pie.)
   void _malecon() {
     const z0 = 1.6, z1 = 2.35, x0 = -1600.0, x1 = 2100.0, h = 26.0;
     if (_px(x1, z0) < -20) return;
@@ -367,9 +367,6 @@ extension PintorLago on Pintor {
         ..color = const Color(0xff3a3e48));
       _c.drawCircle(cima, 9 / 1.75 * 1.6, Paint()..color = const Color(0xfffff0c0));
     }
-    // El letrero.
-    const b = Rect.fromLTRB(-820, -290, 820, 20);
-    _plano(_sprite('letrero', b, .7, dibujarLetreroMaracaibo), b, 800, 2.05, h);
   }
 
   double _zPuente(double x) => x <= _xLado
@@ -863,6 +860,10 @@ extension PintorLago on Pintor {
     if (f > 0 && u < .08) _c.drawRect(Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40), Paint()..color = Color.fromRGBO(255, 255, 255, .12 * f * (1 - u / .08)));
     // Calor: el resplandor del sol de día.
     if (f < 1) _brillo(_w * .8, 118, 520, Color.fromRGBO(255, 200, 90, .12 * (1 - f)));
+    // Recién subido a la moto: la escena entra con un destello de agua.
+    if (m.montadoT < .7) {
+      _c.drawRect(Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40), Paint()..color = Color.fromRGBO(235, 250, 255, .9 * (1 - m.montadoT / .7)));
+    }
   }
 
   /// Icono de cada mancha en el marcador: gota azul si ya está limpia.

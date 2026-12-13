@@ -24,6 +24,7 @@ part 'pintor_costa.dart';
 part 'pintor_cueva.dart';
 part 'pintor_fantasia.dart';
 part 'pintor_lago.dart';
+part 'pintor_maracaibo.dart';
 part 'pintor_mar.dart';
 part 'pintor_vuelo.dart';
 
@@ -176,7 +177,7 @@ class Pintor {
         rec.endRecording().dispose();
       }
 
-      recorrer((_) {}, 0, nivel.largo);
+      recorrer((m) => m.montado = m.x >= (nivel.muelle ?? -1e9), nivel.desde, nivel.largo);
       if (nivel.margarita) recorrer((m) => m.buceo = true, nivel.fondoMar, nivel.largo);
       if (nivel.boca != null) recorrer((m) => m.dentro = true, nivel.dentro, nivel.largo);
     } finally {
@@ -370,8 +371,9 @@ class Pintor {
     _c.clipRect(Offset.zero & tam);
     _c.scale(esc);
     var meta = m.vuelo || m.lago ? m.x - _w * .30 + m.dir * 60 : m.x - _w * .38 + m.dir * 40;
-    final fin = m.cueva && !m.dentro ? m.nivel.finBosque : m.margarita && !m.buceo ? m.nivel.orilla! + 900 : m.finArena + 60;
-    meta = meta.clamp(m.enJefe ? min(m.inicioJefe - 110, fin - _w) : m.dentro ? m.nivel.dentro - 300 : m.buceo ? m.nivel.fondoMar - 300 : 0.0, max(0.0, fin - _w));
+    final fin = m.cueva && !m.dentro ? m.nivel.finBosque : m.margarita && !m.buceo ? m.nivel.orilla! + 900 : m.paseo ? m.nivel.muelle! + 520 : m.finArena + 60;
+    final desde = m.paseo ? m.nivel.desde : 0.0;
+    meta = meta.clamp(m.enJefe ? min(m.inicioJefe - 110, fin - _w) : m.dentro ? m.nivel.dentro - 300 : m.buceo ? m.nivel.fondoMar - 300 : desde, max(desde, fin - _w));
     _camSuave = _camSuave == null || (meta - _camSuave!).abs() > 1500 ? meta : _camSuave! + (meta - _camSuave!) * min(1, dt * 7);
     camX = _camSuave!;
     if (m.temblor > 0) {
@@ -426,6 +428,7 @@ class Pintor {
     final r = Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40);
     _c.drawRect(r, Paint()..shader = Gradient.linear(Offset.zero, const Offset(0, ySuelo), k, [0, .55, 1]));
     _arcoiris(m);
+    if (m.paseo) return _cieloPaseo(m);
     if (m.vuelo) return _cieloVuelo(m);
     if (m.margarita) return _cieloMar(m);
     if (m.cueva) return _dia(m);
@@ -483,6 +486,7 @@ class Pintor {
   }
 
   void _capaFondo(Mundo m) {
+    if (m.lago) return _fondoLago(m);
     final ox = -camX * _paralaje;
     for (final (n, x) in m.nivel.fondo) {
       if (m.margarita && _piezasBajoAgua.contains(n) != m.buceo) continue;
@@ -503,7 +507,7 @@ class Pintor {
       }
     }
     if (m.vuelo) return _fondoVuelo(m);
-    if (m.lago) return _fondoLago(m);
+    if (m.paseo) return _brumaPaseo();
     if (m.margarita) return _fondoMar(m);
     if (m.cueva) return _rayos(m, paralaje: .7, f: .6, cada: 250);
     if (m.sismo) return _telefericos();
@@ -607,7 +611,7 @@ class Pintor {
     final t = _m.nivel.suelo(x);
     // Bajo el agua, el mar bajito de la orilla ya es fondo.
     // Fuera del agua, la arena sigue igual hasta meterse en el mar (el agua la pone el pintor).
-    return t == 'mar' ? (_m.buceo ? 'lecho' : 'orilla') : t;
+    return t == 'mar' ? (_m.buceo ? 'lecho' : 'orilla') : t == 'lago' ? 'orilla' : t;
   }
 
   void _capaJuego(Mundo m) {
@@ -664,6 +668,7 @@ class Pintor {
     if (m.dentro) _cornetas(m, x0, x1);
     if (m.sismo) _acopios(m, x0, x1);
     _suelo(m, x0, x1);
+    if (m.paseo) _orillaPaseo(m, x0, x1);
     if (m.dentro) _pozos(m, x0, x1);
     if (m.sismo) _hoyos(m, x0, x1);
     for (final (n, x) in m.nivel.carteles) {
@@ -812,7 +817,7 @@ class Pintor {
         ..close();
       _c.drawPath(o, Paint()..color = const Color(0x8890dcec));
     }
-    var a = -500.0;
+    var a = min(-500.0, x0 - 400);
     for (final b in [..._m.huecos.map((h) => h.a), _m.nivel.largo + 1500]) {
       if (b > x0 && a < x1) {
         _c.save();
@@ -1182,24 +1187,27 @@ class Pintor {
         _c.translate(p.x, p.y);
         _c.rotate(a);
         if (p.poder?.id == 'michu') {
-          // El zarpazo de Michu: tres rasguños brillantes.
-          for (final d in [-11.0, 0.0, 11.0]) {
-            _c.drawPath(
-              Path()
-                ..moveTo(-20, d - 5)
-                ..quadraticBezierTo(4, d - 9, 18, d + 5),
-              Paint()
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 5
-                ..strokeCap = StrokeCap.round
-                ..color = d == 0 ? const Color(0xffffffff) : const Color(0xffffe060),
-            );
+          // El zarpazo de Michu: tres rasguños grandes y brillantes, con un borde oscuro para
+          // que se vean sobre cualquier fondo.
+          for (final borde in [true, false]) {
+            for (final d in [-20.0, 0.0, 20.0]) {
+              _c.drawPath(
+                Path()
+                  ..moveTo(-36, d - 9)
+                  ..quadraticBezierTo(6, d - 16, 32, d + 9),
+                Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = borde ? 13 : 8
+                  ..strokeCap = StrokeCap.round
+                  ..color = borde ? const Color(0x88602800) : d == 0 ? const Color(0xffffffff) : const Color(0xffffe060),
+              );
+            }
           }
         } else {
           dibujarDisparo(_c, e, p.t);
         }
         _c.restore();
-        _brillo(p.x, p.y, 64, coloresElemento[e]!.$3);
+        _brillo(p.x, p.y, p.poder?.id == 'michu' ? 96 : 64, coloresElemento[e]!.$3);
       case TipoProy.chispa:
         _brillo(p.x, p.y, 34, const Color(0xaa40c8ff));
         final r = Random((_t * 30).floor());
@@ -1294,6 +1302,7 @@ class Pintor {
   void _frente(Mundo m) {
     if (m.vuelo) return _frenteVuelo(m);
     if (m.lago) return _frenteLago(m);
+    if (m.paseo) return;
     if (m.margarita) return _frenteMar(m);
     if (m.cueva) _rayos(m, paralaje: 1.15, f: .28, cada: 620);
     if (m.sismo) return; // Todo claro y con color.
@@ -1441,7 +1450,7 @@ class Pintor {
         _iconoIncendio(x, on);
         continue;
       }
-      if (m.lago) {
+      if (m.nivel.lago) {
         _iconoMancha(x, on);
         continue;
       }

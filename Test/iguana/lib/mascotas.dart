@@ -16,14 +16,14 @@ class Mascota {
 }
 
 /// Segundos entre un zarpazo de Michu y el siguiente, y hasta dónde ve a los enemigos.
-const cadaZarpazo = 12.0, vistaMichu = 560.0;
+const cadaZarpazo = 8.0, vistaMichu = 560.0;
 
 /// Segundos que dura la burbuja verde de Tsunami, y los que descansa después de que se apaga
 /// antes de poder cubrir otro golpe.
 const duraBurbuja = 2.0, cadaGuardia = 14.0;
 
 const mascotas = [
-  Mascota('michu', 'Michu', 'Gato explorador', 'Ataque: zarpazo veloz', 'Cada 12 segundos le lanza un zarpazo al enemigo más cercano.', 120, true),
+  Mascota('michu', 'Michu', 'Gato explorador', 'Ataque: zarpazo veloz', 'Cada 8 segundos le lanza un zarpazo al enemigo más cercano.', 120, true),
   Mascota('tsunami', 'Tsunami', 'Perro rescatista', 'Defensa: ladrido protector', 'Al recibir un golpe te envuelve en una burbuja verde que te protege 2 segundos. Después descansa 14 segundos.', 120, false),
 ];
 

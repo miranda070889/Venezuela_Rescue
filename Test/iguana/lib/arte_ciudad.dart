@@ -6,6 +6,7 @@ import 'arte_base.dart';
 import 'arte_cascada.dart';
 import 'arte_costa.dart';
 import 'arte_cueva.dart';
+import 'arte_maracaibo.dart';
 import 'arte_margarita.dart';
 import 'arte_maturin.dart';
 import 'arte_mundo2.dart';
@@ -128,6 +129,12 @@ final piezas = <String, Pieza>{
   'arrecife_b': Pieza(1600, 440, (p) => arrecife(p, b: true), abajo: 6, fija: true),
   'naufragio': const Pieza(1400, 460, naufragio, abajo: 6, fija: true),
   for (final t in ['arena', 'empedrado', 'orilla', 'mar', 'lecho']) t: Pieza(400, 2, (p) => sueloMargarita(p, t), abajo: 170, fija: true),
+  // Mundo 7: el paseo por Maracaibo.
+  'letrero_maracaibo': const Pieza(1700, 470, letreroMaracaiboPaseo, abajo: 4, fija: true),
+  'casas_carabobo': Pieza(1600, 520, (p) => casasCarabobo(p), abajo: 6, fija: true),
+  'casas_carabobo_b': Pieza(1600, 520, (p) => casasCarabobo(p, v: 1), abajo: 6, fija: true),
+  'plaza_chinita': const Pieza(1700, 640, plazaChinita, abajo: 6, fija: true),
+  'san_sebastian': const Pieza(700, 560, sanSebastian, abajo: 4, fija: true),
 };
 
 /// Dibuja más pequeño, desde el suelo.

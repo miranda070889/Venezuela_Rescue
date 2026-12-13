@@ -324,7 +324,10 @@ class Mundo {
       puntoY = -250;
     }
     _crear();
-    if (nivel.avisoInicio != null) {
+    if (paseo) {
+      _avisar('¡Bienvenido a Maracaibo! Camina hasta el muelle del lago');
+      avisoT = 4.5;
+    } else if (nivel.avisoInicio != null) {
       _avisar(nivel.avisoInicio!);
       avisoT = 4.5;
     }
@@ -460,7 +463,16 @@ class Mundo {
   late final canones = [for (final c in nivel.canones) Canion(c)];
 
   // El lago (mundo 7).
-  bool get lago => nivel.lago;
+  bool get lago => nivel.lago && (montado || nivel.muelle == null);
+
+  /// Ya va en la moto de agua: en el mundo 7 primero se camina por la ciudad hasta el muelle.
+  bool montado = false;
+
+  /// Camina por Maracaibo, antes de subirse a la moto.
+  bool get paseo => nivel.lago && !lago;
+
+  /// Segundos desde que se subió a la moto (para el fundido de la escena).
+  double montadoT = 9;
 
   /// Los obstáculos del lago: los del nivel y las bases de los cañones.
   late final obstaculosLago = [...nivel.obstaculos];
@@ -627,7 +639,9 @@ class Mundo {
     var k = 0;
     if (vuelo) _mangosVuelo();
     if (margarita) _crearMar();
-    for (var mx = 350.0; mx < inicioJefe - 150 && !vuelo && !lago; mx += 150 + rnd.nextDouble() * 210) {
+    // En el lago los mangos van aparte; en el paseo a pie de Maracaibo, por la calle hasta el muelle.
+    final hastaMango = nivel.lago ? (nivel.muelle ?? -1e9) - 350 : inicioJefe - 150;
+    for (var mx = paseo ? nivel.inicio.$1 + 250 : 350.0; mx < hastaMango && !vuelo; mx += 150 + rnd.nextDouble() * 210) {
       if (cueva && mx > nivel.boca! - 880 && mx < nivel.dentro + 120) continue; // Entre el bosque y la cueva no hay nada.
       if (margarita && mx > nivel.orilla! - 250) break; // Bajo el agua van aparte.
       // Nunca encima de un cañón.
@@ -728,7 +742,7 @@ class Mundo {
         ..largoJefe = 250
         ..y = -260;
     }
-    if (lago) _crearLago();
+    if (nivel.lago) _crearLago();
   }
 
   /// Altura de la guaya (cuelga entre poste y poste).
@@ -793,6 +807,7 @@ class Mundo {
       tiempo += dt;
     }
     avisoT -= dt;
+    montadoT += dt;
     temblor = max(0, temblor - dt);
     fogonazo = max(0, fogonazo - dt);
     for (var g = 0; g < escalonT.length; g++) {
@@ -1047,7 +1062,12 @@ class Mundo {
     if (suelo && (_sobre?.flota ?? false)) y = yDe(_sobre!);
     final yAntes = y, sueloAntes = suelo;
     x += vx * dt;
-    x = x.clamp(enJefe ? inicioJefe - 60 : dentro ? nivel.dentro - 120 : 40, cueva && !dentro ? nivel.boca! : margarita ? nivel.orilla! : finArena);
+    x = x.clamp(enJefe ? inicioJefe - 60 : dentro ? nivel.dentro - 120 : paseo ? nivel.desde + 120 : 40, cueva && !dentro ? nivel.boca! : margarita ? nivel.orilla! : paseo ? nivel.muelle! : finArena);
+    if (paseo && x >= nivel.muelle! - 2) {
+      // Llegó al muelle: salta a la moto de agua y sigue por el lago.
+      _montar();
+      return;
+    }
     if (margarita && suelo && x >= nivel.orilla! - 2) {
       // Llegó al agua: entra caminando al mar.
       zambullida = 0;
@@ -1199,7 +1219,7 @@ class Mundo {
         if (p.progreso >= 1) _cumplir(p);
       }
     }
-    if (margarita) _banderas();
+    if (margarita || paseo) _banderas();
     if (sismo && !enJefe) {
       for (final (k, p) in postes.indexed) {
         if (!p.listo && x > p.x + 380 && _avisado.add('falta$k')) _avisar('¡Te faltó un centro de acopio! Está atrás');
@@ -1306,6 +1326,29 @@ class Mundo {
     temblor = .3;
   }
 
+  /// Al final del paseo: se sube a la moto de agua que espera en el muelle.
+  void _montar() {
+    montado = true;
+    montadoT = 0;
+    x = nivel.muelle! + 70;
+    y = 0;
+    vy = 0;
+    vx = veloMoto * .6;
+    dir = 1;
+    suelo = true;
+    agachado = false;
+    _rafaga = 0;
+    proyectiles.clear();
+    puntoX = max(puntoX, x);
+    puntoY = 0;
+    sonar('zambullida');
+    _chispas(x, -10, 24, 0xddf0fff0, 320);
+    if (nivel.avisoInicio != null) {
+      _avisar(nivel.avisoInicio!);
+      avisoT = 4.5;
+    }
+  }
+
   void _revivir() {
     muerto = -1;
     if (vidas <= 0) {
@@ -1323,6 +1366,7 @@ class Mundo {
     corazones = maxCorazones;
     invul = 2;
     escudoEspera = 0;
+    if (nivel.muelle != null) montado = puntoX >= nivel.muelle!;
     if (lago) {
       y = 0;
       suelo = true;

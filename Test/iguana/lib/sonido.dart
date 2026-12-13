@@ -41,7 +41,7 @@ class MotorFlame implements MotorMusica {
   @override
   Future<void> renovar() async {
     final viejo = _b.audioPlayer;
-    _b.audioPlayer = AudioPlayer()..audioCache = viejo.audioCache;
+    _b.audioPlayer = sinPosicion(AudioPlayer()..audioCache = viejo.audioCache);
     // El viejo se suelta sin esperarlo: si está trabado, no debe trabar al nuevo.
     unawaited(() async {
       try {
@@ -51,6 +51,15 @@ class MotorFlame implements MotorMusica {
     await _b.audioPlayer.setAudioContext(AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build());
   }
 }
+
+/// Quita a [p] el aviso de posición. Por defecto, mientras un reproductor está "sonando",
+/// audioplayers le pregunta al teléfono en qué segundo va EN CADA CUADRO. Los efectos cortos
+/// (SoundPool) nunca avisan que terminaron, así que cada efecto que había sonado una vez seguía
+/// preguntando para siempre: decenas de llamadas por cuadro que ahogaban el hilo principal del
+/// teléfono (que en Android es el mismo del juego). Por eso los sonidos salían tarde, después
+/// se callaban del todo, y al final Android daba el juego por congelado. El juego nunca usa la
+/// posición: se quita a todos.
+AudioPlayer sinPosicion(AudioPlayer p) => p..positionUpdater = null;
 
 /// Música y efectos. Si el equipo no puede reproducir algo, el juego sigue igual.
 class Sonido {
@@ -79,7 +88,6 @@ class Sonido {
   final _efectosCargados = <String, List<AudioPlayer>>{};
   final _turno = <String, int>{};
   final _ultimo = <String, int>{};
-  final _renovados = <String, int>{};
 
   /// Reproductores que todavía no terminan de atender la orden anterior.
   final _ocupados = <AudioPlayer>{};
@@ -124,6 +132,7 @@ class Sonido {
   Future<void> cargar() async {
     // Que los efectos no interrumpan la música.
     await _seguro(() => AudioPlayer.global.setAudioContext(AudioContextConfig(focus: AudioContextConfigFocus.mixWithOthers).build()));
+    sinPosicion(FlameAudio.bgm.audioPlayer);
     await _seguro(() async => FlameAudio.bgm.initialize());
     for (final n in _efectos.keys) {
       await _seguro(() async {
@@ -134,7 +143,7 @@ class Sonido {
   }
 
   Future<AudioPlayer> _nuevoEfecto(String n) async {
-    final p = AudioPlayer();
+    final p = sinPosicion(AudioPlayer());
     await p.setPlayerMode(PlayerMode.lowLatency);
     await p.setReleaseMode(ReleaseMode.stop);
     await p.setSource(AssetSource('audio/$n.wav'));
@@ -164,30 +173,14 @@ class Sonido {
     if (!_ocupados.add(p)) return;
     final tanda = _tanda;
     unawaited(() async {
-      final bien = await _orden(() async {
+      await _orden(() async {
         await p.stop();
         if (tanda == _tanda && !_silencio) await p.resume();
       }, _topeEfecto);
-      _ocupados.remove(p);
-      // Un reproductor que no respondió ya no sirve: antes se quedaba ocupando su puesto
+      // Si no respondió a tiempo, igual deja libre su puesto: antes se quedaba ocupándolo
       // para siempre y, con seis así, todos los efectos se callaban.
-      if (!bien) await _renovarEfecto(n, k, p);
+      _ocupados.remove(p);
     }());
-  }
-
-  Future<void> _renovarEfecto(String n, int k, AudioPlayer viejo) async {
-    final veces = _renovados[n] = (_renovados[n] ?? 0) + 1;
-    if (veces > 4) return;
-    await _seguro(() async {
-      final nuevo = await _nuevoEfecto(n).timeout(_topePoner);
-      final l = _efectosCargados[n];
-      if (l != null && k < l.length && l[k] == viejo) {
-        l[k] = nuevo;
-        unawaited(_seguro(viejo.dispose));
-      } else {
-        unawaited(_seguro(nuevo.dispose));
-      }
-    });
   }
 
   /// Al salir de una misión: los efectos que todavía no arrancan ya no suenan, y los que se
@@ -206,7 +199,7 @@ class Sonido {
   static const _desconocida = '\u0000';
   String? _sonando;
   bool _pausada = false, _enPausa = false, _ajustando = false;
-  int _ultimoAjuste = 0, _ultimaRevision = 0;
+  int _ultimoAjuste = 0, _ultimaRevision = 0, _fallos = 0;
 
   /// Veces seguidas que el vigilante tuvo que volver a poner la misma pista. Si un equipo
   /// informa mal si está sonando, se rinde a las dos para no reiniciar la música a cada rato.
@@ -252,11 +245,18 @@ class Sonido {
           if (bien) _enPausa = pausada;
         }
         if (!bien) {
-          // Antes se daba por puesta aunque fallara, y la misión quedaba sin música.
+          // Antes se daba por puesta aunque fallara, y la misión quedaba sin música. Ahora
+          // el vigilante lo reintenta en un momento; si falla dos veces seguidas, con un
+          // reproductor nuevo (sin amontonar órdenes mientras el teléfono está ocupado).
           _sonando = _desconocida;
           _enPausa = false;
-          await _orden(_motor.renovar, _topeCorto);
+          if (++_fallos >= 2) {
+            _fallos = 0;
+            await _orden(_motor.renovar, _topeCorto);
+          }
+          break;
         }
+        _fallos = 0;
       }
     } finally {
       _ajustando = false;

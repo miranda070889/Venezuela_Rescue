@@ -19,6 +19,7 @@ void main() {
 
       Future<void> foto(String n, double x, {double y = 0, int limpias = 0, double t = 1, void Function(Mundo)? antes, bool hud = true, String? mascota = 'michu'}) async {
         final m = Mundo(nivel: nivel7, mangosPrevios: 134, mascota: mascota)
+          ..montado = x >= nivel7.muelle!
           ..x = x
           ..y = y
           ..vx = 430
@@ -45,7 +46,14 @@ void main() {
         File('${dir.path}/$n.png').writeAsBytesSync(d!.buffer.asUint8List());
       }
 
-      await foto('l1_inicio', 220);
+      await foto('p1_letrero', -12300, mascota: null);
+      await foto('p2_casas', -10300);
+      await foto('p3_casas2', -7900);
+      await foto('p4_autobuses', -6000);
+      await foto('p5_plaza', -2900);
+      await foto('p6_san_sebastian', -1150);
+      await foto('p7_muelle', -250);
+      await foto('l1_inicio', 220, antes: (m) => m.montadoT = .3);
       await foto('l2_bajo_puente', 2950);
       await foto('l3_puente_lejos', 4500, y: -150, antes: (m) => m.vy = -300);
       await foto('l4_mancha', 3550, antes: (m) => m.postes[0].progreso = .5);

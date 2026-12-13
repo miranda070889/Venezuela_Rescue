@@ -7,6 +7,7 @@ const dt = 1 / 60;
 
 /// El lago sin enemigos, cañones ni relámpagos: solo el recorrido.
 Mundo soloRecorrido() => Mundo(nivel: nivel7)
+  ..montado = true
   ..iguanas.removeWhere((i) => i.tipo != Tipo.jefe)
   ..canones.clear();
 
@@ -108,7 +109,9 @@ void main() {
   }
 
   test('a los tiburones se les pega en la aleta, bajo el agua', () {
-    final m = Mundo(nivel: nivel7)..iguanas.removeWhere((i) => i.tipo != Tipo.tiburon || i.x != 4300);
+    final m = Mundo(nivel: nivel7)
+      ..montado = true
+      ..iguanas.removeWhere((i) => i.tipo != Tipo.tiburon || i.x != 4300);
     final s = m.iguanas.single..reloj = 99;
     m
       ..x = 3900
