@@ -802,7 +802,8 @@ void dibujarTortuga(Pincel p, {required double paso, double concha = 0, bool dor
 /// 3 cansado. [lanza] de 0 a 1 levanta el brazo con el cambur.
 void dibujarMandril(Pincel p, {required double t, int pose = 0, double boca = 0, double lanza = 0, bool dormido = false, bool furia = false}) {
   final c = p.c;
-  const pelo = 0x6a5a34, pecho = 0x9a8a58, cara = 0x3a2a24;
+  // Mandril blanco: pelaje claro con sombra gris perla, manos oscuras y el trasero rojo.
+  const pelo = 0xf4f1ea, pecho = 0xffffff, cara = 0x4a3c3a, sombra = 0x8a8478;
   final res = pose == 3 ? sin(t * 8) * 2 : 0.0;
   // Cola cortita.
   p.rama(const Offset(-20, -40), Offset(-34, -30 + sin(t * 3) * 4), 5, 4, pelo);
@@ -823,17 +824,24 @@ void dibujarMandril(Pincel p, {required double t, int pose = 0, double boca = 0,
     c.translate(0, 10);
     c.rotate(.5);
   }
+  // Contorno suave para que el pelaje blanco no se pierda contra el cielo.
+  c.drawOval(Rect.fromCenter(center: Offset(0, -54 + res), width: 52, height: 60), Paint()..color = p.tono(sombra).withValues(alpha: .55));
   p.bola(0, -54 + res, 24, 28, pelo);
   p.bola(8, -50 + res, 13, 18, pecho);
   // Brazo de atrás.
   miembro(p, const Offset(-6, -66), Offset(pose == 1 ? -40 : -18, pose == 1 ? -98 : -34), 7, 6, pelo);
+  // El trasero rojo, bien visible atrás (encima del brazo de atrás).
+  p.bola(-21, -34 + res, 14, 16, 0xe8203a);
+  p.bola(-24, -38 + res, 6, 8, 0xff7070);
+  p.linea(Offset(-15, -46 + res), Offset(-14, -22 + res), 1.8, p.tono(0xa01020));
   // Cabeza.
   c.save();
   c.translate(10, -92 + res);
-  p.poli(const [Offset(-16, -8), Offset(-6, -30), Offset(4, -12)], 0x8a6a30);
+  p.poli(const [Offset(-16, -8), Offset(-6, -30), Offset(4, -12)], 0xd2cec2);
+  c.drawOval(const Rect.fromLTWH(-21.5, -18.5, 39, 37), Paint()..color = p.tono(sombra).withValues(alpha: .55));
   p.bola(-2, 0, 18, 17, pelo);
-  // Barba dorada.
-  p.bola(10, 16, 12, 9, 0xf0b030);
+  // Barba blanca.
+  p.bola(10, 16, 12, 9, 0xfff6e0);
   // Hocico largo: mejillas azules con surcos y la raya roja de la nariz.
   final hocico = Path()
     ..moveTo(4, -10)

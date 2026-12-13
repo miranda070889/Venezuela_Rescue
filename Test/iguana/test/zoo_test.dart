@@ -24,7 +24,7 @@ void main() {
     for (var semilla = 0; semilla < 3; semilla++) {
       final r = Random(semilla);
       final m = Mundo(nivel: nivel8);
-      var t = 0.0, golpes = 0;
+      var t = 0.0, golpes = 0, dano = 0.0;
       double? meta;
       for (var i = 0; i < 60 * 600 && m.x < nivel8.inicioJefe; i++) {
         final k = m.postes.indexWhere((p) => !p.listo);
@@ -58,12 +58,14 @@ void main() {
           m.vidas = 3;
           golpes++;
         }
+        final antes = m.corazones;
         m.actualizar(1 / 60);
+        if (m.corazones < antes) dano += antes - m.corazones;
         t += 1 / 60;
       }
       final cerradas = m.postes.where((p) => p.listo).length;
       // ignore: avoid_print
-      print('jugador $semilla: ${t.toStringAsFixed(0)} s, x=${m.x.toStringAsFixed(0)}, jaulas cerradas=$cerradas, vidas repuestas=$golpes');
+      print('jugador $semilla: ${t.toStringAsFixed(0)} s, x=${m.x.toStringAsFixed(0)}, jaulas cerradas=$cerradas, vidas repuestas=$golpes, corazones perdidos=$dano');
       expect(cerradas, nivel8.jaulas.length, reason: 'semilla $semilla');
       expect(m.x, greaterThan(nivel8.inicioJefe));
     }

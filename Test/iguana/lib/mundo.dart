@@ -1469,7 +1469,7 @@ class Mundo {
         i.dir = dx > 0 ? 1 : -1;
         i.boca = i.reloj < .4 ? 1 : 0;
         if (activo && i.reloj <= 0 && cerca < 600 && cerca > 60) {
-          i.reloj = i.tipo == Tipo.mono ? (vuelo ? 3.8 : 3.4) : 2.7;
+          i.reloj = i.tipo == Tipo.mono ? (vuelo ? 3.8 : zoo ? 2.3 : 3.4) : 2.7;
           // Tiro en parábola hacia donde está el jugador (en el aire, hacia la avioneta).
           final t = vuelo ? 1.0 : 1.15;
           const g = 1100.0;
