@@ -17,6 +17,7 @@ import 'arte_mascotas.dart';
 import 'arte_maturin.dart' show ejeBalancin;
 import 'arte_peces.dart';
 import 'arte_vuelo.dart';
+import 'arte_zoo.dart';
 import 'arte_personajes.dart';
 import 'mundo.dart';
 
@@ -27,6 +28,7 @@ part 'pintor_lago.dart';
 part 'pintor_maracaibo.dart';
 part 'pintor_mar.dart';
 part 'pintor_vuelo.dart';
+part 'pintor_zoo.dart';
 
 const altoVista = 720.0;
 const ySuelo = 588.0;
@@ -429,6 +431,7 @@ class Pintor {
     _c.drawRect(r, Paint()..shader = Gradient.linear(Offset.zero, const Offset(0, ySuelo), k, [0, .55, 1]));
     _arcoiris(m);
     if (m.paseo) return _cieloPaseo(m);
+    if (m.zoo) return _cieloZoo(m);
     if (m.vuelo) return _cieloVuelo(m);
     if (m.margarita) return _cieloMar(m);
     if (m.cueva) return _dia(m);
@@ -508,6 +511,7 @@ class Pintor {
     }
     if (m.vuelo) return _fondoVuelo(m);
     if (m.paseo) return _brumaPaseo();
+    if (m.zoo) return _brumaZoo();
     if (m.margarita) return _fondoMar(m);
     if (m.cueva) return _rayos(m, paralaje: .7, f: .6, cada: 250);
     if (m.sismo) return _telefericos();
@@ -628,7 +632,7 @@ class Pintor {
     }
     for (var i = 0; i < _m.arboles.length; i++) {
       final x = _m.arboles[i];
-      if (ve(x - 252, 520)) _pieza('saman', x - 252, 0, m.luzEn(x));
+      if (ve(x - 252, 520)) _pieza(m.zoo ? const ['saman', 'araguaney', 'saman', 'bucare'][i % 4] : 'saman', x - 252, 0, m.luzEn(x));
     }
     for (final x in _m.apamates) {
       if (ve(x - 252, 520)) _pieza('apamate', x - 252, 0, m.luzEn(x));
@@ -647,7 +651,7 @@ class Pintor {
       _cables(m, x0, x1);
     }
     for (final p in _m.plataformas) {
-      if (p.tipo == 'tabla' || p.tipo == 'peldano' || p.flota) continue;
+      if (p.tipo == 'tabla' || p.tipo == 'peldano' || p.flota || p.tipo == 'caparazon' || p.tipo == 'troncoflota') continue;
       if (_estiradas.containsKey(p.tipo)) {
         if (ve(p.x - 20, p.w + 40)) _estirada(p);
         continue;
@@ -667,7 +671,9 @@ class Pintor {
     }
     if (m.dentro) _cornetas(m, x0, x1);
     if (m.sismo) _acopios(m, x0, x1);
+    if (m.zoo) _jaulasZoo(m, x0, x1);
     _suelo(m, x0, x1);
+    if (m.zoo) _lagunasZoo(m, x0, x1);
     if (m.paseo) _orillaPaseo(m, x0, x1);
     if (m.dentro) _pozos(m, x0, x1);
     if (m.sismo) _hoyos(m, x0, x1);
@@ -718,6 +724,7 @@ class Pintor {
     if (m.dentro) _aguaPozos(m, x0, x1);
     if (m.dentro) _avisoCornetas(m);
     if (m.sismo) _avisoAcopios(m);
+    if (m.zoo) _avisoJaulas(m);
     if (m.sismo) _derrumbes(m);
     for (final p in m.proyectiles) {
       _proyectil(m, p);
@@ -998,6 +1005,7 @@ class Pintor {
 
   void _iguana(Mundo m, Iguana i) {
     final jefe = i.tipo == Tipo.jefe;
+    if (m.zoo && _animalZoo(m, i)) return;
     if (i.tipo == Tipo.medusa) return m.lago ? _medusaLago(m, i) : _medusa(i);
     if (i.tipo == Tipo.tiburon) return _tiburonLago(m, i);
     if (jefe && m.lago) return _barrilon(m, i);
@@ -1100,7 +1108,7 @@ class Pintor {
       _c.translate(0, -60);
       _c.rotate(-m.muerto * 5);
       _c.translate(0, 60);
-    } else if (!m.sismo && !m.cueva && !m.margarita || m.dentro || m.fogonazo > 0) {
+    } else if (!m.sismo && !m.cueva && !m.margarita && !m.zoo || m.dentro || m.fogonazo > 0) {
       // Haz de luz (de día no se nota).
       final o = Offset(4 + cos(m.apunta) * 56 - sin(m.apunta) * 15, -84 + sin(m.apunta) * 56 + cos(m.apunta) * 15);
       _c.save();
@@ -1296,6 +1304,14 @@ class Pintor {
         _proyectilMar(p);
       case TipoProy.barril || TipoProy.rayo || TipoProy.aceite:
         _proyectilLago(m, p);
+      case TipoProy.fruta:
+        _c.drawOval(Rect.fromCenter(center: Offset(p.x, 4), width: 60 - ((-p.y) / 700).clamp(0.0, 1.0) * 26, height: 12), Paint()..color = const Color(0x77d02010));
+        _c.save();
+        _c.translate(p.x, p.y);
+        _c.rotate(p.t * 9);
+        _c.scale(1.4);
+        dibujarCambur(_c);
+        _c.restore();
     }
   }
 
@@ -1303,6 +1319,7 @@ class Pintor {
     if (m.vuelo) return _frenteVuelo(m);
     if (m.lago) return _frenteLago(m);
     if (m.paseo) return;
+    if (m.zoo) return _frenteZoo(m);
     if (m.margarita) return _frenteMar(m);
     if (m.cueva) _rayos(m, paralaje: 1.15, f: .28, cada: 620);
     if (m.sismo) return; // Todo claro y con color.
@@ -1452,6 +1469,10 @@ class Pintor {
       }
       if (m.nivel.lago) {
         _iconoMancha(x, on);
+        continue;
+      }
+      if (m.zoo) {
+        _iconoJaula(x, on);
         continue;
       }
       if (m.margarita) {

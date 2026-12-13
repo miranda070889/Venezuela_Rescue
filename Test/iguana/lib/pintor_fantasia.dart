@@ -75,12 +75,13 @@ extension PintorFantasia on Pintor {
 
   /// Mariposas de colores revoloteando cerca del suelo en los mundos de día.
   void _mariposas(Mundo m, double x0, double x1) {
-    if (ligero || m.inundado || m.vuelo || m.buceo || m.dentro || !(m.cueva || m.sismo || m.margarita)) return;
-    // Pocas: una de vez en cuando, en colores de selva.
+    if (ligero || m.inundado || m.vuelo || m.buceo || m.dentro || !(m.cueva || m.sismo || m.margarita || m.zoo)) return;
+    // Pocas: una de vez en cuando, en colores de selva. En el zoológico, muchas más.
     const colores = [(0xff3ab8ff, 0xff0a5cd8), (0xffffa21f, 0xffd84a0a), (0xffffe040, 0xffd09a00)];
-    for (var i = (x0 / 2500).floor(); i < x1 / 2500; i++) {
+    final cada = m.zoo ? 640.0 : 2500.0;
+    for (var i = (x0 / cada).floor(); i < x1 / cada; i++) {
       final a = _t * (.55 + i % 3 * .15) + i;
-      final o = Offset(i * 2500.0 + 900 + cos(a) * 90, -110 - i * 53 % 90 + sin(a * 1.7) * 36);
+      final o = Offset(i * cada + (m.zoo ? 300 : 900) + cos(a) * 90, -110 - i * 53 % (m.zoo ? 200 : 90) + sin(a * 1.7) * 36);
       final (luz, sombra) = colores[i % colores.length];
       final ala = sin(_t * 13 + i * 3).abs() * .8 + .2;
       _c.save();

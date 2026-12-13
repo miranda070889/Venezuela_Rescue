@@ -151,59 +151,38 @@ void casasCarabobo(Pincel p, {int v = 0}) {
 
 // ------------------------------------------------------------------ Paseo de la Chinita
 
-/// Estatua blanca de la Virgen de Chiquinquirá con el niño, sobre un pedestal con ángeles.
-void _virgen(Pincel p, double x, double s) {
+/// Escultura blanca del paseo: una silueta alta y lisa, sin detalles, sobre su pedestal
+/// escalonado. Como las estatuas de la Plaza del Indio o de la redoma: solo la forma.
+void _escultura(Pincel p, double x, double s) {
   final c = p.c;
   c.save();
   c.translate(x, 0);
   c.scale(s);
-  const blanco = 0xf6f4ee, sombra = 0xd8d6d0;
+  const blanco = 0xeeece6, sombra = 0xcfcdc6;
   // Pedestal escalonado.
   p.caja(-150, -40, 300, 40, sombra, vert: true, a: 1.2, z: .8);
   p.caja(-118, -90, 236, 52, blanco, vert: true, a: 1.15, z: .78);
-  // Ángeles y nubes alrededor de la base.
-  for (final (dx, dy, r) in const [(-92.0, -112.0, 34.0), (92.0, -112.0, 34.0), (-56.0, -150.0, 30.0), (56.0, -150.0, 30.0), (0.0, -128.0, 40.0)]) {
-    p.bola(dx, dy, r, r * .8, blanco);
-  }
-  for (final sg in const [-1.0, 1.0]) {
-    c.save();
-    c.translate(sg * 110, -150);
-    c.scale(sg, 1);
-    p.poli(const [Offset(0, 0), Offset(46, -40), Offset(62, -10), Offset(30, 10)], blanco, vert: true);
-    p.bola(-6, -16, 14, 15, blanco);
-    c.restore();
-  }
-  // Manto en forma de campana.
+  p.caja(-80, -132, 160, 44, sombra, vert: true, a: 1.15, z: .8);
+  p.cornisa(-86, -134, 172, blanco, 8);
+  // La figura: una sola forma alargada y suave, como una llama, con la cabeza apenas marcada.
   p.camino(Path()
-    ..moveTo(-38, -330)
-    ..quadraticBezierTo(-62, -230, -80, -150)
-    ..lineTo(80, -150)
-    ..quadraticBezierTo(62, -230, 38, -330)
-    ..close(), blanco, vert: false, a: 1.15, z: .78);
-  for (var k = -2; k <= 2; k++) {
-    p.linea(Offset(k * 12.0, -320), Offset(k * 26.0, -156), 2, p.tono(sombra, .9));
-  }
-  // El niño en brazos y la cabeza con corona dorada.
-  // Velo que cae desde la cabeza sobre los hombros.
-  p.camino(Path()
-    ..moveTo(6, -384)
-    ..quadraticBezierTo(-30, -372, -44, -318)
-    ..lineTo(52, -318)
-    ..quadraticBezierTo(42, -372, 6, -384)
-    ..close(), sombra, a: 1.25, z: .8);
-  p.bola(6, -352, 16, 19, blanco);
-  // El niño en brazos.
-  p.bola(-20, -296, 16, 20, blanco);
-  p.bola(-20, -322, 9, 10, blanco);
-  p.camino(Path()
-    ..moveTo(-8, -372)
-    ..lineTo(-6, -394)
-    ..lineTo(0, -384)
-    ..lineTo(6, -398)
-    ..lineTo(12, -384)
-    ..lineTo(18, -394)
-    ..lineTo(20, -372)
-    ..close(), 0xf2b820, vert: true, a: 1.4, z: .8);
+    ..moveTo(-62, -140)
+    ..quadraticBezierTo(-56, -260, -30, -330)
+    ..quadraticBezierTo(-18, -362, 0, -366)
+    ..quadraticBezierTo(18, -362, 30, -330)
+    ..quadraticBezierTo(56, -260, 62, -140)
+    ..close(), blanco, a: 1.18, z: .74);
+  p.bola(0, -380, 17, 20, blanco);
+  // Un pliegue suave que da volumen, nada más.
+  c.drawPath(
+    Path()
+      ..moveTo(-8, -340)
+      ..quadraticBezierTo(-28, -250, -16, -146),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = p.tono(sombra, .92),
+  );
   c.restore();
 }
 
@@ -284,7 +263,7 @@ void _iglesiaAzul(Pincel p, double x) {
   p.camino(p.arco(x + 80, -120, 60, 120), 0x5a3a20, vert: true);
 }
 
-/// El paseo de la Basílica: iglesia azul, arcada blanca con pabellones, la Virgen en el centro,
+/// El paseo de la Basílica: iglesia azul, arcada blanca con pabellones, una escultura en el centro,
 /// fuentes, faroles, arbustos y gente paseando.
 void plazaChinita(Pincel p) {
   _iglesiaAzul(p, 40);
@@ -297,7 +276,7 @@ void plazaChinita(Pincel p) {
   }
   _fuente(p, 200, 300, 5);
   _fuente(p, 1220, 300, 5);
-  _virgen(p, 850, 1.25);
+  _escultura(p, 850, 1.25);
   for (final x in const [120.0, 560.0, 1140.0, 1600.0]) {
     _farol(p, x);
   }

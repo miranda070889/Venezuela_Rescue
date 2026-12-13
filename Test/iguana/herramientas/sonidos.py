@@ -198,3 +198,4 @@ guarda('canonazo', junta((0, 1.6 * ruido(.12, 16)), (0, 1.5 * np.convolve(ruido(
 import runpy
 runpy.run_path(str(Path(__file__).with_name('musica.py')), run_name='__main__')
 runpy.run_path(str(Path(__file__).with_name('sonidos_lago.py')), run_name='__main__')
+runpy.run_path(str(Path(__file__).with_name('sonidos_zoo.py')), run_name='__main__')

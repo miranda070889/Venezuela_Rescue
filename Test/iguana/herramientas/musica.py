@@ -322,6 +322,41 @@ def jefe_tiburon():
     guarda('jefe_tiburon', o, .62)
 
 
+def jefe_mandril():
+    """Pelea con el Mandril Escurridizo: juguetona y saltarina, congas que brincan de rama en rama,
+    bajo pícaro en Re menor y una marimba que se ríe."""
+    R = np.random.default_rng(88)
+    bpm, tono = 140, 62
+    s16 = 60 / bpm / 4
+    prog = [(0, 1), (0, 1), (5, 1), (7, 0), (0, 1), (10, 0), (7, 0), (7, 0)] * 2
+    o = np.zeros(int(F * s16 * 16 * len(prog)))
+    def en(c, s): return (c * 16 + s) * s16
+    for c, (semi, menor) in enumerate(prog):
+        raiz = tono + semi
+        ac = [raiz, raiz + (3 if menor else 4), raiz + 7]
+        for s in (0, 8): pon(o, en(c, s), bombo(), .8)
+        for s in (4, 12): pon(o, en(c, s), palmas(R), .3)
+        for s, f0 in ((2, 330), (3, 250), (6, 330), (7, 420), (10, 250), (11, 330), (13, 420), (15, 250)):
+            pon(o, en(c, s), conga(f0), .34)
+        for s in range(16): pon(o, en(c, s), maraca(R, 1 if s % 2 else .5), .06)
+        for s, d, k in ((0, 3, 0), (3, 1, 12), (4, 2, 7), (8, 3, 0), (11, 1, 12), (12, 2, 10), (14, 2, 7)):
+            pon(o, en(c, s), bajo(raiz - 24 + k, d * s16 + .04), .5)
+        for s in (2, 6, 10, 14):
+            for k, m in enumerate(ac): pon(o, en(c, s) + k * .01, cuerda(m, .25, R, .99), .14)
+    # Tema que sube y baja a saltos, como el mono entre las ramas.
+    tema = [(0, 12, 2), (2, 15, 2), (4, 19, 2), (6, 15, 2), (8, 17, 1), (9, 15, 1), (10, 12, 2), (12, 10, 4),
+            (16, 12, 2), (18, 15, 2), (20, 19, 2), (22, 22, 2), (24, 24, 4), (28, 19, 4),
+            (32, 17, 2), (34, 19, 2), (36, 17, 2), (38, 15, 2), (40, 14, 4), (44, 10, 4),
+            (48, 12, 2), (50, 14, 2), (52, 15, 2), (54, 14, 2), (56, 12, 8)]
+    for rep in range(4):
+        for s, d_semi, d in tema:
+            m = tono + d_semi
+            pon(o, (rep * 64 + s) * s16, marimba(m, max(.5, d * s16 + .3)), .4)
+            pon(o, (rep * 64 + s) * s16 + 3 * s16, marimba(m + 12, .5), .08)
+            if rep % 2: pon(o, (rep * 64 + s) * s16, metal(m - 12, d * s16 * .9), .16)
+    guarda('jefe_mandril', o, .62)
+
+
 if __name__ == '__main__':
     aventura()
     alegre('bosque', 118, 55, 'marimba', 1, pajaros=.25)           # Mundo 1: la selva junto a la cueva.
@@ -333,3 +368,5 @@ if __name__ == '__main__':
     alegre('mar', 96, 58, 'campana', 7, suave=True, vol=.5)          # Bajo el mar.
     alegre('lago', 128, 56, 'steel', 8, prog=[0, 4, 5, 3, 0, 3, 4, 4, 5, 3, 0, 4, 3, 4, 0, 0])  # Mundo 7: el lago en moto de agua.
     jefe_tiburon()
+    alegre('zoo', 122, 55, 'marimba', 9, pajaros=.35)               # Mundo 8: el zoológico La Guaricha.
+    jefe_mandril()

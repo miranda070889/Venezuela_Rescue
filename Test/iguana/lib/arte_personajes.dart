@@ -267,7 +267,7 @@ const pielVolcan = PielIguana(0x55565e, 0x2f93a8, 0x2a2a32, 0x303038, 0x94948c);
 
 /// Iguana mirando a la derecha; patas en y = 0.
 void dibujarIguana(Pincel p, PielIguana k,
-    {required double t, double paso = 0, double boca = 0, double golpe = 0, bool mareada = false, bool planea = false, bool furia = false}) {
+    {required double t, double paso = 0, double boca = 0, double golpe = 0, bool mareada = false, bool planea = false, bool furia = false, bool dormida = false}) {
   final c = p.c;
   const n = 30;
   Offset centro(double s) {
@@ -430,7 +430,14 @@ void dibujarIguana(Pincel p, PielIguana k,
   p.bola(10, -12, 8, 7.5, Pincelito.oscuro(k.cabeza, .75));
   final ojo = furia ? const Color(0xffff5a20) : const Color(0xffffc81e);
   c.drawCircle(const Offset(11, -12), 5.8, Paint()..shader = Gradient.radial(const Offset(11, -12), 6, [const Color(0xfffff6a0), ojo]));
-  if (mareada) {
+  if (dormida) {
+    // Párpado cerrado.
+    p.bola(10, -12, 8, 7.5, Pincelito.oscuro(k.cabeza, .9));
+    c.drawArc(const Rect.fromLTWH(4, -15, 13, 8), .2, pi - .4, false, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..color = const Color(0xff201008));
+  } else if (mareada) {
     p.linea(const Offset(7, -16), const Offset(15, -8), 2, const Color(0xff201008));
     p.linea(const Offset(15, -16), const Offset(7, -8), 2, const Color(0xff201008));
   } else {

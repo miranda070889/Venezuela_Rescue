@@ -98,7 +98,8 @@ extension PintorLago on Pintor {
 
   /// Qué tan limpia quedó el agua en x (0 sucia, 1 azul).
   double _limpio(Mundo m, double x) {
-    var l = 0.0;
+    // Vencido Barrilón, todo el lago queda azul.
+    var l = _lagoLimpio(m);
     for (final p in m.postes) {
       if (!p.listo) continue;
       final g = _suave(p.apagado / 1.6);
@@ -228,14 +229,18 @@ extension PintorLago on Pintor {
     }
   }
 
+  /// Qué tanto se ha aclarado todo el lago al vencer a Barrilón (0 a 1, en unos 2,5 s).
+  double _lagoLimpio(Mundo m) => m.gano ? _suave(m.ganoT / 2.5) : 0;
+
   void _aguaLago(Mundo m, double f, int n, double u) {
-    // Verde de agua sucia: clara al fondo (refleja el cielo) y oscura cerca.
-    final r = Rect.fromLTRB(-20, _hLago, _w + 20, altoVista + 20);
+    // Verde de agua sucia: clara al fondo (refleja el cielo) y oscura cerca. Al vencer a
+    // Barrilón se vuelve un azul limpio y hermoso, de orilla a orilla.
+    final r = Rect.fromLTRB(-20, _hLago, _w + 20, altoVista + 20), azul = _lagoLimpio(m);
     _c.drawRect(r, Paint()
       ..shader = Gradient.linear(r.topCenter, r.bottomCenter, [
-        Color.lerp(const Color(0xffc4e8a0), const Color(0xff9a5ab8), f)!,
-        Color.lerp(const Color(0xff4cb468), const Color(0xff2e5a64), f)!,
-        Color.lerp(const Color(0xff1c7240), const Color(0xff12382e), f)!,
+        Color.lerp(Color.lerp(const Color(0xffc4e8a0), const Color(0xff9a5ab8), f)!, const Color(0xffb4ecff), azul)!,
+        Color.lerp(Color.lerp(const Color(0xff4cb468), const Color(0xff2e5a64), f)!, const Color(0xff3ab8f0), azul)!,
+        Color.lerp(Color.lerp(const Color(0xff1c7240), const Color(0xff12382e), f)!, const Color(0xff1468c8), azul)!,
       ], const [0, .22, 1]));
     // El agua limpia que deja cada mancha absorbida: azul transparente que se va abriendo.
     for (final p in m.postes) {
@@ -752,7 +757,7 @@ extension PintorLago on Pintor {
   void _barrilon(Mundo m, Iguana i) {
     final furia = i.vida < m.nivel.vidaFuria;
     // Sombra enorme bajo el agua.
-    _c.drawOval(Rect.fromCenter(center: Offset(i.x, 34), width: 560, height: 50), Paint()..color = const Color(0x88040c08));
+    _c.drawOval(Rect.fromCenter(center: Offset(i.x, 34), width: 560, height: 50), Paint()..color = Color.fromRGBO(4, 12, 8, .53 * (1 - _lagoLimpio(m))));
     if (i.viva && i.estado == 'acecha') {
       // Aro que avisa por dónde va a salir.
       final u = (_t * 3) % 1;

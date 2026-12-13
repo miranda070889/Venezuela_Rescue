@@ -168,7 +168,7 @@ void dibujarGuacharo(Pincel p, {required double t, required double sueno}) {
 }
 
 /// Serpiente colgada: la cabeza en (0, 0) y el cuerpo hasta [alto] más arriba.
-void dibujarSerpiente(Pincel p, {required double t, required double alto, double boca = 0, int dir = 1, bool muerta = false}) {
+void dibujarSerpiente(Pincel p, {required double t, required double alto, double boca = 0, int dir = 1, bool muerta = false, bool dormida = false}) {
   final c = p.c, l = max(60.0, alto), n = (l / 7).round();
   Offset cu(double u) => Offset(sin(u * 7 + t * 3) * 13 * sin(u * pi) - dir * 10 * (1 - u), -18 - (l - 18) * u);
   for (var pasada = 0; pasada < 3; pasada++) {
@@ -220,7 +220,12 @@ void dibujarSerpiente(Pincel p, {required double t, required double alto, double
       p.poli([Offset(x - 2, 2), Offset(x + 2, 2), Offset(x - 1, 10)], 0xfffaf0, a: 1.2, z: 1);
     }
   }
-  if (muerta) {
+  if (dormida) {
+    c.drawArc(const Rect.fromLTWH(5, -11, 10, 6), .2, pi - .4, false, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = const Color(0xff201008));
+  } else if (muerta) {
     p.linea(const Offset(6, -12), const Offset(14, -4), 2, const Color(0xff201008));
     p.linea(const Offset(14, -12), const Offset(6, -4), 2, const Color(0xff201008));
   } else {
@@ -233,7 +238,7 @@ void dibujarSerpiente(Pincel p, {required double t, required double alto, double
 
 /// Mono araguato sentado en una rama: base en y = 0, mira a la derecha, mide unos 80.
 /// [lanza] de 0 a 1 levanta el brazo con la piedra.
-void dibujarMono(Pincel p, {required double t, double lanza = 0, bool muerto = false, bool piedra = true}) {
+void dibujarMono(Pincel p, {required double t, double lanza = 0, bool muerto = false, bool piedra = true, bool dormido = false}) {
   const pelo = 0x9c5428, cara = 0xe0b088;
   final c = p.c, m = sin(t * 4) * 2;
   // Cola enroscada.
@@ -269,6 +274,13 @@ void dibujarMono(Pincel p, {required double t, double lanza = 0, bool muerto = f
   p.bola(8, -2, 8, 8, cara);
   p.bola(4, 7, 12, 8, cara);
   for (final x in [-3.0, 9.0]) {
+    if (dormido) {
+      c.drawArc(Rect.fromLTWH(x - 4, -6, 8, 5), .2, pi - .4, false, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..color = const Color(0xff201008));
+      continue;
+    }
     if (muerto) {
       p.linea(Offset(x - 3, -6), Offset(x + 3, 0), 1.8, const Color(0xff201008));
       p.linea(Offset(x + 3, -6), Offset(x - 3, 0), 1.8, const Color(0xff201008));

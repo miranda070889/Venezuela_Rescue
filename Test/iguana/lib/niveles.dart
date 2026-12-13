@@ -112,6 +112,12 @@ class Nivel {
     this.tiburones = const [],
     this.catatumbo,
     this.zonas = const [],
+    this.jaulas = const [],
+    this.guacamayas = const [],
+    this.tortugas = const [],
+    this.caimanes = const [],
+    this.tigres = const [],
+    this.leones = const [],
     this.avisoInicio,
     this.avisoObjetivo = '¡Objetivo completado! +1 crédito',
     this.avisoTodos = '¡Todos los objetivos completados! +5 créditos',
@@ -161,7 +167,7 @@ class Nivel {
 
   /// La ciudad se inunda: llueve, el agua sube y hay que abrir desagües.
   final bool inundado;
-  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago;
+  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo;
 
   /// Se juega volando en la avioneta: los objetivos son incendios que se apagan con agua.
   final bool vuelo;
@@ -221,6 +227,16 @@ class Nivel {
 
   /// Lo que se ve de fondo hasta cada x: 'puente', 'petroleo', 'palafitos', 'catatumbo', 'castillo'.
   final List<(double, String)> zonas;
+
+  /// Mundo del zoológico: qué animales van en cada jaula (una por objetivo, en el orden de
+  /// [postes]). Los animales no se derrotan: se duermen y vuelven flotando a su jaula.
+  final List<String> jaulas;
+  bool get zoo => jaulas.isNotEmpty;
+
+  /// Animales sueltos del zoológico: guacamayas que vuelan (x, y), tortugas en la orilla,
+  /// caimanes dentro de las lagunas, tigres y leones que caminan.
+  final List<(double, double)> guacamayas;
+  final List<double> tortugas, caimanes, tigres, leones;
 
   /// Lo que se dice al empezar, con cada objetivo, con el último y al terminar.
   final String? avisoInicio;
@@ -750,7 +766,7 @@ const nivel5 = Nivel(
   ],
 );
 
-const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7];
+const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8];
 
 /// Mundo 6: las playas de Margarita. Primero a pie por la playa, entre castillos con cañones;
 /// después se entra al mar y se bucea entre arrecifes para liberar a los peces atrapados.
@@ -928,4 +944,74 @@ const nivel7 = Nivel(
   ],
   cielo: [(-13000, 0x1a86f0, 0x62c8ff, 0xffd88a), (33400, 0x1a86f0, 0x62c8ff, 0xffd88a)],
   suelos: [(-3900, 'carretera'), (-700, 'empedrado'), (150, 'muelle'), (1e9, 'lago')],
+);
+
+/// Mundo 8: el Parque Zoológico La Guaricha, en Maturín. Alguien abrió todas las jaulas.
+/// Se camina por las caminerías, la grama y las lagunas; cada tramo termina en una jaula y sus
+/// animales andan cerca. El poder no hace daño: los duerme, y cada uno vuelve flotando a su
+/// jaula. Con los de su tramo dormidos, se cierra la jaula. Los que atacan lo hacen de a uno.
+const nivel8 = Nivel(
+  numero: 8,
+  nombre: 'La gran fuga',
+  jefe: 'MANDRIL ESCURRIDIZO',
+  mision:
+      '¡Alguien abrió todas las jaulas del Parque Zoológico La Guaricha y los animales se escaparon! Tu poder no les hace daño: los duerme. '
+      'Duerme a los animales para que vuelvan a sus jaulas, cierra cada jaula y atrapa al Mandril Escurridizo.',
+  largo: 21100,
+  inicioJefe: 19300,
+  finArena: 20900,
+  tiempoMeta: 330,
+  musica: 'zoo',
+  musicaJefe: 'jefe_mandril',
+  puntoJefe: (80, 0),
+  vidaJefe: 100,
+  vidaFuria: 40,
+  avisoInicio: '¡Los animales se escaparon! Duérmelos y cierra sus jaulas',
+  avisoObjetivo: '¡Jaula cerrada! +1 crédito',
+  avisoTodos: '¡Todos los animales están en casa! +5 créditos',
+  objetivos: 'Jaulas cerradas',
+  exito: '¡Todos a salvo y dormiditos!',
+  reto: 'Devolví los animales de La Guaricha a sus jaulas',
+  // Las jaulas, y quién vive en cada una.
+  postes: [2300, 4600, 6900, 9300, 11600, 14100, 16400, 18500],
+  jaulas: ['iguana', 'mono', 'guacamaya', 'tortuga', 'serpiente', 'caiman', 'tigre', 'leon'],
+  // Las lagunas: la de las tortugas y las dos de los caimanes. Se cruzan por encima de las
+  // tortugas gigantes (que no hacen nada) y de troncos que flotan.
+  huecos: [Hueco(7900, 8450, agua: true), Hueco(12300, 12900, agua: true), Hueco(13250, 13650, agua: true)],
+  plataformas: [
+    Plataforma('banco', 1550, -50, 130),
+    Plataforma('caparazon', 8020, -16, 110),
+    Plataforma('caparazon', 8240, -16, 110),
+    Plataforma('banco', 10900, -50, 130),
+    Plataforma('troncoflota', 12420, -14, 110),
+    Plataforma('troncoflota', 12650, -14, 110),
+    Plataforma('troncoflota', 13390, -14, 120),
+    Plataforma('banco', 15300, -50, 130),
+  ],
+  escalones: [],
+  // Árboles: los del recorrido (con monos y serpientes) y los tres de la arena del mandril.
+  arboles: [1150, 2900, 3500, 4100, 7250, 9900, 10500, 11100, 15100, 17450, 19700, 20080, 20450],
+  monos: [2900, 3500, 4100, 7250, 10500, 15100],
+  serpientes: [9900, 10500, 11100, 17450],
+  enPiso: [900, 1450, 1950, 3200, 5500, 13900],
+  guacamayas: [(5200, -330), (5900, -300), (6450, -340), (10150, -340)],
+  tortugas: [7400, 8700, 9000],
+  caimanes: [12600, 13450],
+  tigres: [14800, 15750],
+  leones: [17000, 17950],
+  dorados: [(3200, -330), (8190, -280), (12540, -270), (16000, -300)],
+  palmas: (900, 19000),
+  fondo: [
+    ('guaricha_entrada', -100), ('guaricha_plaza', 1400), ('guaricha_laguna', 3000), ('guaricha_jaulas', 4700),
+    ('guaricha_laguna_b', 6300), ('guaricha_jaulas_b', 8000), ('guaricha_bosque', 9600),
+  ],
+  cielo: [
+    (0, 0x1f8ef0, 0x70ccff, 0xfff4c4),
+    (12000, 0x1c88ec, 0x68c8ff, 0xffeeb8),
+    (21100, 0x2a80e0, 0x7ac0f4, 0xffe0a8),
+  ],
+  suelos: [
+    (2600, 'zoo_camino'), (4300, 'cesped'), (7000, 'zoo_camino'), (9500, 'cesped'), (11800, 'zoo_camino'), //
+    (14300, 'cesped'), (16600, 'zoo_camino'), (19100, 'cesped'), (1e9, 'zoo_camino'),
+  ],
 );

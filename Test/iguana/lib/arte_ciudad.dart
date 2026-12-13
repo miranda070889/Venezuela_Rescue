@@ -12,6 +12,7 @@ import 'arte_maturin.dart';
 import 'arte_mundo2.dart';
 import 'arte_mundo2b.dart';
 import 'arte_vuelo.dart';
+import 'arte_zoo.dart';
 
 /// Dibujo original de cada lugar. Suelo en y = 0, hacia arriba negativo.
 class Pieza {
@@ -135,6 +136,17 @@ final piezas = <String, Pieza>{
   'casas_carabobo_b': Pieza(1600, 520, (p) => casasCarabobo(p, v: 1), abajo: 6, fija: true),
   'plaza_chinita': const Pieza(1700, 640, plazaChinita, abajo: 6, fija: true),
   'san_sebastian': const Pieza(700, 560, sanSebastian, abajo: 4, fija: true),
+  // Mundo 8: el Parque Zoológico La Guaricha.
+  'guaricha_entrada': const Pieza(1500, 600, guarichaEntrada, abajo: 6, fija: true),
+  'guaricha_plaza': const Pieza(1600, 600, guarichaPlaza, abajo: 6, fija: true),
+  'guaricha_laguna': Pieza(1700, 600, (p) => guarichaLaguna(p), abajo: 6, fija: true),
+  'guaricha_laguna_b': Pieza(1700, 600, (p) => guarichaLaguna(p, b: true), abajo: 6, fija: true),
+  'guaricha_jaulas': Pieza(1600, 600, (p) => guarichaJaulas(p), abajo: 6, fija: true),
+  'guaricha_jaulas_b': Pieza(1600, 600, (p) => guarichaJaulas(p, b: true), abajo: 6, fija: true),
+  'guaricha_bosque': const Pieza(1800, 620, guarichaBosque, abajo: 6, fija: true),
+  'zoo_camino': const Pieza(400, 2, pisoZoo, abajo: 170, fija: true),
+  'araguaney': Pieza(520, 450, (p) => _saman(p, 0xf2c418), abajo: 12, fija: true),
+  'bucare': Pieza(520, 450, (p) => _saman(p, 0xff7a1e), abajo: 12, fija: true),
 };
 
 /// Dibuja más pequeño, desde el suelo.

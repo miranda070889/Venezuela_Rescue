@@ -26,10 +26,17 @@ extension PintorMaracaibo on Pintor {
       _pegar(ciudad, b.shift(Offset(x, ySuelo - 70)), q);
     }
     if (lago <= 0) return;
-    // El lago al fondo y el puente en el horizonte.
+    // El lago al fondo y el puente en el horizonte. Verde y con manchas de crudo, como lo
+    // encuentra la moto: el derrame ya llegó a la orilla.
     final hz = ySuelo - 175.0;
     final agua = Rect.fromLTRB(-20, hz, _w + 20, ySuelo + 10);
-    _c.drawRect(agua, Paint()..shader = Gradient.linear(agua.topCenter, agua.bottomCenter, [const Color(0xff4aa8e0).withValues(alpha: lago), const Color(0xff2a88c8).withValues(alpha: lago)]));
+    _c.drawRect(agua, Paint()..shader = Gradient.linear(agua.topCenter, agua.bottomCenter, [const Color(0xffb0dc94).withValues(alpha: lago), const Color(0xff4cb468).withValues(alpha: lago), const Color(0xff1c7240).withValues(alpha: lago)], const [0, .3, 1]));
+    for (var k = 0; k < 9; k++) {
+      final d = (k * 41 % 100) / 100, y = hz + 14 + d * 140, w = 60 + d * 150;
+      final x = (k * 311.0 - camX * (.05 + d * .2)) % (_w + 300) - 150;
+      const b = Rect.fromLTRB(-160, -36, 160, 36);
+      _pegar(_sprite('crudo${k % 4}', b, .5, (c) => dibujarMancha(c, k % 4)), Rect.fromCenter(center: Offset(x, y), width: w, height: w * .16), Paint()..color = Color.fromRGBO(0, 0, 0, .85 * lago));
+    }
     for (var k = 0; k < 26; k++) {
       final d = (k * 37 % 100) / 100, y = hz + 6 + d * 150, x = (k * 173.0 - camX * (.05 + d * .2) + _t * 9) % (_w + 100) - 50;
       _c.drawLine(Offset(x, y), Offset(x + 10 + 26 * d, y), Paint()
@@ -91,7 +98,7 @@ extension PintorMaracaibo on Pintor {
     if (x1 < mx - 40) return;
     // El agua del lago pasado el muelle, con su oleaje.
     final agua = Rect.fromLTRB(mx, 6, x1 + 40, 180);
-    _c.drawRect(agua, Paint()..shader = Gradient.linear(agua.topCenter, agua.bottomCenter, const [Color(0xff3aa0d8), Color(0xff1a5a98)]));
+    _c.drawRect(agua, Paint()..shader = Gradient.linear(agua.topCenter, agua.bottomCenter, const [Color(0xff4cb468), Color(0xff1c7240), Color(0xff12482c)], const [0, .45, 1]));
     final borde = Path()..moveTo(mx, 14);
     for (var x = mx; x <= x1 + 40; x += 14) {
       borde.lineTo(x, 6 + sin(x * .05 + _t * 2.4) * 3);
@@ -99,7 +106,14 @@ extension PintorMaracaibo on Pintor {
     borde
       ..lineTo(x1 + 40, 14)
       ..close();
-    _c.drawPath(borde, Paint()..color = const Color(0xaad8f4ff));
+    _c.drawPath(borde, Paint()..color = const Color(0xaad8f4c8));
+    // Manchas de crudo flotando junto al muelle.
+    for (var k = 0; k < 3; k++) {
+      final x = mx + 260 + k * 420.0 + sin(_t * .5 + k) * 20;
+      if (x > x1 + 200) break;
+      const b = Rect.fromLTRB(-160, -36, 160, 36);
+      _pegar(_sprite('crudo${k % 4}', b, .5, (c) => dibujarMancha(c, k % 4)), Rect.fromCenter(center: Offset(x, 40.0 + k * 30), width: 220 - k * 30, height: 34));
+    }
     for (var k = 0; k < 8; k++) {
       final x = mx + 30 + ((k * 97 + _t * 26) % max(60, x1 - mx)), y = 30.0 + k * 17;
       _c.drawLine(Offset(x, y), Offset(x + 34, y), Paint()
