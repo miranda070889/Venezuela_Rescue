@@ -120,6 +120,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   @override
   void update(double dt) {
     super.update(dt);
+    // También en los menús: si la música se calló sola, vuelve.
+    sonido.vigilar();
     if (!jugando || !pintor.listo) return;
     // El jugador y la cámara se mueven: el ángulo se recalcula en cada cuadro.
     if (_ratonIzq) mundo.entrada.angulo = pintor.anguloHacia(_puntero, Size(size.x, size.y), mundo);
