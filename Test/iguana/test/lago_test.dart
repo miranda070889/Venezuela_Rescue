@@ -48,12 +48,12 @@ void main() {
 
   test('las rampas hacen volar sobre las murallas', () {
     final m = soloRecorrido()
-      ..x = 24000
+      ..x = 27600
       ..vx = veloMoto;
     var alto = 0.0;
     for (var i = 0; i < 120; i++) {
       m.actualizar(dt);
-      if (m.x > 24640 && m.x < 24770) alto = alto < -m.y ? -m.y : alto;
+      if (m.x > 28240 && m.x < 28370) alto = alto < -m.y ? -m.y : alto;
     }
     expect(alto, greaterThan(320));
     expect(m.corazones, m.maxCorazones);
@@ -61,7 +61,7 @@ void main() {
 
   test('un relámpago avisa con su aro y luego pega', () {
     final m = soloRecorrido()
-      ..x = 19000
+      ..x = 22600
       ..vx = 0;
     m.proyectiles.add(Proyectil(TipoProy.rayo, m.x + veloMoto * avisoRayo, 0, 0, 0, espera: avisoRayo));
     for (var i = 0; i < 90; i++) {
@@ -89,7 +89,7 @@ void main() {
   for (final (nombre, entrada) in [('llegando despacio', -1), ('con turbo', 1), ('cayendo de un salto', 0)]) {
     test('la rampa lanza la moto sobre la muralla $nombre', () {
       final m = soloRecorrido()
-        ..x = entrada < 0 ? 24400 - 200 : 24400 - 600
+        ..x = entrada < 0 ? 28000 - 200 : 28000 - 600
         ..vx = entrada < 0 ? 110 : veloMoto;
       var golpes = 0;
       var antes = m.corazones;
@@ -97,13 +97,13 @@ void main() {
         m.entrada
           ..izq = false
           ..der = entrada > 0
-          ..salto = entrada == 0 && m.x > 24400 - 330 && m.x < 24400 - 300;
+          ..salto = entrada == 0 && m.x > 28000 - 330 && m.x < 28000 - 300;
         m.actualizar(dt);
         if (m.corazones < antes) golpes++;
         antes = m.corazones;
       }
       expect(golpes, 0);
-      expect(m.x, greaterThan(24900));
+      expect(m.x, greaterThan(28500));
     });
   }
 

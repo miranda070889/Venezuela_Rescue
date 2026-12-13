@@ -3,18 +3,19 @@ part of 'pintor.dart';
 /// Horizonte del lago en la pantalla: el ojo queda 230 por encima del agua.
 const _hLago = ySuelo - 230.0;
 
-/// El puente sobre el lago: una recta en el agua que cruza la línea de juego (Z = 1) en x = 3000
-/// y se aleja hasta Z = 26 hacia x = 19000.
-const _cruce = 3000.0, _fugaPuente = 25 / 16000;
-const _torresPuente = [3150.0, 3600.0, 4050.0, 4500.0, 4950.0];
+/// El puente sobre el lago: cruza la línea de juego (Z = 1) en x = 3000, se aparta hasta Z = 2 y
+/// corre casi paralelo a la moto (de Z 2 a 3,4) hasta x = 12000, con sus torres y tirantes bien
+/// a la vista. Después se aleja hasta perderse (Z = 26 en x = 20000).
+const _cruce = 3000.0, _xLado = 3640.0, _xVa = 12000.0, _xFin = 20000.0, _zLado = 2.0, _zVa = 3.4;
+const _torresPuente = [3150.0, 3600.0, 4050.0, 4500.0, 4950.0, 5850.0, 6750.0, 7650.0, 8550.0, 9450.0, 10350.0, 11250.0];
 
 /// Colores que toma el cielo del Catatumbo después de cada relámpago.
 const _tintes = [Color(0xffff4fd8), Color(0xff4fe8ff), Color(0xffffb23f), Color(0xffa070ff), Color(0xff5cff9a)];
 
 /// Lo de fondo de la zona petrolera: (x, profundidad, 0 balancín / 1 torre).
 const _petroleros = [
-  (9900.0, 3.0, 0), (10250.0, 6.0, 1), (10700.0, 4.2, 0), (11000.0, 8.0, 1), (11300.0, 2.6, 0), //
-  (11700.0, 5.0, 1), (12000.0, 3.6, 0), (12350.0, 7.0, 1), (12700.0, 4.6, 0),
+  (13500.0, 3.0, 0), (13850.0, 6.0, 1), (14300.0, 4.2, 0), (14600.0, 8.0, 1), (14900.0, 2.6, 0), //
+  (15300.0, 5.0, 1), (15600.0, 3.6, 0), (15950.0, 7.0, 1), (16300.0, 4.6, 0),
 ];
 
 /// Marcos de los sprites que se preparan al cargar el mundo.
@@ -320,9 +321,12 @@ extension PintorLago on Pintor {
     _malecon();
     final pCastillo = _zona(m, 'castillo');
     if (pCastillo > 0) {
+      // La isla con el castillo, grande y cerca para que se contemple bien.
       const b = Rect.fromLTRB(-60, -270, 1460, 30);
-      const z = 3.4, x = 25000.0;
-      if (_seVe(x, z, b)) _plano(_sprite('isla', b, .7, (c) => dibujarIslaSanCarlos(Pincel(c, 1, 3))), b, x, z, 0, _bruma(z, pCastillo, bruma));
+      const z = 2.8, x = 27900.0, k = 2.1;
+      if (_seVe(x, z, Rect.fromLTRB(b.left * k, b.top * k, b.right * k, b.bottom * k))) {
+        _plano(_sprite('isla', b, 1.0, (c) => dibujarIslaSanCarlos(Pincel(c, 1, 3))), b, x, z, 0, _bruma(z, pCastillo, bruma), k);
+      }
     }
     final pCata = _zona(m, 'catatumbo');
     if (pCata > 0) _congo(m, pCata, bruma);
@@ -368,14 +372,25 @@ extension PintorLago on Pintor {
     _plano(_sprite('letrero', b, .7, dibujarLetreroMaracaibo), b, 800, 2.05, h);
   }
 
-  double _zPuente(double x) => 1 + (x - _cruce) * _fugaPuente;
-  double _hPuente(double x) => 190 + 110 * ((x - 2600) / 300).clamp(0.0, 1.0) * ((5500 - x) / 400).clamp(0.0, 1.0);
+  double _zPuente(double x) => x <= _xLado
+      ? 1 + (x - _cruce) / (_xLado - _cruce) * (_zLado - 1)
+      : x <= _xVa
+          ? _zLado + (x - _xLado) / (_xVa - _xLado) * (_zVa - _zLado)
+          : _zVa + (x - _xVa) / (_xFin - _xVa) * (26 - _zVa);
+  double _xPuente(double z) => z <= _zLado
+      ? _cruce + (z - 1) / (_zLado - 1) * (_xLado - _cruce)
+      : z <= _zVa
+          ? _xLado + (z - _zLado) / (_zVa - _zLado) * (_xVa - _xLado)
+          : _xVa + (z - _zVa) / (26 - _zVa) * (_xFin - _xVa);
+
+  /// Alto del tablero: sube a 300 en todo el tramo de las torres.
+  double _hPuente(double x) => 190 + 110 * ((x - 2600) / 300).clamp(0.0, 1.0) * ((11900 - x) / 400).clamp(0.0, 1.0);
 
   /// El puente sobre el lago entre las profundidades [z0] y [z1]: pilas, tablero con carritos,
   /// las cinco torres y los tirantes.
   void _puente(Mundo m, double peso, Color bruma, double z0, double z1) {
     // Pilas, de lejos a cerca. Entre las torres no hay: por ahí pasan los barcos.
-    final pilas = [for (var x = 19000.0; x >= 5400; x -= 260) x, 2760.0];
+    final pilas = [for (var x = _xFin; x >= 11700; x -= 260) x, 2760.0];
     for (final x in pilas) {
       final z = _zPuente(x);
       if (z < z0 || z >= z1) continue;
@@ -387,15 +402,14 @@ extension PintorLago on Pintor {
     // Tablero.
     final arriba = <Offset>[], abajo = <Offset>[];
     final zs = <double>[];
-    for (var z = z0;; z *= 1.045) {
-      final zz = min(z, z1);
-      zs.add(zz);
-      if (zz >= z1) break;
-    }
-    for (final z in zs) {
-      final x = _cruce + (z - 1) / _fugaPuente, h = _hPuente(x);
+    final xa = _xPuente(z0), xb = _xPuente(z1);
+    for (var x = xa;; ) {
+      final z = _zPuente(x), h = _hPuente(x);
+      zs.add(z);
       arriba.add(Offset(_px(x, z), _py(z, h)));
       abajo.add(Offset(_px(x, z), _py(z, h - 24)));
+      if (x >= xb) break;
+      x = min(xb, x + max(15.0, 60 * z));
     }
     final tablero = Path()..addPolygon([...arriba, ...abajo.reversed], true);
     _c.drawPath(tablero, Paint()..color = Color.lerp(const Color(0xffeee8d8), bruma, .25)!.withValues(alpha: peso));
@@ -406,7 +420,7 @@ extension PintorLago on Pintor {
       ..color = Color.fromRGBO(120, 120, 130, peso));
     // Carritos que cruzan el puente.
     for (var j = 0; j < 14; j++) {
-      final ida = j.isEven, x = 2700 + (j * 1130 + _t * (ida ? 150 : -150)) % 16500;
+      final ida = j.isEven, x = 2700 + (j * 1240 + _t * (ida ? 150 : -150)) % 17300;
       final z = _zPuente(x);
       if (z < z0 || z >= z1 || 30 / z < 1.5) continue;
       final o = Offset(_px(x, z), _py(z, _hPuente(x)));
@@ -437,8 +451,8 @@ extension PintorLago on Pintor {
     for (final (fila, (z, paso)) in const [(6.2, 520.0), (3.8, 600.0), (2.4, 700.0)].indexed) {
       Offset? antes;
       for (var i = 0;; i++) {
-        final x = 12000 + i * paso + (i * 97 + fila * 31) % 160;
-        if (x > 16600) break;
+        final x = 15600 + i * paso + (i * 97 + fila * 31) % 160;
+        if (x > 20200) break;
         final v = (i + fila * 2) % 4, sx = _px(x, z), sy = _py(z, 170);
         if (antes != null && antes.dx < _w && sx > 0) {
           // Pasarela entre casas, a la altura del piso.
@@ -464,8 +478,8 @@ extension PintorLago on Pintor {
       ..color = Color.fromRGBO(0, 0, 0, peso)
       ..colorFilter = const ColorFilter.mode(Color(0xcc281444), BlendMode.srcATop);
     for (var i = 0;; i++) {
-      final x = 16000 + i * 560.0 + i * 71 % 140;
-      if (x > 23000) break;
+      final x = 19600 + i * 560.0 + i * 71 % 140;
+      if (x > 26600) break;
       if (!_seVe(x, z, b)) continue;
       final v = i % 4;
       _plano(_sprite('palafito$v', b, .8, (c) => dibujarPalafito(Pincel(c, 1, v), 300, v)), b, x, z, 0, oscuro);

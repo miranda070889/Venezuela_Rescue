@@ -26,13 +26,32 @@ def guarda(n, x, vol):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(F); w.writeframes((x * 32767).astype('<i2').tobytes())
 
 
-# El rayo que cae cerca: chasquido seco, estallido y un retumbo que rueda.
-d = 1.8; x = t(d)
-chasquido = R.standard_normal(len(x)) * np.exp(-x * 45)
-estallido = grave(d, 6) * np.exp(-x * 7)
-rumor = grave(d, 40) * np.minimum(1, x / .15) * np.exp(-x * 1.9) * (1 + .5 * np.sin(2 * np.pi * 3.3 * x))
-guarda('trueno', .6 * chasquido + 1.0 * estallido + 1.4 * rumor, .9)
+def banda(d, fino, grueso):
+    """Ruido entre dos filtros: deja los medios, que sí suenan en el parlante del teléfono."""
+    x = R.standard_normal(int(F * d))
+    lp = lambda s, n: np.convolve(s, np.ones(n) / n, 'same')
+    y = lp(x, fino) - lp(lp(x, grueso), grueso)
+    return y / np.abs(y).max()
 
-# Retumbo lejano: solo el rumor grave, suave.
-d = 1.3; x = t(d)
-guarda('retumbo', grave(d, 60) * np.minimum(1, x / .25) * np.exp(-x * 2.4) * (1 + .4 * np.sin(2 * np.pi * 2.6 * x)), .8)
+
+def fuerte(x, k):
+    """Comprime para que suene lleno y alto sin romperse."""
+    return np.tanh(x * k) / np.tanh(k)
+
+
+# El rayo que cae: un chasquido eléctrico que cruje, el estallido seco y el trueno que rueda.
+# Casi todo en medios y agudos (los bajos puros no se oyen en un teléfono).
+d = 2.0; x = t(d)
+cruje = np.zeros(len(x))
+for _ in range(90):
+    i = int(R.uniform(0, .28) * F); n = int(R.uniform(.002, .009) * F)
+    cruje[i:i + n] += R.standard_normal(min(n, len(x) - i)) * R.uniform(.4, 1) * np.exp(-i / F * 9)
+chasquido = banda(d, 1, 3) * np.exp(-x * 30) + cruje
+estallido = banda(d, 3, 25) * np.exp(-x * 6) * np.minimum(1, x / .01)
+rueda = banda(d, 12, 70) * np.minimum(1, x / .08) * np.exp(-x * 1.6) * (1 + .6 * np.sin(2 * np.pi * 4.1 * x) * np.sin(2 * np.pi * 1.3 * x))
+guarda('trueno', fuerte(.9 * chasquido + 1.2 * estallido + 1.3 * rueda, 2.2), .97)
+
+# Retumbo lejano: rumor en medios-bajos, suave, que rueda.
+d = 1.5; x = t(d)
+r = banda(d, 18, 80) * np.minimum(1, x / .2) * np.exp(-x * 2.2) * (1 + .5 * np.sin(2 * np.pi * 2.6 * x))
+guarda('retumbo', fuerte(r, 1.8), .85)

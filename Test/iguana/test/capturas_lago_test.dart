@@ -49,37 +49,40 @@ void main() {
       await foto('l2_bajo_puente', 2950);
       await foto('l3_puente_lejos', 4500, y: -150, antes: (m) => m.vy = -300);
       await foto('l4_mancha', 3550, antes: (m) => m.postes[0].progreso = .5);
-      await foto('l5_limpia', 7300, limpias: 1);
-      await foto('l6_petroleo', 11000, limpias: 2);
-      await foto('l7_palafitos', 13300, limpias: 3, mascota: 'tsunami');
-      await foto('l8_catatumbo', 18000, limpias: 4, antes: (m) {
+      await foto('l3b_torres', 6300, limpias: 1);
+      await foto('l3c_torres2', 9200, limpias: 2);
+      await foto('l5_limpia', 10900, limpias: 2);
+      await foto('l6_petroleo', 14600, limpias: 3);
+      await foto('l7_palafitos', 16900, limpias: 4, mascota: 'tsunami');
+      await foto('l8_catatumbo', 21600, limpias: 5, antes: (m) {
         m.rayoFondoT = .03;
-        m.proyectiles.add(Proyectil(TipoProy.rayo, 18300, 0, 0, 0, espera: .6));
+        m.proyectiles.add(Proyectil(TipoProy.rayo, 21900, 0, 0, 0, espera: .6));
       });
-      await foto('l9_catatumbo2', 20300, limpias: 5, antes: (m) {
+      await foto('l9_catatumbo2', 23900, limpias: 6, antes: (m) {
         m.rayoFondoT = .1;
-        final s = m.iguanas.firstWhere((g) => g.tipo == Tipo.tiburon && g.x == 20500);
+        final s = m.iguanas.firstWhere((g) => g.tipo == Tipo.tiburon && g.x == 24100);
         s
           ..estado = 'asoma'
           ..reloj = duraAsoma * .5
-          ..x = 20600
+          ..x = 24200
           ..boca = 1
           ..dir = -1;
       });
-      await foto('l10_castillo', 24300, limpias: 5);
-      await foto('l11_arco', 25350, limpias: 6);
-      await foto('l12_jefe', 28500, limpias: 7, antes: (m) {
+      await foto('l10b_isla', 26600, limpias: 6);
+      await foto('l10_castillo', 27900, limpias: 6);
+      await foto('l11_arco', 28950, limpias: 7);
+      await foto('l12_jefe', 32100, limpias: 8, antes: (m) {
         m.enJefe = true;
         m.jefe!
-          ..x = 29000
+          ..x = 32600
           ..y = 0
           ..estado = 'barriles'
           ..reloj = .2
           ..dir = -1;
-        m.proyectiles.add(Proyectil(TipoProy.barril, 28750, -380, -200, -100));
+        m.proyectiles.add(Proyectil(TipoProy.barril, 32350, -380, -200, -100));
       });
-      await foto('l13_tanque', 19500, limpias: 5);
-      await foto('mundo7', 13700, limpias: 3, hud: false);
+      await foto('l13_tanque', 23100, limpias: 6);
+      await foto('mundo7', 17300, limpias: 4, hud: false);
     });
   });
 }

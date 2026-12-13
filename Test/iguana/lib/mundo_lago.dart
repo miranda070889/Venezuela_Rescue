@@ -227,7 +227,7 @@ extension LagoMundo on Mundo {
         rayoFondoT = 0;
         rayoFondoCada = .8 + rnd.nextDouble() * .9;
         rayoFondo++;
-        if (f > .4 && rayoFondo.isEven) sonar('retumbo');
+        if (f > .5) sonar('retumbo');
       }
     }
     if (f < .9 || enJefe || muerto >= 0 || gano) return;

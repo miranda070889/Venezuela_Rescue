@@ -834,10 +834,10 @@ const nivel7 = Nivel(
   mision:
       'Un fuerte derrame petrolero contaminó el Lago de Maracaibo. Recorre el lago en tu moto y purifica el agua contaminada. '
       'Apresúrate y detén a Barrilón, para que no cause más estragos.',
-  largo: 29800,
-  inicioJefe: 28000,
-  finArena: 29600,
-  tiempoMeta: 290,
+  largo: 33400,
+  inicioJefe: 31600,
+  finArena: 33200,
+  tiempoMeta: 320,
   inicio: (220, 0),
   puntoJefe: (200, 0),
   vidaJefe: 130,
@@ -852,55 +852,57 @@ const nivel7 = Nivel(
   exito: '¡El Lago de Maracaibo está limpio!',
   reto: 'Limpié el Lago de Maracaibo y vencí a Barrilón',
   // Las manchas de petróleo.
-  postes: [3600, 7800, 11700, 14300, 18400, 21800, 26300],
-  catatumbo: (16200, 22800),
-  zonas: [(9800, 'puente'), (12400, 'petroleo'), (16200, 'palafitos'), (22800, 'catatumbo'), (1e9, 'castillo')],
-  banderas: [5800, 9800, 12400, 16200, 20600, 22800],
+  postes: [3600, 7000, 11400, 15300, 17900, 22000, 25400, 29900],
+  catatumbo: (19800, 26400),
+  zonas: [(13400, 'puente'), (16000, 'petroleo'), (19800, 'palafitos'), (26400, 'catatumbo'), (1e9, 'castillo')],
+  banderas: [9400, 13400, 16000, 19800, 24200, 26400],
   // Reglas para que siempre haya agua libre donde caer (normal 430, turbo 700):
   //  - tras saltar algo bajo se cae hasta ~600 más allá: lo siguiente va a 790 o más;
   //  - una rampa: nada desde 820 antes hasta 1050 después, salvo la muralla o el tanque a +240;
   //  - una mancha: nada bajo desde 910 antes de su centro ni hasta 710 después.
-  rampas: [5000, 8800, 19600, 24400, 27000],
+  rampas: [5000, 12400, 23200, 28000, 30600],
   obstaculos: [
     // El malecón y el puente.
     Obstaculo('barril', 1500, 60, -54),
     Obstaculo('tubo', 2600, 150, -40),
-    Obstaculo('barril', 6300, 60, -54),
-    Obstaculo('barril', 6390, 60, -54),
-    Obstaculo('tanque', 9040, 130, -300),
+    // El tramo largo junto al puente: tiburones y medusas bajo las torres.
+    Obstaculo('barril', 8400, 60, -54),
+    Obstaculo('barril', 9900, 60, -54),
+    Obstaculo('barril', 9990, 60, -54),
+    Obstaculo('tanque', 12640, 130, -300),
     // La zona petrolera: plataformas altas (se pasa por debajo) y tuberías.
-    Obstaculo('plataforma', 10100, 420, -360, -228),
-    Obstaculo('tubo', 10750, 150, -40),
-    Obstaculo('plataforma', 12500, 420, -360, -228),
+    Obstaculo('plataforma', 13700, 420, -360, -228),
+    Obstaculo('tubo', 14350, 150, -40),
+    Obstaculo('plataforma', 16100, 420, -360, -228),
     // Palafitos de Santa Rosa: casas por encima (se pasa por debajo) y una pasarela (se salta).
-    Obstaculo('casa', 13300, 300, -430, -170),
-    Obstaculo('casa', 15000, 300, -430, -170),
-    Obstaculo('pasarela', 15800, 150, -58),
+    Obstaculo('casa', 16900, 300, -430, -170),
+    Obstaculo('casa', 18600, 300, -430, -170),
+    Obstaculo('pasarela', 19400, 150, -58),
     // El Catatumbo: troncos, barriles y un tanque que se salta con la rampa.
-    Obstaculo('tronco', 17100, 150, -44),
-    Obstaculo('tanque', 19840, 130, -300),
-    Obstaculo('barril', 20800, 60, -54),
-    Obstaculo('tronco', 22600, 150, -44),
+    Obstaculo('tronco', 20700, 150, -44),
+    Obstaculo('tanque', 23440, 130, -300),
+    Obstaculo('barril', 24400, 60, -54),
+    Obstaculo('tronco', 26200, 150, -44),
     // El castillo de San Carlos: murallas en el agua (con rampa) y un arco para pasar por debajo.
-    Obstaculo('muro', 24640, 130, -320),
-    Obstaculo('arco', 25500, 240, -420, -200),
-    Obstaculo('muro', 27240, 130, -320),
+    Obstaculo('muro', 28240, 130, -320),
+    Obstaculo('arco', 29100, 240, -420, -200),
+    Obstaculo('muro', 30840, 130, -320),
   ],
   canones: [
-    Canon(23500, -70),
-    Canon(25620, -420, -1, .8), // Encima del arco.
-    Canon(27305, -320, -1, .4), // Sobre la última muralla.
+    Canon(27100, -70),
+    Canon(29220, -420, -1, .8), // Encima del arco.
+    Canon(30905, -320, -1, .4), // Sobre la última muralla.
   ],
   medusas: [
-    (2300, 40), (5600, 40), (6900, 40), (9300, 40), (10500, 40), (13700, 40), (16900, 40), (17700, 40), //
-    (19000, 40), (20300, 40), (21200, 40), (22300, 40), (24000, 40), (25900, 40), (26900, 40),
+    (2300, 40), (5600, 40), (6400, 40), (7900, 40), (8800, 40), (10500, 40), (12900, 40), (14100, 40), (17300, 40), (20500, 40), (21300, 40), //
+    (22600, 40), (23900, 40), (24800, 40), (25900, 40), (27600, 40), (29500, 40), (30500, 40),
   ],
-  tiburones: [2000, 4300, 6600, 9400, 11000, 14800, 16600, 17500, 18900, 20500, 22000, 23900, 26000],
-  dorados: [(5290, -540), (9090, -540), (19890, -540), (24690, -540), (27290, -540)],
+  tiburones: [2000, 4300, 6200, 7700, 8900, 10200, 13000, 14600, 18400, 20200, 21100, 22500, 24100, 25600, 27500, 29600],
+  dorados: [(5290, -540), (12690, -540), (23490, -540), (28290, -540), (30890, -540)],
   escalones: [],
   arboles: [],
   plataformas: [],
   fondo: [],
-  cielo: [(0, 0x1a86f0, 0x62c8ff, 0xffd88a), (29800, 0x1a86f0, 0x62c8ff, 0xffd88a)],
+  cielo: [(0, 0x1a86f0, 0x62c8ff, 0xffd88a), (33400, 0x1a86f0, 0x62c8ff, 0xffd88a)],
   suelos: [(1e9, 'lago')],
 );
