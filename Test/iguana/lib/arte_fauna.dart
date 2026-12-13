@@ -233,7 +233,7 @@ void dibujarSerpiente(Pincel p, {required double t, required double alto, double
 
 /// Mono araguato sentado en una rama: base en y = 0, mira a la derecha, mide unos 80.
 /// [lanza] de 0 a 1 levanta el brazo con la piedra.
-void dibujarMono(Pincel p, {required double t, double lanza = 0, bool muerto = false}) {
+void dibujarMono(Pincel p, {required double t, double lanza = 0, bool muerto = false, bool piedra = true}) {
   const pelo = 0x9c5428, cara = 0xe0b088;
   final c = p.c, m = sin(t * 4) * 2;
   // Cola enroscada.
@@ -286,7 +286,7 @@ void dibujarMono(Pincel p, {required double t, double lanza = 0, bool muerto = f
   final codo = Offset.lerp(const Offset(22, -34), const Offset(30, -62), lanza)!;
   miembro(p, const Offset(12, -42), codo, 6.5, 5.5, pelo);
   miembro(p, codo, mano, 5.5, 4.5, pelo);
-  if (!muerto) p.bola(mano.dx, mano.dy - 6, 11, 10, 0x9a9084);
+  if (!muerto && piedra) p.bola(mano.dx, mano.dy - 6, 11, 10, 0x9a9084);
   p.bola(mano.dx, mano.dy, 5.5, 5, cara);
 }
 

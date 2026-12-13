@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'catalogo.dart';
+import 'mascotas.dart';
 
 /// Pruebas: dejar presionado Confirmar 5 segundos en la tienda da el artículo gratis.
 /// Poner en false antes de publicar el juego.
@@ -45,6 +46,11 @@ class Progreso extends ChangeNotifier {
   final articulos = <String>{};
   Map<Ranura, String> puesto = {};
 
+  /// La mascota que lo acompaña ('michu', 'tsunami') o vacío si va solo.
+  /// Las compradas se guardan en [articulos] como 'pet_michu', 'pet_tsunami'.
+  String mascota = '';
+  bool tieneMascota(String id) => articulos.contains('pet_$id');
+
   /// Mundos completados: abren el siguiente y se pueden volver a jugar.
   final superados = <int>{};
 
@@ -66,6 +72,8 @@ class Progreso extends ChangeNotifier {
       sexo = p.getString('sexo') ?? '';
       compras.addAll(p.getStringList('compras') ?? const []);
       articulos.addAll(p.getStringList('articulos') ?? const []);
+      mascota = p.getString('mascota') ?? '';
+      if (!tieneMascota(mascota)) mascota = '';
       // Antes el apagón era el mundo 1 y la inundación el 2; ahora la cueva va de primera.
       final corre = (p.getInt('orden') ?? 1) < 2 ? 1 : 0;
       superados.addAll((p.getStringList('superados') ?? const []).map((s) => int.parse(s) + corre));
@@ -164,6 +172,26 @@ class Progreso extends ChangeNotifier {
     return true;
   }
 
+  /// Compra la mascota si hace falta y la lleva de compañera. false = no alcanzan los mangos.
+  bool adquirirMascota(Mascota m, {bool gratis = false}) {
+    if (!tieneMascota(m.id)) {
+      if (!gratis) {
+        if (mangos < m.precio) return false;
+        mangos -= m.precio;
+      }
+      articulos.add('pet_${m.id}');
+    }
+    mascota = m.id;
+    _guardar();
+    return true;
+  }
+
+  /// La mascota se queda en casa.
+  void dejarMascota() {
+    mascota = '';
+    _guardar();
+  }
+
   void quitar(Articulo a) {
     puesto = {...puesto}..remove(a.ranura);
     _guardar();
@@ -193,6 +221,7 @@ class Progreso extends ChangeNotifier {
       await _p?.setString('sexo', sexo);
       await _p?.setStringList('compras', [...compras]);
       await _p?.setStringList('articulos', [...articulos]);
+      await _p?.setString('mascota', mascota);
       await _p?.setStringList('puesto', [...puesto.values]);
       await _p?.setStringList('superados', [for (final s in superados) '$s']);
       await _p?.setStringList('records', [for (final MapEntry(key: m, value: r) in records.entries) '$m:${r.estrellas}:${r.tiempo}']);

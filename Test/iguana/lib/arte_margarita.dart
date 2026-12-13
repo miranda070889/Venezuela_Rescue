@@ -1093,9 +1093,13 @@ void dibujarPezAtrapado(Pincel p, {required double t, bool libre = false, int es
 }
 
 /// Serena la Sirena, nadando de lado (mira hacia +x). Base en y = 0, de -125 a 125 de largo.
+/// Pelo de llamas verdes, ojos que brillan, bata carmesí con ribetes dorados y mangas anchas,
+/// y cola roja brillante con la aleta naranja. Con [furia] la cola se pone morada y las llamas arden más.
 void dibujarSirena(Pincel p, {required double t, double boca = 0, double golpe = 0, bool furia = false, bool mareada = false, bool canta = false}) {
   final c = p.c;
-  final cola = furia ? 0xd8483a : 0x1fa58a, escama = furia ? 0xf0a040 : 0x58d8c0, pelo = 0xc8382a;
+  final cola = furia ? 0x9a1658 : 0xd8262c, escama = furia ? 0xff6a2a : 0xff9a38;
+  const piel = 0xf6d8c0, bata = 0xb01c2c, bataOsc = 0x7a1420, oro = 0xf2c440;
+  final llama1 = furia ? 0xc8ff40 : 0x48e038, llama2 = furia ? 0xf4ff90 : 0xb4ff50;
   // La cola ondula.
   Offset eje(double u) => Offset(20 - u * 140, -52 + sin(u * 3.2 - t * 5) * 14 * u);
   final bordes = <Offset>[], abajo = <Offset>[];
@@ -1105,7 +1109,7 @@ void dibujarSirena(Pincel p, {required double t, double boca = 0, double golpe =
     abajo.add(o + Offset(0, g * .9));
   }
   final forma = Path()..addPolygon([...bordes, ...abajo.reversed], true);
-  c.drawPath(forma, Paint()..shader = Gradient.linear(const Offset(0, -80), const Offset(0, -20), [p.tono(cola, 1.25), p.tono(cola, .65)]));
+  c.drawPath(forma, Paint()..shader = Gradient.linear(const Offset(0, -80), const Offset(0, -20), [p.tono(cola, 1.3), p.tono(cola, .62)]));
   c.save();
   c.clipPath(forma);
   for (var u = .05; u < 1; u += .07) {
@@ -1114,11 +1118,17 @@ void dibujarSirena(Pincel p, {required double t, double boca = 0, double golpe =
       c.drawArc(Rect.fromCenter(center: o, width: 12, height: 10), -pi / 2, pi, false, Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.4
-        ..color = p.tono(escama, .9).withValues(alpha: .7));
+        ..color = p.tono(0xffb878, .95).withValues(alpha: .6));
     }
   }
+  // Brillitos de la cola, que titilan.
+  for (var k = 0; k < 14; k++) {
+    final u = .06 + k * .066, o = eje(u) + Offset(0, ((k * 7) % 5 - 2) * 6.5 * (1 - u * .7));
+    final b = .35 + .65 * sin(t * 5 + k * 1.9).abs();
+    c.drawCircle(o, 1.7, Paint()..color = Color.fromRGBO(255, 244, 214, b));
+  }
   c.restore();
-  // Aleta de la cola.
+  // Aleta de la cola, naranja y con sus rayos.
   final fin = eje(1), a = sin(1 * 3.2 - t * 5) * .4;
   c.save();
   c.translate(fin.dx, fin.dy);
@@ -1126,28 +1136,37 @@ void dibujarSirena(Pincel p, {required double t, double boca = 0, double golpe =
   p.camino(
     Path()
       ..moveTo(4, 0)
-      ..quadraticBezierTo(-20, -30, -40, -38)
-      ..quadraticBezierTo(-28, -6, -34, 0)
-      ..quadraticBezierTo(-28, 6, -40, 38)
+      ..quadraticBezierTo(-20, -30, -44, -40)
+      ..quadraticBezierTo(-30, -8, -36, 0)
+      ..quadraticBezierTo(-30, 8, -44, 40)
       ..quadraticBezierTo(-20, 30, 4, 0)
       ..close(),
     escama,
   );
+  for (final y in [-28.0, -14.0, 14.0, 28.0]) {
+    c.drawLine(const Offset(-2, 0), Offset(-34, y), Paint()
+      ..strokeWidth = 1.4
+      ..color = const Color(0x66a83a10));
+  }
   c.restore();
-  // Pelo largo que flota hacia atrás.
-  for (var k = 0; k < 5; k++) {
-    final o = Path()..moveTo(96, -112 + k * 3);
-    for (var u = 0.0; u <= 1; u += .1) {
-      o.lineTo(96 - u * 150, -112 + k * 7 - u * 10 + sin(u * 6 - t * 4 + k) * 12 * u);
+  // Pelo de llamas verdes: flota hacia atrás y hacia arriba, con su resplandor.
+  p.resplandor(70, -128, furia ? 84 : 66, Color(0x44000000 | llama1));
+  for (var k = 0; k < 6; k++) {
+    final o = Path()..moveTo(96, -112 + k * 2);
+    for (var u = 0.1; u <= 1.001; u += .1) {
+      o.lineTo(96 - u * (124 - k * 10), -112 + k * 4 - u * (40 - k * 7) + sin(u * 5 - t * 6 + k * 1.3) * (9 + k) * u);
     }
     c.drawPath(o, Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 12.0 - k
+      ..strokeWidth = 20.0 - k * 2.8
       ..strokeCap = StrokeCap.round
-      ..color = p.tono(pelo, .8 + k * .08));
+      ..strokeJoin = StrokeJoin.round
+      ..color = Color.lerp(Color(0xff000000 | llama1), Color(0xff000000 | llama2), k / 5)!);
   }
-  // Brazo de atrás.
-  p.rama(const Offset(62, -74), Offset(30, -48 + sin(t * 3) * 6), 6, 5, 0xe8b894);
+  // Manga ancha y brazo de atrás.
+  final s = sin(t * 3) * 6;
+  p.poli([const Offset(66, -80), Offset(34, -56 + s), Offset(26, -42 + s), Offset(40, -16 + s * .5), const Offset(60, -44)], bataOsc);
+  p.rama(Offset(40, -52 + s * .8), Offset(28, -46 + s), 5, 4.5, 0xe4c0a4);
   // Torso, recostado.
   p.camino(
     Path()
@@ -1156,32 +1175,57 @@ void dibujarSirena(Pincel p, {required double t, double boca = 0, double golpe =
       ..quadraticBezierTo(92, -62, 70, -56)
       ..quadraticBezierTo(40, -46, 10, -36)
       ..close(),
-    0xf2c8a4,
+    piel,
   );
   // Cintura de aletas: une el torso con la cola.
   for (var k = 0; k < 4; k++) {
     p.poli([Offset(4 + k * 7, -76 + k * 9), Offset(-14 + k * 7, -70 + k * 9), Offset(6 + k * 7, -64 + k * 9)], escama, a: 1.3, z: .7);
   }
-  // Concha del sostén.
+  // Top dorado.
   for (final x in [56.0, 74.0]) {
-    p.bola(x, -70, 9, 8, furia ? 0x9a2a6a : 0xb070d0);
+    p.bola(x, -70, 9, 8, oro);
   }
+  // La bata sobre los hombros, con su ribete dorado.
+  final cuello = Path()
+    ..moveTo(36, -88)
+    ..quadraticBezierTo(64, -102, 90, -88)
+    ..lineTo(86, -78)
+    ..quadraticBezierTo(64, -88, 42, -78)
+    ..close();
+  p.camino(cuello, bata, vert: true);
+  c.drawPath(
+    Path()
+      ..moveTo(42, -78)
+      ..quadraticBezierTo(64, -88, 86, -78),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..color = p.tono(oro, 1.1),
+  );
   // Cabeza.
-  p.bola(98, -98, 24, 23, 0xf4cca8);
-  // Pelo de arriba y corona de conchas.
+  p.bola(98, -98, 24, 23, piel);
+  // Llamas de arriba: tres lenguas que bailan.
+  for (var k = 0; k < 3; k++) {
+    final x = 82.0 + k * 13, h = 26 + 8 * sin(t * 7 + k * 2.1) + (furia ? 10 : 0), m = sin(t * 5 + k) * 5;
+    c.drawPath(
+      Path()
+        ..moveTo(x - 10, -110)
+        ..quadraticBezierTo(x - 12 + m, -122 - h * .5, x - 2 + m * 1.6, -118 - h)
+        ..quadraticBezierTo(x + 4 + m, -122 - h * .4, x + 10, -108)
+        ..close(),
+      Paint()..color = Color(0xff000000 | (k == 1 ? llama2 : llama1)),
+    );
+  }
   p.camino(
     Path()
       ..moveTo(74, -104)
-      ..quadraticBezierTo(84, -130, 108, -124)
-      ..quadraticBezierTo(122, -118, 116, -108)
+      ..quadraticBezierTo(84, -128, 108, -122)
+      ..quadraticBezierTo(122, -116, 116, -108)
       ..quadraticBezierTo(98, -116, 86, -100)
       ..close(),
-    pelo,
+    llama1,
   );
-  for (var k = 0; k < 3; k++) {
-    p.poli([Offset(86 + k * 9, -122 - k * .5), Offset(90 + k * 9, -136), Offset(94 + k * 9, -122)], 0xf0c840);
-  }
-  // Ojo enojado (o en espiral si está mareada).
+  // Ojo que brilla (o en espiral si está mareada).
   if (mareada) {
     final o = Path();
     for (var u = 0.0; u < 4 * pi; u += .3) {
@@ -1191,19 +1235,45 @@ void dibujarSirena(Pincel p, {required double t, double boca = 0, double golpe =
     c.drawPath(o, Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.8
-      ..color = const Color(0xff302040));
+      ..color = const Color(0xff203018));
   } else {
-    c.drawOval(const Rect.fromLTWH(102, -106, 13, 11), Paint()..color = const Color(0xffffffff));
-    c.drawCircle(const Offset(110, -100), 4, Paint()..color = Color(furia ? 0xffd02020 : 0xff2a8a6a));
-    c.drawCircle(const Offset(111, -101), 1.6, Paint()..color = const Color(0xff101010));
-    p.linea(const Offset(98, -112), const Offset(116, -106), 3.2, p.tono(0x5a1a14));
+    p.resplandor(109, -100, 15, Color(furia ? 0x88ff4030 : 0x8870ff40));
+    c.drawOval(const Rect.fromLTWH(102, -106, 13, 11), Paint()..color = const Color(0xfff4ffe8));
+    c.drawCircle(const Offset(110, -100), 4.3, Paint()..color = Color(furia ? 0xffe02a20 : 0xff58f030));
+    c.drawCircle(const Offset(111, -101), 1.5, Paint()..color = const Color(0xff0c2008));
+    p.linea(const Offset(98, -112), const Offset(116, -106), 3.2, p.tono(0x1c3a14));
   }
-  // Boca: se abre para cantar o gritar.
+  // Boca roja: se abre para cantar o gritar.
   final ab = max(boca, canta ? .5 : 0.0);
-  c.drawOval(Rect.fromCenter(center: const Offset(114, -86), width: 10 + 4 * ab, height: 3 + 12 * ab), Paint()..color = const Color(0xff8a1a2a));
-  // Brazo de adelante, estirado.
-  p.rama(const Offset(78, -72), Offset(120, -62 + sin(t * 2.4) * 8), 6.5, 5, 0xf2c8a4);
-  p.bola(122, -62 + sin(t * 2.4) * 8, 6, 6, 0xf2c8a4);
+  c.drawOval(Rect.fromCenter(center: const Offset(114, -86), width: 10 + 4 * ab, height: 3 + 12 * ab), Paint()..color = const Color(0xff9a1424));
+  // Brazo de adelante, estirado, con su manga ancha de ribete dorado.
+  final w = sin(t * 2.4) * 8;
+  final manga = [const Offset(70, -80), Offset(106, -70 + w * .8), Offset(110, -56 + w), Offset(92, -22 + w * .5), const Offset(74, -40)];
+  p.poli(manga, bata);
+  c.drawPath(
+    Path()..addPolygon([manga[1], manga[2], manga[3], manga[4]], false),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeJoin = StrokeJoin.round
+      ..color = p.tono(oro, 1.1),
+  );
+  p.rama(Offset(104, -64 + w * .9), Offset(120, -62 + w), 5.5, 5, piel);
+  p.bola(122, -62 + w, 6, 6, piel);
+  // Llamita verde sobre la mano.
+  final f = sin(t * 9) * 2.5;
+  p.resplandor(126, -80 + w, 20, Color(0x66000000 | llama1));
+  for (final (g, col) in [(1.0, llama1), (.55, llama2)]) {
+    c.drawPath(
+      Path()
+        ..moveTo(126 - 6 * g, -70 + w)
+        ..quadraticBezierTo(126 - 8 * g + f, -80 + w, 127 + f, -74 - 18 * g + w)
+        ..quadraticBezierTo(126 + 8 * g, -80 + w, 126 + 6 * g, -70 + w)
+        ..quadraticBezierTo(126, -66 + w, 126 - 6 * g, -70 + w)
+        ..close(),
+      Paint()..color = Color(0xff000000 | col),
+    );
+  }
   if (golpe > 0) p.resplandor(40, -70, 120, const Color(0xaafff6d0));
 }
 

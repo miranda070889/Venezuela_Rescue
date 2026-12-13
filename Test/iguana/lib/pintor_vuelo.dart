@@ -419,6 +419,17 @@ extension PintorVuelo on Pintor {
       t: _t,
       fogonazo: m.fogonazo,
       golpe: m.invul > 1.2 ? 1 : 0,
+      pasajero: m.mascota == null
+          ? null
+          : () {
+              // La mascota va en el puesto de atrás.
+              final id = m.mascota!;
+              _c.save();
+              _c.translate(-56, id == 'tsunami' ? -34 : -40);
+              _c.scale(.62);
+              _estampaMascota(id, 1, 0, 0, m.petAccion);
+              _c.restore();
+            },
       piloto: () {
         final a = atuendo, gorro = a.cabeza;
         a.cabeza = 'piloto'; // Con el casco no se ve el sombrero.
@@ -431,17 +442,9 @@ extension PintorVuelo on Pintor {
         a.cabeza = gorro;
       },
     );
-    if (m.escudo) {
-      final f = m.escudoT < .6 && (_t * 12).floor().isEven ? .4 : 1.0;
-      final b = Rect.fromCenter(center: const Offset(-10, -42), width: 230 + sin(_t * 6) * 4, height: 120);
-      const k = Color(0xff58c8ff);
-      _mancha(b.inflate(30), k.withValues(alpha: .3 * f));
-      _c.drawOval(b, Paint()..shader = Gradient.radial(b.center, b.width / 2, [k.withValues(alpha: .04), k.withValues(alpha: .1 * f), k.withValues(alpha: .5 * f)], const [0, .65, 1]));
-      _c.drawOval(b, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..color = const Color(0xffe8f8ff).withValues(alpha: .9 * f));
-    }
+    // Burbujas redondas que cubren toda la avioneta.
+    if (m.escudo) _burbuja(const Offset(-10, -42), 122, const Color(0xff58c8ff), _parpadeo(m.escudoT));
+    if (m.burbuja > 0) _burbuja(const Offset(-10, -42), 130, const Color(0xff4cff7a), _parpadeo(m.burbuja));
     _c.restore();
   }
 

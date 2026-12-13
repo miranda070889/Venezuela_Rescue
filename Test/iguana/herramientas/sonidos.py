@@ -193,3 +193,8 @@ pieza('jefe_sirena', .122, sube([Am, Fa, Dm, E, Am, Gd, E, Am] * 2, 1), [(i, m +
 # Cañonazo grande: estampido seco, trueno grave y eco.
 guarda('canonazo', junta((0, 1.6 * ruido(.12, 16)), (0, 1.5 * np.convolve(ruido(1.1, 4.5), np.hanning(18), 'same')), (0, 1.3 * seno(105, 30, 1.0, 3.6)),
        (.05, .7 * seno(62, 34, .9, 3)), (.22, .45 * np.convolve(ruido(.8, 5), np.hanning(60), 'same'))), .95)
+
+# ---------------- La música alegre de los mundos y la del menú (reemplaza a las de arriba).
+import runpy
+runpy.run_path(str(Path(__file__).with_name('musica.py')), run_name='__main__')
+runpy.run_path(str(Path(__file__).with_name('sonidos_lago.py')), run_name='__main__')

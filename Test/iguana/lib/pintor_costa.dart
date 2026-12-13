@@ -12,7 +12,7 @@ extension PintorCosta on Pintor {
     _c.drawCircle(Offset(sx, 110), 44, Paint()..color = const Color(0xfffffbe0));
     for (var n = 0; n < 7; n++) {
       final x = (n * 350 - camX * .05 + _t * 8) % (_w + 700) - 350, y = 70.0 + n * 83 % 170;
-      for (var q = 0; q < 6; q++) {
+      for (var q = 0; q < 6; q += ligero ? 2 : 1) {
         _mancha(Rect.fromCenter(center: Offset(x + q * 42, y + sin(q * 2.3 + n) * 16), width: 170, height: 84), const Color(0xa0ffffff), mezcla: BlendMode.srcOver);
       }
     }
@@ -43,7 +43,7 @@ extension PintorCosta on Pintor {
       Paint()..shader = Gradient.linear(r.topCenter, r.bottomCenter, [const Color(0xff1c74c4).withValues(alpha: f), const Color(0xff20a4d0).withValues(alpha: f), const Color(0xff58dcd4).withValues(alpha: f)], const [0, .5, 1]),
     );
     // Brillos y olas con espuma.
-    for (var k = 0; k < 60; k++) {
+    for (var k = 0; k < (ligero ? 24 : 60); k++) {
       final d = (k * 37 % 100) / 100, yy = y + 5 + d * 190, x = (k * 173.0 - camX * (.06 + d * .25) + _t * (4 + 10 * d)) % (_w + 120) - 60;
       _c.drawLine(Offset(x, yy), Offset(x + 10 + 26 * d, yy), Paint()
         ..strokeWidth = 1 + 1.6 * d
@@ -248,7 +248,12 @@ extension PintorCosta on Pintor {
     } else if (i.estado == 'pica') {
       _c.rotate(atan2(i.vy, i.vx.abs() + 1) * .8);
     }
-    dibujarZamuro(Pincel(_c, 1), t: i.t + i.x0 % 3, pica: i.estado == 'pica', ladrillo: i.alta && i.reloj < 1.3, muerto: !i.viva, golpe: i.golpe);
+    // 12 cuadros de aleteo por pose, preparados una sola vez.
+    final pica = i.estado == 'pica', ladrillo = i.alta && i.reloj < 1.3, muerto = !i.viva;
+    const ciclo = 2 * pi / 7, b = Rect.fromLTRB(-92, -62, 82, 64);
+    final q = pica || muerto ? 0 : ((i.t + i.x0 % 3) % ciclo / ciclo * 12).floor() % 12;
+    _pegar(_sprite('zamuro/$q/$pica/$ladrillo/$muerto', b, 1.2, (c) => dibujarZamuro(Pincel(c, 1), t: q / 12 * ciclo, pica: pica, ladrillo: ladrillo, muerto: muerto)), b);
+    if (i.golpe > 0) _brillo(0, 0, 70, const Color(0xaafff6d0));
     _c.restore();
   }
 

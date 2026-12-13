@@ -71,7 +71,8 @@ extension VueloMundo on Mundo {
     }
     // El botón de saltar suelta el agua (solo encima de un incendio).
     aguaEspera -= dt;
-    if (e.salto && aguaEspera <= 0) _soltarAgua();
+    if ((e.salto || e.saltoPulsado) && aguaEspera <= 0) _soltarAgua();
+    e.saltoPulsado = false;
 
     // Obstáculos: chocar quita un corazón y empuja hacia afuera.
     for (final o in nivel.obstaculos) {

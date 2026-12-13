@@ -587,6 +587,8 @@ void jugarSolo(Mundo m, double t) {
   }
   final cerca = m.iguanas.any((i) => i.viva && i.tipo != Tipo.jefe && i.x > m.x && i.x - m.x < 300 && i.y > -100);
   e.der = !cerca || !m.suelo || m.huecoEn(m.x) != null;
+  // En el aire, como lo haría una persona: frena si va a caer dentro de un hueco.
+  if (!m.suelo && m.vy > 0 && m.y > -160 && m.huecoEn(m.x) == null && m.huecoEn(m.x + 70) != null) e.der = false;
   _saltar(m, 1);
 }
 

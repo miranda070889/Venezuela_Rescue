@@ -1,11 +1,13 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'arte_base.dart';
 import 'arte_personajes.dart';
 import 'main.dart';
 import 'mundo.dart';
+import 'paisaje.dart';
 import 'pantalla_perfil.dart';
 import 'pintor.dart' show reloj;
 
@@ -94,7 +96,11 @@ class Estrellas extends StatelessWidget {
             ),
         ],
       ),
-      if (nota != null) Text(nota!, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: crema)),
+      if (nota != null)
+        Text(
+          nota!,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: crema),
+        ),
     ],
   );
 }
@@ -126,60 +132,270 @@ class Acumulado extends StatelessWidget {
   );
 }
 
-/// Pantalla principal: el logo y las dos puertas, mundos y tienda.
-class PantallaMenu extends StatelessWidget {
+/// Colores de los botones 3D: cara clara, cara oscura y canto.
+typedef Tinta = (Color, Color, Color);
+const tintaNaranja = (Color(0xffffd54a), Color(0xffff8a00), Color(0xffb84a00));
+const tintaVerde = (Color(0xff9cff6a), Color(0xff1fbf4c), Color(0xff0a7a2c));
+const tintaAzul = (Color(0xff7ad8ff), Color(0xff2a8cff), Color(0xff1048b0));
+const tintaTurquesa = (Color(0xff8ffff0), Color(0xff12b8b0), Color(0xff0a6e74));
+const tintaGris = (Color(0xff9aa6b2), Color(0xff5e6a78), Color(0xff38424e));
+
+/// Botón grueso y redondeado, con canto, brillo y volumen: se hunde al tocarlo, late suave y
+/// cada tanto le pasa un destello. Sin [texto] es un botón redondo solo con el ícono.
+class Boton3D extends StatefulWidget {
+  const Boton3D({super.key, required this.icono, this.texto = '', required this.alPulsar, this.tinta = tintaNaranja, this.ancho, this.alto = 62, this.fase = 0, this.tamTexto = 24, this.tooltip});
+  final IconData icono;
+  final String texto;
+  final VoidCallback? alPulsar;
+  final Tinta tinta;
+  final double? ancho;
+  final double alto, fase, tamTexto;
+  final String? tooltip;
+
+  @override
+  State<Boton3D> createState() => _Boton3DState();
+}
+
+class _Boton3DState extends State<Boton3D> with SingleTickerProviderStateMixin {
+  late final _latido = AnimationController(vsync: this, duration: const Duration(milliseconds: 2800))..repeat();
+  bool _abajo = false;
+
+  @override
+  void dispose() {
+    _latido.dispose();
+    super.dispose();
+  }
+
+  void _hundir(bool v) {
+    if (widget.alPulsar == null || v == _abajo) return;
+    setState(() => _abajo = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activo = widget.alPulsar != null;
+    final (claro, medio, canto) = activo ? widget.tinta : tintaGris;
+    final h = widget.alto, prof = h * .11, redondo = widget.texto.isEmpty;
+    final radio = BorderRadius.circular(h / 2);
+    final cara = Container(
+      height: h,
+      width: redondo ? h : null,
+      decoration: BoxDecoration(
+        borderRadius: radio,
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [claro, medio], stops: const [.05, .9]),
+        border: Border.all(color: Colors.white.withValues(alpha: .75), width: 2.4),
+      ),
+      child: Stack(
+        children: [
+          // Brillo de arriba: le da el volumen.
+          Positioned(
+            left: h * .22,
+            right: h * .22,
+            top: h * .08,
+            height: h * .3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(h),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: .75), Colors.white.withValues(alpha: .05)]),
+              ),
+            ),
+          ),
+          // Destello que cruza de vez en cuando.
+          if (activo)
+            Positioned.fill(
+              child: ClipRRect(
+                borderRadius: radio,
+                child: AnimatedBuilder(
+                  animation: _latido,
+                  builder: (_, _) {
+                    final u = ((_latido.value + widget.fase) % 1) * 3.2 - 1.1;
+                    if (u < -1 || u > 1) return const SizedBox();
+                    return Align(
+                      alignment: Alignment(u, 0),
+                      child: Transform.rotate(
+                        angle: .4,
+                        child: Container(
+                          width: h * .45,
+                          height: h * 2,
+                          decoration: BoxDecoration(gradient: LinearGradient(colors: [Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: .55), Colors.white.withValues(alpha: 0)])),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: redondo ? 0 : h * .28),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      widget.icono,
+                      size: h * .5,
+                      color: Colors.white,
+                      shadows: [Shadow(color: canto, offset: const Offset(0, 2.5), blurRadius: 1)],
+                    ),
+                    if (!redondo) ...[
+                      SizedBox(width: h * .16),
+                      Text(
+                        widget.texto,
+                        style: TextStyle(
+                          fontSize: widget.tamTexto,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                          letterSpacing: .5,
+                          shadows: [
+                            Shadow(color: canto, offset: const Offset(0, 2.5), blurRadius: 1),
+                            Shadow(color: canto.withValues(alpha: .6), blurRadius: 6),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final boton = SizedBox(
+      width: redondo ? h : widget.ancho,
+      height: h + prof,
+      child: Stack(
+        children: [
+          // Canto (la parte de abajo que da el grosor) y su sombra.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: h,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: canto,
+                borderRadius: radio,
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .35), blurRadius: 10, offset: const Offset(0, 5))],
+              ),
+            ),
+          ),
+          AnimatedPositioned(duration: const Duration(milliseconds: 70), left: 0, right: 0, top: _abajo ? prof * .8 : 0, height: h, child: cara),
+        ],
+      ),
+    );
+    final latiendo = AnimatedBuilder(
+      animation: _latido,
+      builder: (_, hijo) {
+        final u = (_latido.value + widget.fase) % 1;
+        return Transform.scale(scale: _abajo || !activo ? .97 : 1 + .03 * sin(u * 2 * pi), child: hijo);
+      },
+      child: boton,
+    );
+    final tocable = Semantics(
+      button: true,
+      enabled: activo,
+      label: widget.texto.isEmpty ? widget.tooltip : widget.texto,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _hundir(true),
+        onTapCancel: () => _hundir(false),
+        onTapUp: (_) => _hundir(false),
+        onTap: activo
+            ? () {
+                HapticFeedback.lightImpact();
+                widget.alPulsar!();
+              }
+            : null,
+        child: latiendo,
+      ),
+    );
+    return widget.tooltip == null ? tocable : Tooltip(message: widget.tooltip!, child: tocable);
+  }
+}
+
+/// ¿Alguna otra pantalla tapa a esta? Entonces su paisaje se queda quieto (no gasta batería).
+bool _tapada(JuegoIguanas j, String yo) {
+  const orden = ['menu', 'mundos', 'tienda', 'perfil'];
+  final i = orden.indexOf(yo);
+  return orden.skip(i + 1).any(j.overlays.isActive) || j.jugando;
+}
+
+/// Pantalla principal: el paisaje vivo, el logo y las puertas: misiones y tienda.
+class PantallaMenu extends StatefulWidget {
   const PantallaMenu(this.j, {super.key});
   final JuegoIguanas j;
 
-  Widget _boton(IconData i, String t, VoidCallback f) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
-    child: SizedBox(
-      width: 250,
-      height: 60,
-      child: FilledButton.icon(
-        style: estiloDorado.copyWith(textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 24, fontWeight: FontWeight.w900))),
-        onPressed: f,
-        icon: Icon(i, size: 28),
-        label: Text(t),
-      ),
-    ),
-  );
+  @override
+  State<PantallaMenu> createState() => _PantallaMenuState();
+}
+
+class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderStateMixin {
+  late final _flota = AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
+  JuegoIguanas get j => widget.j;
+
+  @override
+  void dispose() {
+    _flota.dispose();
+    super.dispose();
+  }
 
   void _ayudar(BuildContext context) => showDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
       title: const Text('Cómo jugar'),
-      content: SingleChildScrollView(child: Text('$ayuda\n\nEn la inundación (Misión 3):\n$ayudaInundacion\n\nEn la avioneta (Misión 5):\n$ayudaVuelo\n\nBajo el agua (Misión 6):\n$ayudaMar', style: const TextStyle(height: 1.5))),
+      content: SingleChildScrollView(
+        child: Text('$ayuda\n\nEn la inundación (Misión 3):\n$ayudaInundacion\n\nEn la avioneta (Misión 5):\n$ayudaVuelo\n\nBajo el agua (Misión 6):\n$ayudaMar', style: const TextStyle(height: 1.5)),
+      ),
       actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Listo'))],
     ),
   );
 
   @override
-  Widget build(BuildContext context) => Material(
-    type: MaterialType.transparency,
-    child: LayoutBuilder(
-      builder: (_, t) {
-        final ancho = t.maxWidth > t.maxHeight * 1.15;
-        return DecoratedBox(
-          // Mismo fondo de la imagen del logo, centrado detrás de él.
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: ancho ? const Alignment(-.4, 0) : const Alignment(0, -.4),
-              radius: 1,
-              colors: const [Color(0xff1d3140), Color(0xff1b2e3a), Color(0xff15242c), Color(0xff0e1e25)],
-              stops: const [0, .45, .64, 1],
-            ),
-          ),
-          child: SafeArea(child: _contenido(context, ancho)),
-        );
-      },
-    ),
-  );
+  Widget build(BuildContext context) {
+    final quieto = _tapada(j, 'menu');
+    if (quieto && _flota.isAnimating) _flota.stop();
+    if (!quieto && !_flota.isAnimating) _flota.repeat();
+    return Material(
+      type: MaterialType.transparency,
+      child: LayoutBuilder(
+        builder: (_, t) {
+          final ancho = t.maxWidth > t.maxHeight * 1.15;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Paisaje(animar: !quieto),
+              SafeArea(child: _contenido(context, ancho)),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   Widget _contenido(BuildContext context, bool ancho) {
-    final logo = Padding(
-      padding: const EdgeInsets.all(4),
-      child: Image.asset('assets/menu/logo.webp', fit: BoxFit.contain, filterQuality: FilterQuality.medium, semanticLabel: 'Venezuela Rescue'),
+    // El logo flota suave sobre el paisaje, con un halo de luz detrás.
+    final logo = AnimatedBuilder(
+      animation: _flota,
+      builder: (_, hijo) {
+        final u = _flota.value * 2 * pi;
+        return Transform.translate(
+          offset: Offset(0, sin(u) * 6),
+          child: Transform.rotate(angle: sin(u + 1) * .012, child: hijo),
+        );
+      },
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(colors: [Color(0x88ffffff), Color(0x33fff0c0), Color(0x00ffffff)], stops: [0, .55, 1]),
+          ),
+          child: Image.asset('assets/menu/logo_solo.webp', fit: BoxFit.contain, filterQuality: FilterQuality.medium, semanticLabel: 'Venezuela Rescue'),
+        ),
+      ),
     );
     final botones = FittedBox(
       fit: BoxFit.scaleDown,
@@ -190,23 +406,18 @@ class PantallaMenu extends StatelessWidget {
           const SizedBox(height: 10),
           Acumulado(j, creditos: true),
           const SizedBox(height: 14),
-          _boton(Icons.public, 'Misiones', () => j.abrir('mundos')),
-          _boton(Icons.storefront, 'Tienda', () => j.abrir('tienda')),
+          Boton3D(icono: Icons.public, texto: 'Misiones', ancho: 270, alto: 66, tamTexto: 27, alPulsar: () => j.abrir('mundos')),
+          const SizedBox(height: 12),
+          Boton3D(icono: Icons.storefront, texto: 'Tienda', ancho: 270, alto: 66, tamTexto: 27, tinta: tintaVerde, fase: .33, alPulsar: () => j.abrir('tienda')),
+          const SizedBox(height: 12),
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextButton.icon(
-                onPressed: () => _ayudar(context),
-                icon: const Icon(Icons.help_outline),
-                label: const Text('Cómo jugar'),
-                style: TextButton.styleFrom(foregroundColor: crema),
-              ),
+              Boton3D(icono: Icons.help_outline, texto: 'Cómo jugar', ancho: 196, alto: 50, tamTexto: 19, tinta: tintaAzul, fase: .66, alPulsar: () => _ayudar(context)),
+              const SizedBox(width: 12),
               StatefulBuilder(
-                builder: (_, pinta) => IconButton(
-                  tooltip: 'Música',
-                  onPressed: () => pinta(j.alternarMusica),
-                  icon: Icon(j.sonido.sinMusica ? Icons.music_off : Icons.music_note, color: crema),
-                ),
+                builder: (_, pinta) =>
+                    Boton3D(icono: j.sonido.sinMusica ? Icons.music_off : Icons.music_note, tooltip: 'Música', alto: 50, tinta: tintaTurquesa, fase: .5, alPulsar: () => pinta(j.alternarMusica)),
               ),
             ],
           ),
@@ -214,23 +425,40 @@ class PantallaMenu extends StatelessWidget {
       ),
     );
     return ancho
-        ? Row(
-            children: [
-              Expanded(flex: 6, child: Center(child: logo)),
-              Expanded(
-                flex: 4,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Center(child: botones),
-                ),
-              ),
-            ],
+        ? LayoutBuilder(
+            builder: (_, t) {
+              final alto = t.maxHeight * .46;
+              return Stack(
+                children: [
+                  // Logo más chico, arriba en el cielo: deja ver la cueva, el tepuy y los botes.
+                  Positioned(
+                    top: t.maxHeight * .01,
+                    left: t.maxWidth * .31 - alto * .52,
+                    width: alto * 1.04,
+                    height: alto,
+                    child: logo,
+                  ),
+                  Row(
+                    children: [
+                      const Spacer(flex: 6),
+                      Expanded(
+                        flex: 4,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Center(child: botones),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
           )
         : Column(
             children: [
-              Expanded(flex: 6, child: Center(child: logo)),
+              Expanded(flex: 4, child: Center(child: logo)),
               Expanded(
-                flex: 4,
+                flex: 5,
                 child: Padding(padding: const EdgeInsets.all(12), child: botones),
               ),
             ],
@@ -249,10 +477,22 @@ class Encabezado extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
     child: Row(
       children: [
-        IconButton(tooltip: 'Volver', onPressed: () => j.cerrar(pantalla), icon: const Icon(Icons.arrow_back)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 2, 4, 2),
+          child: Boton3D(icono: Icons.arrow_back, tooltip: 'Volver', alto: 42, tinta: tintaAzul, alPulsar: () => j.cerrar(pantalla)),
+        ),
+        const SizedBox(width: 6),
         Text(
           titulo,
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: crema),
+          style: const TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w900,
+            color: Color(0xffffe36a),
+            shadows: [
+              Shadow(color: Color(0xffb84a00), offset: Offset(0, 3)),
+              Shadow(color: Color(0x99000000), blurRadius: 10),
+            ],
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -287,12 +527,12 @@ class _PantallaMundosState extends State<PantallaMundos> {
       child: Container(
         clipBehavior: Clip.antiAlias,
         foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: sel ? dorado : Colors.white24, width: sel ? 3.5 : 1.2),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: sel ? const Color(0xffffd23a) : Colors.white70, width: sel ? 4 : 2),
         ),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: sel ? const [BoxShadow(color: Color(0x88ffc030), blurRadius: 14)] : null,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: sel ? const [BoxShadow(color: Color(0xccffb020), blurRadius: 18, spreadRadius: 1)] : const [BoxShadow(color: Color(0x66001a40), blurRadius: 8, offset: Offset(0, 4))],
         ),
         child: Stack(
           fit: StackFit.expand,
@@ -302,26 +542,19 @@ class _PantallaMundosState extends State<PantallaMundos> {
             if (!abierto)
               const Align(
                 alignment: Alignment(0, -.3),
-                child: FractionallySizedBox(heightFactor: .32, child: FittedBox(child: Icon(Icons.lock, color: Colors.white))),
+                child: FractionallySizedBox(
+                  heightFactor: .32,
+                  child: FittedBox(child: Icon(Icons.lock, color: Colors.white)),
+                ),
               ),
-            if (p.superados.contains(n.numero))
-              const Positioned(
-                top: 4,
-                right: 4,
-                child: Icon(Icons.check_circle, color: Color(0xff7ad860), size: 22),
-              ),
+            if (p.superados.contains(n.numero)) const Positioned(top: 4, right: 4, child: Icon(Icons.check_circle, color: Color(0xff7ad860), size: 22)),
             Align(
               alignment: Alignment.bottomCenter,
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(6, 14, 6, 5),
                 decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x00000000), Color(0xb0000000), Color(0xe0000000)],
-                    stops: [0, .35, 1],
-                  ),
+                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xb0000000), Color(0xe0000000)], stops: [0, .35, 1]),
                 ),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -349,9 +582,10 @@ class _PantallaMundosState extends State<PantallaMundos> {
     final p = widget.j.progreso, abierto = p.abierto(n.numero), record = p.records[n.numero];
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0x99060d12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0x55ffe08a)),
+        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xd8123a78), Color(0xe00a1c40)]),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white70, width: 2),
+        boxShadow: const [BoxShadow(color: Color(0x66001a40), blurRadius: 12, offset: Offset(0, 5))],
       ),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(
@@ -380,29 +614,19 @@ class _PantallaMundosState extends State<PantallaMundos> {
               ],
             )
           else
-            Text(
-              abierto ? 'Aún sin estrellas' : 'Bloqueada',
-              style: const TextStyle(fontSize: 13, color: Colors.white60),
-            ),
+            Text(abierto ? 'Aún sin estrellas' : 'Bloqueada', style: const TextStyle(fontSize: 13, color: Colors.white60)),
           const SizedBox(height: 6),
           Expanded(
-            child: SingleChildScrollView(
-              child: Text(n.mision, style: const TextStyle(fontSize: 13.5, height: 1.3)),
-            ),
+            child: SingleChildScrollView(child: Text(n.mision, style: const TextStyle(fontSize: 13.5, height: 1.3))),
           ),
           const SizedBox(height: 8),
-          FilledButton.icon(
-            style: estiloDorado.copyWith(
-              padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
-              minimumSize: const WidgetStatePropertyAll(Size(0, 42)),
-              textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-            ),
-            onPressed: abierto ? () => widget.j.empezar(n) : null,
-            icon: Icon(abierto ? Icons.play_arrow : Icons.lock),
-            label: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(abierto ? 'Aceptar misión' : 'Completa la Misión ${n.numero - 1}'),
-            ),
+          Boton3D(
+            icono: abierto ? Icons.play_arrow : Icons.lock,
+            texto: abierto ? 'Aceptar misión' : 'Completa la Misión ${n.numero - 1}',
+            alto: 46,
+            tamTexto: 17,
+            tinta: tintaVerde,
+            alPulsar: abierto ? () => widget.j.empezar(n) : null,
           ),
         ],
       ),
@@ -414,61 +638,64 @@ class _PantallaMundosState extends State<PantallaMundos> {
     final j = widget.j;
     return Material(
       type: MaterialType.transparency,
-      child: DecoratedBox(
-        decoration: fondoLogo,
-        child: SafeArea(
-          child: ListenableBuilder(
-            listenable: j.progreso,
-            builder: (_, _) => Column(
-              children: [
-                Encabezado(j, 'Misiones', 'mundos'),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (_, c) {
-                      const margen = 12.0, sep = 10.0;
-                      final acostado = c.maxWidth > c.maxHeight;
-                      // El panel de la descripción es angosto: la cuadrícula se lleva casi todo.
-                      final panel = acostado ? (c.maxWidth * .27).clamp(210.0, 330.0) : 0.0;
-                      final cols = acostado || c.maxWidth >= 560 ? 4 : 2;
-                      final grilla = GridView.builder(
-                        padding: EdgeInsets.fromLTRB(margen, 2, acostado ? sep : margen, margen),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          childAspectRatio: 1.6, // Igual que las imágenes de las misiones.
-                          crossAxisSpacing: sep,
-                          mainAxisSpacing: sep,
-                        ),
-                        itemCount: niveles.length,
-                        itemBuilder: (_, i) => _tarjeta(niveles[i]),
-                      );
-                      if (acostado) {
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Paisaje(animar: !_tapada(j, 'mundos'), velo: .22),
+          SafeArea(
+            child: ListenableBuilder(
+              listenable: j.progreso,
+              builder: (_, _) => Column(
+                children: [
+                  Encabezado(j, 'Misiones', 'mundos'),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (_, c) {
+                        const margen = 12.0, sep = 10.0;
+                        final acostado = c.maxWidth > c.maxHeight;
+                        // El panel de la descripción es angosto: la cuadrícula se lleva casi todo.
+                        final panel = acostado ? (c.maxWidth * .27).clamp(210.0, 330.0) : 0.0;
+                        final cols = acostado || c.maxWidth >= 560 ? 4 : 2;
+                        final grilla = GridView.builder(
+                          padding: EdgeInsets.fromLTRB(margen, 2, acostado ? sep : margen, margen),
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: cols,
+                            childAspectRatio: 1.6, // Igual que las imágenes de las misiones.
+                            crossAxisSpacing: sep,
+                            mainAxisSpacing: sep,
+                          ),
+                          itemCount: niveles.length,
+                          itemBuilder: (_, i) => _tarjeta(niveles[i]),
+                        );
+                        if (acostado) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: grilla),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(0, 2, margen, margen),
+                                child: SizedBox(width: panel, child: _detalle(_sel)),
+                              ),
+                            ],
+                          );
+                        }
+                        return Column(
                           children: [
                             Expanded(child: grilla),
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(0, 2, margen, margen),
-                              child: SizedBox(width: panel, child: _detalle(_sel)),
+                              padding: const EdgeInsets.fromLTRB(margen, 0, margen, margen),
+                              child: SizedBox(height: min(260, c.maxHeight * .36), child: _detalle(_sel)),
                             ),
                           ],
                         );
-                      }
-                      return Column(
-                        children: [
-                          Expanded(child: grilla),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(margen, 0, margen, margen),
-                            child: SizedBox(height: min(260, c.maxHeight * .36), child: _detalle(_sel)),
-                          ),
-                        ],
-                      );
-                    },
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

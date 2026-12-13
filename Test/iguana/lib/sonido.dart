@@ -14,12 +14,16 @@ class Sonido {
     'sismo': .9, 'derrumbe': .9, 'timbre': .8, 'raton': .45, 'graznido': .4, //
     'soltar': .5, 'vapor': .45, 'apagado': .8, 'tornado': .6, 'llamarada': .55, 'aguila': .6,
     'canon': .7, 'canonazo': .95, 'mecha': .35, 'zambullida': .6, 'corrientazo': .5, 'libre': .8, 'canto': .5, 'grito': .55, 'burbujas': .35,
+    'trueno': .85, 'retumbo': .45,
   };
   /// Reproductores de cada efecto, en modo de baja latencia (SoundPool en Android).
   /// Los de MediaPlayer se acumulaban y, al terminar en mal estado, cerraban el juego.
   final _efectosCargados = <String, List<AudioPlayer>>{};
   final _turno = <String, int>{};
   final _ultimo = <String, int>{};
+
+  /// Reproductores que todavía no terminan de atender la orden anterior.
+  final _ocupados = <AudioPlayer>{};
   final _reloj = Stopwatch()..start();
   String? _pista;
   static const _volMusica = .18;
@@ -58,6 +62,8 @@ class Sonido {
               await p.setPlayerMode(PlayerMode.lowLatency);
               await p.setReleaseMode(ReleaseMode.stop);
               await p.setSource(AssetSource('audio/$n.wav'));
+              // El volumen de cada efecto no cambia: se pone una sola vez.
+              await p.setVolume(_efectos[n]!);
               return p;
             }(),
         ];
@@ -65,31 +71,81 @@ class Sonido {
     }
   }
 
+  /// Cuántos efectos pueden estar esperando al sistema de sonido a la vez. Si el equipo va
+  /// cargado, los de más se saltan: así nunca se forma una cola que siga sonando tarde.
+  static const _maxEnCurso = 6;
+
+  /// Cambia al salir de una misión: lo que estaba por sonar de la misión anterior ya no suena.
+  int _tanda = 0;
+
   void efecto(String n) {
     final l = _efectosCargados[n];
-    if (_silencio || l == null || l.isEmpty) return;
+    if (_silencio || l == null || l.isEmpty || _ocupados.length >= _maxEnCurso) return;
     final t = _reloj.elapsedMilliseconds;
     if (t - (_ultimo[n] ?? -999) < 70) return;
     _ultimo[n] = t;
     // Se turnan: así un sonido puede sonar encima del anterior.
     final k = _turno[n] = ((_turno[n] ?? -1) + 1) % l.length;
     final p = l[k];
+    // Si el anterior de este reproductor no ha respondido, se salta este sonido en vez de
+    // hacer cola: las órdenes acumuladas dejaban el audio trabado.
+    if (!_ocupados.add(p)) return;
+    final tanda = _tanda;
     unawaited(_seguro(() async {
-      await p.stop();
-      await p.setVolume(_efectos[n]!);
-      await p.resume();
+      try {
+        await p.stop();
+        if (tanda == _tanda && !_silencio) await p.resume();
+      } finally {
+        _ocupados.remove(p);
+      }
     }));
   }
+
+  /// Al salir de una misión: los efectos que todavía no arrancan ya no suenan.
+  void callarEfectos() => _tanda++;
+
+  // La música se maneja con una sola fila de órdenes: se anota lo que se quiere (pista y
+  // pausa) y un solo ciclo lo va aplicando, siempre con lo último que se pidió. Antes, poner
+  // y quitar la música casi al mismo tiempo se mezclaban a medias y la música quedaba muda.
+  String? _sonando;
+  bool _pausada = false, _enPausa = false, _ajustando = false;
 
   void musica(String? pista) {
     if (pista == _pista) return;
     _pista = pista;
-    unawaited(_seguro(() async {
-      pista == null ? await FlameAudio.bgm.stop() : await FlameAudio.bgm.play('$pista.wav', volume: _vol);
-    }));
+    _pausada = false;
+    _ajustar();
   }
 
-  void pausa(bool v) => unawaited(_seguro(() async => v ? FlameAudio.bgm.pause() : FlameAudio.bgm.resume()));
+  void pausa(bool v) {
+    _pausada = v;
+    _ajustar();
+  }
+
+  Future<void> _ajustar() async {
+    if (_ajustando) return; // El ciclo que ya corre verá lo nuevo.
+    _ajustando = true;
+    try {
+      // Con un tope de vueltas, por si el equipo no puede reproducir nada.
+      for (var vuelta = 0; vuelta < 8; vuelta++) {
+        final pista = _pista, pausada = _pausada && pista != null;
+        if (pista == _sonando && pausada == _enPausa) break;
+        await _seguro(() async {
+          if (pista != _sonando) {
+            pista == null ? await FlameAudio.bgm.stop() : await FlameAudio.bgm.play('$pista.wav', volume: _vol);
+            _enPausa = false;
+          }
+          if (pista != null && pausada != _enPausa) {
+            pausada ? await FlameAudio.bgm.pause() : await FlameAudio.bgm.resume();
+          }
+        });
+        _sonando = pista;
+        _enPausa = pausada;
+      }
+    } finally {
+      _ajustando = false;
+    }
+  }
 
   void _aplicar() => unawaited(_seguro(() => FlameAudio.bgm.audioPlayer.setVolume(_vol)));
 

@@ -972,7 +972,8 @@ void dibujarLlamas(Canvas c, double w, double h, double t, double f, {int semill
 
 /// Avioneta roja de bomberos con el rayo en la cola: ruedas en (0,0), mira a la derecha. Mide unos 175 x 95.
 /// [piloto] dibuja la cabeza del jugador en la cabina (ya recortada).
-void dibujarAvion(Pincel p, {required double t, double fogonazo = 0, double golpe = 0, void Function()? piloto}) {
+/// [pasajero] dibuja a la mascota en el puesto de atrás.
+void dibujarAvion(Pincel p, {required double t, double fogonazo = 0, double golpe = 0, void Function()? piloto, void Function()? pasajero}) {
   final c = p.c;
   const rojo = 0xe0302c, oscuro = 0x9a1418, amarillo = 0xffc828;
   // Ala de atrás: asoma por encima del cuerpo.
@@ -1023,6 +1024,23 @@ void dibujarAvion(Pincel p, {required double t, double fogonazo = 0, double golp
   final cola = Path()..addPolygon(const [Offset(-90, -48), Offset(-106, -94), Offset(-86, -96), Offset(-64, -52)], true);
   c.drawPath(cola, Paint()..shader = Gradient.linear(const Offset(-106, -96), const Offset(-70, -50), [p.tono(0xff6a5a), p.tono(rojo), p.tono(oscuro)], const [0, .5, 1]));
   p.poli(const [Offset(-86, -90), Offset(-96, -72), Offset(-89, -72), Offset(-95, -56), Offset(-79, -78), Offset(-86, -78), Offset(-79, -90)], amarillo);
+  // El puesto de atrás, para la mascota.
+  if (pasajero != null) {
+    c.save();
+    c.clipRect(const Rect.fromLTRB(-96, -170, -36, -53));
+    pasajero();
+    c.restore();
+    c.drawPath(
+      Path()
+        ..moveTo(-76, -52)
+        ..quadraticBezierTo(-58, -57, -42, -56),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..strokeCap = StrokeCap.round
+        ..color = p.tono(0x5a1a14),
+    );
+  }
   // La cabina: el piloto asoma por encima del borde.
   if (piloto != null) {
     c.save();

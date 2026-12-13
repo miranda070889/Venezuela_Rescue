@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'mascotas.dart';
 import 'niveles.dart';
 import 'poderes.dart';
 
@@ -8,6 +9,7 @@ export 'poderes.dart';
 
 part 'mundo_vuelo.dart';
 part 'mundo_mar.dart';
+part 'mundo_lago.dart';
 
 /// Reglas del juego, sin nada gráfico. Suelo en y = 0; hacia arriba es negativo.
 const vidaJefe = 60, vidaFuria = 28;
@@ -65,11 +67,14 @@ const duraNublado = 25.0, duraSol = 25.0, duraCambio = 4.0;
 /// Mundo del sismo: cada cuánto tiembla, lo que tarda en abrirse la grieta y el ancho del hoyo que queda.
 const sismoCada = 15.0, sismoAviso = 2.0, sismoAncho = 150.0;
 
+/// Caminando (corriendo) y agachado.
+const veloCamina = 410.0, veloAgachado = 215.0;
+
 /// La bicicleta: velocidad máxima, hacia atrás y agachado.
-const veloBici = 450.0, veloAtras = 300.0, veloBiciBajo = 270.0;
+const veloBici = 530.0, veloAtras = 340.0, veloBiciBajo = 315.0;
 
 /// La avioneta (mundo 5): velocidad de crucero, la más rápida, hacia atrás y la de subir o bajar.
-const veloCrucero = 310.0, veloAvion = 560.0, veloReversa = 280.0, veloSube = 380.0;
+const veloCrucero = 365.0, veloAvion = 650.0, veloReversa = 310.0, veloSube = 440.0;
 
 /// Alturas entre las que vuela (la de las ruedas), y su alto y medio largo para los choques.
 const techoVuelo = -470.0, pisoVuelo = -46.0, altoAvion = 58.0, largoAvion = 74.0;
@@ -85,7 +90,7 @@ const escalaSelva = 1.3, bajaSerpiente = 185.0;
 
 /// Margarita (mundo 6), bajo el agua: velocidad al nadar, de subir y bajar, alto del buzo nadando
 /// y hasta dónde se puede subir (la superficie) o bajar (el fondo).
-const veloNado = 300.0, veloBucea = 260.0, altoNado = 56.0, techoMar = -540.0, pisoMar = -24.0;
+const veloNado = 360.0, veloBucea = 310.0, altoNado = 56.0, techoMar = -540.0, pisoMar = -24.0;
 
 /// Cañones: segundos entre disparos, aviso de la mecha, velocidad de la bala y hasta dónde ven.
 const cadaCanon = 3.2, mechaCanon = .8, veloBala = 560.0, alcanceCanon = 1050.0;
@@ -93,17 +98,55 @@ const cadaCanon = 3.2, mechaCanon = .8, veloBala = 560.0, alcanceCanon = 1050.0;
 /// Tamaño de los cañones respecto a su dibujo: son piezas grandes, de castillo.
 const escCanon = 1.6;
 
+/// El lago (mundo 7), en moto de agua: velocidad normal, con turbo y hacia atrás.
+const veloMoto = 430.0, veloTurbo = 700.0, veloAtrasMoto = 240.0, veloAbsorbe = 125.0;
+
+/// Salto con el botón, salto en una rampa y lo que tira el agua hacia abajo.
+const saltoMoto = 860.0, saltoRampa = 1350.0, gravedadMoto = 2000.0;
+
+/// Alto del niño sobre la moto y medio largo de la moto, para los choques.
+const altoMoto = 128.0, largoMoto = 70.0;
+
+/// Rampa flotante: largo y alto de la subida.
+const largoRampa = 170.0, altoRampa = 46.0;
+
+/// Mancha de petróleo: ancho y segundos encima para limpiarla toda.
+const anchoMancha = 620.0, limpiaMancha = 2.0;
+
+/// Relámpago del Catatumbo: segundos de aviso y lo que dura la descarga.
+const avisoRayo = 1.15, duraRayo = .3;
+
+/// Hondura a la que nadan los tiburones, y la del jefe cuando se hunde.
+const hondoJefe = 300.0;
+
+/// Lo que dura un tiburón asomado; y la velocidad fija de la moto en el vuelo de una rampa.
+const duraAsoma = 1.0, veloVueloRampa = 600.0;
+
 class Entrada {
-  bool izq = false, der = false, salto = false, luz = false;
+  bool izq = false, der = false, luz = false;
+
+  /// El botón de salto. Al pulsarlo queda anotado en [saltoPulsado] hasta que el juego lo
+  /// atiende: así un toque muy corto (o un cuadro lento) no se pierde.
+  bool get salto => _salto;
+  bool _salto = false;
+  bool saltoPulsado = false;
+  set salto(bool v) {
+    if (v && !_salto) saltoPulsado = true;
+    _salto = v;
+  }
+
   bool arriba = false, abajo = false, escudo = false;
+
+  /// El botón de salto se deslizó hacia arriba: ese salto llega hasta lo más alto.
+  bool saltoLargo = false;
 
   /// Dirección exacta de la linterna (dedo o ratón); null = la deciden las flechas.
   double? angulo;
 }
 
-enum Tipo { piso, cable, arbol, planea, jefe, sardina, serpiente, mono, murcielago, zamuro, raton, medusa }
+enum Tipo { piso, cable, arbol, planea, jefe, sardina, serpiente, mono, murcielago, zamuro, raton, medusa, tiburon }
 
-enum TipoProy { luz, chispa, piedra, rodante, roca, lanzada, onda, gota, ola, sonido, ladrillo, agua, llama, tornado, bala, nota }
+enum TipoProy { luz, chispa, piedra, rodante, roca, lanzada, onda, gota, ola, sonido, ladrillo, agua, llama, tornado, bala, nota, barril, rayo, aceite }
 
 class Poste {
   Poste(this.x);
@@ -200,6 +243,7 @@ class Iguana {
     Tipo.zamuro => 96,
     Tipo.raton => 62,
     Tipo.medusa => 70,
+    Tipo.tiburon => 170,
     _ => 120,
   };
   double get alto => switch (tipo) {
@@ -211,6 +255,7 @@ class Iguana {
     Tipo.zamuro => 44,
     Tipo.raton => 32,
     Tipo.medusa => 96,
+    Tipo.tiburon => 76,
     _ => 62,
   };
 }
@@ -228,6 +273,9 @@ class Proyectil {
   /// Devuelta con el escudo: ahora golpea a las iguanas.
   bool mia = false;
   double x, y, vx, vy, t = 0;
+
+  /// Segundos desde que cayó el relámpago (después del aviso).
+  double vivo = 0;
   bool muerto = false;
   double get radio => switch (tipo) {
     TipoProy.luz => 16,
@@ -246,6 +294,9 @@ class Proyectil {
     TipoProy.tornado => 44,
     TipoProy.bala => 30,
     TipoProy.nota => 16,
+    TipoProy.barril => 30,
+    TipoProy.rayo => 56,
+    TipoProy.aceite => 18,
   };
 }
 
@@ -260,10 +311,12 @@ class Particula {
 class Mundo {
   /// [mejoras]: lo comprado con los bombillos. [mangosPrevios]: los acumulados antes de entrar
   /// (solo se muestran: no cuentan para ganar vidas).
-  Mundo({this.mejoras = const {}, this.nivel = nivel1, Poder? poder, this.mangosPrevios = 0}) : poder = poder ?? poderes.first {
+  Mundo({this.mejoras = const {}, this.nivel = nivel1, Poder? poder, this.mangosPrevios = 0, this.mascota}) : poder = poder ?? poderes.first {
     corazones = maxCorazones;
     x = puntoX = sueloX = nivel.inicio.$1;
     y = puntoY = nivel.inicio.$2;
+    petX = x - 80;
+    petY = y;
     if (inundado) agua = aguaMin;
     if (vuelo) {
       // Empieza rodando por la pista; si cae antes del primer incendio, aparece ya en el aire.
@@ -280,6 +333,20 @@ class Mundo {
   final Set<String> mejoras;
   final Poder poder;
   final int mangosPrevios;
+
+  /// La mascota que acompaña ('michu' o 'tsunami'); null = va solo. Nadie la puede herir.
+  final String? mascota;
+  double petX = 0, petY = 0, petFase = 0, petVelo = 0;
+  int petDir = 1;
+
+  /// De 1 a 0 mientras hace su gracia (zarpazo o ladrido), y segundos para repetirla.
+  double petAccion = 0, petEspera = 2;
+
+  /// Tsunami está listo para cubrir el próximo golpe.
+  bool get guardia => mascota == 'tsunami' && petEspera <= 0;
+
+  /// Segundos que le quedan a la burbuja verde de Tsunami (mientras dure, nada te hace daño).
+  double burbuja = 0;
   double get maxCorazones => mejoras.contains('corazon') ? 4 : 3;
   double get _duraEscudo => duraEscudo + (mejoras.contains('escudo') ? 1 : 0);
   final rnd = Random(4);
@@ -392,6 +459,22 @@ class Mundo {
   double zambullida = -1;
   late final canones = [for (final c in nivel.canones) Canion(c)];
 
+  // El lago (mundo 7).
+  bool get lago => nivel.lago;
+
+  /// Los obstáculos del lago: los del nivel y las bases de los cañones.
+  late final obstaculosLago = [...nivel.obstaculos];
+
+  /// Segundos para el próximo relámpago del Catatumbo.
+  double rayoT = 2;
+
+  /// Relámpagos de fondo del Catatumbo: cuántos van, segundos desde el último y cada cuánto.
+  int rayoFondo = 0;
+  double rayoFondoT = 0, rayoFondoCada = .95;
+
+  /// La moto va volando de una rampa.
+  bool vueloRampa = false;
+
   // La cueva (mundo 1).
   bool get cueva => nivel.cueva;
 
@@ -492,12 +575,13 @@ class Mundo {
 
   /// Sonidos pendientes: el juego los reproduce y vacía la lista.
   final sonidos = <String>[];
-  double get alto => vuelo ? altoAvion : buceo || nada ? altoNado : agachado ? altoAgachado : altoDePie;
+  double get alto => vuelo ? altoAvion : lago ? altoMoto : buceo || nada ? altoNado : agachado ? altoAgachado : altoDePie;
   double invul = 0, recarga = 0, tiempo = 0, fase = 0, apunta = 0;
   double muerto = -1, temblor = 0, fogonazo = 0;
   double _coyote = 0, _buffer = 0, _bloqT = 0;
   final _avisado = <String>{};
-  bool _saltoAntes = false;
+  bool _saltoAntes = false, _cortar = false;
+  double _saltoT = 9;
   double puntoX = 200, puntoY = 0, sueloX = 200;
   String aviso = '';
   double avisoT = 0;
@@ -543,7 +627,7 @@ class Mundo {
     var k = 0;
     if (vuelo) _mangosVuelo();
     if (margarita) _crearMar();
-    for (var mx = 350.0; mx < inicioJefe - 150 && !vuelo; mx += 150 + rnd.nextDouble() * 210) {
+    for (var mx = 350.0; mx < inicioJefe - 150 && !vuelo && !lago; mx += 150 + rnd.nextDouble() * 210) {
       if (cueva && mx > nivel.boca! - 880 && mx < nivel.dentro + 120) continue; // Entre el bosque y la cueva no hay nada.
       if (margarita && mx > nivel.orilla! - 250) break; // Bajo el agua van aparte.
       // Nunca encima de un cañón.
@@ -644,6 +728,7 @@ class Mundo {
         ..largoJefe = 250
         ..y = -260;
     }
+    if (lago) _crearLago();
   }
 
   /// Altura de la guaya (cuelga entre poste y poste).
@@ -697,6 +782,7 @@ class Mundo {
       _paso(dt);
       queda -= dt;
     }
+    entrada.saltoPulsado = false;
   }
 
   void _paso(double dt) {
@@ -722,9 +808,9 @@ class Mundo {
     if (sismo) _sismo(dt);
     if (dentro) dentroT += dt;
     if (buceo) buceoT += dt;
-    if (margarita && !buceo) _canones(dt);
+    if ((margarita && !buceo) || lago) _canones(dt);
     for (final p in postes) {
-      if ((vuelo || margarita) && p.listo) p.apagado += dt;
+      if ((vuelo || margarita || lago) && p.listo) p.apagado += dt;
     }
     for (final g in guacharos) {
       if (g.corneta.listo) g.sueno = min(1, g.sueno + dt * .6);
@@ -753,6 +839,8 @@ class Mundo {
       _despegar(dt);
     } else if (vuelo) {
       _volar(dt);
+    } else if (lago) {
+      _moto(dt);
     } else if (zambullida >= 0) {
       _zambullir(dt);
     } else if (buceo) {
@@ -766,7 +854,50 @@ class Mundo {
     iguanas.addAll(_nuevas);
     _nuevas.clear();
     iguanas.removeWhere((i) => i.tipo != Tipo.jefe && i.caida > 1.6);
+    if (mascota != null) _mascota(dt);
     _proyectiles(dt);
+  }
+
+  /// La mascota sigue al jugador a un paso de distancia: corre, salta, nada o vuela con él.
+  /// No choca con nada ni nadie la toca: solo acompaña y ayuda.
+  void _mascota(double dt) {
+    final tx = vuelo || lago ? x - dir * 46 : x - dir * (sismo ? 118 : 82), ty = y;
+    if ((tx - petX).abs() > 700 || (ty - petY).abs() > 700 || vuelo || lago) {
+      // Entró a la cueva, revivió lejos o va sentada en la avioneta o en la moto.
+      petX = tx;
+      petY = ty;
+      petVelo = 0;
+    } else {
+      final antes = petX;
+      petX += (tx - petX) * min(1, dt * 6);
+      petY += (ty - petY) * min(1, dt * 10);
+      petVelo = (petX - antes) / dt;
+      petFase += petVelo.abs() * dt * .012;
+    }
+    if (petAccion <= 0) petDir = petVelo.abs() > 40 ? (petVelo > 0 ? 1 : -1) : dir;
+    petAccion = max(0, petAccion - dt * 2.2);
+    petEspera = max(0, petEspera - dt);
+    burbuja = max(0, burbuja - dt);
+    if (mascota != 'michu' || petEspera > 0 || muerto >= 0 || gano || entrando >= 0 || despegue >= 0) return;
+    // Michu: zarpazo al enemigo más cercano que tenga a la vista.
+    Iguana? cerca;
+    var mejor = vistaMichu;
+    for (final i in iguanas) {
+      if (!i.viva || (i.tipo == Tipo.jefe && !enJefe)) continue;
+      final d = (i.x - petX).abs() + (i.y - i.alto * .5 - (petY - 30)).abs() * .8;
+      if (d < mejor) {
+        mejor = d;
+        cerca = i;
+      }
+    }
+    if (cerca == null) return;
+    final ox = petX, oy = petY - (vuelo ? 62 : lago ? 70 : 34);
+    final a = atan2(cerca.y - cerca.alto * .5 - oy, cerca.x - ox);
+    proyectiles.add(Proyectil(TipoProy.luz, ox + cos(a) * 24, oy + sin(a) * 24, cos(a) * zarpazo.velocidad, sin(a) * zarpazo.velocidad, poder: zarpazo));
+    petDir = cerca.x >= petX ? 1 : -1;
+    petAccion = 1;
+    petEspera = cadaZarpazo;
+    sonar('lanza');
   }
 
   /// ¿Hay una barrera colgante justo encima?
@@ -798,6 +929,15 @@ class Mundo {
 
   /// 0 = no cubre, 1 = bloqueado, 2 = devuelto (activado justo a tiempo).
   int _bloquea() {
+    if (burbuja > 0) {
+      // La burbuja de Tsunami: lo que la toca se deshace.
+      if (_bloqT <= 0) {
+        _bloqT = .4;
+        sonar('bloqueo');
+        _chispas(x, y - 60, 12, 0xff7dffa0, 260);
+      }
+      return 1;
+    }
     if (!escudo) return 0;
     if (_bloqT <= 0) {
       _bloqT = .4;
@@ -833,13 +973,13 @@ class Mundo {
     agache += ((agachado ? 1 : 0) - agache) * min(1, dt * 18);
     // Con el agua por las rodillas se camina más lento.
     final vado = inundado && y + agua > 14 || y > 12 ? .72 : 1.0;
-    final meta = quiere * (agachado ? 180.0 : 345.0) * vado;
+    final meta = quiere * (agachado ? veloAgachado : veloCamina) * vado;
     if (nada) {
       vx += (quiere * veloNado * .9 - vx).clamp(-900 * dt, 900 * dt);
     } else if (sismo) {
       // La bicicleta toma velocidad y frena poco a poco.
       final tope = quiere * (agachado ? veloBiciBajo : quiere < 0 ? veloAtras : veloBici);
-      final ac = (quiere == 0 ? 800 : quiere * vx < 0 ? 1600 : 720) * (suelo ? 1 : .8) * dt;
+      final ac = (quiere == 0 ? 850 : quiere * vx < 0 ? 1700 : 860) * (suelo ? 1 : .8) * dt;
       vx += (tope - vx).clamp(-ac, ac);
     } else {
       final ac = (suelo ? 3600 : 2800) * dt;
@@ -847,11 +987,15 @@ class Mundo {
     }
     fase += vx.abs() * dt * .031;
 
-    _coyote = suelo ? .13 : _coyote - dt;
-    _buffer = e.salto && !_saltoAntes ? .17 : _buffer - dt;
+    // El toque queda anotado aunque haya sido más corto que un cuadro.
+    final pulso = e.saltoPulsado || (e.salto && !_saltoAntes);
+    e.saltoPulsado = false;
+    _coyote = suelo ? .15 : _coyote - dt;
+    _buffer = pulso ? .2 : _buffer - dt;
+    _saltoT += dt;
     if (nada) {
       _buffer = _coyote = 0;
-      if (e.salto && !_saltoAntes) {
+      if (pulso) {
         if (y + agua < flote + 30) {
           // En la superficie: salta fuera del agua.
           vy = -900;
@@ -871,13 +1015,21 @@ class Mundo {
         vy = 80;
       } else {
         vy = -960;
+        _saltoT = 0;
+        _cortar = false;
         sonar('salto');
         _chispas(x, y, 5, 0x66cfc4b0, 90);
       }
       _buffer = _coyote = 0;
     }
-    // Soltar el botón corta el salto.
-    if (!nada && !e.salto && _saltoAntes && vy < -400) vy = -400;
+    // Soltar el botón corta el salto, pero nunca antes de un salto mínimo decente:
+    // con un toque rápido en la pantalla el salto quedaba enano.
+    if (!e.salto && _saltoAntes && !e.saltoLargo) _cortar = true;
+    if (nada || vy >= 0 || e.saltoLargo) _cortar = false;
+    if (_cortar && _saltoT >= .17) {
+      _cortar = false;
+      if (vy < -540) vy = -540;
+    }
     _saltoAntes = e.salto;
 
     // Flota un poquito arriba y cae más rápido: da más control.
@@ -1073,8 +1225,8 @@ class Mundo {
   void _cumplir(Poste p) {
     p.listo = true;
     puntoX = p.x;
-    puntoY = vuelo ? -260 : margarita ? yPoste(p) + 40 : yPoste(p);
-    sonar(cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita ? 'libre' : 'poste');
+    puntoY = vuelo ? -260 : margarita ? yPoste(p) + 40 : lago ? 0 : yPoste(p);
+    sonar(cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita || lago ? 'libre' : 'poste');
     if (inundado) {
       _drena += aguaBaja;
       sonar('desague');
@@ -1084,7 +1236,7 @@ class Mundo {
     final todos = listos == postes.length;
     bombillos += todos ? 5 : 1; // El último trae 4 de premio.
     temblor = .15;
-    _chispas(p.x, cueva ? yPoste(p) - 90 : sismo ? -150 : vuelo ? -200 : margarita ? yPoste(p) : -330, 40, cueva ? 0xff8fb8ff : sismo ? 0xffff80b8 : vuelo ? 0xffa8e4ff : margarita ? 0xffc8f4ff : 0xffffe08a, 420);
+    _chispas(p.x, cueva ? yPoste(p) - 90 : sismo ? -150 : vuelo ? -200 : margarita ? yPoste(p) : lago ? -40 : -330, 40, cueva ? 0xff8fb8ff : sismo ? 0xffff80b8 : vuelo ? 0xffa8e4ff : margarita ? 0xffc8f4ff : lago ? 0xff7fe0ff : 0xffffe08a, 420);
     _avisar(todos ? nivel.avisoTodos : nivel.avisoObjetivo);
   }
 
@@ -1094,7 +1246,7 @@ class Mundo {
     sonar(const ['luz', 'fuego', 'chorro', 'tierra'][poder.elemento.index]);
     final ux = dir * cos(ang), uy = sin(ang), v = poder.velocidad;
     // En la avioneta sale del cañón del ala.
-    final mano = vuelo ? y - 24 : buceo || nada ? y - 30 : y - (agachado ? 44 : 72), largo = vuelo ? 40.0 : buceo || nada ? 66.0 : 46.0;
+    final mano = vuelo ? y - 24 : lago ? y - 80 : buceo || nada ? y - 30 : y - (agachado ? 44 : 72), largo = vuelo ? 40.0 : lago ? 60.0 : buceo || nada ? 66.0 : 46.0;
     for (var k = 0; k < poder.lineas; k++) {
       final lado = (k - (poder.lineas - 1) / 2) * (vuelo ? 30 : 44);
       proyectiles.add(Proyectil(TipoProy.luz, x + ux * largo - uy * lado, mano + uy * largo + ux * lado, ux * v, uy * v, poder: poder));
@@ -1115,6 +1267,17 @@ class Mundo {
 
   void _danar([double cuanto = 1]) {
     if (invul > 0 || muerto >= 0 || gano || entrando >= 0 || _bloquea() > 0) return;
+    if (guardia) {
+      // Tsunami se atraviesa y ladra: este golpe no entra y te envuelve en su burbuja verde.
+      // Cuando la burbuja se apaga, descansa antes de poder cubrirte otra vez.
+      burbuja = duraBurbuja;
+      petEspera = duraBurbuja + cadaGuardia;
+      petAccion = 1;
+      sonar('bloqueo');
+      _chispas(x, y - 60, 16, 0xffffe050, 300);
+      _avisar('¡Tsunami te protegió!');
+      return;
+    }
     sonar('dano');
     corazones -= cueva ? .5 : cuanto;
     invul = 1.4;
@@ -1134,6 +1297,7 @@ class Mundo {
     muerto = 0;
     _rafaga = 0;
     escudoT = 0;
+    burbuja = 0;
     agachado = false;
     sonar('muerte');
     vy = buceo ? -160 : -720;
@@ -1159,6 +1323,12 @@ class Mundo {
     corazones = maxCorazones;
     invul = 2;
     escudoEspera = 0;
+    if (lago) {
+      y = 0;
+      suelo = true;
+      vx = veloMoto * .5;
+      rayoT = 3;
+    }
     grietas.clear();
     derrumbes.clear();
     sismoT = min(sismoT, sismoCada - 6); // Un respiro antes del próximo.
@@ -1168,7 +1338,7 @@ class Mundo {
     if (enJefe && j != null) {
       j
         ..x = finArena - 350
-        ..y = cueva ? -150 : vuelo ? -300 : margarita ? -260 : 0
+        ..y = cueva ? -150 : vuelo ? -300 : margarita ? -260 : lago ? hondoJefe : 0
         ..vx = 0
         ..vy = 0
         ..estado = 'espera'
@@ -1189,6 +1359,9 @@ class Mundo {
         // El águila se calma y se va volando.
         i.y -= 110 * dt;
         i.x += 70 * dt;
+      } else if (lago) {
+        // Barrilón se hunde despacio y el lago queda en paz.
+        i.y += 70 * dt;
       } else if (margarita) {
         // La sirena se calma y se va nadando hacia la superficie.
         i.y = max(techoMar - 200, i.y - 90 * dt);
@@ -1247,10 +1420,14 @@ class Mundo {
         buceo ? _sardinaMar(i, dt, dx, activo) : _sardina(i, dt, dx, activo);
       case Tipo.medusa:
         _medusa(i, dt, dx, activo);
+      case Tipo.tiburon:
+        _tiburon(i, dt, dx, activo);
       case Tipo.jefe:
         if (enJefe) {
           vuelo
               ? _aguila(i, dt, dx, activo)
+              : lago
+              ? _tiburonJefe(i, dt, dx, activo)
               : margarita
               ? _sirena(i, dt, dx, activo)
               : inundado
@@ -1283,7 +1460,10 @@ class Mundo {
     if (i.tipo == Tipo.jefe && sismo && i.estado == 'mareada') return;
     // Ni el águila aturdida.
     if (i.tipo == Tipo.jefe && vuelo && i.estado == 'mareada') return;
-    if ((i.x - x).abs() < i.largo * .40 + (vuelo ? largoAvion * .75 : buceo || nada ? 44 : 12) && y > i.y - i.alto && y - alto < i.y) {
+    // Barrilón muerde cuando sale de golpe (eso se revisa en su ataque); el tiburón, cuando se asoma.
+    if (i.tipo == Tipo.jefe && lago) return;
+    if (i.tipo == Tipo.tiburon && i.estado != 'asoma') return;
+    if ((i.x - x).abs() < i.largo * .40 + (vuelo ? largoAvion * .75 : lago ? largoMoto * .6 : buceo || nada ? 44 : 12) && y > i.y - i.alto && y - alto < i.y) {
       if (i.tipo == Tipo.medusa) _corrientazo();
       _danar(buceo && i.tipo == Tipo.sardina ? .5 : i.tipo == Tipo.sardina ? maxCorazones / 2 : i.tipo == Tipo.raton ? .5 : 1);
     }
@@ -2116,6 +2296,10 @@ class Mundo {
       p.t += dt;
       if (p.espera > 0) {
         p.espera -= dt;
+        if (p.espera <= 0 && p.tipo == TipoProy.rayo) {
+          sonar('trueno');
+          temblor = max(temblor, .3);
+        }
         continue;
       }
       if (p.tipo == TipoProy.piedra) p.vy += 1100 * dt;
@@ -2124,6 +2308,16 @@ class Mundo {
       if (p.tipo == TipoProy.sonido && enRio) p.muerto = true;
       if (p.tipo == TipoProy.ola) p.y = -agua;
       if (p.tipo == TipoProy.agua) p.vy += gravedadAgua * dt;
+      if (p.tipo == TipoProy.barril) p.vy += 900 * dt;
+      if (p.tipo == TipoProy.aceite) p.vy += 500 * dt;
+      if (p.tipo == TipoProy.rayo && (p.vivo += dt) > duraRayo) p.muerto = true;
+      if ((p.tipo == TipoProy.barril || p.tipo == TipoProy.aceite) && p.y > 0) {
+        // Cae al agua: salpica crudo.
+        p.muerto = true;
+        _chispas(p.x, -4, p.tipo == TipoProy.barril ? 16 : 8, 0xff1c1612, 240);
+        if (p.tipo == TipoProy.barril) sonar('agua');
+        continue;
+      }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       if (p.tipo == TipoProy.agua) {
@@ -2137,12 +2331,13 @@ class Mundo {
         // Se apaga donde termina su alcance.
         if (p.poder != null) _chispas(p.x, p.y, 7, const [0xffffd850, 0xffff8030, 0xff70c8ff, 0xffb08858][p.poder!.elemento.index], 130);
       }
-      if (p.tipo == TipoProy.luz && margarita) {
-        // Un disparo revienta la bala del cañón o la nota del canto.
-        final b = proyectiles.where((q) => (q.tipo == TipoProy.bala || q.tipo == TipoProy.nota) && !q.mia && !q.muerto && (q.x - p.x).abs() < q.radio + 18 && (q.y - p.y).abs() < q.radio + 18).firstOrNull;
+      if (p.tipo == TipoProy.luz && (margarita || lago)) {
+        // Un disparo revienta la bala del cañón, la nota del canto, el barril o el petróleo.
+        const rompibles = [TipoProy.bala, TipoProy.nota, TipoProy.barril, TipoProy.aceite];
+        final b = proyectiles.where((q) => rompibles.contains(q.tipo) && q.espera <= 0 && !q.mia && !q.muerto && (q.x - p.x).abs() < q.radio + 18 && (q.y - p.y).abs() < q.radio + 18).firstOrNull;
         if (b != null) {
           p.muerto = b.muerto = true;
-          _chispas(b.x, b.y, 14, b.tipo == TipoProy.nota ? 0xffffb0e0 : 0xff8a8a8a, 260);
+          _chispas(b.x, b.y, 14, b.tipo == TipoProy.nota ? 0xffffb0e0 : b.tipo == TipoProy.bala ? 0xff8a8a8a : 0xff2a2018, 260);
           sonar('golpe');
           continue;
         }
@@ -2174,13 +2369,18 @@ class Mundo {
       final rasante = p.tipo == TipoProy.rodante || p.tipo == TipoProy.lanzada || p.tipo == TipoProy.onda || p.tipo == TipoProy.ola || p.tipo == TipoProy.tornado;
       if (rasante && (p.x < inicioJefe - 120 || p.x > finArena + 120)) p.muerto = true;
       // La ola es alta: alcanza a quien no la salte.
-      final toca = p.tipo == TipoProy.ola
+      final toca = p.tipo == TipoProy.rayo
+          // El relámpago es una columna: alcanza a toda altura.
+          ? (p.x - x).abs() < p.radio + largoMoto * .4
+          : p.tipo == TipoProy.ola
           // Nadando, se puede pasar la ola por debajo, bien hondo.
           ? (p.x - x).abs() < 34 && y > -agua - 92 && !(nada && y + agua > 96)
           : p.tipo == TipoProy.tornado
           ? (p.x - x).abs() < 34 + largoAvion * .7 && (p.y - (y - altoAvion / 2)).abs() < 80 + altoAvion / 2
           : vuelo
           ? (p.x - x).abs() < p.radio + largoAvion * .8 && p.y > y - alto - p.radio && p.y < y + p.radio * .5
+          : lago
+          ? (p.x - x).abs() < p.radio + largoMoto * .7 && p.y > y - alto - p.radio && p.y < y + p.radio * .5
           : buceo && p.tipo == TipoProy.sonido
           // El grito de la sirena es una onda alta: hay que apartarse bien hacia arriba o hacia abajo.
           ? (p.x - x).abs() < 50 && (p.y - (y - altoNado / 2)).abs() < 50 + altoNado / 2
@@ -2204,7 +2404,7 @@ class Mundo {
       // Una piedra quita media vida (dos matan); lo demás, un corazón.
       const piedras = [TipoProy.piedra, TipoProy.roca, TipoProy.rodante];
       // En la avioneta: la piedra de los monos quita un corazón y cada bola de fuego medio.
-      _danar(vuelo ? (p.tipo == TipoProy.llama ? .5 : 1) : p.tipo == TipoProy.nota ? .5 : piedras.contains(p.tipo) ? maxCorazones / 2 : 1);
+      _danar(vuelo ? (p.tipo == TipoProy.llama ? .5 : 1) : p.tipo == TipoProy.nota || p.tipo == TipoProy.aceite || p.tipo == TipoProy.rayo ? .5 : piedras.contains(p.tipo) ? maxCorazones / 2 : 1);
     }
     proyectiles.removeWhere((p) => p.muerto);
   }
@@ -2217,7 +2417,7 @@ class Mundo {
     _chispas(i.x, i.y - i.alto * .6, 8, 0xfffff3b0);
     if (i.vida > 0) return;
     i.caida = 0;
-    sonar(i.tipo == Tipo.jefe ? 'victoria' : i.tipo == Tipo.murcielago ? 'chillido' : i.tipo == Tipo.raton ? 'raton' : i.tipo == Tipo.zamuro ? 'graznido' : i.tipo == Tipo.medusa ? 'chispa' : i.tipo == Tipo.sardina && buceo ? 'burbujas' : 'iguana');
+    sonar(i.tipo == Tipo.jefe ? 'victoria' : i.tipo == Tipo.murcielago ? 'chillido' : i.tipo == Tipo.raton ? 'raton' : i.tipo == Tipo.zamuro ? 'graznido' : i.tipo == Tipo.medusa ? 'chispa' : i.tipo == Tipo.tiburon ? 'zambullida' : i.tipo == Tipo.sardina && buceo ? 'burbujas' : 'iguana');
     if (i.tipo == Tipo.jefe) {
       gano = true;
       temblor = 1;

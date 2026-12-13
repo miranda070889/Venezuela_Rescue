@@ -132,7 +132,9 @@ extension MarMundo on Mundo {
     final metaY = sube != 0 ? sube * veloBucea : 40.0;
     vx += (quiere * veloNado - vx).clamp(-900 * dt, 900 * dt);
     vy += (metaY - vy).clamp(-900 * dt, 900 * dt);
-    if (e.salto && !_saltoAntes) {
+    final pulso = e.saltoPulsado || (e.salto && !_saltoAntes);
+    e.saltoPulsado = false;
+    if (pulso) {
       vy = min(vy, -330);
       sonar('burbujas');
       _chispas(x - dir * 20, y - 10, 4, 0xaae0f8ff, 80);
@@ -308,7 +310,7 @@ extension MarMundo on Mundo {
           if (dx.abs() < 600) sonar('corrientazo');
           _chispas(i.x, i.y - 48, 22, 0xffb8f0ff, 380);
           // La descarga alcanza alrededor.
-          final cy = i.y - 48, d = sqrt(dx * dx + pow(y - altoNado / 2 - cy, 2));
+          final cy = i.y - 48, d = sqrt(dx * dx + pow(y - alto / 2 - cy, 2));
           if (activo && d < 150) {
             _corrientazo();
             _danar(1);

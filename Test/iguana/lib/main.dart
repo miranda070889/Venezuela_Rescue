@@ -25,6 +25,13 @@ Future<void> main() async {
   runApp(const Aplicacion());
 }
 
+/// Medidor de rendimiento en pantalla (cuadros por segundo, el peor cuadro y la memoria de
+/// sprites). Se activa al compilar:  flutter run --profile --dart-define=MEDIR=true
+const medir = bool.fromEnvironment('MEDIR');
+
+/// Música del menú, las misiones y la tienda.
+const musicaMenu = 'menu';
+
 class JuegoIguanas extends FlameGame with KeyboardEvents {
   Mundo mundo = Mundo();
   Nivel nivel = nivel1;
@@ -48,6 +55,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     await progreso.cargar();
     sonido.ponerMusica(progreso.musica);
     unawaited(sonido.cargar());
+    // Aventura en la selva mientras se escoge qué hacer.
+    sonido.musica(musicaMenu);
     overlays.add('menu');
     // La primera vez: crear el personaje (chamo o chama, y su nombre).
     if (!progreso.conPerfil) overlays.add('perfil');
@@ -60,6 +69,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       nivel: nivel,
       poder: poderDe(progreso.puesto[Ranura.poder]),
       mangosPrevios: progreso.mangos,
+      mascota: progreso.mascota.isEmpty ? null : progreso.mascota,
     );
     pintor.atuendo = vestir(progreso.puesto, nina: progreso.nina);
     unawaited(pintor.prepararNivel(nivel));
@@ -68,7 +78,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     _fin = false;
     jugando = true;
     foco.requestFocus();
-    sonido.musica(null);
+    sonido.callarEfectos();
     sonido.musica(nivel.musica);
     overlays
       ..clear()
@@ -92,7 +102,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
 
   void irAlMenu() {
     jugando = false;
-    sonido.musica(null);
+    sonido.callarEfectos();
+    sonido.musica(musicaMenu);
     overlays
       ..clear()
       ..add('menu');
@@ -138,6 +149,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       ..fuerza(pista == 'bulla' ? mundo.bulla : 1);
     if (!_fin && (mundo.perdio || (mundo.gano && mundo.ganoT > 4))) {
       _fin = true;
+      sonido.callarEfectos();
       sonido.musica(null);
       jugando = false;
       overlays
@@ -154,6 +166,35 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     super.render(canvas);
     if (_enMenus) return; // Los menús tapan todo.
     pintor.pintar(canvas, Size(size.x, size.y), mundo, jugando ? _dt : 1 / 60);
+    if (medir) _medidor(canvas);
+  }
+
+  // Medidor: se reinicia cada segundo.
+  final _relojMedidor = Stopwatch()..start();
+  int _cuadrosMedidor = 0, _creadosAntes = 0;
+  double _peor = 0, _ultimoMs = 0;
+  String _textoMedidor = '';
+
+  void _medidor(Canvas c) {
+    _cuadrosMedidor++;
+    final ms = _relojMedidor.elapsedMicroseconds / 1000;
+    _peor = max(_peor, ms - _ultimoMs);
+    _ultimoMs = ms;
+    if (ms >= 1000) {
+      _textoMedidor = '${(_cuadrosMedidor * 1000 / ms).toStringAsFixed(0)} fps · peor ${_peor.toStringAsFixed(0)} ms · '
+          'sprites ${pintor.sprites} (${(pintor.memoriaSprites / (1 << 20)).toStringAsFixed(0)} MB, +${pintor.creados - _creadosAntes}) · '
+          'lugares ${(pintor.memoria / (1 << 20)).toStringAsFixed(0)} MB · part ${mundo.particulas.length}';
+      _creadosAntes = pintor.creados;
+      _cuadrosMedidor = 0;
+      _peor = _ultimoMs = 0;
+      _relojMedidor.reset();
+    }
+    final tp = TextPainter(
+      text: TextSpan(text: _textoMedidor, style: const TextStyle(color: Color(0xff7dff7d), fontSize: 13, backgroundColor: Color(0xaa000000))),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(c, Offset(8, size.y - 22));
+    tp.dispose();
   }
 
   // Ratón (computadora): izquierdo dispara hacia el puntero, derecho es el escudo.
@@ -230,7 +271,7 @@ class _AplicacionState extends State<Aplicacion> {
             'pausa': (_, j) => StatefulBuilder(
               builder: (_, pinta) => _Cartel(
                 titulo: 'Pausa',
-                texto: j.mundo.vuelo ? ayudaVuelo : j.mundo.buceo ? ayudaMar : j.mundo.inundado ? '$ayuda\n$ayudaInundacion' : ayuda,
+                texto: j.mundo.vuelo ? ayudaVuelo : j.mundo.lago ? ayudaLago : j.mundo.buceo ? ayudaMar : j.mundo.inundado ? '$ayuda\n$ayudaInundacion' : ayuda,
                 boton: 'Seguir',
                 accion: j.pausar,
                 extra: Wrap(
@@ -284,6 +325,16 @@ String get ayudaVuelo => _esMovil
 const ayudaInundacion = 'El agua no te hace daño: con poca caminas por la calle y con mucha nadas y disparas dentro de ella. '
     'En la superficie, salta para salir. Solo pierdes si la ciudad se inunda por completo.';
 
+/// Cómo se juega el Mundo 7, en moto de agua por el lago.
+String get ayudaLago => _esMovil
+    ? 'La moto avanza sola. Palanca: → turbo, ← frenar o retroceder, ↑ apuntar arriba.\n'
+          'Flecha: saltar. Las rampas te hacen volar sobre las murallas.   Poder: dispara.   Escudo: un toque te cubre 3 segundos.\n'
+          'Pasa por encima de cada mancha de petróleo: la moto la absorbe. Debajo de casas, plataformas y del arco no saltes. '
+          'En el Catatumbo apártate del aro brillante: ahí cae el rayo.'
+    : 'Turbo: →     Frenar o retroceder: ←     Saltar: espacio     Disparar: X     Escudo: C\n'
+          'Pasa por encima de cada mancha de petróleo: la moto la absorbe. Usa las rampas para saltar las murallas.\n'
+          'Debajo de casas, plataformas y del arco no saltes. En el Catatumbo apártate del aro brillante: ahí cae el rayo.';
+
 String get ayudaMar => _esMovil
     ? 'Palanca izquierda: nadar hacia cualquier lado.   Flecha: una brazada fuerte hacia arriba.\n'
           'Poder: dispara.   Escudo: un toque te cubre 3 segundos.\n'
@@ -323,7 +374,7 @@ class _Fin extends StatelessWidget {
           if (m.gano)
             TextButton(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.vuelo ? '✈️🔥' : n.margarita ? '🐠🧜‍♀️' : n.cueva ? '🦇' : n.sismo ? '🚲' : '🦎'}⚡'));
+                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.vuelo ? '✈️🔥' : n.lago ? '🌊🦈' : n.margarita ? '🐠🧜‍♀️' : n.cueva ? '🦇' : n.sismo ? '🚲' : '🦎'}⚡'));
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reto copiado: pégalo en WhatsApp')));
               },
               child: const Text('Copiar reto para WhatsApp'),
@@ -404,24 +455,6 @@ class _Controles extends StatelessWidget {
   const _Controles(this.j);
   final JuegoIguanas j;
 
-  Widget _b(IconData i, void Function(bool) f, double r, Color k) => Listener(
-    behavior: HitTestBehavior.opaque,
-    onPointerDown: (_) {
-      HapticFeedback.lightImpact();
-      f(true);
-    },
-    onPointerUp: (_) => f(false),
-    onPointerCancel: (_) => f(false),
-    child: Padding(
-      padding: const EdgeInsets.all(7), // el borde también responde al dedo
-      child: _Circulo(
-        r: r,
-        color: k,
-        child: Icon(i, size: r, color: Colors.white),
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -429,9 +462,13 @@ class _Controles extends StatelessWidget {
         children: [
           if (_esMovil) ...[
             Positioned(left: 0, bottom: 0, top: 90, width: MediaQuery.sizeOf(context).width * .42, child: _Palanca(j)),
-            Positioned(right: 6, bottom: 4, child: _b(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, (v) => j.mundo.entrada.salto = v, 48, const Color(0x553fa860))),
+            Positioned(
+              right: 6,
+              bottom: 4,
+              child: _BotonSalto(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, j),
+            ),
             Positioned(right: 124, bottom: 4, child: _Rayo(j)),
-            Positioned(right: 18, bottom: 124, child: _BotonEscudo(j)),
+            Positioned(right: 18, bottom: 124, child: BotonEscudo(j.escudo, () => j.mundo.entrada.escudo = true)),
           ],
           Align(
             alignment: Alignment.topCenter,
@@ -454,38 +491,103 @@ class _Controles extends StatelessWidget {
   }
 }
 
-/// Un toque activa el escudo; el aro muestra cuánto falta para volver a usarlo.
-class _BotonEscudo extends StatelessWidget {
-  const _BotonEscudo(this.j);
+/// Botón de saltar (o soltar agua en la avioneta): verde, con volumen, se hunde al tocarlo.
+/// Se puede tocar o deslizar hacia arriba: deslizarlo siempre da el salto más alto.
+class _BotonSalto extends StatefulWidget {
+  const _BotonSalto(this.icono, this.j);
+  final IconData icono;
   final JuegoIguanas j;
+  @override
+  State<_BotonSalto> createState() => _BotonSaltoState();
+}
+
+class _BotonSaltoState extends State<_BotonSalto> {
+  int? _dedo;
+  Offset _ini = Offset.zero;
+  double _sube = 0;
+
+  void _soltar(PointerEvent e) {
+    if (e.pointer != _dedo) return;
+    widget.j.mundo.entrada.salto = false;
+    if (mounted) {
+      setState(() {
+        _dedo = null;
+        _sube = 0;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: (e) {
+      if (_dedo != null) return;
+      HapticFeedback.lightImpact();
+      widget.j.mundo.entrada
+        ..saltoLargo = false
+        ..salto = true;
+      setState(() {
+        _dedo = e.pointer;
+        _ini = e.localPosition;
+      });
+    },
+    onPointerMove: (e) {
+      if (e.pointer != _dedo) return;
+      final dy = e.localPosition.dy - _ini.dy;
+      // Deslizar hacia arriba: salto completo, y el botón sube con el dedo.
+      if (dy < -14) widget.j.mundo.entrada.saltoLargo = true;
+      setState(() => _sube = (-dy).clamp(0.0, 26.0));
+    },
+    onPointerUp: _soltar,
+    onPointerCancel: _soltar,
+    child: Padding(
+      padding: const EdgeInsets.all(7), // el borde también responde al dedo
+      child: Transform.translate(
+        offset: Offset(0, -_sube),
+        child: Boton3D(r: 48, color: const Color(0xff2fd16a), pulsado: _dedo != null, child: Icon(widget.icono, size: 50)),
+      ),
+    ),
+  );
+}
+
+/// Un toque activa el escudo; el aro muestra cuánto falta para volver a usarlo.
+class BotonEscudo extends StatelessWidget {
+  const BotonEscudo(this.carga, this.alTocar, {super.key});
+
+  /// 1 = listo; de 0 a 1 = recargando; negativo = cubriendo.
+  final ValueListenable<double> carga;
+  final VoidCallback alTocar;
   @override
   Widget build(BuildContext context) => Listener(
     behavior: HitTestBehavior.opaque,
     onPointerDown: (_) {
       HapticFeedback.lightImpact();
-      j.mundo.entrada.escudo = true;
+      alTocar();
     },
     child: Padding(
       padding: const EdgeInsets.all(7),
       child: ValueListenableBuilder(
-        valueListenable: j.escudo,
+        valueListenable: carga,
         builder: (_, v, _) => Stack(
-          alignment: Alignment.center,
+          alignment: Alignment.topCenter,
           children: [
-            _Circulo(
-              r: 34,
-              color: v < 0
-                  ? const Color(0xaa58c8ff)
-                  : v < 1
-                  ? const Color(0x66303848)
-                  : const Color(0x773a86d8),
-              child: Icon(Icons.shield, size: 34, color: v < 0 || v >= 1 ? Colors.white : Colors.white38),
+            Boton3D(
+              r: 36,
+              // Brilla mientras cubre; gris mientras se recarga.
+              color: v < 0 ? const Color(0xff6fe0ff) : const Color(0xff2a8cff),
+              apagado: v >= 0 && v < 1,
+              pulsado: v < 0,
+              child: const Icon(Icons.shield, size: 36),
             ),
             if (v < 1)
-              SizedBox(
-                width: 64,
-                height: 64,
-                child: CircularProgressIndicator(value: v.abs(), strokeWidth: 5, color: v < 0 ? Colors.white : const Color(0xff58c8ff)),
+              // Un margen negativo aquí rompía la pantalla (recuadro rojo y luego todo en rojo).
+              Transform.translate(
+                offset: Offset(0, (v < 0 ? Boton3D.canto - 2 : 0) - 3),
+                child: SizedBox(
+                  width: 78,
+                  height: 78,
+                  child: CircularProgressIndicator(value: v.abs(), strokeWidth: 6, color: v < 0 ? Colors.white : const Color(0xff7fd8ff)),
+                ),
               ),
           ],
         ),
@@ -494,11 +596,96 @@ class _BotonEscudo extends StatelessWidget {
   );
 }
 
-class _Circulo extends StatelessWidget {
-  const _Circulo({required this.r, required this.color, this.child});
+/// Botón redondo con volumen: cara con brillo de caramelo, canto más oscuro debajo y sombra.
+/// Al pulsarlo la cara baja hasta el canto, como un botón de verdad.
+class Boton3D extends StatelessWidget {
+  const Boton3D({super.key, required this.r, required this.color, required this.child, this.pulsado = false, this.apagado = false});
   final double r;
   final Color color;
-  final Widget? child;
+  final Widget child;
+  final bool pulsado, apagado;
+
+  /// Alto del canto: lo que baja la cara al pulsarlo.
+  static const canto = 7.0;
+
+  static Color _mezcla(Color a, Color b, double f) => Color.lerp(a, b, f)!;
+
+  @override
+  Widget build(BuildContext context) {
+    // Recargando: se ve gris y apagado, pero igual con volumen.
+    final k = apagado ? _mezcla(color, const Color(0xff4a5468), .75) : color;
+    final luz = _mezcla(k, Colors.white, .55), sombra = _mezcla(k, Colors.black, .45), borde = _mezcla(k, Colors.black, .62);
+    final baja = pulsado ? canto - 2 : 0.0;
+    return SizedBox(
+      width: r * 2,
+      height: r * 2 + canto,
+      child: Stack(
+        children: [
+          // El canto (el cuerpo del botón) y su sombra en el suelo.
+          Positioned(
+            top: canto,
+            child: Container(
+              width: r * 2,
+              height: r * 2,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: borde,
+                boxShadow: [BoxShadow(color: const Color(0x88000000), blurRadius: pulsado ? 4 : 10, offset: Offset(0, pulsado ? 2 : 5))],
+              ),
+            ),
+          ),
+          // La cara.
+          Positioned(
+            top: baja,
+            child: Container(
+              width: r * 2,
+              height: r * 2,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(center: const Alignment(-.3, -.45), radius: .95, colors: [luz, k, sombra], stops: const [0, .55, 1]),
+                border: Border.all(color: _mezcla(luz, Colors.white, .5).withValues(alpha: .9), width: 2.5),
+                boxShadow: [if (pulsado && !apagado) BoxShadow(color: k.withValues(alpha: .7), blurRadius: 18, spreadRadius: 2)],
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Brillo de vidrio arriba.
+                  Positioned(
+                    top: r * .1,
+                    child: Container(
+                      width: r * 1.2,
+                      height: r * .62,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.all(Radius.elliptical(r * .6, r * .31)),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.white.withValues(alpha: apagado ? .25 : .6), Colors.white.withValues(alpha: 0)],
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconTheme(
+                    data: IconThemeData(
+                      color: apagado ? Colors.white54 : Colors.white,
+                      shadows: [Shadow(color: borde, offset: const Offset(0, 2.5), blurRadius: 2), const Shadow(color: Color(0x66000000), blurRadius: 6)],
+                    ),
+                    child: child,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Circulo extends StatelessWidget {
+  const _Circulo({required this.r, required this.color});
+  final double r;
+  final Color color;
   @override
   Widget build(BuildContext context) => Container(
     width: r * 2,
@@ -508,7 +695,6 @@ class _Circulo extends StatelessWidget {
       color: color,
       border: Border.all(color: const Color(0x99ffffff), width: 2),
     ),
-    child: child,
   );
 }
 
@@ -642,13 +828,15 @@ class _RayoState extends State<_Rayo> {
     onPointerCancel: _soltar,
     child: Padding(
       padding: const EdgeInsets.all(7),
-      child: _Circulo(
+      child: Boton3D(
         r: 46,
-        color: coloresElemento[_elemento]!.$2.withValues(alpha: _dedo == null ? .35 : .6),
+        // El color del poder que lleva puesto (rayo, fuego, agua o tierra).
+        color: coloresElemento[_elemento]!.$2,
+        pulsado: _dedo != null,
         child: Transform.rotate(
           // El ícono apunta hacia arriba; se gira hacia donde va el disparo.
           angle: _ang == null ? 0 : _ang! + pi / 2,
-          child: Icon(_ang == null ? const [Icons.bolt, Icons.local_fire_department, Icons.water_drop, Icons.landscape][_elemento.index] : Icons.navigation, size: 44, color: Colors.white),
+          child: Icon(_ang == null ? const [Icons.bolt, Icons.local_fire_department, Icons.water_drop, Icons.landscape][_elemento.index] : Icons.navigation, size: 48),
         ),
       ),
     ),

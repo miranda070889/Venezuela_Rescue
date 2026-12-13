@@ -7,6 +7,7 @@ import 'arte_atuendo.dart';
 import 'arte_base.dart';
 import 'arte_personajes.dart';
 import 'catalogo.dart';
+import 'fondo_selva.dart';
 import 'main.dart';
 import 'pantalla_menu.dart';
 import 'progreso.dart';
@@ -199,8 +200,7 @@ class _PantallaPerfilState extends State<PantallaPerfil> {
   @override
   Widget build(BuildContext context) => Material(
     type: MaterialType.transparency,
-    child: DecoratedBox(
-      decoration: fondoLogo,
+    child: FondoSelva(
       child: SafeArea(
         child: Column(
           children: [

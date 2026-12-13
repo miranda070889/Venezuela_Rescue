@@ -11,7 +11,9 @@ import 'arte_ciudad.dart';
 import 'arte_costa.dart' show cruzRosada;
 import 'arte_cueva.dart' show bocaCentro, bocaInicio, caminoBoca;
 import 'arte_fauna.dart';
+import 'arte_lago.dart';
 import 'arte_margarita.dart';
+import 'arte_mascotas.dart';
 import 'arte_maturin.dart' show ejeBalancin;
 import 'arte_peces.dart';
 import 'arte_vuelo.dart';
@@ -20,6 +22,8 @@ import 'mundo.dart';
 
 part 'pintor_costa.dart';
 part 'pintor_cueva.dart';
+part 'pintor_fantasia.dart';
+part 'pintor_lago.dart';
 part 'pintor_mar.dart';
 part 'pintor_vuelo.dart';
 
@@ -44,7 +48,18 @@ class Pintor {
 
   /// Memoria que ocupan las imágenes de los lugares, en bytes.
   int get memoria => _img.values.fold(0, (s, im) => s + im.width * im.height * 4);
+
+  /// Sprites y textos ya preparados, y lo que ocupan en bytes (para las pruebas de rendimiento).
+  int get sprites => _cache.length + _textos.length;
+  int get memoriaSprites => _bytesCache + _textos.values.fold(0, (s, e) => s + e.$1.width * e.$1.height * 4);
+
+  /// Sprites creados desde que se empezó (cada uno es un pequeño tirón): para medir.
+  int creados = 0;
   static const _esc = 1.5;
+
+  /// Teléfono lento: se dibujan menos adornos (lluvia, cocuyos, nubes, chispas). Ya no se
+  /// activa solo: los efectos se ven siempre. Queda por si algún día se ofrece como opción.
+  bool ligero = false;
 
   /// Ropa del jugador, según lo escogido en la tienda.
   Atuendo atuendo = Atuendo();
@@ -96,13 +111,33 @@ class Pintor {
     return im;
   }
 
+  /// Las imágenes están dibujadas a 1.5x (para pantallas de 1080 de alto). En una pantalla más
+  /// pequeña se cargan reducidas: se ven igual y ocupan hasta la mitad de memoria.
+  static double? escalaImagenes;
+  static double get _escalaCarga {
+    if (escalaImagenes != null) return escalaImagenes!;
+    final vistas = PlatformDispatcher.instance.views;
+    if (vistas.isEmpty) return 1;
+    final s = vistas.first.physicalSize;
+    if (s.isEmpty) return 1;
+    return (s.shortestSide / altoVista / _esc).clamp(.5, 1.0);
+  }
+
   Future<void> _leer(String a) async {
     if (_img.containsKey(a) || !_pedidas.add(a)) return;
     try {
       final d = await rootBundle.load('assets/arte/$a.webp');
-      final codec = await instantiateImageCodec(d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes));
+      final buf = await ImmutableBuffer.fromUint8List(d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes));
+      final desc = await ImageDescriptor.encoded(buf);
+      final f = _escalaCarga;
+      final codec = await desc.instantiateCodec(
+        targetWidth: f < .99 ? max(1, (desc.width * f).round()) : null,
+        targetHeight: f < .99 ? max(1, (desc.height * f).round()) : null,
+      );
       final im = (await codec.getNextFrame()).image;
       codec.dispose();
+      desc.dispose();
+      buf.dispose();
       if (_pedidas.contains(a)) {
         _img[a] = im;
       } else {
@@ -130,13 +165,15 @@ class Pintor {
     _anotar = usadas;
     try {
       void recorrer(void Function(Mundo) poner, double desde, double hasta) {
+        final rec = PictureRecorder(), lienzo = Canvas(rec);
         for (var x = desde; x <= hasta; x += 400) {
           final m = Mundo(nivel: nivel)..x = x;
           poner(m);
           m.enJefe = x > nivel.inicioJefe;
           _camSuave = null;
-          pintar(Canvas(PictureRecorder()), const Size(1600, altoVista), m, 0, hud: false);
+          pintar(lienzo, const Size(1600, altoVista), m, 0, hud: false);
         }
+        rec.endRecording().dispose();
       }
 
       recorrer((_) {}, 0, nivel.largo);
@@ -162,6 +199,8 @@ class Pintor {
       im.dispose();
     }
     _cache.clear();
+    _bytesCache = 0;
+    if (nivel.lago) _precalentarLago();
     await Future.wait(usadas.map(_leer));
     listo = true;
   }
@@ -214,7 +253,7 @@ class Pintor {
     _c.save();
     _c.translate(x + (espejo ? p.ancho : 0), y);
     if (espejo) _c.scale(-1, 1);
-    final q = Paint()..filterQuality = FilterQuality.medium;
+    final q = Paint()..filterQuality = FilterQuality.low;
     if (luz < 1) _c.drawImageRect(a!, src, dst, q);
     if (luz > 0) _c.drawImageRect(b!, src, dst, q..color = Color.fromRGBO(255, 255, 255, luz));
     _c.restore();
@@ -222,7 +261,45 @@ class Pintor {
 
   // Imágenes pequeñas ya preparadas: evitan crear degradados en cada cuadro.
   final _cache = <String, Image>{};
-  Image _sprite(String n, Rect b, double esc, void Function(Canvas) f) => _cache.putIfAbsent(n, () {
+  static Image? _vacia;
+  Image _sprite(String n, Rect b, double esc, void Function(Canvas) f) {
+    if (_anotar != null) {
+      // Solo se recorre el nivel para saber qué lugares usa: no vale la pena dibujar nada.
+      return _vacia ??= () {
+        final rec = PictureRecorder();
+        Canvas(rec);
+        final pic = rec.endRecording();
+        final im = pic.toImageSync(1, 1);
+        pic.dispose();
+        return im;
+      }();
+    }
+    return _spriteReal(n, b, esc, f);
+  }
+
+  /// Tope de memoria de los sprites. Las poses de las iguanas (cuadro, boca, paso, piel…) son
+  /// cientos de combinaciones: sin tope llenaban la memoria de video del teléfono al avanzar en la
+  /// misión, y el juego se iba poniendo cada vez más lento. Al pasarse, se sueltan los que llevan
+  /// más tiempo sin usarse; lo que está en pantalla siempre se queda.
+  static const topeSprites = 40 << 20;
+  int _bytesCache = 0;
+
+  Image _spriteReal(String n, Rect b, double esc, void Function(Canvas) f) {
+    // El Map recuerda el orden: el usado ahora pasa al final, y los primeros son los más viejos.
+    final ya = _cache.remove(n);
+    if (ya != null) return _cache[n] = ya;
+    final im = _crearSprite(b, esc, f);
+    creados++;
+    _bytesCache += im.width * im.height * 4;
+    while (_bytesCache > topeSprites && _cache.isNotEmpty) {
+      final viejo = _cache.remove(_cache.keys.first)!;
+      _bytesCache -= viejo.width * viejo.height * 4;
+      viejo.dispose();
+    }
+    return _cache[n] = im;
+  }
+
+  static Image _crearSprite(Rect b, double esc, void Function(Canvas) f) {
     final rec = PictureRecorder();
     f(
       Canvas(rec)
@@ -233,7 +310,7 @@ class Pintor {
     final im = pic.toImageSync((b.width * esc).ceil(), (b.height * esc).ceil());
     pic.dispose();
     return im;
-  });
+  }
 
   void _pegar(Image im, Rect dst, [Paint? q]) => _c.drawImageRect(
     im,
@@ -260,12 +337,13 @@ class Pintor {
   void _mango(double x, double y, bool dorado) {
     const b = Rect.fromLTWH(-52, -52, 104, 104);
     _pegar(_sprite('mango$dorado', b, 1.5, (c) => dibujarMango(Pincel(c, 1), 0, dorado)), b.shift(Offset(x, y)));
+    _destelloMango(x, y);
   }
 
   /// Ángulo desde la linterna del jugador hasta un punto de la pantalla.
   double anguloHacia(Offset punto, Size tam, Mundo m) {
     final e = tam.height / altoVista;
-    return atan2(punto.dy / e - ySuelo - (m.y - (m.vuelo ? 24 : m.buceo || m.nada ? 30 : m.agachado ? 44 : 72)), punto.dx / e + camX - m.x);
+    return atan2(punto.dy / e - ySuelo - (m.y - (m.vuelo ? 24 : m.lago ? 80 : m.buceo || m.nada ? 30 : m.agachado ? 44 : 72)), punto.dx / e + camX - m.x);
   }
 
   void pintar(Canvas lienzo, Size tam, Mundo m, double dt, {bool hud = true}) {
@@ -279,11 +357,19 @@ class Pintor {
     _m = m;
     _t += dt;
     final esc = tam.height / altoVista;
+    final et = (esc * 1.1).clamp(1.0, 2.0);
+    if ((et - _escTexto).abs() > .05) {
+      _escTexto = et;
+      for (final (im, _) in _textos.values) {
+        im.dispose();
+      }
+      _textos.clear();
+    }
     _w = tam.width / esc;
     _c.save();
     _c.clipRect(Offset.zero & tam);
     _c.scale(esc);
-    var meta = m.vuelo ? m.x - _w * .30 + m.dir * 60 : m.x - _w * .38 + m.dir * 40;
+    var meta = m.vuelo || m.lago ? m.x - _w * .30 + m.dir * 60 : m.x - _w * .38 + m.dir * 40;
     final fin = m.cueva && !m.dentro ? m.nivel.finBosque : m.margarita && !m.buceo ? m.nivel.orilla! + 900 : m.finArena + 60;
     meta = meta.clamp(m.enJefe ? min(m.inicioJefe - 110, fin - _w) : m.dentro ? m.nivel.dentro - 300 : m.buceo ? m.nivel.fondoMar - 300 : 0.0, max(0.0, fin - _w));
     _camSuave = _camSuave == null || (meta - _camSuave!).abs() > 1500 ? meta : _camSuave! + (meta - _camSuave!) * min(1, dt * 7);
@@ -304,6 +390,7 @@ class Pintor {
     _c.translate(-camX, ySuelo);
     _capaJuego(m);
     _c.restore();
+    _chispitas(m);
     m.dentro ? _oscuridad(m) : _frente(m);
     if (m.cueva) _telon(m);
     _c.restore();
@@ -317,6 +404,7 @@ class Pintor {
   }
 
   void _cielo(Mundo m) {
+    if (m.lago) return _cieloLago(m);
     final hora = m.nivel.cielo;
     Color k3(int v) => Color(0xff000000 | v);
     var i = 0;
@@ -331,15 +419,20 @@ class Pintor {
         k[n] = Color.lerp(k[n], Color(dia), sol)!;
       }
     }
+    // Colores más vivos para los niños.
+    for (var n = 0; n < k.length; n++) {
+      k[n] = PintorFantasia.saturar(k[n], 1.3);
+    }
     final r = Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40);
     _c.drawRect(r, Paint()..shader = Gradient.linear(Offset.zero, const Offset(0, ySuelo), k, [0, .55, 1]));
+    _arcoiris(m);
     if (m.vuelo) return _cieloVuelo(m);
     if (m.margarita) return _cieloMar(m);
     if (m.cueva) return _dia(m);
     if (m.sismo) return _cieloCosta(m);
     if (!m.inundado) {
     final az = Random(3);
-    for (var s = 0; s < 110; s++) {
+    for (var s = 0; s < (ligero ? 40 : 110); s++) {
       final x = az.nextDouble() * 2400 % _w, y = az.nextDouble() * 330;
       final br = .25 + .75 * (.5 + .5 * sin(_t * (1 + az.nextDouble() * 2) + s));
       _c.drawCircle(Offset(x, y), .6 + az.nextDouble() * 1.2,
@@ -358,7 +451,7 @@ class Pintor {
     }
     for (var n = 0; n < 6; n++) {
       final x = (n * 420 - camX * .05 + _t * 6) % (_w + 700) - 350, y = 90.0 + (n * 97 % 210);
-      for (var q = 0; q < 4; q++) {
+      for (var q = 0; q < 4; q += ligero ? 2 : 1) {
         final o = Rect.fromCenter(center: Offset(x + q * 60, y + sin(q * 2.0 + n) * 12), width: 260, height: 60);
         _mancha(o, Color.lerp(k[1], const Color(0xffffffff), .25)!.withValues(alpha: .3), mezcla: BlendMode.srcOver);
       }
@@ -410,6 +503,7 @@ class Pintor {
       }
     }
     if (m.vuelo) return _fondoVuelo(m);
+    if (m.lago) return _fondoLago(m);
     if (m.margarita) return _fondoMar(m);
     if (m.cueva) return _rayos(m, paralaje: .7, f: .6, cada: 250);
     if (m.sismo) return _telefericos();
@@ -445,7 +539,7 @@ class Pintor {
     final k = Color.lerp(const Color(0x887fa8d8), const Color(0xbbfff0c8), luz)!;
     for (final (x, d, alto) in const [(520.0, 120.0, 170.0), (520.0, -95.0, 140.0), (1010.0, 110.0, 150.0), (1010.0, -110.0, 150.0)]) {
       for (var h = 0; h < 4; h++) {
-        for (var g = 0; g < 15; g++) {
+        for (var g = 0; g < 15; g += ligero ? 3 : 1) {
           final u = (g / 15 + _t * .55 + h * .21) % 1, dd = d * (.75 + h * .12), hh = alto * (.8 + h * .08);
           final o = Offset(sx + x + dd * u, ySuelo - 92 - hh * 4 * u * (1 - u));
           final v = Offset(dd, -hh * 4 * (1 - 2 * u)) * .06;
@@ -519,6 +613,7 @@ class Pintor {
   void _capaJuego(Mundo m) {
     final x0 = camX - 60, x1 = camX + _w + 60;
     if (m.vuelo) return _capaVuelo(m);
+    if (m.lago) return _capaLago(m);
     if (m.margarita) return _capaMar(m);
     bool ve(double x, double w) => x + w > x0 && x < x1;
     if (m.dentro) _muros(m, x0, x1);
@@ -612,6 +707,7 @@ class Pintor {
       _c.restore();
       texto(_c, j.alta ? '▼' : '▲', Offset(m.x, m.y - 175), 30, al: TextAlign.center, ancho: 100, color: const Color(0xffffc040));
     }
+    _mascota(m);
     if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _heroe(m);
     if (m.inundado) _agua(m, x0, x1);
     if (m.dentro) _aguaPozos(m, x0, x1);
@@ -624,12 +720,15 @@ class Pintor {
     for (final p in m.particulas) {
       final a = (p.vida / p.total).clamp(0.0, 1.0), k = Color(p.color);
       _c.drawCircle(Offset(p.x, p.y), p.r * (.4 + a * .6), Paint()..color = k.withValues(alpha: k.a * a));
-      _c.drawCircle(Offset(p.x, p.y), p.r * 2.6, Paint()
-        ..blendMode = BlendMode.plus
-        ..color = k.withValues(alpha: .14 * a));
+      if (!ligero) {
+        _c.drawCircle(Offset(p.x, p.y), p.r * 2.6, Paint()
+          ..blendMode = BlendMode.plus
+          ..color = k.withValues(alpha: .14 * a));
+      }
     }
+    _mariposas(m, x0, x1);
     // Cocuyos (con lluvia no salen).
-    for (var i = (x0 / 170).floor(); i < x1 / 170 && !m.inundado && !m.cueva && !m.sismo; i++) {
+    for (var i = (x0 / 170).floor(); i < x1 / 170 && !ligero && !m.inundado && !m.cueva && !m.sismo; i++) {
       final x = i * 170 + sin(_t * .7 + i * 1.7) * 50, y = -60 - (i * 73 % 190) + sin(_t * 1.1 + i) * 24;
       _brillo(x, y, 9, Color.fromRGBO(200, 255, 130, .55 * max(0, sin(_t * 2 + i * 2.1))));
     }
@@ -639,14 +738,19 @@ class Pintor {
     final lx = p.x - 59;
     if (p.luz > 0) {
       final l = p.luz;
-      final cono = Path()..addPolygon([Offset(lx - 14, -318), Offset(lx + 14, -318), Offset(lx + 210, 4), Offset(lx - 210, 4)], true);
-      _c.drawPath(
-        cono,
-        Paint()
-          ..blendMode = BlendMode.plus
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9)
-          ..shader = Gradient.linear(Offset(lx, -318), Offset(lx, 4), [Color(0xffffd890).withValues(alpha: .42 * l), Color(0xffffb050).withValues(alpha: .06 * l)]),
-      );
+      const b = Rect.fromLTRB(-240, -345, 240, 30);
+      final im = _sprite('cono', b, .5, (c) {
+        final cono = Path()..addPolygon(const [Offset(-14, -318), Offset(14, -318), Offset(210, 4), Offset(-210, 4)], true);
+        c.drawPath(
+          cono,
+          Paint()
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9)
+            ..shader = Gradient.linear(const Offset(0, -318), const Offset(0, 4), [const Color(0xffffd890).withValues(alpha: .42), const Color(0xffffb050).withValues(alpha: .06)]),
+        );
+      });
+      _pegar(im, b.shift(Offset(lx, 0)), Paint()
+        ..blendMode = BlendMode.plus
+        ..color = Color.fromRGBO(255, 255, 255, l));
       _brillo(lx, -318, 120, Color(0xffffdc98).withValues(alpha: .55 * l));
     }
     if (!p.listo) {
@@ -715,11 +819,16 @@ class Pintor {
         _c.clipRect(Rect.fromLTRB(a, -20, b, 180));
         // En franjas angostas, para que la luz cambie de forma gradual.
         for (var x = (max(a, x0) / 400).floor() * 400.0; x < min(b, x1); x += 400) {
-          for (var q = x; q < x + 400; q += 25) {
-            _c.save();
-            _c.clipRect(Rect.fromLTWH(q, -20, 25.5, 200));
-            _pieza(_tipoSuelo(q + 12), x, 0, m.luzEn(q + 12));
-            _c.restore();
+          // Franjas de 25: las seguidas con el mismo suelo y la misma luz van de una sola vez.
+          var q0 = x;
+          while (q0 < x + 400) {
+            final n = _tipoSuelo(q0 + 12), l = m.luzEn(q0 + 12);
+            var q1 = q0 + 25;
+            while (q1 < x + 400 && _tipoSuelo(q1 + 12) == n && (m.luzEn(q1 + 12) - l).abs() < .02) {
+              q1 += 25;
+            }
+            _franja(n, x, q0, q1, l);
+            q0 = q1;
           }
         }
         for (final (e, s) in [(a, 1.0), (b, -1.0)]) {
@@ -741,6 +850,20 @@ class Pintor {
         p.poli([Offset(x - 6.6, -14), Offset(x - 4.8, -22), Offset(x + 4.8, -22), Offset(x + 6.6, -14)], 0xfff6e8);
       }
     }
+  }
+
+  /// El pedazo [q0, q1] de un suelo que empieza en [x]: solo esa parte de la imagen, sin recortar el lienzo.
+  void _franja(String n, double x, double q0, double q1, double luz) {
+    final p = piezas[n]!;
+    if (p.fija) luz = 1;
+    final a = luz < 1 ? _imagen(n, oscura: true) : null, b = luz > 0 ? _imagen(n) : null;
+    if ((luz < 1 && a == null) || (luz > 0 && b == null)) return;
+    final im = (a ?? b)!, k = im.width / p.ancho;
+    final src = Rect.fromLTRB((q0 - x) * k, 0, min(im.width.toDouble(), (q1 - x + .5) * k), im.height.toDouble());
+    final dst = Rect.fromLTRB(q0, -p.alto, q0 + src.width / k, p.abajo);
+    final q = Paint()..filterQuality = FilterQuality.low;
+    if (luz < 1) _c.drawImageRect(a!, src, dst, q);
+    if (luz > 0) _c.drawImageRect(b!, src, dst, q..color = Color.fromRGBO(255, 255, 255, luz));
   }
 
   /// El agua de la inundación: cubre todo lo que queda por debajo de su nivel.
@@ -870,7 +993,9 @@ class Pintor {
 
   void _iguana(Mundo m, Iguana i) {
     final jefe = i.tipo == Tipo.jefe;
-    if (i.tipo == Tipo.medusa) return _medusa(i);
+    if (i.tipo == Tipo.medusa) return m.lago ? _medusaLago(m, i) : _medusa(i);
+    if (i.tipo == Tipo.tiburon) return _tiburonLago(m, i);
+    if (jefe && m.lago) return _barrilon(m, i);
     if (i.tipo == Tipo.sardina) return m.buceo ? _sardinaMar(i) : _sardina(m, i);
     if (jefe && m.margarita) return _sirena(m, i);
     if (jefe && m.inundado) return _bagre(m, i);
@@ -917,6 +1042,38 @@ class Pintor {
     _c.restore();
   }
 
+  /// La mascota, a un paso del jugador. Se dibuja con estampas ya hechas (12 de carrera y
+  /// 8 de espera): no pesa casi nada. En la avioneta va en el puesto de atrás.
+  void _mascota(Mundo m) {
+    final id = m.mascota;
+    if (id == null || m.entrando >= 0 || m.vuelo || m.lago) return;
+    final agua = m.buceo || m.nada;
+    final e = id == 'tsunami' ? .86 : .8;
+    final corre = agua ? .8 : (m.petVelo.abs() / 300).clamp(0.0, 1.0);
+    if (!agua && m.petY > -260 && m.huecoEn(m.petX) == null && (m.petY - m.y).abs() < 30 && m.suelo) _sombra(m.petX, 46);
+    _c.save();
+    _c.translate(m.petX, m.petY + 2 - (agua ? 16 : 0));
+    _c.scale(m.petDir * e, e);
+    if (agua) _c.rotate(-.16 + sin(_t * 3) * .05);
+    _estampaMascota(id, m.luzEn(m.petX), agua ? _t * 1.6 : m.petFase, corre, m.petAccion);
+    _c.restore();
+    // Tsunami listo para cubrirte: un brillo dorado sobre él.
+    if (m.guardia) _brillo(m.petX, m.petY - 96 * e - (agua ? 16 : 0), 20 + sin(_t * 5) * 4, const Color(0xaaffe050));
+  }
+
+  void _estampaMascota(String id, double luz, double fase, double corre, double accion) {
+    if (accion > 0) {
+      // Su gracia dura un instante: se dibuja en vivo.
+      return dibujarMascota(id, Pincel(_c, max(.72, luz)), t: _t, fase: fase, correr: corre, accion: accion);
+    }
+    final mueve = corre > .08;
+    final q = mueve ? (fase * 12).floor() % 12 : (_t * 6).floor() % 8;
+    const b = Rect.fromLTRB(-90, -108, 66, 12);
+    final im = _sprite('pet/$id/$mueve/$q', b, 1.3, (c) => dibujarMascota(id, Pincel(c, 1), t: q / (mueve ? 12 : 8) * 2 * pi / 3, fase: q / 12, correr: mueve ? 1 : 0));
+    final k = .4 + .6 * max(.72, luz);
+    _pegar(im, b, k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate)));
+  }
+
   void _heroe(Mundo m) {
     if (m.buceo || m.nada && m.muerto < 0) return _buzo(m);
     final entra = m.entrando >= 0;
@@ -944,7 +1101,9 @@ class Pintor {
       _c.save();
       _c.translate(o.dx, o.dy + 40 * m.agache);
       _c.rotate(m.apunta);
-      _c.drawPath(
+      final fuerte = m.fogonazo > 0;
+      const b = Rect.fromLTRB(-24, -118, 424, 118);
+      final im = _sprite('haz$fuerte', b, .5, (c) => c.drawPath(
         Path()
           ..moveTo(0, -8)
           ..lineTo(370, -92)
@@ -952,10 +1111,10 @@ class Pintor {
           ..lineTo(0, 8)
           ..close(),
         Paint()
-          ..blendMode = BlendMode.plus
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8)
-          ..shader = Gradient.radial(Offset.zero, 400, [Color(0xfffff0b8).withValues(alpha: m.fogonazo > 0 ? .6 : .36), const Color(0x22ffe8a0), const Color(0x00ffe8a0)], [0, .55, 1]),
-      );
+          ..shader = Gradient.radial(Offset.zero, 400, [const Color(0xfffff0b8).withValues(alpha: fuerte ? .6 : .36), const Color(0x22ffe8a0), const Color(0x00ffe8a0)], [0, .55, 1]),
+      ));
+      _pegar(im, b, Paint()..blendMode = BlendMode.plus);
       _c.restore();
     }
     if (m.sismo) {
@@ -979,27 +1138,33 @@ class Pintor {
       atuendo: atuendo,
       buceo: m.margarita,
     );
-    if (m.escudo) _escudo(m);
+    if (m.escudo || m.burbuja > 0) _escudo(m);
     if (entra) _c.restore();
     _c.restore();
   }
 
-  /// Burbuja que cubre al jugador por completo.
+  /// Burbujas que cubren al jugador por completo: la azul del escudo y la verde de Tsunami.
   void _escudo(Mundo m) {
-    // El último medio segundo parpadea: avisa que se acaba.
-    final f = m.escudoT < .6 && (_t * 12).floor().isEven ? .4 : 1.0;
-    final late = sin(_t * 6) * 3;
-    final b = Rect.fromCenter(center: Offset(2, -m.alto / 2 - 8), width: 142 + late, height: m.alto + 66 + late);
-    const k = Color(0xff58c8ff);
+    final o = Offset(2, -m.alto / 2 - 8), r = max(74.0, (m.alto + 66) / 2);
+    if (m.escudo) _burbuja(o, r, const Color(0xff58c8ff), _parpadeo(m.escudoT));
+    if (m.burbuja > 0) _burbuja(o, r + 8, const Color(0xff4cff7a), _parpadeo(m.burbuja));
+  }
+
+  /// El último medio segundo parpadea: avisa que se acaba.
+  double _parpadeo(double queda) => queda < .6 && (_t * 12).floor().isEven ? .4 : 1.0;
+
+  /// Una burbuja perfectamente redonda, con su brillo, centrada en [o].
+  void _burbuja(Offset o, double r, Color k, double f) {
+    final b = Rect.fromCircle(center: o, radius: r + sin(_t * 6) * 1.5);
     _mancha(b.inflate(30), k.withValues(alpha: .3 * f));
     _c.drawOval(
       b,
-      Paint()..shader = Gradient.radial(b.center, b.height / 2, [k.withValues(alpha: .04), k.withValues(alpha: .10 * f), k.withValues(alpha: .5 * f)], const [0, .65, 1]),
+      Paint()..shader = Gradient.radial(b.center, b.width / 2, [k.withValues(alpha: .04), k.withValues(alpha: .10 * f), k.withValues(alpha: .5 * f)], const [0, .65, 1]),
     );
     _c.drawOval(b, Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
-      ..color = const Color(0xffe8f8ff).withValues(alpha: .9 * f));
+      ..color = Color.lerp(k, const Color(0xffffffff), .8)!.withValues(alpha: .9 * f));
     _c.drawArc(b.deflate(9), pi * 1.1, .7, false, Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4
@@ -1016,7 +1181,23 @@ class Pintor {
         _c.save();
         _c.translate(p.x, p.y);
         _c.rotate(a);
-        dibujarDisparo(_c, e, p.t);
+        if (p.poder?.id == 'michu') {
+          // El zarpazo de Michu: tres rasguños brillantes.
+          for (final d in [-11.0, 0.0, 11.0]) {
+            _c.drawPath(
+              Path()
+                ..moveTo(-20, d - 5)
+                ..quadraticBezierTo(4, d - 9, 18, d + 5),
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 5
+                ..strokeCap = StrokeCap.round
+                ..color = d == 0 ? const Color(0xffffffff) : const Color(0xffffe060),
+            );
+          }
+        } else {
+          dibujarDisparo(_c, e, p.t);
+        }
         _c.restore();
         _brillo(p.x, p.y, 64, coloresElemento[e]!.$3);
       case TipoProy.chispa:
@@ -1105,11 +1286,14 @@ class Pintor {
         _proyectilVuelo(p);
       case TipoProy.bala || TipoProy.nota:
         _proyectilMar(p);
+      case TipoProy.barril || TipoProy.rayo || TipoProy.aceite:
+        _proyectilLago(m, p);
     }
   }
 
   void _frente(Mundo m) {
     if (m.vuelo) return _frenteVuelo(m);
+    if (m.lago) return _frenteLago(m);
     if (m.margarita) return _frenteMar(m);
     if (m.cueva) _rayos(m, paralaje: 1.15, f: .28, cada: 620);
     if (m.sismo) return; // Todo claro y con color.
@@ -1143,28 +1327,61 @@ class Pintor {
       final q = Paint()
         ..strokeWidth = 1.6
         ..color = const Color(0x70d8e8ff);
-      for (var k = 0; k < 120; k++) {
+      for (var k = 0; k < (ligero ? 50 : 120); k++) {
         final y = (k * 71.3 + _t * (820 + k % 7 * 70)) % (altoVista + 60) - 30;
         final x = (k * 131.7 - camX * .6) % (_w + 240) - y * .2;
         _c.drawLine(Offset(x, y), Offset(x - 5, y + 24), q);
       }
     }
     final r = Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40);
-    _c.drawRect(r, Paint()..shader = Gradient.radial(r.center, _w * .66, [const Color(0x00000010), const Color(0x00000010), Color.lerp(Color(m.cueva ? 0x33102008 : 0x88000010), const Color(0x22000010), m.sol)!], const [0, .6, 1]));
+    _c.drawRect(r, Paint()..shader = Gradient.radial(r.center, _w * .66, [const Color(0x00000010), const Color(0x00000010), Color.lerp(Color(m.cueva ? 0x22102008 : 0x5a000010), const Color(0x18000010), m.sol)!], const [0, .6, 1]));
   }
 
+  /// Textos ya armados, con su sombra difusa, como imagen: armar y difuminar párrafos en cada
+  /// cuadro es de lo más caro para un teléfono modesto. Se guardan los últimos que se usaron.
+  final _textos = <String, (Image, Rect)>{};
+  double _escTexto = 1.5;
+
   void texto(Canvas c, String t, Offset o, double tam, {Color color = const Color(0xffffffff), TextAlign al = TextAlign.left, double ancho = 900}) {
-    final p = ParagraphBuilder(ParagraphStyle(textAlign: al))
-      ..pushStyle(TextStyle(
-        color: color,
-        fontFamily: 'Segoe UI',
-        fontSize: tam,
-        fontWeight: FontWeight.w900,
-        shadows: const [Shadow(color: Color(0xdd000000), blurRadius: 6, offset: Offset(1.5, 2))],
-      ))
-      ..addText(t);
-    final g = p.build()..layout(ParagraphConstraints(width: ancho));
-    c.drawParagraph(g, o - Offset(al == TextAlign.center ? ancho / 2 : al == TextAlign.right ? ancho : 0, g.height / 2));
+    final clave = '$t|$tam|${color.toARGB32() | 0xff000000}|${al.index}|$ancho';
+    var e = _textos.remove(clave);
+    if (e == null) {
+      final p = ParagraphBuilder(ParagraphStyle(textAlign: al))
+        ..pushStyle(TextStyle(
+          color: color.withValues(alpha: 1),
+          fontFamily: 'Segoe UI',
+          fontSize: tam,
+          fontWeight: FontWeight.w900,
+          shadows: const [Shadow(color: Color(0xdd000000), blurRadius: 6, offset: Offset(1.5, 2))],
+        ))
+        ..addText(t);
+      final g = p.build()..layout(ParagraphConstraints(width: ancho));
+      final corre = al == TextAlign.center ? ancho / 2 : al == TextAlign.right ? ancho : 0.0;
+      final izq = al == TextAlign.center ? (ancho - g.longestLine) / 2 : al == TextAlign.right ? ancho - g.longestLine : 0.0;
+      // Solo la parte con letras, más el borde de la sombra.
+      final caja = Rect.fromLTWH(izq - 10, -8, g.longestLine + 22, g.height + 18);
+      final rec = PictureRecorder();
+      Canvas(rec)
+        ..scale(_escTexto)
+        ..translate(-caja.left, -caja.top)
+        ..drawParagraph(g, Offset.zero);
+      final pic = rec.endRecording();
+      final im = pic.toImageSync(max(1, (caja.width * _escTexto).ceil()), max(1, (caja.height * _escTexto).ceil()));
+      pic.dispose();
+      e = (im, caja.shift(Offset(-corre, -g.height / 2)));
+      g.dispose();
+      if (_textos.length >= 40) _textos.remove(_textos.keys.first)!.$1.dispose();
+    }
+    _textos[clave] = e;
+    final (im, caja) = e;
+    c.drawImageRect(
+      im,
+      Rect.fromLTWH(0, 0, im.width.toDouble(), im.height.toDouble()),
+      caja.shift(o),
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..color = Color.fromRGBO(255, 255, 255, color.a),
+    );
   }
 
   void _hud(Mundo m) {
@@ -1222,6 +1439,10 @@ class Pintor {
       }
       if (m.vuelo) {
         _iconoIncendio(x, on);
+        continue;
+      }
+      if (m.lago) {
+        _iconoMancha(x, on);
         continue;
       }
       if (m.margarita) {

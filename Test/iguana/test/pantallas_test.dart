@@ -243,6 +243,40 @@ void main() {
     await foto(t, 'm3_tienda_grande');
   });
 
+  testWidgets('las mascotas se compran y se escogen en la tienda', (t) async {
+    final j = JuegoIguanas();
+    final p = j.progreso..mangos = 130;
+    await montar(t, PantallaTienda(j));
+    await t.ensureVisible(find.text('Mascotas'));
+    await t.tap(find.text('Mascotas'), warnIfMissed: false);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    await foto(t, 'm3_tienda_mascotas');
+    await t.tap(find.byKey(const Key('pet_michu')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(confirmar);
+    await t.pump();
+    expect(p.mascota, 'michu');
+    expect(p.mangos, 10);
+    await foto(t, 'm3_tienda_michu');
+    // Sin mangos, Tsunami no se viene; Michu sigue de compañero.
+    await t.tap(find.byKey(const Key('pet_tsunami')));
+    await t.pump(const Duration(milliseconds: 3300));
+    await foto(t, 'm3_tienda_tsunami');
+    await t.tap(confirmar);
+    await t.pump();
+    expect(p.mascota, 'michu');
+    expect(p.tieneMascota('tsunami'), isFalse);
+    // Se puede dejar en casa, y sigue siendo del jugador.
+    await t.tap(find.byKey(const Key('pet_michu')));
+    await t.pump();
+    await t.tap(confirmar);
+    await t.pump();
+    expect(p.mascota, '');
+    expect(p.tieneMascota('michu'), isTrue);
+    await t.pump(const Duration(seconds: 4));
+  });
+
   testWidgets('la primera vez se crea el perfil: niño o niña, y un nombre solo de letras', (t) async {
     final j = JuegoIguanas();
     final p = j.progreso;
