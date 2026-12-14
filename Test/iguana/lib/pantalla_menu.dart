@@ -105,6 +105,64 @@ class Estrellas extends StatelessWidget {
   );
 }
 
+/// Entrar con Google, junto a la ficha del perfil. No aparece si no hay nube.
+class FichaGoogle extends StatefulWidget {
+  const FichaGoogle(this.j, {super.key});
+  final JuegoIguanas j;
+  @override
+  State<FichaGoogle> createState() => _FichaGoogleState();
+}
+
+class _FichaGoogleState extends State<FichaGoogle> {
+  late final _sesion = widget.j.nube.sesion;
+  bool _entrando = false;
+
+  Future<void> _tocar() async {
+    final nube = widget.j.nube;
+    if (nube.conSesion) {
+      final salir = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Sesión iniciada'),
+          content: Text(nube.correo ?? ''),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Cerrar sesión')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Listo')),
+          ],
+        ),
+      );
+      if (salir ?? false) await nube.salir();
+      return;
+    }
+    setState(() => _entrando = true);
+    final error = await nube.entrar();
+    if (!mounted) return;
+    setState(() => _entrando = false);
+    if (error != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.j.nube.lista) return const SizedBox();
+    return StreamBuilder(
+      stream: _sesion,
+      builder: (_, _) {
+        final dentro = widget.j.nube.conSesion;
+        return Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: FilledButton.icon(
+            key: const Key('google'),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0x99060d12), foregroundColor: Colors.white, side: const BorderSide(color: Color(0x55ffe08a))),
+            onPressed: _entrando ? null : _tocar,
+            icon: Icon(dentro ? Icons.cloud_done : Icons.login, size: 20, color: dentro ? const Color(0xff7ad860) : crema),
+            label: Text(dentro ? 'Conectado' : 'Entrar con Google'),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Mangos y XP acumulados por el jugador (y, en el menú principal, los créditos ganados).
 class Acumulado extends StatelessWidget {
   const Acumulado(this.j, {super.key, this.creditos = false});
@@ -402,7 +460,10 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          FichaPerfil(j),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [FichaPerfil(j), FichaGoogle(j)],
+          ),
           const SizedBox(height: 10),
           Acumulado(j, creditos: true),
           const SizedBox(height: 14),

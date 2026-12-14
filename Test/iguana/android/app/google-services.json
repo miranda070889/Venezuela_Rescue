@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "929652381596",
+    "project_id": "venezuelarescue-6d4ce",
+    "storage_bucket": "venezuelarescue-6d4ce.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:929652381596:android:adadbacfced04cc34d1a59",
+        "android_client_info": {
+          "package_name": "com.jmiranda707.rescue"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyABtw9JFoBNDsIjBFRC66X3dkdnVvT0nQc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

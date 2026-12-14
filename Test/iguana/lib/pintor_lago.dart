@@ -581,6 +581,7 @@ extension PintorLago on Pintor {
       if (ve(i.x - 400, 800)) _iguana(m, i);
     }
     _estela(m);
+    _fantasma(m);
     if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _motoHeroe(m);
     for (final p in m.proyectiles) {
       _proyectil(m, p);

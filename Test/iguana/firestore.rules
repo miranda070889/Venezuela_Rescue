@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // La partida de cada jugador: solo su dueño puede leerla y escribirla.
+    match /partidas/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // El récord de cada misión (un documento por misión). Todos lo ven; solo lo cambia
+    // quien entró con Google y únicamente si lo supera: más estrellas o menos tiempo.
+    match /records/{mision} {
+      allow read: if true;
+      allow create: if valido(mision);
+      allow update: if valido(mision)
+        && (request.resource.data.estrellas > resource.data.estrellas
+            || (request.resource.data.estrellas == resource.data.estrellas
+                && request.resource.data.tiempo < resource.data.tiempo));
+    }
+    function valido(mision) {
+      let d = request.resource.data;
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && mision.matches('v[0-9]+_m[0-9]+')
+        && d.keys().hasOnly(['uid', 'nombre', 'sexo', 'puesto', 'estrellas', 'tiempo', 'datos', 'fecha'])
+        && d.uid == request.auth.uid
+        && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 15
+        && d.sexo in ['m', 'f']
+        && d.puesto is list && d.puesto.size() <= 8
+        && d.estrellas is int && d.estrellas >= 0 && d.estrellas <= 3
+        && d.tiempo is number && d.tiempo >= 30
+        && d.datos is bytes && d.datos.size() <= 100000
+        && d.fecha == request.time;
+    }
+    // Todo lo demás queda cerrado hasta diseñar el multijugador.
+  }
+}

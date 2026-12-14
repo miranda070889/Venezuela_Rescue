@@ -214,6 +214,7 @@ extension PintorMar on Pintor {
     for (final i in m.iguanas) {
       if (ve(i.x - 350, 700)) _iguana(m, i);
     }
+    _fantasma(m);
     _mascota(m);
     if (!(m.invul > 0 && m.muerto < 0 && m.zambullida < 0 && (_t * 12).floor().isEven)) _heroe(m);
     if (!m.buceo) _olaDelante(m, x0, x1);

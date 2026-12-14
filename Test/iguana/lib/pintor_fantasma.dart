@@ -1,0 +1,98 @@
+part of 'pintor.dart';
+
+/// El tinte celeste de la silueta.
+const _tinteFantasma = Color(0xd05cc8ff);
+
+/// El fantasma del récord. Sus poses se preparan una sola vez como imágenes ya teñidas:
+/// en cada cuadro solo se pega una y el nombre.
+extension PintorFantasma on Pintor {
+  Image _silueta(String n, Rect b, void Function(Canvas) f) => _siluetas[n] ??= Pintor._crearSprite(b, 1, (c) {
+    c.saveLayer(b, Paint()..colorFilter = const ColorFilter.mode(_tinteFantasma, BlendMode.srcATop));
+    f(c);
+    c.restore();
+  });
+
+  void _fantasma(Mundo m) {
+    final g = fantasma;
+    if (g == null || _anotar != null || m.gano || m.entrando >= 0) return;
+    final p = g.en(m.tiempo);
+    if (p == null || p.oculto || p.x < camX - 200 || p.x > camX + _w + 200) return;
+    final ropa = _ropaFantasma!;
+    // Cuadro de la carrera o del pedaleo (8 en total), según lo que ha avanzado.
+    var q = (p.x.abs() / 140 % 1 * 8).floor();
+    final Rect b;
+    final Image im;
+    var centro = 0.0, altoNombre = 168.0;
+    void heroe(Canvas c, {double correr = 0, bool suelo = true, double vy = 0, double agache = 0, double fase = 0, double apunta = 0, double? pedal, void Function()? montura}) =>
+        dibujarHeroe(Pincel(c, 1), fase: fase, correr: correr, suelo: suelo, vy: vy, apunta: apunta, t: 0, agache: agache, atuendo: ropa, pedal: pedal, montura: montura);
+    switch (p.modo) {
+      case Modo.pie:
+        final pose = !p.suelo
+            ? (p.vy < 0 ? 'salta' : 'cae')
+            : p.agachado
+            ? 'agacha'
+            : p.vx.abs() > 40
+            ? 'corre$q'
+            : 'quieto';
+        b = const Rect.fromLTRB(-90, -190, 90, 20);
+        im = _silueta(pose, b, (c) {
+          switch (pose) {
+            case 'salta' || 'cae':
+              heroe(c, suelo: false, vy: pose == 'salta' ? -500 : 500);
+            case 'agacha':
+              heroe(c, agache: 1);
+            case 'quieto':
+              heroe(c);
+            default:
+              heroe(c, correr: 1, fase: q / 8 * 2 * pi);
+          }
+        });
+      case Modo.bici:
+        final pedal = q / 8 * 2 * pi;
+        b = const Rect.fromLTRB(-120, -240, 120, 30);
+        altoNombre = 205;
+        im = _silueta('bici$q', b, (c) {
+          c.translate(0, -altoSillin);
+          heroe(c, pedal: pedal, fase: pedal, montura: () => dibujarBici(Pincel(c, 1), rueda: pedal, pedal: pedal, carga: 0));
+        });
+      case Modo.nado:
+        q = (_t * 8).floor() % 8;
+        b = const Rect.fromLTRB(-150, -110, 150, 110);
+        centro = -altoNado / 2;
+        altoNombre = 80;
+        im = _silueta('nada$q', b, (c) {
+          c.rotate(1.35);
+          c.translate(0, 62);
+          heroe(c, correr: .7, fase: q / 8 * 2 * pi, apunta: -1.35);
+        });
+      case Modo.avion:
+        b = const Rect.fromLTRB(-160, -180, 160, 60);
+        altoNombre = 140;
+        im = _silueta('avion', b, (c) => dibujarAvion(
+          Pincel(c, 1),
+          t: 0,
+          piloto: () {
+            c.save();
+            c.translate(-15.7, -8.6);
+            c.scale(.62);
+            heroe(c, apunta: .3);
+            c.restore();
+          },
+        ));
+      case Modo.moto:
+        b = const Rect.fromLTRB(-130, -200, 150, 30);
+        altoNombre = 180;
+        im = _silueta('moto', b, (c) {
+          dibujarMoto(Pincel(c, 1), t: 0);
+          c.translate(3, -8);
+          heroe(c, pedal: .6);
+        });
+    }
+    _c.save();
+    _c.translate(p.x, p.y + 2 + centro);
+    if (p.izq) _c.scale(-1, 1);
+    _pegar(im, b, Paint()..color = const Color(0xa6ffffff));
+    _c.restore();
+    texto(_c, g.nombre, Offset(p.x, p.y - altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xdda8ecff));
+  }
+}

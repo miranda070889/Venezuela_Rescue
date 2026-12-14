@@ -19,10 +19,13 @@ import 'arte_peces.dart';
 import 'arte_vuelo.dart';
 import 'arte_zoo.dart';
 import 'arte_personajes.dart';
+import 'catalogo.dart' show articulo, vestir;
+import 'fantasma.dart';
 import 'mundo.dart';
 
 part 'pintor_costa.dart';
 part 'pintor_cueva.dart';
+part 'pintor_fantasma.dart';
 part 'pintor_fantasia.dart';
 part 'pintor_lago.dart';
 part 'pintor_maracaibo.dart';
@@ -66,6 +69,20 @@ class Pintor {
 
   /// Ropa del jugador, según lo escogido en la tienda.
   Atuendo atuendo = Atuendo();
+
+  /// El récord de la misión, si hay: se ve como una silueta. Ver pintor_fantasma.dart.
+  Fantasma? fantasma;
+  Atuendo? _ropaFantasma;
+  final _siluetas = <String, Image>{};
+
+  void ponerFantasma(Fantasma? f) {
+    for (final im in _siluetas.values) {
+      im.dispose();
+    }
+    _siluetas.clear();
+    fantasma = f;
+    _ropaFantasma = f == null ? null : vestir({for (final id in f.puesto) ?articulo(id)?.ranura: id}, nina: f.sexo == 'f');
+  }
   double camX = 0, _t = 0;
   double? _camSuave;
   late Canvas _c;
@@ -718,6 +735,7 @@ class Pintor {
       _c.restore();
       texto(_c, j.alta ? '▼' : '▲', Offset(m.x, m.y - 175), 30, al: TextAlign.center, ancho: 100, color: const Color(0xffffc040));
     }
+    _fantasma(m);
     _mascota(m);
     if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _heroe(m);
     if (m.inundado) _agua(m, x0, x1);

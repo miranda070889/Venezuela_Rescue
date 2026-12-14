@@ -10,7 +10,9 @@ import 'package:flutter/services.dart';
 
 import 'arte_atuendo.dart' show coloresElemento;
 import 'catalogo.dart';
+import 'fantasma.dart';
 import 'mundo.dart';
+import 'nube.dart';
 import 'pantalla_menu.dart';
 import 'pantalla_perfil.dart';
 import 'pantalla_tienda.dart';
@@ -20,6 +22,7 @@ import 'sonido.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await iniciarNube();
   unawaited(SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]));
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
   runApp(const Aplicacion());
@@ -32,12 +35,22 @@ const medir = bool.fromEnvironment('MEDIR');
 /// Música del menú, las misiones y la tienda.
 const musicaMenu = 'menu';
 
+/// Qué pasó con la partida que acaba de superar el récord de la misión.
+enum Publicacion { nada, subiendo, publicado, sinSesion, fallo }
+
 class JuegoIguanas extends FlameGame with KeyboardEvents {
   Mundo mundo = Mundo();
   Nivel nivel = nivel1;
   final pintor = Pintor();
   final sonido = Sonido();
   final progreso = Progreso();
+  Nube nube = Nube();
+
+  /// La partida que se está grabando, por si resulta ser el nuevo récord.
+  Grabacion grabacion = Grabacion();
+  final publicacion = ValueNotifier(Publicacion.nada);
+  Fantasma? _porPublicar;
+  String? _avisoRecord;
 
   /// Carga del escudo para el botón táctil (negativo = está activo).
   final escudo = ValueNotifier<double>(1);
@@ -73,6 +86,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     );
     pintor.atuendo = vestir(progreso.puesto, nina: progreso.nina);
     unawaited(pintor.prepararNivel(nivel));
+    _buscarRecord();
     _cobrados = _mangosCobrados = 0;
     _premiado = false;
     _fin = false;
@@ -83,6 +97,57 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     overlays
       ..clear()
       ..add('controles');
+  }
+
+  /// Pide el récord de la misión sin detener nada: el fantasma aparece cuando llega.
+  void _buscarRecord() {
+    grabacion = Grabacion();
+    pintor.ponerFantasma(null);
+    publicacion.value = Publicacion.nada;
+    _porPublicar = null;
+    _avisoRecord = null;
+    final partida = mundo;
+    unawaited(
+      nube.leerRecord(nivel.numero).then((f) {
+        if (f == null || !identical(partida, mundo)) return;
+        pintor.ponerFantasma(f);
+        _avisoRecord = 'Récord de ${f.nombre}: ${'★' * f.estrellas} en ${reloj(f.tiempo)}';
+      }),
+    );
+  }
+
+  /// Al ganar: si supera al récord, se publica (o se ofrece entrar con Google).
+  void _revisarRecord() {
+    if (!nube.lista || !grabacion.completa || !progreso.conPerfil) return;
+    if (!superaRecord(estrellas, mundo.tiempo, pintor.fantasma)) return;
+    _porPublicar = Fantasma(
+      nombre: progreso.nombre,
+      sexo: progreso.sexo,
+      puesto: [...progreso.puesto.values],
+      estrellas: estrellas,
+      tiempo: mundo.tiempo,
+      datos: grabacion.comprimir(),
+    );
+    unawaited(publicar());
+  }
+
+  Future<void> publicar() async {
+    final f = _porPublicar, mision = nivel.numero;
+    if (f == null) return;
+    if (!nube.conSesion) {
+      publicacion.value = Publicacion.sinSesion;
+      return;
+    }
+    publicacion.value = Publicacion.subiendo;
+    Publicacion fin;
+    try {
+      fin = await nube.publicarRecord(mision, f) ? Publicacion.publicado : Publicacion.nada;
+    } catch (e) {
+      debugPrint('Récord: $e');
+      fin = Publicacion.fallo;
+    }
+    // Ya empezó otra partida: este resultado no es de ella.
+    if (identical(f, _porPublicar)) publicacion.value = fin;
   }
 
   void alternarMusica() {
@@ -126,6 +191,14 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     // El jugador y la cámara se mueven: el ángulo se recalcula en cada cuadro.
     if (_ratonIzq) mundo.entrada.angulo = pintor.anguloHacia(_puntero, Size(size.x, size.y), mundo);
     mundo.actualizar(dt);
+    if (!mundo.gano) grabacion.tomar(mundo);
+    // Se anuncia cuando no esté tapando otro aviso.
+    if (_avisoRecord != null && mundo.avisoT <= 0) {
+      mundo
+        ..aviso = _avisoRecord!
+        ..avisoT = 3.5;
+      _avisoRecord = null;
+    }
     if (mundo.bombillos > _cobrados) {
       progreso.sumar(mundo.bombillos - _cobrados);
       _cobrados = mundo.bombillos;
@@ -140,6 +213,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       progreso.superar(nivel.numero, mundo.xp);
       estrellas = mundo.estrellas;
       recordNuevo = progreso.registrar(nivel.numero, estrellas, mundo.tiempo);
+      grabacion.tomar(mundo);
+      _revisarRecord();
     }
     escudo.value = mundo.escudo ? -mundo.cargaEscudo : mundo.cargaEscudo;
     mundo.sonidos
@@ -353,7 +428,15 @@ class _Fin extends StatelessWidget {
     final m = j.mundo, n = m.nivel;
     final sigue = m.gano ? niveles.where((o) => o.numero == n.numero + 1).firstOrNull : null;
     return _Cartel(
-      arriba: m.gano ? Estrellas(j.estrellas, tam: 56, nota: j.recordNuevo ? '¡Nuevo récord!' : null) : null,
+      arriba: m.gano
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Estrellas(j.estrellas, tam: 56, nota: j.recordNuevo ? '¡Nuevo récord!' : null),
+                _RecordMision(j),
+              ],
+            )
+          : null,
       titulo: m.gano
           ? n.exito
           : m.inundada
@@ -385,6 +468,41 @@ class _Fin extends StatelessWidget {
       ),
     );
   }
+}
+
+/// En el resumen: si la partida superó el récord que ven todos los jugadores.
+class _RecordMision extends StatelessWidget {
+  const _RecordMision(this.j);
+  final JuegoIguanas j;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: j.publicacion,
+    builder: (context, estado, _) {
+      Widget linea(String t) => Text(
+        t,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xffa8ecff)),
+      );
+      return switch (estado) {
+        Publicacion.nada => const SizedBox(),
+        Publicacion.subiendo => linea('Publicando tu récord…'),
+        Publicacion.publicado => linea('🏆 ¡Récord de la misión! Ahora todos compiten contra tu fantasma'),
+        Publicacion.sinSesion => TextButton.icon(
+          onPressed: () async {
+            final error = await j.nube.entrar();
+            if (error != null && context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+            }
+            await j.publicar();
+          },
+          icon: const Icon(Icons.emoji_events),
+          label: const Text('Superaste el récord: entra con Google para publicarlo'),
+        ),
+        Publicacion.fallo => TextButton.icon(onPressed: j.publicar, icon: const Icon(Icons.refresh), label: const Text('No se pudo publicar tu récord. Reintentar')),
+      };
+    },
+  );
 }
 
 class _Cartel extends StatelessWidget {
