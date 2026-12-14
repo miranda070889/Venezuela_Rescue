@@ -11,6 +11,7 @@ part 'mundo_vuelo.dart';
 part 'mundo_mar.dart';
 part 'mundo_lago.dart';
 part 'mundo_zoo.dart';
+part 'mundo_carrera.dart';
 
 /// Reglas del juego, sin nada gráfico. Suelo en y = 0; hacia arriba es negativo.
 const vidaJefe = 60, vidaFuria = 28;
@@ -138,6 +139,9 @@ class Entrada {
 
   bool arriba = false, abajo = false, escudo = false;
 
+  /// El botón de turbo (solo en el camión).
+  bool turbo = false;
+
   /// El botón de salto se deslizó hacia arriba: ese salto llega hasta lo más alto.
   bool saltoLargo = false;
 
@@ -147,7 +151,7 @@ class Entrada {
 
 enum Tipo { piso, cable, arbol, planea, jefe, sardina, serpiente, mono, murcielago, zamuro, raton, medusa, tiburon, felino, caiman, guacamaya, tortuga }
 
-enum TipoProy { luz, chispa, piedra, rodante, roca, lanzada, onda, gota, ola, sonido, ladrillo, agua, llama, tornado, bala, nota, barril, rayo, aceite, fruta }
+enum TipoProy { luz, chispa, piedra, rodante, roca, lanzada, onda, gota, ola, sonido, ladrillo, agua, llama, tornado, bala, nota, barril, rayo, aceite, fruta, rama }
 
 class Poste {
   Poste(this.x);
@@ -322,6 +326,7 @@ class Proyectil {
     TipoProy.rayo => 56,
     TipoProy.aceite => 18,
     TipoProy.fruta => 20,
+    TipoProy.rama => 40,
   };
 }
 
@@ -515,6 +520,9 @@ class Mundo {
   // El zoológico (mundo 8).
   bool get zoo => nivel.zoo;
 
+  // El camión de asfalto (mundo 9): la carretera y todo lo que pasa en ella.
+  late final Carrera? carrera = nivel.ruta == null ? null : Carrera(nivel.ruta!, rnd);
+
   // La cueva (mundo 1).
   bool get cueva => nivel.cueva;
 
@@ -659,6 +667,7 @@ class Mundo {
   Iguana? get jefe => iguanas.where((i) => i.tipo == Tipo.jefe).firstOrNull;
 
   void _crear() {
+    if (nivel.ruta != null) return _crearCarrera();
     // Mangos sueltos: unos a mano, otros altos, otros colgando de los árboles.
     // Con la ciudad inundada van todos altos, para que el agua no los tape.
     final alturas = inundado
@@ -870,7 +879,13 @@ class Mundo {
         ..y += p.vy * dt;
     }
     particulas.removeWhere((p) => p.vida <= 0);
-    if (muerto >= 0) {
+    if (muerto >= 0 && carrera != null) {
+      // El camión se detiene echando humo.
+      muerto += dt;
+      vx = max(0, vx - frenaCamion * dt);
+      x += vx * dt;
+      if (muerto > 1.5) _revivir();
+    } else if (muerto >= 0) {
       muerto += dt;
       vy += (buceo ? 260 : 1800) * dt;
       y += vy * dt;
@@ -883,6 +898,8 @@ class Mundo {
       _despegar(dt);
     } else if (vuelo) {
       _volar(dt);
+    } else if (carrera != null) {
+      _conducir(dt);
     } else if (lago) {
       _moto(dt);
     } else if (zambullida >= 0) {
@@ -1275,7 +1292,7 @@ class Mundo {
     p.listo = true;
     puntoX = p.x;
     puntoY = vuelo ? -260 : margarita ? yPoste(p) + 40 : lago ? 0 : yPoste(p);
-    sonar(cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita || lago ? 'libre' : zoo ? 'jaula' : 'poste');
+    sonar(carrera != null ? 'libre' : cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita || lago ? 'libre' : zoo ? 'jaula' : 'poste');
     if (inundado) {
       _drena += aguaBaja;
       sonar('desague');
@@ -1334,6 +1351,8 @@ class Mundo {
     if (corazones <= 0) {
       corazones = 0;
       _morir();
+    } else if (carrera != null) {
+      carrera!.golpe = .5;
     } else {
       vy = -420;
       // El golpe no te tira a un hoyo: si hay uno detrás, solo te levanta.
@@ -1402,6 +1421,7 @@ class Mundo {
       vx = veloMoto * .5;
       rayoT = 3;
     }
+    if (carrera != null) _revivirCamion();
     grietas.clear();
     derrumbes.clear();
     sismoT = min(sismoT, sismoCada - 6); // Un respiro antes del próximo.
@@ -2390,6 +2410,7 @@ class Mundo {
       }
       if (p.tipo == TipoProy.piedra || p.tipo == TipoProy.fruta) p.vy += 1100 * dt;
       if (p.tipo == TipoProy.roca) p.vy += 1500 * dt;
+      if (p.tipo == TipoProy.rama) p.vy += 1700 * dt;
       if (p.tipo == TipoProy.ladrillo) p.vy += 900 * dt;
       if (p.tipo == TipoProy.sonido && enRio) p.muerto = true;
       if (p.tipo == TipoProy.ola) p.y = -agua;
@@ -2437,10 +2458,11 @@ class Mundo {
         }
         continue;
       }
-      final cae = p.tipo == TipoProy.piedra || p.tipo == TipoProy.roca || p.tipo == TipoProy.ladrillo || p.tipo == TipoProy.fruta;
-      if (cae && p.y > -p.radio - agua && huecoEn(p.x) == null) {
+      final cae = p.tipo == TipoProy.piedra || p.tipo == TipoProy.roca || p.tipo == TipoProy.ladrillo || p.tipo == TipoProy.fruta || p.tipo == TipoProy.rama;
+      if (cae && p.y > -p.radio * (p.tipo == TipoProy.rama ? .3 : 1) - agua && huecoEn(p.x) == null) {
         p.muerto = true;
-        _chispas(p.x, -8 - agua, p.tipo == TipoProy.roca ? 26 : 10, inundado ? 0xffc8ecff : 0xff9a8f80);
+        _chispas(p.x, -8 - agua, p.tipo == TipoProy.roca ? 26 : 10, p.tipo == TipoProy.rama ? 0xff4a8a2a : inundado ? 0xffc8ecff : 0xff9a8f80);
+        if (p.tipo == TipoProy.rama) sonar('piedra');
         if (p.tipo == TipoProy.roca) {
           temblor = max(temblor, .25);
           sonar('piedra');
@@ -2475,7 +2497,7 @@ class Mundo {
           : (p.x - x).abs() < p.radio + 15 && p.y > y - alto - p.radio && p.y < y + p.radio * .5;
       if (!toca || muerto >= 0 || invul > 0 || gano) continue;
       final b = _bloquea();
-      if (b == 2 && p.tipo != TipoProy.onda && p.tipo != TipoProy.rodante && p.tipo != TipoProy.roca && p.tipo != TipoProy.ola && p.tipo != TipoProy.tornado) {
+      if (b == 2 && p.tipo != TipoProy.onda && p.tipo != TipoProy.rodante && p.tipo != TipoProy.roca && p.tipo != TipoProy.ola && p.tipo != TipoProy.tornado && p.tipo != TipoProy.rama) {
         p
           ..mia = true
           ..tipo = p.tipo == TipoProy.piedra ? TipoProy.lanzada : p.tipo
@@ -2490,7 +2512,7 @@ class Mundo {
       // Una piedra quita media vida (dos matan); lo demás, un corazón.
       const piedras = [TipoProy.piedra, TipoProy.roca, TipoProy.rodante];
       // En la avioneta: la piedra de los monos quita un corazón y cada bola de fuego medio.
-      _danar(vuelo ? (p.tipo == TipoProy.llama ? .5 : 1) : p.tipo == TipoProy.nota || p.tipo == TipoProy.aceite || p.tipo == TipoProy.rayo || p.tipo == TipoProy.fruta ? .5 : zoo && p.tipo == TipoProy.piedra ? 1 : piedras.contains(p.tipo) ? maxCorazones / 2 : 1);
+      _danar(vuelo ? (p.tipo == TipoProy.llama ? .5 : 1) : p.tipo == TipoProy.nota || p.tipo == TipoProy.aceite || p.tipo == TipoProy.rayo || p.tipo == TipoProy.fruta || p.tipo == TipoProy.rama ? .5 : zoo && p.tipo == TipoProy.piedra ? 1 : piedras.contains(p.tipo) ? maxCorazones / 2 : 1);
     }
     proyectiles.removeWhere((p) => p.muerto);
   }

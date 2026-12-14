@@ -4,6 +4,10 @@ library;
 
 import 'dart:math';
 
+import 'ruta.dart';
+
+export 'ruta.dart';
+
 /// Medidas del mundo 2 (el apagón).
 const largoNivel = 17500.0;
 const inicioJefe = 16150.0;
@@ -118,6 +122,7 @@ class Nivel {
     this.caimanes = const [],
     this.tigres = const [],
     this.leones = const [],
+    this.ruta,
     this.avisoInicio,
     this.avisoObjetivo = '¡Objetivo completado! +1 crédito',
     this.avisoTodos = '¡Todos los objetivos completados! +5 créditos',
@@ -167,7 +172,7 @@ class Nivel {
 
   /// La ciudad se inunda: llueve, el agua sube y hay que abrir desagües.
   final bool inundado;
-  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo;
+  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo && ruta == null;
 
   /// Se juega volando en la avioneta: los objetivos son incendios que se apagan con agua.
   final bool vuelo;
@@ -237,6 +242,10 @@ class Nivel {
   /// caimanes dentro de las lagunas, tigres y leones que caminan.
   final List<(double, double)> guacamayas;
   final List<double> tortugas, caimanes, tigres, leones;
+
+  /// Mundo 9: se va en el camión de asfalto por esta carretera (vista desde atrás del camión).
+  /// Los objetivos ([postes]) son las zonas de asfaltado.
+  final Ruta? ruta;
 
   /// Lo que se dice al empezar, con cada objetivo, con el último y al terminar.
   final String? avisoInicio;
@@ -766,7 +775,7 @@ const nivel5 = Nivel(
   ],
 );
 
-const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8];
+const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9];
 
 /// Mundo 6: las playas de Margarita. Primero a pie por la playa, entre castillos con cañones;
 /// después se entra al mar y se bucea entre arrecifes para liberar a los peces atrapados.
@@ -1014,4 +1023,37 @@ const nivel8 = Nivel(
     (2600, 'zoo_camino'), (4300, 'cesped'), (7000, 'zoo_camino'), (9500, 'cesped'), (11800, 'zoo_camino'), //
     (14300, 'cesped'), (16600, 'zoo_camino'), (19100, 'cesped'), (1e9, 'zoo_camino'),
   ],
+);
+
+/// Mundo 9: Carúpano en el camión de asfalto. Se ve desde atrás del camión, con el jugador y su
+/// mascota parados encima del tanque. Hay que frenar en cada zona de asfaltado (tres en la ciudad y
+/// tres en la subida a El Pilar) y al final esquivar las rocas del derrumbe. No hay jefe.
+const nivel9 = Nivel(
+  numero: 9,
+  nombre: 'El asfaltado',
+  jefe: 'EL DERRUMBE',
+  mision:
+      'Las calles del país están llenas de huecos y los vehículos se están rompiendo. '
+      'Asfalta las calles y evade las rocas que caen desde las colinas.',
+  largo: 480000,
+  inicioJefe: 1e9,
+  finArena: 480000,
+  tiempoMeta: 230,
+  musica: 'costa',
+  inicio: (0, 0),
+  ruta: rutaCarupano,
+  // Las zonas de asfaltado: rutaCarupano.paradas × largoTramo.
+  postes: [24000, 80000, 170000, 236000, 290000, 342000],
+  plataformas: [],
+  escalones: [],
+  arboles: [],
+  fondo: [],
+  cielo: [(0, 0x2a8cf0, 0x7cc8ff, 0xfff0c8), (1e9, 0x2a8cf0, 0x7cc8ff, 0xfff0c8)],
+  suelos: [(1e9, 'carretera')],
+  avisoInicio: '¡A asfaltar Carúpano! Frena en cada zona marcada con conos',
+  avisoObjetivo: '¡Calle asfaltada! +1 crédito',
+  avisoTodos: '¡Todas las calles asfaltadas! +5 créditos',
+  objetivos: 'Calles asfaltadas',
+  exito: '¡Calles asfaltadas!',
+  reto: 'Asfalté las calles del país',
 );

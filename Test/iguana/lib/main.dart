@@ -348,7 +348,7 @@ class _AplicacionState extends State<Aplicacion> {
             'pausa': (_, j) => StatefulBuilder(
               builder: (_, pinta) => _Cartel(
                 titulo: 'Pausa',
-                texto: j.mundo.vuelo ? ayudaVuelo : j.mundo.lago ? ayudaLago : j.mundo.buceo ? ayudaMar : j.mundo.inundado ? '$ayuda\n$ayudaInundacion' : ayuda,
+                texto: j.mundo.carrera != null ? ayudaCarrera : j.mundo.vuelo ? ayudaVuelo : j.mundo.lago ? ayudaLago : j.mundo.buceo ? ayudaMar : j.mundo.inundado ? '$ayuda\n$ayudaInundacion' : ayuda,
                 boton: 'Seguir',
                 accion: j.pausar,
                 extra: Wrap(
@@ -412,6 +412,16 @@ String get ayudaLago => _esMovil
           'Pasa por encima de cada mancha de petróleo: la moto la absorbe. Usa las rampas para saltar las murallas.\n'
           'Debajo de casas, plataformas y del arco no saltes. En el Catatumbo apártate del aro brillante: ahí cae el rayo.';
 
+/// Cómo se juega el Mundo 9, manejando el camión de asfalto por Carúpano.
+String get ayudaCarrera => _esMovil
+    ? 'Palanca: ← → mueve el camión, ↑ turbo, ↓ frenar.   Botón: frenar.\n'
+          'Frena entre los conos de cada zona de asfaltado y quédate quieto 3 segundos: la calle queda nueva.\n'
+          'Poder: dispara al animal marcado con la mira roja (zamuros y monos).   Escudo: un toque te cubre 3 segundos.\n'
+          'Esquiva huecos, autobuses, los carros que vienen de frente y, al final, las 15 rocas del derrumbe.'
+    : 'Mover el camión: ← →     Turbo: ↑     Frenar: ↓ o espacio     Poder: X     Escudo: C\n'
+          'Frena entre los conos de cada zona de asfaltado y quédate quieto 3 segundos: la calle queda nueva.\n'
+          'El poder va al animal de la mira roja. Esquiva huecos, autobuses, carros de frente y las 15 rocas del derrumbe.';
+
 String get ayudaMar => _esMovil
     ? 'Palanca izquierda: nadar hacia cualquier lado.   Flecha: una brazada fuerte hacia arriba.\n'
           'Poder: dispara.   Escudo: un toque te cubre 3 segundos.\n'
@@ -459,7 +469,7 @@ class _Fin extends StatelessWidget {
           if (m.gano)
             TextButton(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.vuelo ? '✈️🔥' : n.lago ? '🌊🦈' : n.margarita ? '🐠🧜‍♀️' : n.cueva ? '🦇' : n.sismo ? '🚲' : '🦎'}⚡'));
+                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.ruta != null ? '🚚🕳️' : n.vuelo ? '✈️🔥' : n.lago ? '🌊🦈' : n.margarita ? '🐠🧜‍♀️' : n.cueva ? '🦇' : n.sismo ? '🚲' : '🦎'}⚡'));
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reto copiado: pégalo en WhatsApp')));
               },
               child: const Text('Copiar reto para WhatsApp'),
@@ -582,13 +592,7 @@ class _Controles extends StatelessWidget {
         children: [
           if (_esMovil) ...[
             Positioned(left: 0, bottom: 0, top: 90, width: MediaQuery.sizeOf(context).width * .42, child: _Palanca(j)),
-            Positioned(
-              right: 6,
-              bottom: 4,
-              child: _BotonSalto(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, j),
-            ),
-            Positioned(right: 124, bottom: 4, child: _Rayo(j)),
-            Positioned(right: 18, bottom: 124, child: BotonEscudo(j.escudo, () => j.mundo.entrada.escudo = true)),
+            Positioned(right: 4, bottom: 2, child: _Cruz(j)),
           ],
           Align(
             alignment: Alignment.topCenter,
@@ -609,6 +613,74 @@ class _Controles extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Los botones de la derecha, en cruz como un control de videojuegos, todos del mismo tamaño:
+/// arriba saltar (el turbo en el camión), abajo el poder, a la derecha el escudo y a la
+/// izquierda el freno del camión.
+class _Cruz extends StatelessWidget {
+  const _Cruz(this.j);
+  final JuegoIguanas j;
+
+  /// Radio de cada botón, y cuánto se separan del centro de la cruz.
+  static const r = 37.0, dx = 76.0, dy = 50.0;
+  static const celda = r * 2 + 8, alto = r * 2 + Boton3D.canto + 8;
+
+  @override
+  Widget build(BuildContext context) {
+    final camion = j.mundo.carrera != null, e = j.mundo.entrada;
+    Widget en(double x, double y, Widget b) => Positioned(left: dx + x * dx, top: dy + y * dy, child: b);
+    return SizedBox(
+      width: dx * 2 + celda,
+      height: dy * 2 + alto,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          en(0, -1, camion ? _BotonMantener(Icons.speed, const Color(0xffff8a1a), (v) => e.turbo = v) : _BotonSalto(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, j)),
+          if (camion) en(-1, 0, _BotonMantener(Icons.front_hand, const Color(0xff2fd16a), (v) => e.salto = v)),
+          en(1, 0, BotonEscudo(j.escudo, () => e.escudo = true, r: r)),
+          en(0, 1, _Rayo(j)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Botón que actúa mientras se mantiene pulsado (el turbo y el freno del camión).
+class _BotonMantener extends StatefulWidget {
+  const _BotonMantener(this.icono, this.color, this.poner);
+  final IconData icono;
+  final Color color;
+  final void Function(bool) poner;
+  @override
+  State<_BotonMantener> createState() => _BotonMantenerState();
+}
+
+class _BotonMantenerState extends State<_BotonMantener> {
+  int? _dedo;
+
+  void _soltar(PointerEvent e) {
+    if (e.pointer != _dedo) return;
+    widget.poner(false);
+    if (mounted) setState(() => _dedo = null);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: (e) {
+      if (_dedo != null || !mounted) return;
+      HapticFeedback.lightImpact();
+      widget.poner(true);
+      setState(() => _dedo = e.pointer);
+    },
+    onPointerUp: _soltar,
+    onPointerCancel: _soltar,
+    child: Padding(
+      padding: const EdgeInsets.all(4),
+      child: Boton3D(r: _Cruz.r, color: widget.color, pulsado: _dedo != null, child: Icon(widget.icono, size: _Cruz.r)),
+    ),
+  );
 }
 
 /// Botón de saltar (o soltar agua en la avioneta): verde, con volumen, se hunde al tocarlo.
@@ -641,7 +713,7 @@ class _BotonSaltoState extends State<_BotonSalto> {
   Widget build(BuildContext context) => Listener(
     behavior: HitTestBehavior.opaque,
     onPointerDown: (e) {
-      if (_dedo != null) return;
+      if (_dedo != null || !mounted) return;
       HapticFeedback.lightImpact();
       widget.j.mundo.entrada
         ..saltoLargo = false
@@ -652,7 +724,7 @@ class _BotonSaltoState extends State<_BotonSalto> {
       });
     },
     onPointerMove: (e) {
-      if (e.pointer != _dedo) return;
+      if (e.pointer != _dedo || !mounted) return;
       final dy = e.localPosition.dy - _ini.dy;
       // Deslizar hacia arriba: salto completo, y el botón sube con el dedo.
       if (dy < -14) widget.j.mundo.entrada.saltoLargo = true;
@@ -661,10 +733,10 @@ class _BotonSaltoState extends State<_BotonSalto> {
     onPointerUp: _soltar,
     onPointerCancel: _soltar,
     child: Padding(
-      padding: const EdgeInsets.all(7), // el borde también responde al dedo
+      padding: const EdgeInsets.all(4), // el borde también responde al dedo
       child: Transform.translate(
         offset: Offset(0, -_sube),
-        child: Boton3D(r: 48, color: const Color(0xff2fd16a), pulsado: _dedo != null, child: Icon(widget.icono, size: 50)),
+        child: Boton3D(r: _Cruz.r, color: const Color(0xff2fd16a), pulsado: _dedo != null, child: Icon(widget.icono, size: _Cruz.r)),
       ),
     ),
   );
@@ -672,7 +744,8 @@ class _BotonSaltoState extends State<_BotonSalto> {
 
 /// Un toque activa el escudo; el aro muestra cuánto falta para volver a usarlo.
 class BotonEscudo extends StatelessWidget {
-  const BotonEscudo(this.carga, this.alTocar, {super.key});
+  const BotonEscudo(this.carga, this.alTocar, {super.key, this.r = 36});
+  final double r;
 
   /// 1 = listo; de 0 a 1 = recargando; negativo = cubriendo.
   final ValueListenable<double> carga;
@@ -685,27 +758,27 @@ class BotonEscudo extends StatelessWidget {
       alTocar();
     },
     child: Padding(
-      padding: const EdgeInsets.all(7),
+      padding: const EdgeInsets.all(4),
       child: ValueListenableBuilder(
         valueListenable: carga,
         builder: (_, v, _) => Stack(
           alignment: Alignment.topCenter,
           children: [
             Boton3D(
-              r: 36,
+              r: r,
               // Brilla mientras cubre; gris mientras se recarga.
               color: v < 0 ? const Color(0xff6fe0ff) : const Color(0xff2a8cff),
               apagado: v >= 0 && v < 1,
               pulsado: v < 0,
-              child: const Icon(Icons.shield, size: 36),
+              child: Icon(Icons.shield, size: r),
             ),
             if (v < 1)
               // Un margen negativo aquí rompía la pantalla (recuadro rojo y luego todo en rojo).
               Transform.translate(
                 offset: Offset(0, (v < 0 ? Boton3D.canto - 2 : 0) - 3),
                 child: SizedBox(
-                  width: 78,
-                  height: 78,
+                  width: r * 2 + 6,
+                  height: r * 2 + 6,
                   child: CircularProgressIndicator(value: v.abs(), strokeWidth: 6, color: v < 0 ? Colors.white : const Color(0xff7fd8ff)),
                 ),
               ),
@@ -841,8 +914,11 @@ class _PalancaState extends State<_Palanca> {
       ..abajo = d.dy > (vuelo ? .3 : .55);
   }
 
+  // Los controles se quitan al perder, pausar o salir, a veces con el dedo todavía encima: al
+  // soltarlo llega el aviso a un control que ya no está. Antes eso era un setState sobre un
+  // control desechado, y en la compilación de depuración el depurador detenía el juego.
   void _soltar(PointerEvent e) {
-    if (e.pointer != _dedo) return;
+    if (e.pointer != _dedo || !mounted) return;
     setState(() {
       _dedo = null;
       _d = Offset.zero;
@@ -864,7 +940,7 @@ class _PalancaState extends State<_Palanca> {
       return Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (e) {
-          if (_dedo != null) return;
+          if (_dedo != null || !mounted) return;
           setState(() {
             _dedo = e.pointer;
             _base = e.localPosition;
@@ -872,7 +948,7 @@ class _PalancaState extends State<_Palanca> {
           });
         },
         onPointerMove: (e) {
-          if (e.pointer != _dedo) return;
+          if (e.pointer != _dedo || !mounted) return;
           setState(() {
             _d = e.localPosition - _base;
             if (_d.distance > _radio) _d = _d / _d.distance * _radio;
@@ -914,7 +990,7 @@ class _RayoState extends State<_Rayo> {
   double? _ang;
 
   void _soltar(PointerEvent e) {
-    if (e.pointer != _dedo) return;
+    if (e.pointer != _dedo || !mounted) return;
     setState(() {
       _dedo = null;
       _ang = null;
@@ -930,7 +1006,7 @@ class _RayoState extends State<_Rayo> {
   Widget build(BuildContext context) => Listener(
     behavior: HitTestBehavior.opaque,
     onPointerDown: (e) {
-      if (_dedo != null) return;
+      if (_dedo != null || !mounted) return;
       setState(() {
         _dedo = e.pointer;
         _ini = e.localPosition;
@@ -938,7 +1014,7 @@ class _RayoState extends State<_Rayo> {
       widget.j.mundo.entrada.luz = true;
     },
     onPointerMove: (e) {
-      if (e.pointer != _dedo) return;
+      if (e.pointer != _dedo || !mounted) return;
       final d = e.localPosition - _ini;
       if (d.distance < 16) return;
       setState(() => _ang = atan2(d.dy, d.dx));
@@ -947,16 +1023,16 @@ class _RayoState extends State<_Rayo> {
     onPointerUp: _soltar,
     onPointerCancel: _soltar,
     child: Padding(
-      padding: const EdgeInsets.all(7),
+      padding: const EdgeInsets.all(4),
       child: Boton3D(
-        r: 46,
+        r: _Cruz.r,
         // El color del poder que lleva puesto (rayo, fuego, agua o tierra).
         color: coloresElemento[_elemento]!.$2,
         pulsado: _dedo != null,
         child: Transform.rotate(
           // El ícono apunta hacia arriba; se gira hacia donde va el disparo.
           angle: _ang == null ? 0 : _ang! + pi / 2,
-          child: Icon(_ang == null ? const [Icons.bolt, Icons.local_fire_department, Icons.water_drop, Icons.landscape][_elemento.index] : Icons.navigation, size: 48),
+          child: Icon(_ang == null ? const [Icons.bolt, Icons.local_fire_department, Icons.water_drop, Icons.landscape][_elemento.index] : Icons.navigation, size: _Cruz.r * 1.05),
         ),
       ),
     ),

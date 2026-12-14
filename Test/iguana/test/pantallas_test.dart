@@ -141,6 +141,70 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('perder o salir con los dedos en la palanca y en el poder no detiene el juego', (t) async {
+    // Al soltar el dedo sobre un control que ya se quitó, antes había un setState sobre un
+    // control desechado: en la compilación de depuración el depurador detenía todo el juego.
+    SharedPreferences.setMockInitialValues({'nombre': 'Pepe', 'sexo': 'm'});
+    t.view
+      ..physicalSize = const Size(1600, 720)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    Future<void> espera(int cuadros) async {
+      for (var i = 0; i < cuadros; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global/events'), (_) async => null);
+    await t.pumpWidget(const Aplicacion());
+    for (var i = 0; i < 60 && find.text('Misiones').evaluate().isEmpty; i++) {
+      await espera(5);
+    }
+    final j = t.widget<GameWidget<JuegoIguanas>>(find.byType(GameWidget<JuegoIguanas>)).game!;
+    Future<(TestGesture, TestGesture)> dedos() async {
+      final palanca = await t.startGesture(const Offset(110, 280));
+      await palanca.moveBy(const Offset(30, -10));
+      // El botón de abajo de la cruz (800 × 360): el poder.
+      final poder = await t.startGesture(const Offset(679, 313));
+      await poder.moveBy(const Offset(25, -20));
+      await t.pump();
+      return (palanca, poder);
+    }
+
+    // Pierde con los dos dedos puestos y los suelta ya en el resumen.
+    j.empezar(nivel9);
+    await espera(3);
+    var (palanca, poder) = await dedos();
+    j.mundo.perdio = true;
+    await espera(3);
+    expect(j.overlays.isActive('fin'), isTrue);
+    await palanca.moveBy(const Offset(10, 0));
+    await poder.moveBy(const Offset(0, 10));
+    await palanca.up();
+    await poder.up();
+    await t.pump();
+    expect(t.takeException(), isNull);
+    await t.tap(find.text('Jugar otra vez'));
+    await espera(3);
+    expect(j.jugando, isTrue);
+
+    // Pausa con los dedos puestos, sale al menú y recién ahí los suelta.
+    (palanca, poder) = await dedos();
+    j.pausar();
+    await espera(2);
+    await t.tap(find.text('Salir al menú'));
+    await espera(3);
+    expect(find.byType(PantallaMenu), findsOneWidget);
+    await palanca.up();
+    await poder.up();
+    await t.pump();
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    // Que terminen los temporizadores que quedaron (avisos, sonidos, la nube).
+    await t.pump(const Duration(seconds: 30));
+  });
+
   final confirmar = find.byKey(const Key('confirmar'));
 
   testWidgets('el menú muestra el logo y lo acumulado', (t) async {

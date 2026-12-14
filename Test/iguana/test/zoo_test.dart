@@ -20,6 +20,29 @@ void main() {
     }
   });
 
+  test('cuando el mandril brinca de rama en rama caen ramas que hacen daño', () {
+    final m = Mundo(nivel: nivel8)..x = nivel8.inicioJefe - 200;
+    for (final p in m.postes) {
+      p.listo = true;
+    }
+    var ramas = 0, golpes = 0;
+    for (var i = 0; i < 60 * 30; i++) {
+      // Entra a la arena y se queda quieto disparando de vez en cuando: el mandril brinca y caen ramas.
+      m.entrada
+        ..der = i < 90
+        ..luz = i % 90 < 3;
+      final antes = m.proyectiles.where((p) => p.tipo == TipoProy.rama).toList();
+      final cerca = antes.any((p) => p.espera <= 0 && (p.x - m.x).abs() < 70 && p.y > -260);
+      final c = m.corazones;
+      m.actualizar(1 / 60);
+      ramas += m.proyectiles.where((p) => p.tipo == TipoProy.rama && !antes.contains(p)).length;
+      if (cerca && m.corazones < c) golpes++;
+      if (m.vidas < 2) m.vidas = 3;
+    }
+    expect(ramas, greaterThan(3), reason: 'deben caer ramas');
+    expect(golpes, greaterThan(0), reason: 'quedarse quieto debajo hace daño');
+  });
+
   test('un jugador que duerme a los animales cierra las ocho jaulas y llega al mandril', () {
     for (var semilla = 0; semilla < 3; semilla++) {
       final r = Random(semilla);

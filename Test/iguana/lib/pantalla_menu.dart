@@ -152,19 +152,27 @@ class _FichaGoogleState extends State<FichaGoogle> {
         final dentro = widget.j.nube.conSesion;
         if (dentro == widget.grande) return const SizedBox();
         if (widget.grande) {
-          return FilledButton.icon(
+          // Como los demás botones del menú: con volumen, late y le pasa el destello.
+          return Boton3D(
             key: const Key('google'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: const Color(0xff1f1f1f),
-              disabledBackgroundColor: const Color(0xffd8d8d8),
-              elevation: 8,
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-              textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            imagen: Container(
+              width: 30,
+              height: 30,
+              padding: const EdgeInsets.all(5),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [BoxShadow(color: Color(0x55000000), blurRadius: 3, offset: Offset(0, 2))],
+              ),
+              child: const CustomPaint(painter: _LogoGoogle()),
             ),
-            onPressed: _entrando ? null : _tocar,
-            icon: const CustomPaint(size: Size.square(26), painter: _LogoGoogle()),
-            label: Text(_entrando ? 'Entrando…' : 'Entrar con Google'),
+            texto: _entrando ? 'Entrando…' : 'Entrar con Google',
+            tinta: tintaGoogle,
+            ancho: 246,
+            alto: 50,
+            tamTexto: 19,
+            fase: .15,
+            alPulsar: _entrando ? null : _tocar,
           );
         }
         return Padding(
@@ -274,13 +282,17 @@ const tintaNaranja = (Color(0xffffd54a), Color(0xffff8a00), Color(0xffb84a00));
 const tintaVerde = (Color(0xff9cff6a), Color(0xff1fbf4c), Color(0xff0a7a2c));
 const tintaAzul = (Color(0xff7ad8ff), Color(0xff2a8cff), Color(0xff1048b0));
 const tintaTurquesa = (Color(0xff8ffff0), Color(0xff12b8b0), Color(0xff0a6e74));
+const tintaGoogle = (Color(0xff8ab8ff), Color(0xff4285f4), Color(0xff1a4fb0));
 const tintaGris = (Color(0xff9aa6b2), Color(0xff5e6a78), Color(0xff38424e));
 
 /// Botón grueso y redondeado, con canto, brillo y volumen: se hunde al tocarlo, late suave y
 /// cada tanto le pasa un destello. Sin [texto] es un botón redondo solo con el ícono.
 class Boton3D extends StatefulWidget {
-  const Boton3D({super.key, required this.icono, this.texto = '', required this.alPulsar, this.tinta = tintaNaranja, this.ancho, this.alto = 62, this.fase = 0, this.tamTexto = 24, this.tooltip});
-  final IconData icono;
+  const Boton3D({super.key, this.icono, this.imagen, this.texto = '', required this.alPulsar, this.tinta = tintaNaranja, this.ancho, this.alto = 62, this.fase = 0, this.tamTexto = 24, this.tooltip});
+  final IconData? icono;
+
+  /// En lugar del ícono (por ejemplo, el logo de Google).
+  final Widget? imagen;
   final String texto;
   final VoidCallback? alPulsar;
   final Tinta tinta;
@@ -369,12 +381,13 @@ class _Boton3DState extends State<Boton3D> with SingleTickerProviderStateMixin {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      widget.icono,
-                      size: h * .5,
-                      color: Colors.white,
-                      shadows: [Shadow(color: canto, offset: const Offset(0, 2.5), blurRadius: 1)],
-                    ),
+                    widget.imagen ??
+                        Icon(
+                          widget.icono,
+                          size: h * .5,
+                          color: Colors.white,
+                          shadows: [Shadow(color: canto, offset: const Offset(0, 2.5), blurRadius: 1)],
+                        ),
                     if (!redondo) ...[
                       SizedBox(width: h * .16),
                       Text(
@@ -472,8 +485,21 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
   late final _flota = AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
   JuegoIguanas get j => widget.j;
 
+  /// Dónde quedó el botón "Cómo jugar": el de Google se pone a su misma altura y tamaño.
+  final _claveAyuda = GlobalKey(), _claveMenu = GlobalKey();
+  final _filaAyuda = ValueNotifier<Rect?>(null);
+
+  void _medirAyuda() {
+    if (!mounted) return;
+    final a = _claveAyuda.currentContext?.findRenderObject() as RenderBox?, m = _claveMenu.currentContext?.findRenderObject() as RenderBox?;
+    if (a == null || m == null || !a.hasSize || !a.attached) return;
+    final r = Rect.fromPoints(a.localToGlobal(Offset.zero, ancestor: m), a.localToGlobal(a.size.bottomRight(Offset.zero), ancestor: m));
+    if (_filaAyuda.value == null || (r.top - _filaAyuda.value!.top).abs() > .5 || (r.height - _filaAyuda.value!.height).abs() > .5) _filaAyuda.value = r;
+  }
+
   @override
   void dispose() {
+    _filaAyuda.dispose();
     _flota.dispose();
     super.dispose();
   }
@@ -546,7 +572,7 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Boton3D(icono: Icons.help_outline, texto: 'Cómo jugar', ancho: 196, alto: 50, tamTexto: 19, tinta: tintaAzul, fase: .66, alPulsar: () => _ayudar(context)),
+              Boton3D(key: _claveAyuda, icono: Icons.help_outline, texto: 'Cómo jugar', ancho: 196, alto: 50, tamTexto: 19, tinta: tintaAzul, fase: .66, alPulsar: () => _ayudar(context)),
               const SizedBox(width: 12),
               StatefulBuilder(
                 builder: (_, pinta) =>
@@ -561,7 +587,9 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
         ? LayoutBuilder(
             builder: (_, t) {
               final anchoNombre = t.maxWidth * .46;
+              WidgetsBinding.instance.addPostFrameCallback((_) => _medirAyuda());
               return Stack(
+                key: _claveMenu,
                 children: [
                   // Solo el nombre, arriba en el cielo: el resto del paisaje queda a la vista.
                   Positioned(
@@ -583,7 +611,18 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
                       ),
                     ],
                   ),
-                  Positioned(left: 16, bottom: 14, child: FichaGoogle(j, grande: true)),
+                  // A la altura de "Cómo jugar" y del mismo tamaño (el menú se encoge en pantallas chicas).
+                  ValueListenableBuilder(
+                    valueListenable: _filaAyuda,
+                    builder: (_, r, _) => r == null
+                        ? const SizedBox()
+                        : Positioned(
+                            left: 16,
+                            top: r.top,
+                            height: r.height,
+                            child: FittedBox(child: FichaGoogle(j, grande: true)),
+                          ),
+                  ),
                 ],
               );
             },

@@ -403,6 +403,8 @@ extension MundoZoo on Mundo {
         ..reloj = t
         ..dir = meta.$1 >= i.x ? 1 : -1;
       sonar('chillido');
+      // Al sacudir los árboles caen ramas encima del jugador.
+      if (activo && muerto < 0) _tirarRamas(furia);
     }
 
     (double, double) otraRama() {
@@ -517,6 +519,17 @@ extension MundoZoo on Mundo {
         }
     }
     i.x = i.x.clamp(this.inicioJefe + 100, this.finArena - 80);
+  }
+
+  /// Ramas que se caen cuando el mandril brinca: una justo donde va el jugador y otras a los
+  /// lados. Primero se marca la sombra (un momento para apartarse) y luego caen.
+  void _tirarRamas(bool furia) {
+    final donde = x + vx * .45;
+    final lados = furia ? const [0.0, -260.0, 250.0] : (rnd.nextBool() ? const [0.0, -240.0] : const [0.0, 230.0]);
+    for (final (k, d) in lados.indexed) {
+      final px = (donde + d + (rnd.nextDouble() - .5) * 50).clamp(this.inicioJefe + 60, this.finArena - 60);
+      proyectiles.add(Proyectil(TipoProy.rama, px, -610, 0, 0, espera: .6 + k * .18)..vivo = rnd.nextDouble() * 6);
+    }
   }
 
   /// Un cambur que cae en arco hacia [destino], a la altura del jugador.

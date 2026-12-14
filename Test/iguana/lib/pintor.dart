@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/services.dart' show rootBundle;
@@ -7,6 +8,8 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
 import 'arte_bici.dart';
+import 'arte_camion.dart';
+import 'arte_carupano.dart';
 import 'arte_ciudad.dart';
 import 'arte_costa.dart' show cruzRosada;
 import 'arte_cueva.dart' show bocaCentro, bocaInicio, caminoBoca;
@@ -23,6 +26,7 @@ import 'catalogo.dart' show articulo, vestir;
 import 'fantasma.dart';
 import 'mundo.dart';
 
+part 'pintor_carrera.dart';
 part 'pintor_costa.dart';
 part 'pintor_cueva.dart';
 part 'pintor_fantasma.dart';
@@ -84,6 +88,22 @@ class Pintor {
     _ropaFantasma = f == null ? null : vestir({for (final id in f.puesto) ?articulo(id)?.ranura: id}, nina: f.sexo == 'f');
   }
   double camX = 0, _t = 0;
+
+  // Mundo 9 (pintor_carrera.dart): la calle preparada, lo de cada cuadro y los búferes.
+  _Calle? _calle;
+  final _offs = Float64List(_verTramos + 2), _px = Float64List(_verTramos + 2), _py = Float64List(_verTramos + 2), _ps = Float64List(_verTramos + 2);
+  final _pos = Float32List(2 * 6 * 16 * _porGrupo + 4000), _col = Int32List(6 * 16 * _porGrupo + 2000);
+  // Paredes: hasta 12 pedazos por lado en cada tramo, y el grupo de cerca puede tener ~20 tramos.
+  final _tpos = Float32List(2 * 6 * 2 * 12 * 24), _tex = Float32List(2 * 6 * 2 * 12 * 24);
+  final _npos = Float32List(2 * 6 * 2 * 12 * 48), _ncol = Int32List(6 * 2 * 12 * 48);
+
+  /// Llamas del turbo del camión (se reusan cada cuadro).
+  final _llama = Path();
+  final _pintaLlama = Paint()..color = const Color(0xffffc040);
+  final _cubetas = List.generate(_verTramos + 2, (_) => <(double, void Function())>[]);
+  final _planas = List.generate(_verTramos + 2, (_) => <(double, void Function())>[]);
+  final _topes = <(int, int, double, double, double)>[];
+  double _ataque = 0, _camLado = 0, _camAlto = 0;
   double? _camSuave;
   late Canvas _c;
   late Mundo _m;
@@ -196,7 +216,8 @@ class Pintor {
         rec.endRecording().dispose();
       }
 
-      recorrer((m) => m.montado = m.x >= (nivel.muelle ?? -1e9), nivel.desde, nivel.largo);
+      // El camión (mundo 9) no usa los lugares del fondo: su calle se dibuja aparte.
+      if (nivel.ruta == null) recorrer((m) => m.montado = m.x >= (nivel.muelle ?? -1e9), nivel.desde, nivel.largo);
       if (nivel.margarita) recorrer((m) => m.buceo = true, nivel.fondoMar, nivel.largo);
       if (nivel.boca != null) recorrer((m) => m.dentro = true, nivel.dentro, nivel.largo);
     } finally {
@@ -221,6 +242,12 @@ class Pintor {
     _cache.clear();
     _bytesCache = 0;
     if (nivel.lago) _precalentarLago();
+    if (nivel.ruta != null) {
+      await _prepararCarrera(nivel.ruta!);
+    } else {
+      _calle?.soltar();
+      _calle = null;
+    }
     await Future.wait(usadas.map(_leer));
     listo = true;
   }
@@ -386,6 +413,25 @@ class Pintor {
       _textos.clear();
     }
     _w = tam.width / esc;
+    if (m.carrera != null) {
+      if (_anotar != null) return;
+      _c.save();
+      _c.clipRect(Offset.zero & tam);
+      _c.scale(esc);
+      if (m.temblor > 0) {
+        final f = min(m.temblor, .4) * 18;
+        _c.translate(sin(_t * 71) * f, cos(_t * 63) * f);
+      }
+      _pintarCarrera(m, dt);
+      _c.restore();
+      if (hud) {
+        _c.save();
+        _c.scale(esc);
+        _hud(m);
+        _c.restore();
+      }
+      return;
+    }
     _c.save();
     _c.clipRect(Offset.zero & tam);
     _c.scale(esc);
@@ -1330,7 +1376,35 @@ class Pintor {
         _c.scale(1.4);
         dibujarCambur(_c);
         _c.restore();
+      case TipoProy.rama:
+        _ramaCae(p);
     }
+  }
+
+  /// Rama que se cae cuando el mandril brinca: primero la sombra roja que avisa, luego cae girando.
+  void _ramaCae(Proyectil p) {
+    final aviso = p.espera > 0;
+    final cerca = ((p.y + 610) / 610).clamp(0.0, 1.0);
+    final parpadeo = aviso && (p.t * 10).floor().isEven;
+    _c.drawOval(
+      Rect.fromCenter(center: Offset(p.x, 4), width: 70 + cerca * 50, height: 14 + cerca * 4),
+      Paint()..color = Color(parpadeo ? 0xaaff3020 : 0x77d02010),
+    );
+    _c.save();
+    _c.translate(p.x + (aviso ? sin(p.t * 40) * 4 : 0), p.y);
+    _c.rotate(aviso ? sin(p.t * 30) * .08 : .3 + p.t * 3 + p.vivo);
+    final palo = Paint()
+      ..color = const Color(0xff6a4422)
+      ..strokeWidth = 11
+      ..strokeCap = StrokeCap.round;
+    _c.drawLine(const Offset(-58, 6), const Offset(58, -6), palo);
+    _c.drawLine(const Offset(-8, 2), const Offset(-30, -26), palo..strokeWidth = 7);
+    _c.drawLine(const Offset(22, -2), const Offset(40, 22), palo);
+    for (final (dx, dy, r) in const [(-62.0, 2.0, 20.0), (-32.0, -30.0, 18.0), (60.0, -8.0, 22.0), (42.0, 24.0, 16.0), (10.0, -14.0, 14.0)]) {
+      _c.drawCircle(Offset(dx, dy), r, Paint()..color = const Color(0xff3e8a2c));
+      _c.drawCircle(Offset(dx - r * .3, dy - r * .3), r * .55, Paint()..color = const Color(0xff5aaa3a));
+    }
+    _c.restore();
   }
 
   void _frente(Mundo m) {
@@ -1481,6 +1555,10 @@ class Pintor {
         }
         continue;
       }
+      if (m.carrera != null) {
+        _iconoCalle(x, on);
+        continue;
+      }
       if (m.vuelo) {
         _iconoIncendio(x, on);
         continue;
@@ -1526,6 +1604,7 @@ class Pintor {
         texto(_c, 'Se inunda en ${_reloj(m.cuenta)}', Offset(_w - 24, 76), poco ? 28 : 23, al: TextAlign.right, color: poco ? const Color(0xffff5a40) : const Color(0xffd8f0ff));
       }
     }
+    if (m.carrera != null) _hudCarrera(m);
     final j = m.jefe;
     if (m.enJefe && j != null && j.viva) {
       final b = Rect.fromLTWH(_w / 2 - 230, 78, 460, 18);

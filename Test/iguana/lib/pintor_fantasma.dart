@@ -79,6 +79,8 @@ extension PintorFantasma on Pintor {
             c.restore();
           },
         ));
+      case Modo.camion:
+        return; // Lo dibuja pintor_carrera.dart.
       case Modo.moto:
         b = const Rect.fromLTRB(-130, -200, 150, 30);
         altoNombre = 180;

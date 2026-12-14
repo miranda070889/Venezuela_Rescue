@@ -21,7 +21,8 @@ const _largo = 7;
 const maxMuestras = 12000;
 
 /// Cómo se mueve el jugador en ese momento.
-enum Modo { pie, bici, nado, avion, moto }
+/// [camion]: el mundo 9; ahí x es lo que avanzó por la carretera e y, dónde va de lado a lado.
+enum Modo { pie, bici, nado, avion, moto, camion }
 
 /// Gana quien tenga más estrellas y, con las mismas, el menor tiempo.
 bool superaRecord(int estrellas, double tiempo, Fantasma? record) =>
@@ -35,7 +36,9 @@ class Grabacion {
 
   void tomar(Mundo m) {
     while (muestras < maxMuestras && m.tiempo >= muestras * pasoMuestra) {
-      final modo = m.vuelo
+      final modo = m.carrera != null
+          ? Modo.camion
+          : m.vuelo
           ? Modo.avion
           : m.lago
           ? Modo.moto
@@ -93,9 +96,9 @@ class Fantasma {
     final a = i * _largo, b = j * _largo;
     final ax = _d.getInt32(a, Endian.little).toDouble(), ay = _d.getInt16(a + 4, Endian.little).toDouble();
     var dx = _d.getInt32(b, Endian.little) - ax, dy = _d.getInt16(b + 4, Endian.little) - ay;
-    // Reapareció en otro lado: no se desliza por el mapa.
-    if (dx.abs() > 200 || dy.abs() > 200) dx = dy = 0;
     final f = (u - i).clamp(0.0, 1.0), k = _d.getUint8(a + 6);
+    // Reapareció en otro lado: no se desliza por el mapa. El camión sí avanza mucho en cada muestra.
+    if (dx.abs() > ((k >> 4) == Modo.camion.index ? 900 : 200) || dy.abs() > 200) dx = dy = 0;
     return (
       x: ax + dx * f,
       y: ay + dy * f,
