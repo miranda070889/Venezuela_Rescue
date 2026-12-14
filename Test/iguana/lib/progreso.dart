@@ -126,6 +126,12 @@ class Progreso extends ChangeNotifier {
     _guardar();
   }
 
+  /// XP ganada fuera de las misiones normales (el duelo en línea).
+  void sumarXp(int n) {
+    xp += n;
+    _guardar();
+  }
+
   void sumarMangos(int n) {
     mangos += n;
     _guardar();

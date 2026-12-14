@@ -3,8 +3,8 @@ part of 'pintor.dart';
 /// El tinte celeste de la silueta.
 const _tinteFantasma = Color(0xd05cc8ff);
 
-/// El fantasma del récord. Sus poses se preparan una sola vez como imágenes ya teñidas:
-/// en cada cuadro solo se pega una y el nombre.
+/// El fantasma del récord y el rival del duelo. Sus poses se preparan una sola vez como
+/// imágenes (las del fantasma ya teñidas): en cada cuadro solo se pega una y el nombre.
 extension PintorFantasma on Pintor {
   Image _silueta(String n, Rect b, void Function(Canvas) f) => _siluetas[n] ??= Pintor._crearSprite(b, 1, (c) {
     c.saveLayer(b, Paint()..colorFilter = const ColorFilter.mode(_tinteFantasma, BlendMode.srcATop));
@@ -17,7 +17,39 @@ extension PintorFantasma on Pintor {
     if (g == null || _anotar != null || m.gano || m.entrando >= 0) return;
     final p = g.en(m.tiempo);
     if (p == null || p.oculto || p.x < camX - 200 || p.x > camX + _w + 200) return;
-    final ropa = _ropaFantasma!;
+    final f = _figura(p, _ropaFantasma!, _silueta);
+    if (f == null) return;
+    _c.save();
+    _c.translate(p.x, p.y + 2 + f.centro);
+    if (p.izq) _c.scale(-1, 1);
+    _pegar(f.im, f.b, Paint()..color = const Color(0xa6ffffff));
+    _c.restore();
+    texto(_c, g.nombre, Offset(p.x, p.y - f.altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xdda8ecff));
+  }
+
+  /// El rival del duelo en línea, con sus colores de verdad, su escudo y su nombre.
+  /// Sus poses también son imágenes preparadas una sola vez.
+  void _rival(Mundo m) {
+    final d = duelo;
+    if (d == null || _anotar != null) return;
+    final p = d.poseRival();
+    if (p == null || p.oculto || p.x < camX - 200 || p.x > camX + _w + 200) return;
+    final f = _figura(p, _ropaRival!, (n, b, fn) => _rivales[n] ??= Pintor._crearSprite(b, 1, fn));
+    if (f == null) return;
+    if (p.suelo && p.y > -260) _sombra(p.x, 62, (1 + p.y / 260).clamp(0, 1));
+    _c.save();
+    _c.translate(p.x, p.y + 2 + f.centro);
+    if (p.izq) _c.scale(-1, 1);
+    // La misma luz que tiene el jugador en ese punto.
+    final k = max(.72, m.luzEn(p.x));
+    _pegar(f.im, f.b, k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate)));
+    _c.restore();
+    if (d.escudoRival) _burbuja(Offset(p.x + 2, p.y + 2 - altoDePie / 2 - 8), (altoDePie + 66) / 2, const Color(0xff58c8ff), 1);
+    texto(_c, d.rival.nombre, Offset(p.x, p.y - f.altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xffffb347));
+  }
+
+  /// La imagen de una pose (a pie, en bici, nadando, en avioneta o en moto), hecha con [hacer].
+  ({Image im, Rect b, double centro, double altoNombre})? _figura(Pose p, Atuendo ropa, Image Function(String, Rect, void Function(Canvas)) hacer) {
     // Cuadro de la carrera o del pedaleo (8 en total), según lo que ha avanzado.
     var q = (p.x.abs() / 140 % 1 * 8).floor();
     final Rect b;
@@ -35,7 +67,7 @@ extension PintorFantasma on Pintor {
             ? 'corre$q'
             : 'quieto';
         b = const Rect.fromLTRB(-90, -190, 90, 20);
-        im = _silueta(pose, b, (c) {
+        im = hacer(pose, b, (c) {
           switch (pose) {
             case 'salta' || 'cae':
               heroe(c, suelo: false, vy: pose == 'salta' ? -500 : 500);
@@ -51,7 +83,7 @@ extension PintorFantasma on Pintor {
         final pedal = q / 8 * 2 * pi;
         b = const Rect.fromLTRB(-120, -240, 120, 30);
         altoNombre = 205;
-        im = _silueta('bici$q', b, (c) {
+        im = hacer('bici$q', b, (c) {
           c.translate(0, -altoSillin);
           heroe(c, pedal: pedal, fase: pedal, montura: () => dibujarBici(Pincel(c, 1), rueda: pedal, pedal: pedal, carga: 0));
         });
@@ -60,7 +92,7 @@ extension PintorFantasma on Pintor {
         b = const Rect.fromLTRB(-150, -110, 150, 110);
         centro = -altoNado / 2;
         altoNombre = 80;
-        im = _silueta('nada$q', b, (c) {
+        im = hacer('nada$q', b, (c) {
           c.rotate(1.35);
           c.translate(0, 62);
           heroe(c, correr: .7, fase: q / 8 * 2 * pi, apunta: -1.35);
@@ -68,7 +100,7 @@ extension PintorFantasma on Pintor {
       case Modo.avion:
         b = const Rect.fromLTRB(-160, -180, 160, 60);
         altoNombre = 140;
-        im = _silueta('avion', b, (c) => dibujarAvion(
+        im = hacer('avion', b, (c) => dibujarAvion(
           Pincel(c, 1),
           t: 0,
           piloto: () {
@@ -80,21 +112,16 @@ extension PintorFantasma on Pintor {
           },
         ));
       case Modo.camion:
-        return; // Lo dibuja pintor_carrera.dart.
+        return null; // Lo dibuja pintor_carrera.dart.
       case Modo.moto:
         b = const Rect.fromLTRB(-130, -200, 150, 30);
         altoNombre = 180;
-        im = _silueta('moto', b, (c) {
+        im = hacer('moto', b, (c) {
           dibujarMoto(Pincel(c, 1), t: 0);
           c.translate(3, -8);
           heroe(c, pedal: .6);
         });
     }
-    _c.save();
-    _c.translate(p.x, p.y + 2 + centro);
-    if (p.izq) _c.scale(-1, 1);
-    _pegar(im, b, Paint()..color = const Color(0xa6ffffff));
-    _c.restore();
-    texto(_c, g.nombre, Offset(p.x, p.y - altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xdda8ecff));
+    return (im: im, b: b, centro: centro, altoNombre: altoNombre);
   }
 }

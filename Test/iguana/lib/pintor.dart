@@ -23,6 +23,7 @@ import 'arte_vuelo.dart';
 import 'arte_zoo.dart';
 import 'arte_personajes.dart';
 import 'catalogo.dart' show articulo, vestir;
+import 'duelo.dart' show Duelo;
 import 'fantasma.dart';
 import 'mundo.dart';
 
@@ -87,6 +88,20 @@ class Pintor {
     fantasma = f;
     _ropaFantasma = f == null ? null : vestir({for (final id in f.puesto) ?articulo(id)?.ranura: id}, nina: f.sexo == 'f');
   }
+  /// El rival del duelo en línea: se dibuja con sus colores. Ver pintor_fantasma.dart.
+  Duelo? duelo;
+  Atuendo? _ropaRival;
+  final _rivales = <String, Image>{};
+
+  void ponerRival(Duelo? d) {
+    for (final im in _rivales.values) {
+      im.dispose();
+    }
+    _rivales.clear();
+    duelo = d;
+    _ropaRival = d == null ? null : vestir({for (final id in d.rival.puesto) ?articulo(id)?.ranura: id}, nina: d.rival.sexo == 'f');
+  }
+
   double camX = 0, _t = 0;
 
   // Mundo 9 (pintor_carrera.dart): la calle preparada, lo de cada cuadro y los búferes.
@@ -782,6 +797,7 @@ class Pintor {
       texto(_c, j.alta ? '▼' : '▲', Offset(m.x, m.y - 175), 30, al: TextAlign.center, ancho: 100, color: const Color(0xffffc040));
     }
     _fantasma(m);
+    _rival(m);
     _mascota(m);
     if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _heroe(m);
     if (m.inundado) _agua(m, x0, x1);

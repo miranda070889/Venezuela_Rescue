@@ -569,6 +569,8 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
           const SizedBox(height: 12),
           Boton3D(icono: Icons.storefront, texto: 'Tienda', ancho: 270, alto: 66, tamTexto: 27, tinta: tintaVerde, fase: .33, alPulsar: () => j.abrir('tienda')),
           const SizedBox(height: 12),
+          Boton3D(icono: Icons.people, texto: 'Duelo en línea', ancho: 270, alto: 56, tamTexto: 23, tinta: tintaTurquesa, fase: .15, alPulsar: () => j.abrir('salas')),
+          const SizedBox(height: 12),
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [

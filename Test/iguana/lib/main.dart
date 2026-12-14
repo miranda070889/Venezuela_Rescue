@@ -10,11 +10,13 @@ import 'package:flutter/services.dart';
 
 import 'arte_atuendo.dart' show coloresElemento;
 import 'catalogo.dart';
+import 'duelo.dart';
 import 'fantasma.dart';
 import 'mundo.dart';
 import 'nube.dart';
 import 'pantalla_menu.dart';
 import 'pantalla_perfil.dart';
+import 'pantalla_salas.dart';
 import 'pantalla_tienda.dart';
 import 'pintor.dart';
 import 'progreso.dart';
@@ -46,6 +48,11 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   final progreso = Progreso();
   Nube nube = Nube();
 
+  /// Duelo en línea: la red (Firebase o, en las pruebas, en memoria) y el duelo en curso.
+  Red red = RedFirebase();
+  Duelo? duelo;
+  bool _xpDueloCobrada = false;
+
   /// La partida que se está grabando, por si resulta ser el nuevo récord.
   Grabacion grabacion = Grabacion();
   final publicacion = ValueNotifier(Publicacion.nada);
@@ -76,7 +83,70 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   }
 
   void empezar([Nivel? n]) {
+    _dejarDuelo();
     nivel = n ?? nivel;
+    _crearMundo();
+    _buscarRecord();
+    _arrancar();
+  }
+
+  /// Contra otro jugador en línea: la misma misión para los dos, sin récord ni fantasma.
+  void empezarDuelo(Nivel n, {required String sala, required Jugador yo, required Jugador rival}) {
+    _dejarDuelo();
+    nivel = n;
+    _crearMundo();
+    mundo.enLinea = true;
+    final d = duelo = Duelo(partida: red.partida(sala, rival.uid), yo: yo, rival: rival);
+    _xpDueloCobrada = false;
+    d.addListener(_avisosDuelo);
+    grabacion = Grabacion();
+    pintor
+      ..ponerFantasma(null)
+      ..ponerRival(d);
+    publicacion.value = Publicacion.nada;
+    _porPublicar = null;
+    _avisoRecord = '¡Duelo contra ${rival.nombre}! Gana quien sume más XP';
+    _arrancar();
+  }
+
+  EstadoRival _rivalAntes = EstadoRival.jugando;
+  void _avisosDuelo() {
+    final d = duelo;
+    if (d == null) return;
+    if (_fin && d.decidido) _cobrarDuelo();
+    if (d.estadoRival == _rivalAntes) return;
+    _rivalAntes = d.estadoRival;
+    if (!jugando || mundo.gano || mundo.perdio) return;
+    mundo
+      ..aviso = switch (d.estadoRival) {
+        EstadoRival.seFue => '${d.rival.nombre} salió del duelo',
+        EstadoRival.perdio => '${d.rival.nombre} se quedó sin vidas',
+        EstadoRival.gano => '${d.rival.nombre} terminó la misión',
+        EstadoRival.jugando => '',
+      }
+      ..avisoT = 3;
+  }
+
+  /// La XP del duelo se suma una sola vez, al terminar la partida (no al abandonarla).
+  void _cobrarDuelo() {
+    final d = duelo;
+    if (d == null || _xpDueloCobrada) return;
+    _xpDueloCobrada = true;
+    progreso.sumarXp(d.misPuntos);
+  }
+
+  void _dejarDuelo() {
+    final d = duelo;
+    if (d == null) return;
+    if (_fin) _cobrarDuelo();
+    d.removeListener(_avisosDuelo);
+    unawaited(d.cerrar());
+    duelo = null;
+    _rivalAntes = EstadoRival.jugando;
+    pintor.ponerRival(null);
+  }
+
+  void _crearMundo() {
     mundo = Mundo(
       mejoras: {...progreso.compras},
       nivel: nivel,
@@ -86,7 +156,9 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     );
     pintor.atuendo = vestir(progreso.puesto, nina: progreso.nina);
     unawaited(pintor.prepararNivel(nivel));
-    _buscarRecord();
+  }
+
+  void _arrancar() {
     _cobrados = _mangosCobrados = 0;
     _premiado = false;
     _fin = false;
@@ -163,9 +235,10 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     foco.requestFocus();
   }
 
-  bool get _enMenus => ['menu', 'mundos', 'tienda', 'perfil'].any(overlays.isActive);
+  bool get _enMenus => ['menu', 'mundos', 'tienda', 'perfil', 'salas'].any(overlays.isActive);
 
   void irAlMenu() {
+    _dejarDuelo();
     jugando = false;
     sonido.callarEfectos();
     sonido.musica(musicaMenu);
@@ -191,7 +264,12 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     // El jugador y la cámara se mueven: el ángulo se recalcula en cada cuadro.
     if (_ratonIzq) mundo.entrada.angulo = pintor.anguloHacia(_puntero, Size(size.x, size.y), mundo);
     mundo.actualizar(dt);
-    if (!mundo.gano) grabacion.tomar(mundo);
+    final d = duelo;
+    if (d != null) {
+      d.cuadro(mundo, dt);
+    } else if (!mundo.gano) {
+      grabacion.tomar(mundo);
+    }
     // Se anuncia cuando no esté tapando otro aviso.
     if (_avisoRecord != null && mundo.avisoT <= 0) {
       mundo
@@ -207,7 +285,13 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       progreso.sumarMangos(mundo.cuentaMangos - _mangosCobrados);
       _mangosCobrados = mundo.cuentaMangos;
     }
-    if (mundo.gano && !_premiado) {
+    if (mundo.gano && !_premiado && d != null) {
+      // En el duelo no cuentan el récord ni las estrellas: solo la XP del duelo.
+      _premiado = true;
+      estrellas = 0;
+      recordNuevo = false;
+      d.terminar(gano: true);
+    } else if (mundo.gano && !_premiado) {
       // Apenas gana queda guardado, aunque salga antes de ver el resumen.
       _premiado = true;
       progreso.superar(nivel.numero, mundo.xp);
@@ -229,9 +313,13 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       sonido.callarEfectos();
       sonido.musica(null);
       jugando = false;
+      if (d != null) {
+        d.terminar(gano: mundo.gano);
+        if (d.decidido) _cobrarDuelo();
+      }
       overlays
         ..clear()
-        ..add('fin');
+        ..add(d != null ? 'finDuelo' : 'fin');
     }
     _dt = dt;
   }
@@ -293,7 +381,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   KeyEventResult onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
     bool k(List<LogicalKeyboardKey> l) => l.any(keysPressed.contains);
     final abajo = event is KeyDownEvent;
-    for (final p in ['perfil', 'tienda', 'mundos']) {
+    for (final p in ['perfil', 'tienda', 'mundos', 'salas']) {
       if (!overlays.isActive(p)) continue;
       if (abajo && event.logicalKey == LogicalKeyboardKey.escape && (p != 'perfil' || progreso.conPerfil)) cerrar(p);
       return KeyEventResult.ignored; // Estas pantallas usan el teclado normal.
@@ -342,6 +430,8 @@ class _AplicacionState extends State<Aplicacion> {
           overlayBuilderMap: {
             'menu': (_, j) => PantallaMenu(j),
             'mundos': (_, j) => PantallaMundos(j),
+            'salas': (_, j) => PantallaSalas(j),
+            'finDuelo': (_, j) => _FinDuelo(j),
             'tienda': (_, j) => PantallaTienda(j),
             'perfil': (_, j) => PantallaPerfil(j),
             'controles': (_, j) => _Controles(j),
@@ -480,6 +570,79 @@ class _Fin extends StatelessWidget {
   }
 }
 
+/// El final del duelo: los puntos de los dos y quién ganó (o a quién se espera todavía).
+class _FinDuelo extends StatelessWidget {
+  const _FinDuelo(this.j);
+  final JuegoIguanas j;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = j.duelo;
+    if (d == null) return const SizedBox();
+    return ListenableBuilder(
+      listenable: d,
+      builder: (_, _) {
+        final yo = d.misPuntos, el = d.puntosRival, nombre = d.rival.nombre;
+        final estado = switch (d.estadoRival) {
+          EstadoRival.jugando => '$nombre sigue jugando…',
+          EstadoRival.gano => '$nombre terminó la misión',
+          EstadoRival.perdio => '$nombre se quedó sin vidas',
+          EstadoRival.seFue => '$nombre salió del duelo',
+        };
+        return _Cartel(
+          arriba: Text(
+            j.mundo.gano ? '¡Misión cumplida!' : 'Te quedaste sin vidas',
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xffa8ecff)),
+          ),
+          titulo: !d.decidido
+              ? 'Esperando a $nombre'
+              : yo > el
+              ? '¡Ganaste el duelo!'
+              : yo < el
+              ? 'Ganó $nombre'
+              : '¡Empate!',
+          texto:
+              'Tú: $yo XP   ·   $nombre: $el XP\n$estado\n'
+              'Corneta $xpDueloCorneta · enemigo $xpDueloEnemigo · mango $xpDueloMango · dorado $xpDueloDorado · jefe $xpDueloJefe\n'
+              'Mangos: ${j.mundo.cuentaMangos}   ·   Ganaste ${j.mundo.bombillos} ${j.mundo.bombillos == 1 ? 'crédito' : 'créditos'} 🪙',
+          boton: 'Buscar otro rival',
+          accion: () {
+            j.irAlMenu();
+            j.abrir('salas');
+          },
+          extra: TextButton.icon(onPressed: j.irAlMenu, icon: const Icon(Icons.home), label: const Text('Menú principal')),
+        );
+      },
+    );
+  }
+}
+
+/// En el duelo: cuántos puntos lleva cada uno.
+class _Marcador extends StatelessWidget {
+  const _Marcador(this.d);
+  final Duelo d;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: d,
+    builder: (_, _) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(14)),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: 'Tú ${d.misPuntos}', style: const TextStyle(color: Color(0xffffe08a))),
+            const TextSpan(text: '  ·  '),
+            TextSpan(text: '${d.rival.nombre} ${d.puntosRival}', style: const TextStyle(color: Color(0xffffb347))),
+            if (d.estadoRival == EstadoRival.seFue) const TextSpan(text: ' (salió)'),
+          ],
+        ),
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+      ),
+    ),
+  );
+}
+
 /// En el resumen: si la partida superó el récord que ven todos los jugadores.
 class _RecordMision extends StatelessWidget {
   const _RecordMision(this.j);
@@ -594,6 +757,7 @@ class _Controles extends StatelessWidget {
             Positioned(left: 0, bottom: 0, top: 90, width: MediaQuery.sizeOf(context).width * .42, child: _Palanca(j)),
             Positioned(right: 4, bottom: 2, child: _Cruz(j)),
           ],
+          if (j.duelo != null) Positioned(top: 50, left: 0, right: 0, child: Center(child: _Marcador(j.duelo!))),
           Align(
             alignment: Alignment.topCenter,
             child: Row(

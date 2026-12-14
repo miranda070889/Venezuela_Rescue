@@ -57,7 +57,7 @@ const mangosPorVida = 20, vidasInicio = 3, maxVidas = 5;
 
 /// XP al completar un mundo: por terminarlo, por cada objetivo, por cumplirlos todos
 /// y por cada segundo que sobre de Nivel.tiempoMeta.
-const xpMundo = 100, xpObjetivo = 20, xpTodos = 100, xpSegundo = 1;
+const xpMundo = 100, xpObjetivo = 20, xpTodos = 100, xpSegundo = 1, xpEnemigo = 5;
 
 /// Con menos objetivos cumplidos que estos no se gana XP, aunque se derrote al jefe.
 const minObjetivos = 3;
@@ -225,6 +225,9 @@ class Iguana {
   final double x0, y0;
   int poste;
 
+  /// Su número en el nivel (para el duelo en línea); -1 = apareció durante la partida.
+  int id = -1;
+
   /// El otro zamuro de la pareja.
   Iguana? par;
 
@@ -354,6 +357,11 @@ class Mundo {
       puntoY = -250;
     }
     _crear();
+    // Cada enemigo del nivel con su número: así los dos jugadores de un duelo saben de cuál
+    // se habla. Los que aparecen después (los que llama el jefe) son de cada uno.
+    for (final (k, i) in iguanas.indexed) {
+      i.id = k;
+    }
     if (paseo) {
       _avisar('¡Bienvenido a Maracaibo! Camina hasta el muelle del lago');
       avisoT = 4.5;
@@ -636,11 +644,57 @@ class Mundo {
   bool perdio = false, gano = false;
   double ganoT = 0;
 
+  /// Enemigos vencidos en esta partida (dan XP).
+  int vencidos = 0;
+
+  /// Duelo en línea: lo que este jugador tomó primero ('m3' mango, 'e7' enemigo, 'c2' corneta,
+  /// 'jefe') y los golpes que le dio al jefe. El duelo lo envía y vacía las listas.
+  bool enLinea = false;
+  final reclamos = <String>[];
+  final golpesJefe = <int>[];
+
+  /// Lo tomó el rival: aquí desaparece sin premio para este jugador.
+  void tomadoPorRival(String clave) {
+    final n = int.tryParse(clave.substring(1)) ?? -1;
+    switch (clave[0]) {
+      case 'm' when n >= 0 && n < mangos.length:
+        final m = mangos[n];
+        if (m.tomado) return;
+        m.tomado = true;
+        _chispas(m.x, m.y, 5, 0xff9ad8ff, 180);
+      case 'e':
+        for (final i in iguanas) {
+          if (i.id != n || !i.viva || i.tipo == Tipo.jefe) continue;
+          i
+            ..caida = 0
+            ..vy = -420;
+          _chispas(i.x, i.y - i.alto * .6, 6, 0xff9ad8ff);
+        }
+      case 'c' when n >= 0 && n < postes.length:
+        postes[n].listo = true;
+    }
+  }
+
+  /// El rival le pegó al jefe: comparten la misma vida.
+  void golpeRivalAlJefe(int fuerza) {
+    final j = iguanas.where((i) => i.tipo == Tipo.jefe && i.viva).firstOrNull;
+    if (j == null) return;
+    j.vida -= fuerza;
+    j.golpe = .16;
+    if (j.vida <= 0) {
+      final antes = enLinea;
+      enLinea = false; // El último golpe fue del rival: no se reclama aquí.
+      _golpear(j, 1, 0);
+      enLinea = antes;
+    }
+  }
+
   /// Puntos de experiencia ganados: más objetivos y menos tiempo, más XP.
   bool get ganaXp => gano && reparados >= minObjetivos;
   int get xpTiempo => ganaXp ? max(0, nivel.tiempoMeta - tiempo).floor() * xpSegundo : 0;
   int get xpObjetivos => ganaXp ? reparados * xpObjetivo + (reparados == postes.length ? xpTodos : 0) : 0;
-  int get xp => ganaXp ? xpMundo + xpObjetivos + xpTiempo : 0;
+  int get xpEnemigos => ganaXp ? vencidos * xpEnemigo : 0;
+  int get xp => ganaXp ? xpMundo + xpObjetivos + xpTiempo + xpEnemigos : 0;
 
   /// Mangos del nivel que cuentan para las estrellas (los dorados dan vida, no cuentan).
   int get mangosNivel => mangos.where((g) => !g.dorado).length;
@@ -1239,11 +1293,12 @@ class Mundo {
       if (p.tipo == 'barra' && (p.x - x).abs() < 190 && _avisado.add('barra')) _avisar('¡Agáchate para pasar!');
     }
 
-    for (final m in mangos) {
+    for (final (k, m) in mangos.indexed) {
       if (m.tomado) continue;
       final iman = mejoras.contains('iman') ? 55 : 0;
       if ((m.x - x).abs() > 42 + iman || m.y > y + 10 + iman || m.y < y - alto - 22 - iman) continue;
       m.tomado = true;
+      if (enLinea) reclamos.add('m$k');
       sonar(m.dorado ? 'vida' : 'mango');
       _chispas(m.x, m.y, 8, 0xffffc93c);
       if (m.dorado) {
@@ -1290,6 +1345,7 @@ class Mundo {
   /// Objetivo cumplido: poste reparado, corneta apagada, desagüe abierto, medicinas entregadas o incendio apagado.
   void _cumplir(Poste p) {
     p.listo = true;
+    if (enLinea) reclamos.add('c${postes.indexOf(p)}');
     puntoX = p.x;
     puntoY = vuelo ? -260 : margarita ? yPoste(p) + 40 : lago ? 0 : yPoste(p);
     sonar(carrera != null ? 'libre' : cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita || lago ? 'libre' : zoo ? 'jaula' : 'poste');
@@ -2520,12 +2576,22 @@ class Mundo {
   void _golpear(Iguana i, double vxLuz, [int fuerza = 1]) {
     if (!i.viva) return;
     if (zoo && _resiste(i)) return;
-    i.vida -= i.tipo == Tipo.jefe && i.estado == 'mareada' ? 2 * fuerza : fuerza;
+    final dano = i.tipo == Tipo.jefe && i.estado == 'mareada' ? 2 * fuerza : fuerza;
+    i.vida -= dano;
+    if (enLinea && i.tipo == Tipo.jefe && dano > 0) golpesJefe.add(dano);
     sonar('golpe');
     i.golpe = .16;
     _chispas(i.x, i.y - i.alto * .6, 8, 0xfffff3b0);
     if (i.vida > 0) return;
     i.caida = 0;
+    if (fuerza > 0) vencidos++;
+    if (enLinea) {
+      if (i.tipo == Tipo.jefe) {
+        reclamos.add('jefe');
+      } else if (i.id >= 0) {
+        reclamos.add('e${i.id}');
+      }
+    }
     if (zoo) {
       _dormir(i);
       return;
