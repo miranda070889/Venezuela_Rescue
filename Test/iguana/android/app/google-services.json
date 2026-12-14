@@ -12,7 +12,20 @@
           "package_name": "com.jmiranda707.rescue"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "929652381596-ano10r6570fiqpm6u038dn148evgkne1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.jmiranda707.rescue",
+            "certificate_hash": "748a1bf77400b40a060f3ff1899f6f8dd817e9fa"
+          }
+        },
+        {
+          "client_id": "929652381596-lcf6c4bvnqsrfmk8jgs8asjv7gbpu9a6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyABtw9JFoBNDsIjBFRC66X3dkdnVvT0nQc"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "929652381596-lcf6c4bvnqsrfmk8jgs8asjv7gbpu9a6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
