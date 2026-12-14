@@ -145,7 +145,7 @@ class PantallaTienda extends StatefulWidget {
 class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProviderStateMixin {
   late final _reloj = AnimationController(vsync: this, duration: const Duration(minutes: 1))..repeat();
 
-  /// 0 ropa, 1 accesorios, 2 power, 3 mejoras, 4 mascotas.
+  /// 0 ropa, 1 accesorios, 2 power, 3 mascotas.
   int _seccion = 0;
   Articulo? _sel;
 
@@ -588,38 +588,6 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
     ],
   );
 
-  /// Lo que se compra con los créditos ganados al completar objetivos.
-  Widget _mejoras() => ListView(
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-        child: Row(
-          children: [
-            const Icon(Icons.toll, color: crema),
-            Text(' ${_p.bombillos} ${_p.bombillos == 1 ? 'crédito' : 'créditos'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Text('Cada objetivo completado te da 1 crédito, y completarlos todos, 4 más.', style: TextStyle(color: Colors.white70)),
-            ),
-          ],
-        ),
-      ),
-      for (final m in mejoras)
-        ListTile(
-          leading: Icon(m.icono, size: 32, color: const Color(0xff58c8ff)),
-          title: Text(m.nombre, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(m.detalle),
-          trailing: _p.compras.contains(m.id)
-              ? const Icon(Icons.check_circle, color: Color(0xff7ad860))
-              : FilledButton.icon(
-                  onPressed: _p.bombillos < m.precio ? null : () => _p.comprar(m),
-                  icon: const Icon(Icons.toll, size: 18),
-                  label: Text('${m.precio}'),
-                ),
-        ),
-    ],
-  );
-
   @override
   Widget build(BuildContext context) => Material(
     type: MaterialType.transparency,
@@ -658,7 +626,6 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                                 (Icons.checkroom, 'Ropa'),
                                 (_p.nina ? Icons.shopping_bag : Icons.backpack, 'Accesorios'),
                                 (Icons.bolt, 'Power'),
-                                (Icons.lightbulb, 'Mejoras'),
                                 (Icons.pets, 'Mascotas'),
                               ].indexed)
                                 Padding(
@@ -683,8 +650,6 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                         ),
                         Expanded(
                           child: _seccion == 3
-                              ? _mejoras()
-                              : _seccion == 4
                               ? _mascotas()
                               : _articulos(),
                         ),
@@ -696,7 +661,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                       child: Flex(
                         direction: ancho ? Axis.horizontal : Axis.vertical,
                         children: [
-                          Expanded(flex: ancho ? 34 : 40, child: _seccion == 4 ? _vistaMascota() : _vista()),
+                          Expanded(flex: ancho ? 34 : 40, child: _seccion == 3 ? _vistaMascota() : _vista()),
                           const SizedBox(width: 12, height: 8),
                           Expanded(flex: ancho ? 66 : 60, child: lista),
                         ],

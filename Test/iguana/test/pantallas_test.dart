@@ -227,7 +227,7 @@ void main() {
     await t.pump();
     expect(p.puesto, isEmpty);
     expect(p.tiene(articulo('policia')!), isTrue, reason: 'lo comprado se conserva');
-    for (final n in ['Accesorios', 'Power', 'Mejoras']) {
+    for (final n in ['Accesorios', 'Power']) {
       await t.tap(find.text(n), warnIfMissed: false);
       await t.pump(const Duration(milliseconds: 400));
       await t.pump(const Duration(milliseconds: 400));

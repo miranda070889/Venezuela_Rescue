@@ -105,10 +105,12 @@ class Estrellas extends StatelessWidget {
   );
 }
 
-/// Entrar con Google, junto a la ficha del perfil. No aparece si no hay nube.
+/// Sin sesión: el botón [grande] "Entrar con Google" de abajo. Con sesión: "Conectado",
+/// pequeño, junto a la ficha del perfil. No aparece si no hay nube.
 class FichaGoogle extends StatefulWidget {
-  const FichaGoogle(this.j, {super.key});
+  const FichaGoogle(this.j, {super.key, this.grande = false});
   final JuegoIguanas j;
+  final bool grande;
   @override
   State<FichaGoogle> createState() => _FichaGoogleState();
 }
@@ -148,19 +150,95 @@ class _FichaGoogleState extends State<FichaGoogle> {
       stream: _sesion,
       builder: (_, _) {
         final dentro = widget.j.nube.conSesion;
+        if (dentro == widget.grande) return const SizedBox();
+        if (widget.grande) {
+          return FilledButton.icon(
+            key: const Key('google'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xff1f1f1f),
+              disabledBackgroundColor: const Color(0xffd8d8d8),
+              elevation: 8,
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+              textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+            onPressed: _entrando ? null : _tocar,
+            icon: const CustomPaint(size: Size.square(26), painter: _LogoGoogle()),
+            label: Text(_entrando ? 'Entrando…' : 'Entrar con Google'),
+          );
+        }
         return Padding(
           padding: const EdgeInsets.only(left: 8),
           child: FilledButton.icon(
             key: const Key('google'),
             style: FilledButton.styleFrom(backgroundColor: const Color(0x99060d12), foregroundColor: Colors.white, side: const BorderSide(color: Color(0x55ffe08a))),
-            onPressed: _entrando ? null : _tocar,
-            icon: Icon(dentro ? Icons.cloud_done : Icons.login, size: 20, color: dentro ? const Color(0xff7ad860) : crema),
-            label: Text(dentro ? 'Conectado' : 'Entrar con Google'),
+            onPressed: _tocar,
+            icon: const Icon(Icons.cloud_done, size: 20, color: Color(0xff7ad860)),
+            label: const Text('Conectado'),
           ),
         );
       },
     );
   }
+}
+
+/// La "G" de cuatro colores de Google (trazada sobre una caja de 48 x 48).
+class _LogoGoogle extends CustomPainter {
+  const _LogoGoogle();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 48);
+    void trazo(Path p, int color) => canvas.drawPath(p..close(), Paint()..color = Color(color));
+    trazo(
+      Path()
+        ..moveTo(24, 9.5)
+        ..cubicTo(27.54, 9.5, 30.71, 10.72, 33.21, 13.1)
+        ..lineTo(40.06, 6.25)
+        ..cubicTo(35.9, 2.38, 30.47, 0, 24, 0)
+        ..cubicTo(14.62, 0, 6.51, 5.38, 2.56, 13.22)
+        ..lineTo(10.54, 19.41)
+        ..cubicTo(12.43, 13.72, 17.74, 9.5, 24, 9.5),
+      0xffea4335,
+    );
+    trazo(
+      Path()
+        ..moveTo(46.98, 24.55)
+        ..cubicTo(46.98, 22.98, 46.83, 21.46, 46.6, 20)
+        ..lineTo(24, 20)
+        ..lineTo(24, 29.02)
+        ..lineTo(36.94, 29.02)
+        ..cubicTo(36.36, 31.98, 34.68, 34.5, 32.16, 36.2)
+        ..lineTo(39.89, 42.2)
+        ..cubicTo(44.4, 38.02, 46.98, 31.84, 46.98, 24.55),
+      0xff4285f4,
+    );
+    trazo(
+      Path()
+        ..moveTo(10.53, 28.59)
+        ..cubicTo(10.05, 27.14, 9.77, 25.6, 9.77, 24)
+        ..cubicTo(9.77, 22.4, 10.04, 20.86, 10.53, 19.41)
+        ..lineTo(2.55, 13.22)
+        ..cubicTo(0.92, 16.46, 0, 20.12, 0, 24)
+        ..cubicTo(0, 27.88, 0.92, 31.54, 2.56, 34.78)
+        ..lineTo(10.53, 28.59),
+      0xfffbbc05,
+    );
+    trazo(
+      Path()
+        ..moveTo(24, 48)
+        ..cubicTo(30.48, 48, 35.93, 45.87, 39.89, 42.19)
+        ..lineTo(32.16, 36.19)
+        ..cubicTo(30.01, 37.64, 27.24, 38.49, 24, 38.49)
+        ..cubicTo(17.74, 38.49, 12.43, 34.27, 10.53, 28.58)
+        ..lineTo(2.55, 34.77)
+        ..cubicTo(6.51, 42.62, 14.62, 48, 24, 48),
+      0xff34a853,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LogoGoogle oldDelegate) => false;
 }
 
 /// Mangos y XP acumulados por el jugador (y, en el menú principal, los créditos ganados).
@@ -434,7 +512,7 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
   }
 
   Widget _contenido(BuildContext context, bool ancho) {
-    // El logo flota suave sobre el paisaje, con un halo de luz detrás.
+    // El nombre del juego flota suave sobre el paisaje.
     final logo = AnimatedBuilder(
       animation: _flota,
       builder: (_, hijo) {
@@ -446,13 +524,7 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
       },
       child: Padding(
         padding: const EdgeInsets.all(6),
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(colors: [Color(0x88ffffff), Color(0x33fff0c0), Color(0x00ffffff)], stops: [0, .55, 1]),
-          ),
-          child: Image.asset('assets/menu/logo_solo.webp', fit: BoxFit.contain, filterQuality: FilterQuality.medium, semanticLabel: 'Venezuela Rescue'),
-        ),
+        child: Image.asset('assets/menu/nombre.webp', fit: BoxFit.contain, filterQuality: FilterQuality.medium, semanticLabel: 'Venezuela Rescue'),
       ),
     );
     final botones = FittedBox(
@@ -488,15 +560,15 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
     return ancho
         ? LayoutBuilder(
             builder: (_, t) {
-              final alto = t.maxHeight * .46;
+              final anchoNombre = t.maxWidth * .46;
               return Stack(
                 children: [
-                  // Logo más chico, arriba en el cielo: deja ver la cueva, el tepuy y los botes.
+                  // Solo el nombre, arriba en el cielo: el resto del paisaje queda a la vista.
                   Positioned(
-                    top: t.maxHeight * .01,
-                    left: t.maxWidth * .31 - alto * .52,
-                    width: alto * 1.04,
-                    height: alto,
+                    top: t.maxHeight * .04,
+                    left: t.maxWidth * .31 - anchoNombre / 2,
+                    width: anchoNombre,
+                    height: t.maxHeight * .36,
                     child: logo,
                   ),
                   Row(
@@ -511,6 +583,7 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
                       ),
                     ],
                   ),
+                  Positioned(left: 16, bottom: 14, child: FichaGoogle(j, grande: true)),
                 ],
               );
             },
@@ -522,6 +595,7 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
                 flex: 5,
                 child: Padding(padding: const EdgeInsets.all(12), child: botones),
               ),
+              FichaGoogle(j, grande: true),
             ],
           );
   }
