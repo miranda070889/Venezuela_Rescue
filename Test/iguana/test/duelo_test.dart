@@ -296,7 +296,7 @@ void main() {
   });
 
   group('mundo 2', () {
-    test('está abierto en línea', () => expect(misionesEnLinea, containsAll([1, 2])));
+    test('está abierto en línea', () => expect(misionesEnLinea, containsAll([1, 2, 3, 4, 5, 6, 7])));
 
     test('los ataques de la Iguanota viajan en la foto', () {
       for (final e in ['espera', 'roca', 'lanza', 'salto', 'aire', 'embiste', 'escupe', 'rueda', 'pisoteo', 'mareada', 'vuela']) {
@@ -399,7 +399,7 @@ void main() {
     await espera(2);
     expect(find.text('¿Cómo quieres jugar?'), findsNothing);
     expect(find.text('Modo PVP'), findsOneWidget);
-    expect(find.text('Misión 4 · pronto'), findsOneWidget);
+    expect(find.text('Misión 8 · pronto'), findsOneWidget);
     await t.tap(find.text('Buscar rival'));
     await espera(2);
     expect(find.text('¡Rival: Beto!'), findsOneWidget);

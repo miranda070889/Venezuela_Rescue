@@ -541,13 +541,13 @@ String get ayudaLago => _esMovil
 
 /// Cómo se juega el Mundo 9, manejando el Malibú por Carúpano.
 String get ayudaCarrera => _esMovil
-    ? 'Palanca: ← → mueve el carro, ↑ turbo, ↓ frenar.   Botón: frenar.\n'
-          'Frena al lado del camión de asfalto, entre los conos de cada zona, y quédate quieto 3 segundos: la calle queda nueva.\n'
+    ? 'Palanca: ← → mueve el carro, ↑ turbo, ↓ frenar.   Botón verde: asfaltar.\n'
+          'Al pasar al lado del camión de asfalto, entre las rayas de cada zona, toca el botón verde: la calle se asfalta sola, sin detenerte.\n'
           'Poder: dispara al animal marcado con la mira roja (zamuros y monos).   Escudo: un toque te cubre 3 segundos.\n'
-          'Esquiva huecos, autobuses, los carros que vienen de frente y, al final, las 15 rocas del derrumbe.'
-    : 'Mover el carro: ← →     Turbo: ↑     Frenar: ↓ o espacio     Poder: X     Escudo: C\n'
-          'Frena al lado del camión de asfalto, entre los conos de cada zona, y quédate quieto 3 segundos: la calle queda nueva.\n'
-          'El poder va al animal de la mira roja. Esquiva huecos, autobuses, carros de frente y las 15 rocas del derrumbe.';
+          'Un deportivo te reta: ¡adelántalo con el turbo! Esquiva huecos, autobuses, carros de frente y las 15 rocas del derrumbe.'
+    : 'Mover el carro: ← →     Turbo: ↑     Frenar: ↓     Asfaltar: espacio     Poder: X     Escudo: C\n'
+          'Al pasar al lado del camión de asfalto, entre las rayas de cada zona, pulsa espacio: la calle se asfalta sola, sin detenerte.\n'
+          'El poder va al animal de la mira roja. Un deportivo te reta: ¡adelántalo! Esquiva huecos, autobuses, carros de frente y las 15 rocas.';
 
 String get ayudaMar => _esMovil
     ? 'Palanca izquierda: nadar hacia cualquier lado.   Flecha: una brazada fuerte hacia arriba.\n'
@@ -848,7 +848,8 @@ class _Cruz extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           en(0, -1, camion ? _BotonMantener(Icons.speed, const Color(0xffff8a1a), (v) => e.turbo = v) : _BotonSalto(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, j)),
-          if (camion) en(-1, 0, _BotonMantener(Icons.front_hand, const Color(0xff2fd16a), (v) => e.salto = v)),
+          // El ✔ del carro: asfalta al pasar por la zona (no frena; fuera de la zona no hace nada).
+          if (camion) en(-1, 0, _BotonMantener(Icons.check_rounded, const Color(0xff2fd16a), (v) => e.salto = v)),
           en(1, 0, BotonEscudo(j.escudo, () => e.escudo = true, r: r)),
           en(0, 1, _Rayo(j)),
         ],
@@ -857,7 +858,7 @@ class _Cruz extends StatelessWidget {
   }
 }
 
-/// Botón que actúa mientras se mantiene pulsado (el turbo y el freno del camión).
+/// Botón que actúa mientras se mantiene pulsado (el turbo y el ✔ de asfaltar del carro).
 class _BotonMantener extends StatefulWidget {
   const _BotonMantener(this.icono, this.color, this.poner);
   final IconData icono;

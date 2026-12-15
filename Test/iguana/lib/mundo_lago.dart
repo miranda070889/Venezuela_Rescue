@@ -237,7 +237,8 @@ extension LagoMundo on Mundo {
     // Casi siempre apunta adonde va a estar la moto; a veces cae un poco al lado.
     final donde = x + vx * avisoRayo;
     final px = rnd.nextDouble() < .65 ? donde + (rnd.nextDouble() - .5) * 60 : donde + (rnd.nextBool() ? 1 : -1) * (160 + rnd.nextDouble() * 200);
-    proyectiles.add(Proyectil(TipoProy.rayo, px, 0, 0, 0, espera: avisoRayo));
+    // Cada jugador tiene sus relámpagos: en el duelo no se le mandan al rival.
+    proyectiles.add(Proyectil(TipoProy.rayo, px, 0, 0, 0, espera: avisoRayo)..enviado = true);
     if (_avisado.add('rayo')) _avisar('¡Relámpagos! Apártate del aro brillante');
   }
 
@@ -384,7 +385,7 @@ extension LagoMundo on Mundo {
       case 'sube':
         subir(1400);
         i.boca = 1;
-        if (activo && i.reloj > .2 && (x - i.x).abs() < 130 && y > -200) _danar(1);
+        // El mordisco al salir lo revisa _morder con el jugador de este teléfono.
         if (i.reloj <= 0) {
           i
             ..estado = 'mareada'

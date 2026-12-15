@@ -581,24 +581,138 @@ void dibujarRocaGrande(Pincel p, double giro) {
   p.c.restore();
 }
 
-/// Hueco del asfalto visto desde arriba: 200 × 200, centrado en (0, -100). Se aplasta al pintarlo.
-void dibujarHueco(Pincel p, {bool profundo = true}) {
+/// Variantes del dibujo del hueco (cada hueco de la calle usa una).
+const variantesHueco = 4;
+
+/// Hueco del asfalto visto desde atrás y arriba: 200 × 200, centrado en (0, -100); el hueco en sí
+/// mide unos 140 de ancho y lo demás es el borde roto y las grietas. Se aplasta al pintarlo. El borde es irregular (el asfalto se partió a pedazos); se ve la pared del fondo,
+/// iluminada, con la capa de asfalto y debajo la base de tierra y piedra; el fondo es oscuro, a
+/// veces con agua; alrededor quedan grietas y gravilla suelta. [variante]: 0 a [variantesHueco]-1.
+void dibujarHueco(Pincel p, {int variante = 0}) {
   final c = p.c;
+  final r = Random(97 + variante * 31);
+  double azar(double a, double b) => a + r.nextDouble() * (b - a);
+  // El contorno: varias ondas mezcladas y saltos bruscos, nunca un círculo.
+  const n = 30;
+  final f1 = azar(0, 6.3), f2 = azar(0, 6.3), f3 = azar(0, 6.3);
+  final a1 = azar(.10, .20), a2 = azar(.08, .16), a3 = azar(.04, .09);
+  final ancho = azar(.95, 1.08), alto = azar(.82, 1.0);
   final o = <Offset>[];
-  for (var i = 0; i < 14; i++) {
-    final a = i * 2 * pi / 14;
-    o.add(Offset(cos(a) * 92, -100 + sin(a) * 92) * 1 + Offset(sin(i * 3.1) * 8, cos(i * 2.3) * 8));
+  for (var i = 0; i < n; i++) {
+    final a = i * 2 * pi / n + azar(-.06, .06);
+    var k = 1 + a1 * sin(2 * a + f1) + a2 * sin(3 * a + f2) + a3 * sin(5 * a + f3) + azar(-.07, .07);
+    // De vez en cuando un pedazo de asfalto que se desprendió hacia afuera.
+    if (r.nextDouble() < .14) k += azar(.08, .16);
+    k = k.clamp(.68, 1.25);
+    o.add(Offset(cos(a) * 66 * k * ancho, -100 + sin(a) * 66 * k * alto));
   }
-  final borde = Path()..addPolygon(o, true);
-  c.drawPath(borde, Paint()..color = p.tono(0x5a5652));
-  final dentro = Path()..addPolygon([for (final q in o) Offset(q.dx * .8, -100 + (q.dy + 100) * .8)], true);
-  c.drawPath(dentro, Paint()..shader = Gradient.radial(const Offset(0, -110), 90, [p.tono(0x1a1816), p.tono(0x3a342e)]));
-  if (profundo) {
-    // Charco en el fondo.
-    c.drawOval(Rect.fromCenter(center: const Offset(6, -92), width: 80, height: 56), Paint()..color = const Color(0x664a6a8a));
+  Offset hacia(Offset q, double f, double baja) => Offset(q.dx * f, -100 + (q.dy + 100) * f + baja);
+  Path forma(List<Offset> l) => Path()..addPolygon(l, true);
+
+  // Borde roto alrededor: el asfalto agrietado y empolvado, más claro.
+  final roto = [for (final q in o) hacia(q, 1.12 + azar(-.03, .05), 0)];
+  c.drawPath(forma(roto), Paint()..color = p.tono(0x7a7670));
+  // Pedacitos sueltos del borde.
+  for (var i = 0; i < 9; i++) {
+    final q = o[r.nextInt(n)], d = hacia(q, azar(1.05, 1.22), 0);
+    final s = azar(4, 9);
+    p.poli([d + Offset(-s, -s * .5), d + Offset(s * .8, -s * .7), d + Offset(s, s * .4), d + Offset(-s * .6, s * .6)], 0x6a6560, vert: true, a: 1.25, z: .7);
   }
-  for (var i = 0; i < 6; i++) {
-    p.bola(o[i * 2].dx * 1.05, o[i * 2].dy, 9, 7, 0x6a6660);
+
+  // El hueco: primero la pared del fondo (se ve, iluminada) y después el piso, corrido hacia abajo.
+  final boca = forma(o);
+  c.drawPath(
+    boca,
+    Paint()
+      ..shader = Gradient.linear(const Offset(0, -190), const Offset(0, -60), [
+        p.tono(0x2a2826), // La capa de asfalto, arriba.
+        p.tono(0x6e5a44), // La base de tierra y piedra.
+        p.tono(0x4a3c2e),
+        p.tono(0x1e1a16),
+      ], const [0, .22, .5, 1]),
+  );
+  c.save();
+  c.clipPath(boca);
+  // La línea donde termina el asfalto y empieza la base, siguiendo el borde de arriba.
+  final capa = Path();
+  for (var i = 0; i < n; i++) {
+    final q = hacia(o[i], .97, 14);
+    i == 0 ? capa.moveTo(q.dx, q.dy) : capa.lineTo(q.dx, q.dy);
+  }
+  capa.close();
+  c.drawPath(
+    capa,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..color = p.tono(0x8a7a64).withValues(alpha: .55),
+  );
+  // Piedritas de la base en la pared.
+  for (var i = 0; i < 10; i++) {
+    final q = hacia(o[r.nextInt(n)], azar(.78, .92), azar(6, 18));
+    if (q.dy > -100) continue;
+    p.bola(q.dx, q.dy, azar(3, 6), azar(2, 4), 0x9a8a74);
+  }
+  // El piso: más chico, corrido hacia la cámara (la pared de adelante lo tapa) y muy oscuro.
+  final piso = [for (final q in o) hacia(q, .74, 22)];
+  c.drawPath(forma(piso), Paint()..shader = Gradient.radial(const Offset(-10, -70), 80, [p.tono(0x2e2822), p.tono(0x15120f)]));
+  // Agua empozada en algunos.
+  if (variante.isEven) {
+    final charco = [for (final q in piso) hacia(Offset(q.dx * .7 + 8, q.dy), .9, 6)];
+    c.drawPath(forma(charco), Paint()..color = const Color(0x7a3e5a74));
+    p.linea(Offset(charco[n ~/ 2].dx * .5, charco[n ~/ 2].dy - 8), Offset(charco[n ~/ 2].dx * .5 + 22, charco[n ~/ 2].dy - 9), 2, const Color(0x55c8dcf0));
+  }
+  // Escombro en el fondo.
+  for (var i = 0; i < 7; i++) {
+    final q = hacia(piso[r.nextInt(n)], azar(.2, .8), 0);
+    p.bola(q.dx, q.dy, azar(4, 8), azar(3, 5), 0x5a5048);
+  }
+  // Sombra que echa el borde de adelante sobre el piso.
+  c.drawPath(
+    boca,
+    Paint()
+      ..shader = Gradient.linear(const Offset(0, -40), const Offset(0, -10), [const Color(0x00000000), const Color(0x99000000)]),
+  );
+  c.restore();
+
+  // El filo de adelante, de canto, le da la luz: una línea clara por el borde de abajo.
+  final filo = Path();
+  var abierto = false;
+  for (var i = 0; i <= n; i++) {
+    final q = o[i % n];
+    if (q.dy < -100 + 20) {
+      abierto = false;
+      continue;
+    }
+    abierto ? filo.lineTo(q.dx, q.dy) : filo.moveTo(q.dx, q.dy);
+    abierto = true;
+  }
+  c.drawPath(
+    filo,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeJoin = StrokeJoin.round
+      ..color = p.tono(0xa8a49c),
+  );
+
+  // Grietas que salen del hueco hacia afuera, quebradas.
+  final grieta = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.6
+    ..strokeCap = StrokeCap.round
+    ..color = p.tono(0x2e2c2a);
+  for (var g = 0; g < 4 + variante % 3; g++) {
+    final q = o[r.nextInt(n)], dir = q - const Offset(0, -100), u = dir / max(1, dir.distance);
+    var pt = hacia(q, 1.1, 0);
+    final camino = Path()..moveTo(pt.dx, pt.dy);
+    for (var s = 0; s < 3; s++) {
+      final giro = azar(-.7, .7), l = azar(6, 13);
+      pt += Offset(u.dx * cos(giro) - u.dy * sin(giro), u.dx * sin(giro) + u.dy * cos(giro)) * l;
+      if (pt.dx.abs() > 103 || pt.dy < -203 || pt.dy > 3) break;
+      camino.lineTo(pt.dx, pt.dy);
+    }
+    c.drawPath(camino, grieta);
   }
 }
 
@@ -676,6 +790,57 @@ void dibujarCarroAtras(Pincel p, int color) {
   }
   p.caja(-26, -80, 52, 18, 0xf4f2e8, rad: 3);
   p.caja(-134, -46, 268, 14, 0x2a2a30, rad: 5);
+}
+
+/// Cuánto se estira hacia arriba el dibujo del deportivo (así no se ve aplastado).
+const altoDeportivo = 1.35;
+
+/// El deportivo que corre contra el jugador, visto desde atrás: ancho, amarillo con dos franjas
+/// negras, alerón, cuatro calaveras redondas y doble escape. Caja: (-160, -150·[altoDeportivo]) a
+/// (160, 5). [freno] enciende las calaveras.
+void dibujarDeportivoAtras(Pincel p, {bool freno = false}) {
+  const color = 0xf2b818;
+  final c = p.c;
+  c.save();
+  c.scale(1, altoDeportivo);
+  // Llantas anchas.
+  for (final s in [-1.0, 1.0]) {
+    p.caja(s * 118 - 22, -40, 44, 40, 0x141418, a: 1.5, z: .6, rad: 8);
+  }
+  // Difusor negro y los dos escapes.
+  p.caja(-136, -40, 272, 20, 0x1c1c22, vert: true, rad: 6);
+  for (final s in [-1.0, 1.0]) {
+    p.caja(s * 34 - 13, -34, 26, 14, 0x9a9ca4, rad: 7);
+    c.drawOval(Rect.fromCenter(center: Offset(s * 34, -27), width: 18, height: 8), Paint()..color = const Color(0xff101012));
+  }
+  // La carrocería, baja y redondeada.
+  p.caja(-150, -100, 300, 66, color, vert: true, a: 1.2, z: .72, rad: 22);
+  // La cabina, pequeña, con el vidrio oscuro.
+  p.poli(const [Offset(-92, -100), Offset(92, -100), Offset(70, -146), Offset(-70, -146)], color, vert: true, a: 1.3, z: .9);
+  p.poli(const [Offset(-78, -104), Offset(78, -104), Offset(60, -140), Offset(-60, -140)], 0x161a22, vert: true, a: 1.2, z: .8);
+  // Franjas de carreras por el centro.
+  for (final s in [-1.0, 1.0]) {
+    p.poli([Offset(s * 10, -34), Offset(s * 30, -34), Offset(s * 24, -146), Offset(s * 8, -146)], 0x1a1a1e);
+  }
+  // Calaveras redondas, dos de cada lado.
+  for (final s in [-1.0, 1.0]) {
+    for (final dx in [96.0, 126.0]) {
+      final centro = Offset(s * dx, -76);
+      c.drawCircle(centro, 13, Paint()..color = p.tono(0x2a2a30));
+      c.drawCircle(centro, 10, Paint()..color = freno ? const Color(0xffff2a1c) : p.tono(0xb0141a));
+    }
+    if (freno) p.resplandor(s * 111, -76, 50, const Color(0x88ff2010));
+  }
+  // La placa.
+  p.caja(-30, -62, 60, 20, 0xf4f4ee, rad: 3);
+  p.letrero('RAYO-1', 0, -53, 11, 0x1a1a2a);
+  // El alerón: dos patas y el ala.
+  for (final s in [-1.0, 1.0]) {
+    p.caja(s * 100 - 5, -122, 10, 24, 0x1a1a1e);
+  }
+  p.caja(-150, -132, 300, 14, 0x1a1a1e, vert: true, a: 1.4, z: .8, rad: 4);
+  p.linea(const Offset(-146, -131), const Offset(146, -131), 2, p.tono(0x6a6a72));
+  c.restore();
 }
 
 /// Gente en la acera: 60 × 175.

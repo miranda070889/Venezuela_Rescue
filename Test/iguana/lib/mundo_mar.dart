@@ -55,7 +55,8 @@ extension MarMundo on Mundo {
         ..fuego = 0;
       if (!activo) continue;
       final bx = c.c.x + c.c.dir * 58 * escCanon, by = c.c.y - 34 * escCanon;
-      proyectiles.add(Proyectil(TipoProy.bala, bx, by, c.c.dir * veloBala, 0));
+      // Cada jugador tiene sus cañones: en el duelo esta bala no se le manda al rival.
+      proyectiles.add(Proyectil(TipoProy.bala, bx, by, c.c.dir * veloBala, 0)..enviado = true);
       sonar('canonazo');
       // Humareda del disparo: sale con fuerza por la boca y se queda flotando.
       for (var k = 0; k < 22; k++) {
@@ -309,12 +310,7 @@ extension MarMundo on Mundo {
             ..reloj = .35;
           if (dx.abs() < 600) sonar('corrientazo');
           _chispas(i.x, i.y - 48, 22, 0xffb8f0ff, 380);
-          // La descarga alcanza alrededor.
-          final cy = i.y - 48, d = sqrt(dx * dx + pow(y - alto / 2 - cy, 2));
-          if (activo && d < 150) {
-            _corrientazo();
-            _danar(1);
-          }
+          // La descarga alcanza alrededor: lo revisa _morder con el jugador de este teléfono.
         }
       case 'descarga':
         i.boca = 1;

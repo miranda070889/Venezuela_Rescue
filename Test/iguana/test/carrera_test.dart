@@ -26,28 +26,72 @@ void main() {
     expect(m.vx, greaterThan(2500));
   });
 
-  test('frenar en la zona de asfaltado la deja asfaltada y sin huecos', () {
+  test('tocar ✔ en la zona de asfaltado la asfalta sin detenerse y sin huecos', () {
     final m = Mundo(nivel: nivel9)
       ..x = nivel9.postes[0] - 2700
-      ..vx = veloCamion;
+      ..vx = veloCamion
+      ..invul = 99;
     final k = m.carrera!;
     final suyos = k.hoyos.where((h) => h.parada == 0).toList();
     expect(suyos.length, greaterThan(8));
     expect(k.danadoEn(k.zParada(0) + 3000), isTrue);
-    m.entrada.abajo = true;
-    pasos(m, 1.6);
-    expect(m.vx, 0);
+    m.entrada.salto = true;
+    pasos(m, .1);
+    m.entrada.salto = false;
     expect(k.asfaltando, 0);
-    m.entrada.abajo = false;
+    expect(m.vx, greaterThan(veloCamion * .9), reason: 'el ✔ no frena');
     pasos(m, duraAsfalto + .2);
     expect(m.reparados, 1);
     expect(m.postes[0].listo, isTrue);
     expect(suyos.every((h) => h.tapado), isTrue);
+    expect(suyos.any((h) => h.pisado), isFalse, reason: 'el asfalto nuevo va delante del carro');
     expect(k.asfaltadoEn(k.zParada(0) + 3000), isTrue);
     expect(k.danadoEn(k.zParada(0) + 3000), isFalse);
-    // Y sigue su camino.
-    pasos(m, 2);
-    expect(m.vx, greaterThan(1500));
+    expect(m.vx, greaterThan(veloCamion * .9));
+  });
+
+  test('el ✔ fuera de la zona no hace nada (ni frena)', () {
+    final m = Mundo(nivel: nivel9)
+      ..x = nivel9.postes[0] - 12000
+      ..vx = veloCamion
+      ..invul = 99;
+    final k = m.carrera!;
+    m.entrada.salto = true;
+    pasos(m, .5);
+    expect(k.asfaltando, -1);
+    expect(m.vx, greaterThan(veloCamion * .9));
+    // Mantenerlo pulsado al entrar a la zona tampoco cuenta: hay que tocarlo allí.
+    m.x = nivel9.postes[0] - 2000;
+    pasos(m, .2);
+    expect(k.asfaltando, -1);
+  });
+
+  test('el deportivo pasa al jugador, y si lo adelanta vuelve a alcanzarlo', () {
+    final m = Mundo(nivel: nivel9, mascota: null)..invul = 99;
+    final k = m.carrera!;
+    k.hoyos.clear();
+    k.carros.clear();
+    k.buses.clear();
+    k.animales.clear();
+    m
+      ..x = 30000
+      ..vx = veloCamion
+      ..y = -350;
+    pasos(m, 6);
+    final d = k.deportivo;
+    expect(d.estado, 'corre');
+    expect(d.z, greaterThan(m.x), reason: 'ya lo pasó');
+    expect(d.z - m.x, lessThan(20000), reason: 'se queda a la vista');
+    // Después de pasarlo no frena: sigue más rápido que el carro.
+    expect(d.velo, greaterThan(veloCamion + 500));
+    // Con turbo el jugador lo alcanza y lo deja atrás…
+    m.entrada.turbo = true;
+    pasos(m, 14);
+    expect(d.z, lessThan(m.x));
+    // …y sin turbo, el deportivo lo vuelve a pasar.
+    m.entrada.turbo = false;
+    pasos(m, 10);
+    expect(d.z, greaterThan(m.x));
   });
 
   test('pasar de largo no cumple el objetivo', () {
@@ -56,7 +100,7 @@ void main() {
       ..vx = veloCamion
       ..invul = 99;
     pasos(m, 2.5);
-    expect(m.x, greaterThan(nivel9.postes[1] + despuesParada));
+    expect(m.x, greaterThan(nivel9.postes[1] + despuesCheck));
     expect(m.postes[1].listo, isFalse);
     expect(m.carrera!.pasadas, contains(1));
   });
@@ -228,7 +272,9 @@ void main() {
       ..x = rutaCarupano.zamuros.first * largoTramo - 11000
       ..vx = veloCamion;
     final k = m.carrera!;
+    // Solo los zamuros: nada contra qué chocar (el carro de la prueba no se mueve de carril).
     k.hoyos.clear();
+    k.buses.clear();
     pasos(m, 2.5);
     final z = k.animales.where((a) => a.plaga == Plaga.zamuro).toList();
     expect(z, hasLength(2));
@@ -274,7 +320,7 @@ void main() {
     }
   });
 
-  test('frenar al lado del camión asfalta; chocarlo por detrás frena y hace daño', () {
+  test('chocar por detrás el camión de asfalto frena y hace daño', () {
     final m = Mundo(nivel: nivel9, mascota: null)..invul = 0;
     final k = m.carrera!;
     k.hoyos.clear();

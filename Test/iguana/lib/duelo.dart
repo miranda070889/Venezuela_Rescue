@@ -1,4 +1,4 @@
-/// Duelo en línea (por ahora, las Misiones 1, 2 y 3): dos jugadores en la misma misión al mismo tiempo.
+/// Duelo en línea (por ahora, las Misiones 1 a 7): dos jugadores en la misma misión al mismo tiempo.
 ///
 /// Cada teléfono tiene su copia del nivel (igual en los dos: el azar tiene semilla fija), pero
 /// los enemigos los mueve uno solo, el anfitrión, para que los dos vean los mismos:
@@ -40,7 +40,7 @@ part 'campana.dart';
 
 /// Misiones que se pueden jugar en línea. Se van abriendo de a una: cada una necesita que su
 /// forma de moverse, sus enemigos y su jefe viajen bien por la red.
-const misionesEnLinea = {1, 2, 3};
+const misionesEnLinea = {1, 2, 3, 4, 5, 6, 7};
 
 /// La base de datos en tiempo real está en otro proyecto de Firebase (tutoria-a7fe5), donde la
 /// app está registrada. Allí el juego entra como usuario anónimo; Google sigue siendo del
@@ -72,6 +72,10 @@ const estadosEnemigo = [
   'escupe', 'rueda', // La Iguanota (mundo 2).
   'cardumen', 'ola', // El Bagre (mundo 3).
   'posado', // Zamuros en las guayas (mundo 10).
+  'escombro', 'ratones', // La Rata Terremoto (mundo 4).
+  'fuego', 'tornado', 'lluvia', // El Águila Arpía (mundo 5).
+  'canto', 'grito', 'hechizo', 'huye', 'vuelve', 'descarga', // La Sirena, sus sardinas y las medusas (mundo 6).
+  'barriles', 'emboscada', 'acecha', // Barrilón y los tiburones (mundo 7).
 ];
 
 class Jugador {

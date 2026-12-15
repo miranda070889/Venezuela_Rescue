@@ -40,9 +40,9 @@ void main() {
       final args = Platform.environment['SOLO'];
       bool quiero(String n) => args == null || args.split(',').contains(n);
       if (quiero('c1')) await foto('c1_colonial', 30);
-      if (quiero('c2')) await foto('c2_parada', 112, antes: (m) => m.entrada.abajo = true, pasos: 1.2);
+      if (quiero('c2')) await foto('c2_parada', 112, pasos: .3);
       if (quiero('c3')) {
-        await foto('c3_asfaltando', 113, antes: (m) => m.entrada.abajo = true, pasos: 3);
+        await foto('c3_asfaltando', 113, antes: (m) => m.entrada.salto = true, pasos: .5);
       }
       if (quiero('c4')) await foto('c4_comercial', 330, mascota: 'michu');
       if (quiero('c5')) await foto('c5_malecon', 610);
@@ -61,6 +61,19 @@ void main() {
       if (quiero('c15')) await foto('c15_paseo', 590);
       if (quiero('c16')) await foto('c16_zamuros', 86);
       if (quiero('c16')) await foto('c16b_zamuros', 99);
+      if (quiero('c17')) {
+        // El deportivo, recién pasando al jugador por el carril de al lado.
+        await foto('c17_deportivo', 640, pasos: 1.6, antes: (m) {
+          m.y = -350;
+          m.carrera!
+            ..buses.clear()
+            ..deportivo.estado = 'corre'
+            ..deportivo.z = m.x - 1500
+            ..deportivo.velo = veloAlcance
+            ..deportivo.carril = 350
+            ..deportivo.lado = 350;
+        });
+      }
     });
   });
 }

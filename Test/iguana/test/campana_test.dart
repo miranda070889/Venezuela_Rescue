@@ -27,9 +27,10 @@ void main() {
   });
 
   test('las misiones de la campaña son las abiertas en línea, en orden', () {
-    expect(misionesCampana, [1, 2, 3]);
+    expect(misionesCampana, [1, 2, 3, 4, 5, 6, 7]);
     expect(siguienteMision(1), 2);
-    expect(siguienteMision(3), 0);
+    expect(siguienteMision(5), 6);
+    expect(siguienteMision(7), 0);
   });
 
   test('unirse: el segundo entra, el que ya estaba vuelve a entrar, un tercero no', () {
@@ -56,7 +57,15 @@ void main() {
     v = anotarEnCampana(v, 'a', 2, 30);
     v = anotarEnCampana(v, 'a', 3, 10);
     c = Campana.deMapa('X', v)!;
-    expect((c.terminada, c.total('a'), c.total('b')), (true, 160, 130));
+    expect((c.terminada, c.mision), (false, 4));
+    v = anotarEnCampana(v, 'a', 4, 20);
+    v = anotarEnCampana(v, 'b', 5, 40);
+    v = anotarEnCampana(v, 'a', 6, 5);
+    c = Campana.deMapa('X', v)!;
+    expect((c.terminada, c.mision), (false, 7));
+    v = anotarEnCampana(v, 'b', 7, 15);
+    c = Campana.deMapa('X', v)!;
+    expect((c.terminada, c.total('a'), c.total('b')), (true, 185, 185));
   });
 
   test('por la red: crear, unirse con el código, listos y empieza', () async {
@@ -137,7 +146,7 @@ void main() {
     expect(find.text('Misión 1: esperando a que Beto esté listo…'), findsOneWidget);
 
     var puntosBeto = 0;
-    for (final mision in [1, 2, 3]) {
+    for (final mision in misionesCampana) {
       await t.runAsync(() => rb.listoCampana(codigo, 'b', mision));
       await espera(70);
       expect(j.jugando, isTrue, reason: 'misión $mision');
@@ -165,8 +174,8 @@ void main() {
       await t.runAsync(() => rb.anotarCampana(codigo, 'b', mision, b.misPuntos));
       puntosBeto += b.misPuntos;
       await t.runAsync(b.cerrar);
-      final boton = mision < 3 ? 'Continuar a la Misión ${mision + 1}' : 'Ver la campaña';
-      if (mision < 3) {
+      final boton = mision < 7 ? 'Continuar a la Misión ${mision + 1}' : 'Ver la campaña';
+      if (mision < 7) {
         // Beto ya pidió seguir: se le avisa a Ana.
         await t.runAsync(() => rb.listoCampana(codigo, 'b', mision + 1));
         await espera(2);
@@ -180,13 +189,13 @@ void main() {
       expect(j.duelo, isNull);
       expect(find.byType(VentanaModo), findsNothing, reason: 'vuelve directo a su campaña');
       expect(find.text('Tú ${2 * xpDueloObjetivo}  ·  Beto $xpDueloMango'), findsNWidgets(mision), reason: 'los puntos en las tarjetas de las misiones jugadas');
-      if (mision < 3) {
+      if (mision < 7) {
         expect(find.text('Misión ${mision + 1}: esperando a que Beto esté listo…'), findsOneWidget, reason: 'ya dijo listo solo');
       }
     }
     final c = Campana.deMapa(codigo, s.campanas[codigo])!;
-    expect((c.terminada, c.total('a'), c.total('b')), (true, 6 * xpDueloObjetivo, puntosBeto));
-    expect(find.widgetWithText(TarjetaPuntos, '${6 * xpDueloObjetivo} XP'), findsOneWidget);
+    expect((c.terminada, c.total('a'), c.total('b')), (true, 14 * xpDueloObjetivo, puntosBeto));
+    expect(find.widgetWithText(TarjetaPuntos, '${14 * xpDueloObjetivo} XP'), findsOneWidget);
     expect(find.widgetWithText(TarjetaPuntos, '$puntosBeto XP'), findsOneWidget);
     expect(find.text('¡Ganaste la campaña!'), findsOneWidget);
     expect(t.takeException(), isNull);

@@ -1,6 +1,5 @@
 /// Mundo 9 (Carúpano): el Chevrolet Malibú del 83 que maneja el jugador, visto desde atrás y un
-/// poco desde arriba, con el chofer adentro, el brazo que saca por la ventana para lanzar el poder
-/// y la mascota corriendo a su lado (también de espaldas).
+/// poco desde arriba, con el chofer adentro (el poder sale por delante del carro) y la mascota corriendo a su lado (también de espaldas).
 /// Todo se dibuja con las ruedas (o las patas) en (0, 0) y hacia arriba negativo.
 library;
 
@@ -12,8 +11,8 @@ import 'arte_base.dart';
 import 'arte_camion.dart' show dibujarDeEspaldas;
 import 'arte_personajes.dart';
 
-/// Azul acero metalizado, como el de la foto.
-const azulMalibu = 0x6f87a9;
+/// Rojo, como el del jugador.
+const rojoMalibu = 0xb3161c;
 
 /// Caja del dibujo del carro (con el brazo afuera cuando ataca).
 const cajaMalibu = Rect.fromLTWH(-200, -250, 400, 255);
@@ -44,7 +43,7 @@ void dibujarMalibu(Pincel p, {bool freno = false, double rueda = 0, void Functio
   p.caja(-122, -30, 22, 10, 0x4a4c52, rad: 5);
   c.drawOval(const Rect.fromLTWH(-119, -28, 14, 6), Paint()..color = const Color(0xff141416));
   // ---- La carrocería de atrás: la plancha con las calaveras.
-  p.caja(-168, -104, 336, 50, azulMalibu, vert: true, a: 1.1, z: .72, rad: 5);
+  p.caja(-168, -104, 336, 50, rojoMalibu, vert: true, a: 1.1, z: .72, rad: 5);
   // Las calaveras rojas, largas, con su marco cromado y la luz de retroceso del lado de adentro.
   for (final s in [-1.0, 1.0]) {
     final afuera = s * 163, adentro = s * 44;
@@ -66,7 +65,7 @@ void dibujarMalibu(Pincel p, {bool freno = false, double rueda = 0, void Functio
   p.caja(-38, -98, 76, 34, 0x3a4250, vert: true, rad: 3);
   p.caja(-34, -95, 68, 28, 0xf4f4ee, rad: 3);
   p.letrero('VENEZUELA', 0, -91, 6, 0x2a4a9a);
-  p.letrero('MAL 83V', 0, -79, 13, 0x1a1a2a);
+  p.letrero('BAC-913', 0, -79, 13, 0x1a1a2a);
   // ---- El parachoques cromado, ancho, con su goma negra.
   final barra = RRect.fromRectAndRadius(const Rect.fromLTWH(-172, -60, 344, 26), const Radius.circular(7));
   c.drawRRect(
@@ -85,7 +84,7 @@ void dibujarMalibu(Pincel p, {bool freno = false, double rueda = 0, void Functio
     p.caja(s * 62 - 8, -60, 16, 26, 0x26262a, vert: true, rad: 4);
   }
   // ---- La tapa de la maleta, vista desde arriba (le da la luz).
-  p.poli(const [Offset(-168, -104), Offset(168, -104), Offset(152, -130), Offset(-152, -130)], azulMalibu, vert: true, a: 1.28, z: 1.02);
+  p.poli(const [Offset(-168, -104), Offset(168, -104), Offset(152, -130), Offset(-152, -130)], rojoMalibu, vert: true, a: 1.28, z: 1.02);
   p.linea(const Offset(-166, -104), const Offset(166, -104), 2.4, p.tono(0xe4e8ee));
   // Las letras de atrás: "Malibu Classic" a la izquierda y CHEVROLET a la derecha, y el corbatín.
   p.letrero('Malibu Classic', -112, -112, 8, 0xdde2ea);
@@ -93,9 +92,9 @@ void dibujarMalibu(Pincel p, {bool freno = false, double rueda = 0, void Functio
   p.poli(const [Offset(-8, -116), Offset(8, -116), Offset(6, -112), Offset(-6, -112)], 0xd8b23a);
   // ---- Los parales de atrás (los lados del vidrio) y el techo.
   for (final s in [-1.0, 1.0]) {
-    p.poli([Offset(s * 152, -130), Offset(s * 112, -131), Offset(s * 94, -181), Offset(s * 120, -184)], azulMalibu, vert: true, a: 1.05, z: .85);
+    p.poli([Offset(s * 152, -130), Offset(s * 112, -131), Offset(s * 94, -181), Offset(s * 120, -184)], rojoMalibu, vert: true, a: 1.05, z: .85);
   }
-  p.poli(const [Offset(-120, -184), Offset(120, -184), Offset(108, -203), Offset(-108, -203)], azulMalibu, vert: true, a: 1.35, z: 1.1);
+  p.poli(const [Offset(-120, -184), Offset(120, -184), Offset(108, -203), Offset(-108, -203)], rojoMalibu, vert: true, a: 1.35, z: 1.1);
   // Los espejos, adelante, asoman a los lados.
   for (final s in [-1.0, 1.0]) {
     p.caja(s * 170 - 12, -150, 24, 16, 0x2a2e36, vert: true, rad: 4);

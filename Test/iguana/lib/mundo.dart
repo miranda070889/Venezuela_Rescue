@@ -310,6 +310,8 @@ class Proyectil {
 
   /// Duelo: disparo del rival (se ve, pero el daño lo cuenta quien disparó), y bala de un
   /// enemigo que el anfitrión ya le mandó al rival.
+  /// [enviado]: ya se le mandó al rival del duelo, llegó de él o es de este jugador solo (cañones,
+  /// relámpagos, el sismo): no se manda.
   bool ajeno = false, enviado = false;
   double x, y, vx, vy, t = 0;
 
@@ -491,7 +493,8 @@ class Mundo {
     ]) {
       final espera = .6 + k * .6;
       // Cae en 1 s más o menos: apunta adonde irá si sigue igual.
-      proyectiles.add(Proyectil(TipoProy.roca, x + vx * (espera + 1) * .85 + d, -780, 0, 0, espera: espera));
+      // Cada jugador tiene su sismo: en el duelo estas rocas no se le mandan al rival.
+      proyectiles.add(Proyectil(TipoProy.roca, x + vx * (espera + 1) * .85 + d, -780, 0, 0, espera: espera)..enviado = true);
     }
   }
 
@@ -768,6 +771,76 @@ class Mundo {
         sonar('siseo');
       case Tipo.murcielago when antes == 'grita':
         sonar('chillido');
+      case Tipo.jefe when vuelo:
+        // El Águila Arpía.
+        if (antes == 'espera') sonar('aguila');
+        if (antes == 'fuego' || antes == 'lluvia') sonar('llamarada');
+        if (antes == 'tornado') sonar('tornado');
+        if (ahora == 'picada') {
+          // La línea roja apunta al que tenga más cerca (como decide el anfitrión).
+          final r = rival;
+          final alRival = r != null && (r.x - i.x).abs() + (r.y - i.y).abs() * .5 < (x - i.x).abs() + (y - i.y).abs() * .5;
+          i
+            ..metaX = alRival ? r.x : x
+            ..metaY = (alRival ? r.y : y) - altoAvion / 2 + 60;
+        }
+        if (antes == 'cae') {
+          temblor = .3;
+          sonar('piedra');
+          _chispas(i.x, i.y - 60, 16, 0xffd8d0c0, 260);
+        }
+      case Tipo.medusa when ahora == 'descarga':
+        sonar('corrientazo');
+        _chispas(i.x, i.y - 48, 22, 0xffb8f0ff, 380);
+      case Tipo.jefe when margarita:
+        // Serena la Sirena.
+        if (antes == 'espera' || antes == 'canto') sonar('canto');
+        if (antes == 'grito' || antes == 'embiste') sonar('grito');
+        if (antes == 'cardumen') sonar('burbujas');
+        if (ahora == 'embiste') {
+          // La línea roja apunta al que tenga más cerca (como decide el anfitrión).
+          final r = rival;
+          final alRival = r != null && (r.x - i.x).abs() + (r.y - i.y).abs() * .5 < (x - i.x).abs() + (y - i.y).abs() * .5;
+          i
+            ..metaX = alRival ? r.x : x
+            ..metaY = (alRival ? r.y : y) - altoNado / 2 + 50;
+        }
+        if (antes == 'nada') {
+          temblor = .3;
+          sonar('golpe');
+          _chispas(i.x, i.y - 60, 18, 0xffe0f4ff, 240);
+        }
+      case Tipo.jefe when lago:
+        // Barrilón.
+        if (antes == 'espera' || ahora == 'mareada') sonar('ruge');
+        if (antes == 'barriles' || antes == 'lluvia') sonar('canon');
+        if (antes == 'ola') {
+          sonar('desague');
+          temblor = max(temblor, .25);
+        }
+        if (ahora == 'sube') {
+          sonar('zambullida');
+          temblor = .4;
+          _chispas(i.x, -10, 30, 0xddf0fff0, 420);
+        }
+      case Tipo.jefe when sismo:
+        // La Rata Terremoto: el pisotón raja el piso de este jugador (cada uno tiene el suyo).
+        if (antes == 'espera') sonar('ruge');
+        if (antes == 'escombro') sonar('lanza');
+        if (antes == 'ratones') sonar('raton');
+        if (antes == 'pisoton') {
+          temblor = 1.3;
+          sonar('sismo');
+          sonar('piedra');
+          _chispas(i.x + i.dir * 70, -8, 30, 0xffb8a890, 380);
+          final previos = derrumbes.length;
+          if (huecos.where((h) => h.a > inicioJefe).length < 2) _rajar(x, .7);
+          if (derrumbes.length == previos) grietas.add(Grieta(x.clamp(inicioJefe + 120, finArena - 100)));
+        }
+        if (antes == 'embiste' && ahora == 'mareada') {
+          temblor = .4;
+          sonar('piedra');
+        }
       case Tipo.jefe:
         if (antes == 'espera') sonar(ahora == 'sonido' || ahora == 'llama' ? 'chillido' : 'ruge');
         if (antes == 'sonido' || antes == 'llama') sonar('chillido');
@@ -1813,8 +1886,20 @@ class Mundo {
     if (i.tipo == Tipo.jefe && sismo && i.estado == 'mareada') return;
     // Ni el águila aturdida.
     if (i.tipo == Tipo.jefe && vuelo && i.estado == 'mareada') return;
-    // Barrilón muerde cuando sale de golpe (eso se revisa en su ataque); el tiburón, cuando se asoma.
-    if (i.tipo == Tipo.jefe && lago) return;
+    // Barrilón muerde cuando sale de golpe; el tiburón, cuando se asoma. (Aquí y no en su ataque:
+    // en el duelo el enemigo lo mueve uno solo y cada jugador revisa si a él lo alcanzó.)
+    if (i.tipo == Tipo.jefe && lago) {
+      if (i.estado == 'sube' && i.reloj > .2 && (x - i.x).abs() < 130 && y > -200) _danar(1);
+      return;
+    }
+    // La descarga de la medusa alcanza alrededor.
+    if (i.tipo == Tipo.medusa && i.estado == 'descarga') {
+      final dx = x - i.x, dy = y - alto / 2 - (i.y - 48);
+      if (dx * dx + dy * dy < 150 * 150 && invul <= 0 && !escudo) {
+        _corrientazo();
+        _danar(1);
+      }
+    }
     if (i.tipo == Tipo.tiburon && i.estado != 'asoma') return;
     if (!_muerdeZoo(i)) return;
     if ((i.x - x).abs() < i.largo * .40 + (vuelo ? largoAvion * .75 : lago ? largoMoto * .6 : buceo || nada ? 44 : 12) && y > i.y - i.alto && y - alto < i.y) {

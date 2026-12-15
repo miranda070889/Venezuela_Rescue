@@ -1,7 +1,9 @@
 part of 'mundo.dart';
 
 /// Mundo 9: Carúpano manejando un Malibú, visto desde atrás. En cada zona de asfaltado espera
-/// estacionado el camión de asfalto: al frenar allí, el camión riega la calle. La mascota corre al
+/// estacionado el camión de asfalto: al pasar a su lado se toca el botón ✔ y la calle se asfalta
+/// sola, sin tener que detenerse. Un deportivo va en la misma dirección: pasa al jugador y se le
+/// puede alcanzar y adelantar. La mascota corre al
 /// lado del carro. Aquí [Mundo.x] es lo que ha avanzado el carro por la carretera (su cola),
 /// [Mundo.y] dónde va de lado a lado (0 = el centro, negativo = a la izquierda) y [Mundo.vx] su
 /// velocidad. El trazado está en ruta.dart y el dibujo en pintor_carrera.dart. (Por historia, las
@@ -24,9 +26,12 @@ const medioCamion = 230.0, largoCamion = 1100.0, ladoMax = medioVia - 300;
 const ladoRueda = 185.0, anchoRueda = 55.0;
 
 /// El jugador maneja: a qué altura va su cabeza, cuánto lo separa de la cola del carro y de qué
-/// lado va (el puesto del chofer, a la izquierda). Por esa ventana saca el brazo para lanzar el
-/// poder: [ladoBrazo] es la mano, afuera del carro.
-const altoCabeza = 300.0, zConductor = 560.0, ladoConductor = -95.0, ladoBrazo = -300.0;
+/// lado va (el puesto del chofer, a la izquierda).
+const altoCabeza = 300.0, zConductor = 560.0, ladoConductor = -95.0;
+
+/// El poder sale por delante del carro (escondido tras él al salir): un poco más allá de la
+/// trompa y a la altura del capó.
+const zDisparoCamion = largoCamion + 150, altoDisparoCamion = 170.0;
 
 /// La mascota corre al lado del carro, a la altura de la rueda de atrás: lo que la separa del
 /// costado del carro y de su cola. Si tiene que cambiarse de lado, pasa por detrás.
@@ -40,15 +45,32 @@ const ladoAsfaltadora = medioVia - 40, medioAsfaltadora = 300.0, largoAsfaltador
 /// Autobuses: medio ancho y largo. Carros que vienen de frente: medio ancho y largo.
 const medioBus = 290.0, largoBus = 1700.0, medioCarro = 210.0, largoCarro = 900.0;
 
+/// Los autobuses que van en la misma dirección andan más rápido que lo que dice la ruta (así no
+/// frenan la partida), pero siempre más despacio que el carro.
+const apuroBus = 1.5;
+
 /// Los carros de frente: por qué carril vienen y a qué velocidad.
 const carrilContrario = -380.0, veloCarro = 2600.0;
 
 /// Dónde quedan los carros estacionados: con las ruedas junto al brocal.
 const ladoEstacionado = medioVia - 200;
 
-/// Segundos que tarda en asfaltar. Zona donde hay que detenerse: desde cuánto antes de la marca
-/// hasta cuánto después. Y la velocidad por debajo de la cual el camión cuenta como detenido.
-const duraAsfalto = 3.0, antesParada = 2400.0, despuesParada = 300.0, veloParado = 90.0;
+/// Segundos que tarda en asfaltar toda la zona (el asfalto nuevo avanza más rápido que el carro).
+/// [antesParada], [despuesParada]: dónde empieza a estar dañada la calle respecto a la marca.
+const duraAsfalto = 1.0, antesParada = 2400.0, despuesParada = 300.0;
+
+/// Dónde sirve el botón ✔ (entre las rayas, alrededor del camión de asfalto): desde cuánto antes
+/// de la marca hasta cuánto después. Fuera de ahí el botón no hace nada.
+const antesCheck = 5200.0, despuesCheck = 1200.0;
+
+/// El asfalto nuevo avanza por lo menos a esta velocidad (siempre más rápido que el turbo).
+const veloAsfalto = 14000.0;
+
+/// El deportivo: medio ancho, largo, su velocidad normal (más que el carro, menos que el turbo:
+/// para alcanzarlo hay que usar el turbo), la que usa para alcanzar al jugador si se quedó atrás,
+/// hasta dónde se adelanta antes de ir al paso del jugador, y por qué carriles va.
+const medioDeportivo = 200.0, largoDeportivo = 850.0, veloDeportivo = 6600.0, veloAlcance = 7300.0, ventajaDeportivo = 9000.0;
+const carrilesDeportivo = [350.0, 900.0];
 
 /// Desde dónde empieza el asfalto nuevo de cada zona (antes de la marca: se ve bajo el camión).
 const atrasAsfalto = 3000.0;
@@ -57,7 +79,12 @@ const atrasAsfalto = 3000.0;
 const veloDisparoCamion = 12000.0, duraDisparoCamion = 1.2;
 
 /// Rocas del derrumbe: radio para los choques (el dibujo es más grande) y desde dónde bajan.
-const radioRoca = 300.0, lejosRoca = 13500.0;
+/// [tamanoRoca]: qué tan grandes se dibujan (1 = el tamaño original).
+const radioRoca = 240.0, lejosRoca = 13500.0, tamanoRoca = .8;
+
+/// Monos: cada cuánto lanzan una piedra y cuánto se desvían (de lado y hacia adelante o atrás):
+/// no siempre atinan.
+const esperaMono = 2.4, desvioMono = 900.0, desvioMonoZ = 1400.0;
 
 /// Zamuros: a qué distancia delante del camión rondan antes de lanzarse, y cuánto rondan.
 const rondaZamuro = 2300.0, acechaZamuro = 1.9;
@@ -76,6 +103,9 @@ class Autobus {
   Autobus(this.b) : z = b.tramo * largoTramo;
   final Bus b;
   double z;
+
+  /// A qué velocidad va (0 = estacionado).
+  double get velo => b.velo * apuroBus;
 
   /// Los que manejan arrancan cuando el camión se acerca (así siempre se los encuentra).
   bool activo = false;
@@ -134,6 +164,18 @@ class Roca {
   double rota = -1;
 }
 
+/// El deportivo que va en la misma dirección: una carrera dentro de la carrera.
+class Deportivo {
+  double z = -1e9, lado = 350, velo = 0, carril = 350;
+
+  /// espera (todavía no aparece), corre o fuera (se fue al empezar el derrumbe).
+  String estado = 'espera';
+
+  /// Va delante del jugador (para avisar cuando lo pasa o cuando el jugador lo adelanta).
+  bool adelante = false;
+  double avisoT = 0;
+}
+
 class Disparo {
   Disparo(this.z, this.lado, this.h, this.blanco, this.poder);
   double z, lado, h, t = 0;
@@ -162,6 +204,7 @@ class Carrera {
   final piedras = <Piedra>[];
   final rocas = <Roca>[];
   final disparos = <Disparo>[];
+  final deportivo = Deportivo();
 
   /// La mascota corriendo al lado del carro: dónde va (z, lado) y cuánto ha corrido (para el
   /// paso de sus patas).
@@ -173,9 +216,12 @@ class Carrera {
   /// Por zona de asfaltado: cuánto lleva el asfalto nuevo, desde [inicioFresco].
   late final fresco = List<double>.filled(ruta.paradas.length, 0);
 
-  /// La zona que se está asfaltando (-1 = ninguna) y segundos que lleva.
+  /// La zona que se está asfaltando (-1 = ninguna) y segundos que lleva (el carro sigue andando).
   int asfaltando = -1;
   double asfaltoT = 0;
+
+  /// El botón ✔ estaba pulsado en el cuadro anterior (cuenta solo al pulsarlo).
+  bool checkAntes = false;
 
   /// Próxima bandada de zamuros.
   int zamuroSig = 0;
@@ -354,21 +400,17 @@ extension CarreraMundo on Mundo {
     k.golpe = max(0, k.golpe - dt);
     k.picado = max(0, k.picado - dt);
 
-    // Velocidad: avanza solo; frena con el botón o la palanca hacia abajo.
-    final frena = (e.abajo || e.salto) && !gano;
-    final meta = k.asfaltando >= 0
-        ? 0.0
-        : gano
+    // Velocidad: avanza solo; frena con la palanca hacia abajo. El botón ✔ no frena: asfalta.
+    final frena = e.abajo && !gano;
+    final meta = gano
         ? veloLlegada
         : k.enRocas
         ? veloDerrumbe
         : e.arriba || e.turbo
         ? veloTurboCamion
         : veloCamion;
-    if (frena || k.asfaltando >= 0) {
+    if (frena) {
       vx = max(0, vx - frenaCamion * dt);
-      // Dentro de una zona de asfaltado el freno lo deja quieto de una vez.
-      if (vx < 1800 && postes.any((p) => !p.listo && x > p.x - antesParada && x < p.x + despuesParada)) vx = 0;
     } else {
       // Con turbo arranca con más fuerza.
       vx += (meta - vx).clamp(-frenaCamion * .4 * dt, aceleraCamion * (meta == veloTurboCamion ? 1.6 : 1) * dt);
@@ -377,7 +419,7 @@ extension CarreraMundo on Mundo {
     // De lado a lado (también despacio: así nunca se queda encerrado detrás de un autobús).
     // Las curvas lo empujan hacia afuera.
     final pct = (vx / veloCamion).clamp(0.0, 1.3);
-    final quiere = k.asfaltando >= 0 ? 0 : (e.der ? 1 : 0) - (e.izq ? 1 : 0);
+    final quiere = (e.der ? 1 : 0) - (e.izq ? 1 : 0);
     y += quiere * giroCamion * dt * (.45 + .55 * min(1.0, pct));
     y -= k.curvaEn(x) * pct * pct * empujeCurva * medioVia * 2 * dt;
     k.giro += (quiere - k.giro) * min(1.0, dt * 8);
@@ -408,6 +450,7 @@ extension CarreraMundo on Mundo {
     _mangosCamion();
     _hoyosCamion(k);
     _busesCamion(k, dt);
+    _deportivo(k, dt);
     _asfaltadoras(k);
     _carros(k, dt);
     _animales(k, dt);
@@ -421,16 +464,25 @@ extension CarreraMundo on Mundo {
     if (r.serpientes.isNotEmpty && x > r.serpientes.first * largoTramo - 16000 && k.avisados.add('serpiente')) _avisar('¡Serpientes cruzando! Esquívalas');
   }
 
+  /// El botón ✔ (el de saltar) en una zona de asfaltado: el camión riega y el asfalto nuevo
+  /// avanza desde la cola del carro hasta el final de la zona, tapando los huecos. No hay que
+  /// detenerse. Fuera de la zona el botón no hace nada.
   void _asfaltar(Carrera k, double dt) {
+    final e = entrada;
+    final pulso = e.saltoPulsado || (e.salto && !k.checkAntes);
+    k.checkAntes = e.salto;
+    e.saltoPulsado = false;
     if (k.asfaltando >= 0) {
-      final i = k.asfaltando;
+      final i = k.asfaltando, total = k.finDanado(i) - k.inicioFresco(i);
       k.asfaltoT += dt;
-      vx = 0;
-      k.fresco[i] = k.asfaltoT / duraAsfalto * (k.finDanado(i) - k.inicioFresco(i));
-      if ((k.asfaltoT / .45).floor() != ((k.asfaltoT - dt) / .45).floor()) sonar('chorro');
-      if (k.asfaltoT >= duraAsfalto) {
+      k.fresco[i] = min(total, k.fresco[i] + max(veloAsfalto, total / duraAsfalto) * dt);
+      if ((k.asfaltoT / .3).floor() != ((k.asfaltoT - dt) / .3).floor()) sonar('chorro');
+      final frente = k.inicioFresco(i) + k.fresco[i];
+      for (final h in k.hoyos) {
+        if (h.parada == i && h.z < frente) h.tapado = true;
+      }
+      if (k.fresco[i] >= total) {
         k.asfaltando = -1;
-        k.fresco[i] = k.finDanado(i) - k.inicioFresco(i);
         for (final h in k.hoyos) {
           if (h.parada == i) h.tapado = true;
         }
@@ -442,18 +494,134 @@ extension CarreraMundo on Mundo {
     for (var i = 0; i < postes.length; i++) {
       final p = postes[i];
       if (p.listo) continue;
-      if (x > p.x - antesParada && x < p.x + despuesParada && vx < veloParado) {
-        k.asfaltando = i;
-        k.asfaltoT = 0;
-        sonar('chorro');
-        _avisar('¡Asfaltando! Aguanta ${duraAsfalto.round()} segundos');
-        return;
-      }
-      if (x >= p.x + despuesParada && x < p.x + despuesParada + 4000 && k.pasadas.add(i)) {
+      if (x > p.x - antesCheck && x < p.x + despuesCheck) {
+        if (pulso) {
+          k
+            ..asfaltando = i
+            ..asfaltoT = 0;
+          // Lo de atrás del carro queda nuevo de una vez; de ahí en adelante avanza.
+          k.fresco[i] = max(k.fresco[i], x - k.inicioFresco(i));
+          sonar('chorro');
+          _avisar('¡Asfaltando la calle!');
+          return;
+        }
+        if (k.avisados.add('check$i')) _avisar('¡Toca el botón verde para asfaltar!');
+      } else if (x >= p.x + despuesCheck && x < p.x + despuesCheck + 4000 && k.pasadas.add(i)) {
         _avisar('¡Te pasaste la zona de asfaltado!');
-      } else if (x > p.x - 16000 && x < p.x - antesParada && k.avisados.add('parada$i')) {
-        _avisar('¡Zona de asfaltado adelante! Frena entre los conos');
+      } else if (x > p.x - 16000 && x < p.x - antesCheck && k.avisados.add('parada$i')) {
+        _avisar('¡Zona de asfaltado adelante! Al pasar el camión, toca el botón verde');
       }
+    }
+  }
+
+  /// El deportivo: aparece por detrás, pasa al jugador y sigue más rápido que él, sin frenar
+  /// (solo para no chocar). Si el jugador lo adelanta (con turbo) y lo deja atrás, acelera hasta
+  /// alcanzarlo y vuelve a pasarlo; si se adelanta mucho, va al paso del jugador para seguir a la vista. Cambia de carril para esquivar lo que tenga delante
+  /// y nunca se le echa encima al jugador.
+  void _deportivo(Carrera k, double dt) {
+    final d = k.deportivo;
+    switch (d.estado) {
+      case 'espera':
+        // Aparece después de la primera cuadra.
+        if (x < 20000 || k.enRocas || gano) return;
+        d
+          ..estado = 'corre'
+          ..z = x - 4000
+          ..velo = max(vx, veloCamion)
+          ..carril = y > 600 ? 350 : 900
+          ..adelante = false;
+        d.lado = d.carril;
+      case 'fuera':
+        return;
+    }
+    if (k.enRocas || gano) {
+      // Se va por delante y desaparece.
+      d.velo = min(d.velo + 3000 * dt, 9000);
+      d.z += d.velo * dt;
+      if (d.z - x > 40000) d.estado = 'fuera';
+      return;
+    }
+    final dz = d.z - x;
+    // Nunca queda demasiado lejos atrás.
+    if (dz < -9000) d.z = x - 9000;
+    var meta = dz < -1500
+        ? veloAlcance
+        : dz > ventajaDeportivo
+        ? max(veloCamion, vx)
+        : veloDeportivo;
+    // ¿Qué tiene delante en su carril? Busca el carril más despejado.
+    double libre(double carril) {
+      var hasta = 1e9;
+      void ver(double z0, double lado, double medio, double velo) {
+        final a = z0 - (d.z + largoDeportivo);
+        if (a < -largoDeportivo || a > 7000 || (lado - carril).abs() > medio + medioDeportivo + 60) return;
+        // Lo que va más rápido que él no estorba.
+        if (velo >= d.velo) return;
+        hasta = min(hasta, a);
+      }
+
+      for (final b in k.buses) {
+        ver(b.z, b.b.lado, medioBus, b.activo ? b.velo : 0);
+      }
+      for (final c in k.carros) {
+        if (c.parado && c.estado != 'fuera') ver(c.z, c.lado, medioCarro, 0);
+      }
+      for (var i = 0; i < k.fresco.length; i++) {
+        ver(k.zAsfaltadora(i), ladoAsfaltadora, medioAsfaltadora, 0);
+      }
+      // El jugador también: no se le echa encima.
+      if (muerto < 0) ver(x, y, medioCamion, vx);
+      return hasta;
+    }
+
+    final aqui = libre(d.carril);
+    if (aqui < 3500) {
+      final otro = carrilesDeportivo.firstWhere((c) => c != d.carril);
+      if (libre(otro) > aqui + 800) d.carril = otro;
+    }
+    // Si de todos modos tiene algo cerca, frena detrás.
+    final cerca = libre(d.carril), estorbo = cerca < 2200;
+    if (estorbo) meta = min(meta, max(0.0, d.velo * (cerca / 2200) - 400));
+    // Frena fuerte solo para no chocar; si no, baja la velocidad muy de a poco.
+    d.velo += (meta - d.velo).clamp((estorbo ? -9000 : -500) * dt, 2600 * dt);
+    d.z += d.velo * dt;
+    d.lado += (d.carril - d.lado).clamp(-1500 * dt, 1500 * dt);
+    // En las curvas no se sale.
+    d.lado = d.lado.clamp(-ladoMax, ladoMax);
+
+    // Avisos: cuando pasa al jugador y cuando el jugador lo adelanta.
+    d.avisoT = max(0, d.avisoT - dt);
+    final delante = d.z > x;
+    if (delante != d.adelante && muerto < 0) {
+      d.adelante = delante;
+      if (d.avisoT <= 0) {
+        d.avisoT = 4;
+        if (delante) {
+          sonar('corneta');
+          _avisar(k.avisados.add('deportivo') ? '¡Un deportivo te pasó! Alcánzalo con el turbo' : '¡El deportivo te pasó otra vez!');
+        } else {
+          _avisar('¡Adelantaste al deportivo!');
+        }
+      }
+    }
+    if (muerto >= 0) return;
+    // El jugador lo choca por detrás o de lado (él no le pega al jugador).
+    final dzj = d.z - x;
+    if (dzj > largoCamion || dzj < -largoDeportivo || (d.lado - y).abs() > medioCamion + medioDeportivo) return;
+    if (dzj > largoCamion - 300) {
+      final fuerte = vx - d.velo > 900;
+      x = d.z - largoCamion - 60;
+      vx = min(vx, d.velo * .8);
+      if (fuerte) {
+        sonar('golpe');
+        temblor = max(temblor, .3);
+        k.golpe = .5;
+        _danar(.5);
+      }
+    } else {
+      y = d.lado - (d.lado - y).sign * (medioCamion + medioDeportivo + 2);
+      sonar('golpe');
+      k.golpe = .3;
     }
   }
 
@@ -491,16 +659,16 @@ extension CarreraMundo on Mundo {
 
   void _busesCamion(Carrera k, double dt) {
     for (final b in k.buses) {
-      if (!b.activo && b.b.velo > 0 && b.z - x < 18000) b.activo = true;
-      if (b.activo) b.z += b.b.velo * dt;
+      if (!b.activo && b.velo > 0 && b.z - x < 18000) b.activo = true;
+      if (b.activo) b.z += b.velo * dt;
       if (muerto >= 0) continue;
       final dz = b.z - x;
       if (dz > largoCamion || dz < -largoBus || (b.b.lado - y).abs() > medioCamion + medioBus) continue;
       if (dz > largoCamion - 300) {
         // Lo chocó por detrás: rebota un poco hacia atrás (y puede girar para salir de ahí).
-        final fuerte = vx - b.b.velo > 900;
+        final fuerte = vx - b.velo > 900;
         x = b.z - largoCamion - 60;
-        vx = min(vx, b.b.velo * .8);
+        vx = min(vx, b.velo * .8);
         if (fuerte) {
           sonar('golpe');
           temblor = max(temblor, .35);
@@ -680,11 +848,13 @@ extension CarreraMundo on Mundo {
     a.reloj -= dt;
     if (a.reloj > 0) return;
     a
-      ..reloj = 1.5
+      ..reloj = esperaMono + rnd.nextDouble() * .8
       ..lanza = 1;
-    // Apunta adonde estará el carro si sigue igual: frenar o moverse la esquiva.
-    const vuela = .9;
-    k.piedras.add(Piedra(a.z, a.lado * .8, a.h + 200, x + vx * vuela + zConductor, y, altoCabeza, vuela));
+    // Apunta más o menos adonde estará el carro si sigue igual, pero no siempre atina; frenar o
+    // moverse la esquiva.
+    const vuela = 1.0;
+    final errLado = (rnd.nextDouble() - .5) * 2 * desvioMono, errZ = (rnd.nextDouble() - .5) * 2 * desvioMonoZ;
+    k.piedras.add(Piedra(a.z, a.lado * .8, a.h + 200, x + vx * vuela + zConductor + errZ, y + errLado, altoCabeza, vuela));
     sonar('chillido');
   }
 
@@ -712,7 +882,7 @@ extension CarreraMundo on Mundo {
     for (final p in k.piedras) {
       p.t += dt;
       if (p.t < p.dura) continue;
-      if (muerto < 0 && (p.z1 - (x + zConductor)).abs() < 700 && (p.l1 - y).abs() < 330) {
+      if (muerto < 0 && (p.z1 - (x + zConductor)).abs() < 560 && (p.l1 - y).abs() < 280) {
         sonar('piedra');
         k.picado = .5;
         _danar(.5);
@@ -757,7 +927,7 @@ extension CarreraMundo on Mundo {
       }
       o.z -= o.velo * dt;
       o.giro += o.velo * dt / 330;
-      if (o.apunta && o.z - x > 4200) o.lado += (y - o.lado).clamp(-480 * dt, 480 * dt);
+      if (o.apunta && o.z - x > 5200) o.lado += (y - o.lado).clamp(-380 * dt, 380 * dt);
       if (o.zigzag > 0) o.lado = o.base + sin(o.t * 2.4) * o.zigzag;
       o.lado = o.lado.clamp(-ladoMax - 30, ladoMax + 30);
       if (muerto < 0 && o.z - x < largoCamion && o.z - x > -150 && (o.lado - y).abs() < radioRoca + medioCamion - 30) {
@@ -816,9 +986,9 @@ extension CarreraMundo on Mundo {
       fogonazo = .12;
       sonar(const ['luz', 'fuego', 'chorro', 'tierra'][poder.elemento.index]);
       final b = k.apuntado;
-      // Sale de la mano del chofer, que saca el brazo por la ventana.
+      // Sale de la parte de adelante del carro.
       for (var j = 0; j < poder.lineas; j++) {
-        k.disparos.add(Disparo(x + zConductor, y + ladoBrazo + (j - (poder.lineas - 1) / 2) * 60, altoCabeza + 120, b, poder));
+        k.disparos.add(Disparo(x + zDisparoCamion, y + (j - (poder.lineas - 1) / 2) * 90, altoDisparoCamion, b, poder));
       }
     }
     // Michu también ataca, desde donde va corriendo.
@@ -891,7 +1061,7 @@ extension CarreraMundo on Mundo {
     }
   }
 
-  /// ¿Hay algo estacionado (autobús, carro o el camión de asfalto) en (z, lado)? Con [r] de holgura.
+  /// ¿Hay algo estacionado (autobús, carro o el camión de asfalto), o el deportivo, en (z, lado)? Con [r] de holgura.
   bool _estorbo(Carrera k, double z, double lado, double r) {
     for (final b in k.buses) {
       if (b.b.velo == 0 && z > b.z - r && z < b.z + largoBus + r && (b.b.lado - lado).abs() < medioBus + r) return true;
@@ -903,6 +1073,9 @@ extension CarreraMundo on Mundo {
       final a = k.zAsfaltadora(i);
       if (z > a - r && z < a + largoAsfaltadora + r && (ladoAsfaltadora - lado).abs() < medioAsfaltadora + r) return true;
     }
+    // El deportivo, cuando pasa cerca (con más holgura: viene rápido).
+    final d = k.deportivo;
+    if (d.estado == 'corre' && z > d.z - r - 1500 && z < d.z + largoDeportivo + r && (d.lado - lado).abs() < medioDeportivo + r) return true;
     return false;
   }
 
@@ -960,6 +1133,13 @@ extension CarreraMundo on Mundo {
       ..enBorde = false;
     k.piedras.clear();
     k.disparos.clear();
+    final d = k.deportivo;
+    if (d.estado == 'corre') {
+      d
+        ..z = x - 6000
+        ..velo = veloCamion
+        ..adelante = false;
+    }
     k.animales.removeWhere((a) => a.plaga == Plaga.zamuro);
     for (final a in k.animales) {
       if (a.z <= x) continue;

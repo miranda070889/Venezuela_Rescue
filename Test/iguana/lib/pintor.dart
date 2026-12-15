@@ -112,7 +112,7 @@ class Pintor {
   // Mundo 9 (pintor_carrera.dart): la calle preparada, lo de cada cuadro y los búferes.
   _Calle? _calle;
   final _offs = Float64List(_verTramos + 2), _px = Float64List(_verTramos + 2), _py = Float64List(_verTramos + 2), _ps = Float64List(_verTramos + 2);
-  final _pos = Float32List(2 * 6 * 16 * _porGrupo + 4000), _col = Int32List(6 * 16 * _porGrupo + 2000);
+  final _pos = Float32List(2 * 6 * 30 * _porGrupo + 4000), _col = Int32List(6 * 30 * _porGrupo + 2000);
   // Paredes: hasta 12 pedazos por lado en cada tramo, y el grupo de cerca puede tener ~20 tramos.
   final _tpos = Float32List(2 * 6 * 2 * 12 * 24), _tex = Float32List(2 * 6 * 2 * 12 * 24);
   final _npos = Float32List(2 * 6 * 2 * 12 * 48), _ncol = Int32List(6 * 2 * 12 * 48);
@@ -123,7 +123,7 @@ class Pintor {
   final _cubetas = List.generate(_verTramos + 2, (_) => <(double, void Function())>[]);
   final _planas = List.generate(_verTramos + 2, (_) => <(double, void Function())>[]);
   final _topes = <(int, int, double, double, double)>[];
-  double _ataque = 0, _camLado = 0, _camAlto = 0;
+  double _camLado = 0, _camAlto = 0;
   double? _camSuave;
 
   // Mundo 10 (pintor_huida.dart): la altura de la cámara sobre la montaña, y cuánto más arriba

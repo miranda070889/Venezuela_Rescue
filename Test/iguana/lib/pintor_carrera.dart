@@ -311,7 +311,7 @@ extension PintorCarrera on Pintor {
       ),
     'busfalse': (const Rect.fromLTWH(-155, -345, 310, 350), 1.93, 1, (p) => dibujarBusAtras(p, blanco: false)),
     'bustrue': (const Rect.fromLTWH(-155, -345, 310, 350), 1.93, 1, (p) => dibujarBusAtras(p, blanco: true)),
-    'hueco': (const Rect.fromLTWH(-105, -205, 210, 210), 1, .6, dibujarHueco),
+    for (var i = 0; i < variantesHueco; i++) 'hueco$i': (const Rect.fromLTWH(-105, -205, 210, 210), 1, .7, (p) => dibujarHueco(p, variante: i)),
     'semaforo': (const Rect.fromLTWH(-30, -470, 150, 475), 3.0, .8, dibujarSemaforo),
     'farolDoble': (const Rect.fromLTWH(-150, -760, 300, 765), 4.2, .7, dibujarFarolDoble),
     'faroCol': (const Rect.fromLTWH(-40, -360, 80, 365), 3.0, .8, dibujarFaroColonial),
@@ -592,6 +592,21 @@ extension PintorCarrera on Pintor {
           final u = (mancha - 4) * .2 - .3;
           trap(c1 + (u - .25) * h1, c1 + (u + .2) * h1, y1, c2 + (u - .2) * h2, c2 + (u + .25) * h2, y2, k2(0x5e5a54));
         }
+        // La calle vieja: parches, grietas y manchas. Solo se ven: no hacen nada (los huecos son
+        // los únicos que dañan). El asfalto nuevo queda limpio.
+        if (!fresco) {
+          // Un cuadrilátero sobre la calzada de este tramo, en (lado, u): u = 0 el borde
+          // cercano, 1 el lejano.
+          void sobre(double la, double ua, double lb, double ub, double lc, double uc, double ld, double ud, int col) {
+            double px(double l, double u) => c1 + (c2 - c1) * u + l * (s1 + (s2 - s1) * u);
+            double py(double u) => y1 + (y2 - y1) * u;
+            final kc = k2(col);
+            tri(px(la, ua), py(ua), px(lb, ub), py(ub), px(lc, uc), py(uc), kc);
+            tri(px(la, ua), py(ua), px(lc, uc), py(uc), px(ld, ud), py(ud), kc);
+          }
+
+          _desgaste(t, roto ? 1.0 : monte ? .55 : .8, sobre, finas: 14 * s1 > .7);
+        }
         // Paso de cebra antes y después de cada bocacalle.
         if (!cruce && (ruta.cruce(t + 1) || ruta.cruce(t - 1))) {
           for (var k = -6; k < 6; k++) {
@@ -834,6 +849,91 @@ extension PintorCarrera on Pintor {
     );
   }
 
+  /// Un número al azar, siempre el mismo para (a, b).
+  static int _hash(int a, int b) {
+    var x = (a * 0x27d4eb2d) ^ (b * 0x165667b1) ^ 0x5bd1e995;
+    x = ((x ^ (x >> 15)) * 0x2c1b3c6d) & 0xffffffff;
+    return (x ^ (x >> 13)) & 0x7fffffff;
+  }
+
+  /// Entre 0 y 1, siempre el mismo para (a, b).
+  static double _azar(int a, int b) => _hash(a, b) % 10000 / 10000;
+
+  /// El desgaste de la calzada en el tramo [t]: parches de asfalto (de varios tonos, con su
+  /// junta), grietas a lo largo y de lado a lado, piel de cocodrilo y manchas de aceite.
+  /// [cuanto]: 1 en la calle destruida, menos en la gastada. [finas]: las grietas se alcanzan a ver
+  /// (de lejos no se dibujan). Solo es dibujo: no choca con nada.
+  void _desgaste(int t, double cuanto, void Function(double, double, double, double, double, double, double, double, int) sobre, {required bool finas}) {
+    const ancho = medioVia - 120;
+    // Una raya quebrada de (la, ua) a (lb, ub), de [g] de grueso (en unidades del mundo).
+    void raja(double la, double ua, double lb, double ub, double g, int col) {
+      final dl = lb - la, dz = (ub - ua) * largoTramo, d = max(1.0, sqrt(dl * dl + dz * dz));
+      final nl = -dz / d * g / 2, nu = dl / d * g / 2 / largoTramo;
+      sobre(la - nl, ua - nu, lb - nl, ub - nu, lb + nl, ub + nu, la + nl, ua + nu, col);
+    }
+
+    // Parches: bloques de 6 tramos; cada uno puede tener uno, de 2 a 5 tramos de largo.
+    final bp = t ~/ 6, hp = _hash(bp, 11);
+    if (hp % 100 < 30 + 45 * cuanto) {
+      final t0 = bp * 6 + (_azar(bp, 12) * 2).floor(), largo = 2 + (_azar(bp, 13) * 4).floor();
+      if (t >= t0 && t < t0 + largo) {
+        final centro = (_azar(bp, 14) - .5) * 1700, medio = 140 + _azar(bp, 15) * 380;
+        // Los bordes un poco torcidos (hechos a mano), iguales en el tramo de al lado.
+        double borde(int tt, int lado) => centro + lado * medio + (_azar(tt, 16 + lado) - .5) * 70;
+        final ua = t == t0 ? _azar(bp, 17) * .5 : 0.0, ub = t == t0 + largo - 1 ? .5 + _azar(bp, 18) * .5 : 1.0;
+        final ia = borde(t, -1), da = borde(t, 1), ib = borde(t + 1, -1), db = borde(t + 1, 1);
+        const tonos = [0x55534f, 0x494846, 0x6b6964, 0x5f5c57, 0x75726c];
+        final tono = tonos[_hash(bp, 19) % tonos.length];
+        // La junta (más oscura) y el parche encima.
+        const j = 16.0, ju = j / largoTramo;
+        sobre(ia - j, max(0, ua - ju), da + j, max(0, ua - ju), db + j, min(1, ub + ju), ib - j, min(1, ub + ju), 0x3e3c39);
+        sobre(ia, ua, da, ua, db, ub, ib, ub, tono);
+        // Un parche sobre otro, más chico, a veces.
+        if (_hash(bp, 20) % 3 == 0 && finas) {
+          final c2 = centro + (_azar(bp, 21) - .5) * medio, m2 = medio * .35;
+          sobre(c2 - m2, max(ua, .15), c2 + m2, max(ua, .15), c2 + m2, min(ub, .85), c2 - m2, min(ub, .85), tono == 0x494846 ? 0x5f5c57 : 0x494846);
+        }
+      }
+    }
+    if (!finas) return;
+    const grieta = 0x3a3835;
+    // Grietas a lo largo: bloques de 9 tramos, quebradas, con cortes.
+    final bl = t ~/ 9;
+    if (_hash(bl, 23) % 100 < 25 + 50 * cuanto) {
+      final base = (_azar(bl, 24) - .5) * 2 * ancho;
+      double donde(int tt) => (base + sin(tt * 1.7 + bl) * 70 + (_azar(tt, 25) - .5) * 60).clamp(-ancho, ancho);
+      if (_hash(t, 26) % 6 != 0) raja(donde(t), 0, donde(t + 1), 1, 12 + 6 * cuanto, grieta);
+      // Una rama que se abre hacia un lado.
+      if (_hash(t, 27) % 7 == 0) {
+        final l0 = donde(t), s = _hash(t, 28).isEven ? 1 : -1;
+        raja(l0, .3, l0 + s * (120 + _azar(t, 29) * 220), .9, 9, grieta);
+      }
+    }
+    // Grietas de lado a lado, algo torcidas.
+    if (_hash(t, 31) % 100 < 6 + 16 * cuanto) {
+      final la = (_azar(t, 32) - .5) * 2 * ancho, largo = 300 + _azar(t, 33) * 900;
+      final lb = (la + (la > 0 ? -largo : largo)).clamp(-ancho, ancho), u0 = .15 + _azar(t, 34) * .5, du = (_azar(t, 35) - .5) * .5;
+      final lm = (la + lb) / 2 + (_azar(t, 36) - .5) * 120, um = u0 + du / 2 + (_azar(t, 37) - .5) * .2;
+      raja(la, u0, lm, um, 11, grieta);
+      raja(lm, um, lb, u0 + du, 11, grieta);
+    }
+    // Piel de cocodrilo: una red de grietas cortas.
+    if (_hash(t, 41) % 100 < 4 + 18 * cuanto) {
+      final lc = (_azar(t, 42) - .5) * 1700;
+      for (var i = 0; i < 6; i++) {
+        final la = lc + (_azar(t, 43 + i) - .5) * 420, ua = _azar(t, 50 + i) * .8;
+        final lb = la + (_azar(t, 57 + i) - .5) * 220, ub = (ua + .1 + _azar(t, 64 + i) * .4).clamp(0.0, 1.0);
+        raja(la, ua, lb, ub, 8, 0x45423e);
+      }
+    }
+    // Manchas de aceite y de humedad, por donde pasan los carros.
+    if (_hash(t, 71) % 100 < 5 + 6 * cuanto) {
+      final lc = const [-850.0, -300.0, 300.0, 850.0][_hash(t, 72) % 4] + (_azar(t, 73) - .5) * 100, m = 90 + _azar(t, 74) * 120;
+      sobre(lc - m, .2, lc + m * .8, .25, lc + m, .75, lc - m * .7, .8, 0x6a6863);
+      sobre(lc - m * .45, .35, lc + m * .4, .38, lc + m * .5, .62, lc - m * .4, .66, 0x5a5855);
+    }
+  }
+
   // ------------------------------------------------------------ Lo que se mueve
 
   void _meterCosas(Mundo m, Carrera k, void Function(double, void Function(), {bool plana}) meter, (double, double, double) Function(double, double, double) proyectar) {
@@ -843,17 +943,21 @@ extension PintorCarrera on Pintor {
       if (h.z < m.x - _distCam || h.tapado) continue;
       if (h.z > lejos) break;
       meter(h.z, plana: true, () {
-        final (x, yc, s) = proyectar(h.z - h.r, h.lado, 0);
-        final (_, yl, _) = proyectar(h.z + h.r, h.lado, 0);
-        final w = h.r * 2 * s * 1.1;
+        // El dibujo trae el borde roto y las grietas alrededor: se agranda para que el hueco en
+        // sí quede del tamaño con que choca la rueda.
+        const borde = 1.5;
+        final (x, yc, s) = proyectar(h.z - h.r * borde, h.lado, 0);
+        final (_, yl, _) = proyectar(h.z + h.r * borde, h.lado, 0);
+        final w = h.r * 2 * s * 1.1 * borde;
         if (w < 1.5) return;
-        _pegarRapido(_molde('hueco'), Rect.fromLTRB(x - w / 2, yl, x + w / 2, max(yl + 1, yc)));
+        final v = ((h.z * .37).round() + (h.lado * 1.3).round()).abs() % variantesHueco;
+        _pegarRapido(_molde('hueco$v'), Rect.fromLTRB(x - w / 2, yl, x + w / 2, max(yl + 1, yc)));
       });
     }
     // Rayas de parada (antes y después de la zona de asfaltado).
     for (final p in m.postes) {
       if (p.listo) continue;
-      for (final z in [p.x - antesParada, p.x + despuesParada]) {
+      for (final z in [p.x - antesCheck, p.x + despuesCheck]) {
         if (z < m.x - _distCam || z > lejos) continue;
         meter(z, plana: true, () {
           final (xa, ya, _) = proyectar(z, -medioVia, 0);
@@ -882,6 +986,20 @@ extension PintorCarrera on Pintor {
         final (x, y, s) = proyectar(o.z, o.b.lado, 0);
         _sombra(x, y, 600 * s);
         _pegarMolde('bus${o.b.blanco}', x, y, s);
+      });
+    }
+    // El deportivo.
+    final dep = k.deportivo;
+    if (dep.estado != 'espera' && dep.z > m.x - _distCam && dep.z < lejos) {
+      meter(dep.z, () {
+        final (x, y, s) = proyectar(dep.z, dep.lado, 0);
+        final f = 1.75 * s;
+        const b = Rect.fromLTWH(-160, -150 * altoDeportivo, 320, 150 * altoDeportivo + 5);
+        if (b.width * f < 2) return;
+        _sombra(x, y, 340 * f);
+        final frenando = dep.velo < veloCamion * .8;
+        final im = _sprite('deportivo$frenando', b, 1.2, (c) => dibujarDeportivoAtras(Pincel(c, 1), freno: frenando));
+        _pegarRapido(im, Rect.fromLTWH(x + b.left * f, y + b.top * f, b.width * f, b.height * f));
       });
     }
     // Animales.
@@ -988,18 +1106,18 @@ extension PintorCarrera on Pintor {
       if (o.z > lejos) continue;
       meter(o.z, () {
         final (x, y, s) = proyectar(o.z, o.lado, 0);
-        final f = 2.2 * s;
-        _sombra(x, y, 380 * s);
+        final f = 2.2 * tamanoRoca * s;
+        _sombra(x, y, 380 * tamanoRoca * s);
         if (o.rota >= 0) {
           // Se parte en pedazos.
           for (var i = 0; i < 7; i++) {
-            final a = i * 0.9, d = o.rota * 700 * s;
+            final a = i * 0.9, d = o.rota * 700 * tamanoRoca * s;
             final im = _molde('piedra');
-            _pegarRapido(im, Rect.fromCircle(center: Offset(x + cos(a) * d, y - 150 * f + sin(a) * d * .6 + o.rota * o.rota * 900 * s), radius: 70 * s));
+            _pegarRapido(im, Rect.fromCircle(center: Offset(x + cos(a) * d, y - 150 * f + sin(a) * d * .6 + o.rota * o.rota * 900 * s), radius: 70 * tamanoRoca * s));
           }
           return;
         }
-        final bote = (sin(o.t * 6)).abs() * 60 * s;
+        final bote = (sin(o.t * 6)).abs() * 60 * tamanoRoca * s;
         final im = _sprite('roca', const Rect.fromLTWH(-170, -320, 340, 340), .9, (c) => dibujarRocaGrande(Pincel(c, 1), 0));
         _c.save();
         _c.translate(x, y - 150 * f - bote);
@@ -1084,12 +1202,11 @@ extension PintorCarrera on Pintor {
 
   // ------------------------------------------------------------ El carro y su chofer
 
-  /// El Malibú del jugador: lo maneja él (se le ve por el vidrio de atrás) y saca el brazo por la
-  /// ventana para lanzar el poder.
+  /// El Malibú del jugador: lo maneja él (se le ve por el vidrio de atrás). El poder sale por
+  /// delante del carro, sin brazo.
   void _camion(Mundo m, Carrera k, double x, double y, double s, double dt) {
-    _ataque = max(_ataque - dt * 3.5, m.fogonazo > 0 ? 1.0 : 0.0);
     final f = 1.8 * s;
-    final frena = m.entrada.abajo || m.entrada.salto || k.asfaltando >= 0 || m.vx < 1 && !m.gano;
+    final frena = m.entrada.abajo || m.vx < 1 && !m.gano;
     final sacude = k.golpe > 0 ? sin(_t * 70) * k.golpe * 14 : 0.0;
     final bache = m.vx > 100 ? sin(_t * 23) * 1.2 : 0.0;
     _sombra(x, y + 4, 380 * f);
@@ -1117,10 +1234,6 @@ extension PintorCarrera on Pintor {
         ..close();
       _c.drawPath(_llama, _pintaLlama);
       _brillo(-112, -12 + largo * .3, 26 + largo * .5, const Color(0x88ff9020));
-    }
-    // El brazo afuera de la ventana mientras lanza el poder.
-    if (_ataque > .05 && m.muerto < 0) {
-      dibujarBrazoVentana(Pincel(_c, 1), ropa, ataca: _ataque, brillo: coloresElemento[m.poder.elemento]!.$2.withValues(alpha: .8));
     }
     // Escudo (o la burbuja de Tsunami) alrededor del carro.
     if (m.escudo || m.burbuja > 0) {
@@ -1181,23 +1294,25 @@ extension PintorCarrera on Pintor {
       return;
     }
     if (k.asfaltando >= 0) {
+      final i = k.asfaltando, total = k.finDanado(i) - k.inicioFresco(i);
       final b = Rect.fromLTWH(_w / 2 - 160, 100, 320, 16);
       _c.drawRRect(RRect.fromRectAndRadius(b.inflate(3), const Radius.circular(10)), Paint()..color = const Color(0xbb000000));
       _c.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(b.left, b.top, b.width * (k.asfaltoT / duraAsfalto).clamp(0, 1), b.height), const Radius.circular(8)),
+        RRect.fromRectAndRadius(Rect.fromLTWH(b.left, b.top, b.width * (k.fresco[i] / total).clamp(0, 1), b.height), const Radius.circular(8)),
         Paint()..color = const Color(0xffffd020),
       );
       texto(_c, 'Asfaltando…', Offset(_w / 2, 84), 20, al: TextAlign.center);
       return;
     }
-    // Distancia hasta la próxima zona de asfaltado.
+    // Distancia hasta la próxima zona de asfaltado; dentro, el aviso de tocar el botón verde.
     for (final p in m.postes) {
       if (p.listo) continue;
       final d = p.x - m.x;
-      if (d < -antesParada || d > 12000) continue;
-      final metros = max(0, (d - antesParada / 2) / unidadesMetro).round();
-      final ya = d < antesParada * .3;
-      texto(_c, ya ? '¡FRENA AQUÍ!' : 'Zona de asfaltado: $metros m', Offset(_w / 2, 96), ya ? 30 : 22, al: TextAlign.center, color: ya ? const Color(0xffffd020) : const Color(0xffe8f0ff));
+      if (d < -despuesCheck || d > 12000) continue;
+      final ya = d < antesCheck;
+      final metros = max(0, (d - antesCheck) / unidadesMetro).round();
+      if (ya && (_t * 4).floor().isEven) _brillo(_w / 2, 96, 120, const Color(0x5532d070));
+      texto(_c, ya ? '¡ASFALTA AHORA! (botón verde)' : 'Zona de asfaltado: $metros m', Offset(_w / 2, 96), ya ? 30 : 22, al: TextAlign.center, color: ya ? const Color(0xff6cf0a0) : const Color(0xffe8f0ff));
       break;
     }
   }
