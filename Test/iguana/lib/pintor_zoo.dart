@@ -369,7 +369,7 @@ extension PintorZoo on Pintor {
       boca: i.boca,
       lanza: i.estado == 'lanza' ? (1 - i.reloj / .55).clamp(0.0, 1.0) : 0,
       dormido: !i.viva,
-      furia: i.vida < m.nivel.vidaFuria,
+      furia: i.vida < m.vidaFuriaJefe,
     );
     _c.restore();
     if (i.golpe > 0) _brillo(i.x, i.y - 100, 110, const Color(0xaab8e8ff));

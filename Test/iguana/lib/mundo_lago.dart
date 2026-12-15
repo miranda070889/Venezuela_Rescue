@@ -299,7 +299,7 @@ extension LagoMundo on Mundo {
   ///                después queda aturdido (doble daño)
   ///   lluvia    -> con furia, lanza muchos barriles hacia arriba que caen donde marcan los avisos
   void _tiburonJefe(Iguana i, double dt, double dx, bool activo) {
-    final furia = i.vida < nivel.vidaFuria;
+    final furia = i.vida < vidaFuriaJefe;
     final lado = i.x > x ? 1.0 : -1.0;
     void subir(double v) => i.y = max(0, i.y - v * dt);
     void flotar(double v) => i.y += (sin(i.t * 2) * 8 - i.y).clamp(-v * dt, v * dt);

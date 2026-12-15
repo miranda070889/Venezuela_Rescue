@@ -15,6 +15,7 @@ import 'arte_costa.dart' show cruzRosada;
 import 'arte_cueva.dart' show bocaCentro, bocaInicio, caminoBoca;
 import 'arte_fauna.dart';
 import 'arte_lago.dart';
+import 'arte_malibu.dart';
 import 'arte_margarita.dart';
 import 'arte_mascotas.dart';
 import 'arte_maturin.dart' show ejeBalancin;
@@ -1074,7 +1075,7 @@ class Pintor {
       _c.rotate((i.vy / 1250).clamp(-1.0, 1.0) * .5);
     }
     _c.translate(0, 25);
-    dibujarBagre(Pincel(_c, 1), t: i.t, boca: i.boca, golpe: i.golpe, furia: i.vida < m.nivel.vidaFuria, muerto: !i.viva);
+    dibujarBagre(Pincel(_c, 1), t: i.t, boca: i.boca, golpe: i.golpe, furia: i.vida < m.vidaFuriaJefe, muerto: !i.viva);
     _c.restore();
   }
 
@@ -1121,7 +1122,7 @@ class Pintor {
     final mareada = !i.viva || i.estado == 'mareada', planea = i.estado == 'vuela' && !i.bajo;
     final luz = max(.6, m.luzEn(i.x));
     if (jefe) {
-      dibujarIguana(Pincel(_c, luz), piel, t: i.t * (corre ? 2.2 : .6), paso: paso, boca: i.boca, golpe: i.golpe, mareada: mareada, furia: i.vida < m.nivel.vidaFuria);
+      dibujarIguana(Pincel(_c, luz), piel, t: i.t * (corre ? 2.2 : .6), paso: paso, boca: i.boca, golpe: i.golpe, mareada: mareada, furia: i.vida < m.vidaFuriaJefe);
     } else {
       // 16 cuadros de animación por pose, preparados una sola vez.
       const ciclo = 2 * pi / 5.5, b = Rect.fromLTWH(-150, -115, 275, 125);
@@ -1626,7 +1627,7 @@ class Pintor {
       final b = Rect.fromLTWH(_w / 2 - 230, 78, 460, 18);
       _c.drawRRect(RRect.fromRectAndRadius(b.inflate(3), const Radius.circular(12)), Paint()..color = const Color(0xbb000000));
       _c.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(b.left, b.top, b.width * j.vida.clamp(0, m.nivel.vidaJefe) / m.nivel.vidaJefe, 18), const Radius.circular(9)),
+        RRect.fromRectAndRadius(Rect.fromLTWH(b.left, b.top, b.width * j.vida.clamp(0, m.vidaMaxJefe) / m.vidaMaxJefe, 18), const Radius.circular(9)),
         Paint()..shader = Gradient.linear(b.topCenter, b.bottomCenter, const [Color(0xffff9a50), Color(0xffc01818)]),
       );
       texto(_c, m.nivel.jefe, Offset(_w / 2, 62), 20, al: TextAlign.center, color: const Color(0xffffd8a0));

@@ -285,7 +285,7 @@ extension PintorCosta on Pintor {
       golpe: i.golpe,
       // Se alza, tiembla arriba y baja de golpe.
       pisa: i.estado == 'pisoton' && i.viva ? min(1, (1 - i.reloj) * 1.6).clamp(0.0, 1.0) * min(1, max(0, i.reloj) * 14) : 0,
-      furia: i.vida < m.nivel.vidaFuria,
+      furia: i.vida < m.vidaFuriaJefe,
       cansada: !i.viva || i.estado == 'mareada',
       brazo: i.estado == 'escombro',
     );

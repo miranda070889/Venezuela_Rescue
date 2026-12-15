@@ -1,11 +1,13 @@
 part of 'mundo.dart';
 
-/// Mundo 9: el camión de asfalto por Carúpano, visto desde atrás. Aquí [Mundo.x] es lo que ha
-/// avanzado por la carretera, [Mundo.y] dónde va de lado a lado (0 = el centro, negativo = a la
-/// izquierda) y [Mundo.vx] su velocidad. El trazado está en ruta.dart y el dibujo en
-/// pintor_carrera.dart.
+/// Mundo 9: Carúpano manejando un Malibú, visto desde atrás. En cada zona de asfaltado espera
+/// estacionado el camión de asfalto: al frenar allí, el camión riega la calle. La mascota corre al
+/// lado del carro. Aquí [Mundo.x] es lo que ha avanzado el carro por la carretera (su cola),
+/// [Mundo.y] dónde va de lado a lado (0 = el centro, negativo = a la izquierda) y [Mundo.vx] su
+/// velocidad. El trazado está en ruta.dart y el dibujo en pintor_carrera.dart. (Por historia, las
+/// constantes del vehículo del jugador se siguen llamando "camión".)
 
-/// Velocidades del camión: normal, con turbo (palanca hacia arriba), en el derrumbe y al llegar.
+/// Velocidades del carro: normal, con turbo (palanca hacia arriba), en el derrumbe y al llegar.
 const veloCamion = 5000.0, veloTurboCamion = 7800.0, veloDerrumbe = 2300.0, veloLlegada = 3200.0;
 
 /// Lo que gana o pierde de velocidad por segundo al acelerar y al frenar.
@@ -14,16 +16,26 @@ const aceleraCamion = 2400.0, frenaCamion = 15000.0;
 /// Rapidez de lado a lado, y qué tanto empujan las curvas hacia afuera.
 const giroCamion = 2900.0, empujeCurva = .13;
 
-/// Medio ancho del camión para los choques (un poco menos que el dibujo: perdona los roces), su
+/// Medio ancho del carro para los choques (un poco menos que el dibujo: perdona los roces), su
 /// largo de la cola a la trompa, y hasta dónde puede ir de lado (el brocal o la baranda).
 const medioCamion = 230.0, largoCamion = 1100.0, ladoMax = medioVia - 300;
 
 /// Las ruedas van a esta distancia del centro: un hueco que pase justo entre ellas no hace nada.
 const ladoRueda = 185.0, anchoRueda = 55.0;
 
-/// Dónde van parados el jugador y la mascota: altura de sus pies, lo que los separa de la cola del
-/// camión y de qué lado va cada uno.
-const altoTecho = 540.0, zTecho = 150.0, ladoJugador = -90.0, ladoMascota = 110.0;
+/// El jugador maneja: a qué altura va su cabeza, cuánto lo separa de la cola del carro y de qué
+/// lado va (el puesto del chofer, a la izquierda). Por esa ventana saca el brazo para lanzar el
+/// poder: [ladoBrazo] es la mano, afuera del carro.
+const altoCabeza = 300.0, zConductor = 560.0, ladoConductor = -95.0, ladoBrazo = -300.0;
+
+/// La mascota corre al lado del carro, a la altura de la rueda de atrás: lo que la separa del
+/// costado del carro y de su cola. Si tiene que cambiarse de lado, pasa por detrás.
+const holguraMascota = 200.0, zMascota = 200.0, atrasMascota = -480.0;
+
+/// El camión de asfalto estacionado en cada zona, con media rueda sobre la acera derecha: su
+/// centro de lado a lado, medio ancho y largo (para los choques), y dónde queda su cola (antes
+/// de la marca de la zona: el carro se detiene a su lado).
+const ladoAsfaltadora = medioVia - 40, medioAsfaltadora = 300.0, largoAsfaltadora = 1100.0, colaAsfaltadora = 1200.0;
 
 /// Autobuses: medio ancho y largo. Carros que vienen de frente: medio ancho y largo.
 const medioBus = 290.0, largoBus = 1700.0, medioCarro = 210.0, largoCarro = 900.0;
@@ -151,6 +163,13 @@ class Carrera {
   final rocas = <Roca>[];
   final disparos = <Disparo>[];
 
+  /// La mascota corriendo al lado del carro: dónde va (z, lado) y cuánto ha corrido (para el
+  /// paso de sus patas).
+  double petZ = -1e9, petLado = 0, petPaso = 0; // -1e9: aún no ha aparecido a su lado.
+
+  /// Dónde queda la cola del camión de asfalto de cada zona.
+  double zAsfaltadora(int i) => zParada(i) - colaAsfaltadora;
+
   /// Por zona de asfaltado: cuánto lleva el asfalto nuevo, desde [inicioFresco].
   late final fresco = List<double>.filled(ruta.paradas.length, 0);
 
@@ -172,7 +191,7 @@ class Carrera {
   double golpe = 0, giro = 0;
   bool enBorde = false;
 
-  /// Segundos desde que un zamuro picó a la gente de arriba (se agachan), y a quién apunta el poder.
+  /// Segundos desde que un zamuro (o una piedra) le dio al chofer (se agacha), y a quién apunta el poder.
   double picado = 0;
   Animal? apuntado;
 
@@ -389,11 +408,13 @@ extension CarreraMundo on Mundo {
     _mangosCamion();
     _hoyosCamion(k);
     _busesCamion(k, dt);
+    _asfaltadoras(k);
     _carros(k, dt);
     _animales(k, dt);
     _piedras(k, dt);
     _derrumbe(k, dt);
     _dispararCamion(k, dt);
+    _mascotaCorre(k, dt);
 
     // Avisos del camino.
     if (k.zonaEn(x) == Zona.salida && k.avisados.add('subida')) _avisar('¡A subir la montaña! Frena antes de las curvas');
@@ -611,8 +632,8 @@ extension CarreraMundo on Mundo {
           }
         }
       case 'pica':
-        // En picada hacia la cabeza del jugador.
-        final tz = x + zTecho, tl = y + ladoJugador, th = altoTecho + 330;
+        // En picada hacia la cabeza del chofer.
+        final tz = x + zConductor, tl = y + ladoConductor, th = altoCabeza;
         final dz = tz - a.z, dl = tl - a.lado, dh = th - a.h, d = sqrt(dz * dz + dl * dl + dh * dh), paso = 3000 * dt;
         a.z += vx * dt;
         if (d <= paso + 120) {
@@ -661,9 +682,9 @@ extension CarreraMundo on Mundo {
     a
       ..reloj = 1.5
       ..lanza = 1;
-    // Apunta adonde estará la gente de arriba si el camión sigue igual: frenar o moverse la esquiva.
+    // Apunta adonde estará el carro si sigue igual: frenar o moverse la esquiva.
     const vuela = .9;
-    k.piedras.add(Piedra(a.z, a.lado * .8, a.h + 200, x + vx * vuela + zTecho, y, altoTecho + 240, vuela));
+    k.piedras.add(Piedra(a.z, a.lado * .8, a.h + 200, x + vx * vuela + zConductor, y, altoCabeza, vuela));
     sonar('chillido');
   }
 
@@ -691,7 +712,7 @@ extension CarreraMundo on Mundo {
     for (final p in k.piedras) {
       p.t += dt;
       if (p.t < p.dura) continue;
-      if (muerto < 0 && (p.z1 - (x + zTecho)).abs() < 700 && (p.l1 - y).abs() < 330) {
+      if (muerto < 0 && (p.z1 - (x + zConductor)).abs() < 700 && (p.l1 - y).abs() < 330) {
         sonar('piedra');
         k.picado = .5;
         _danar(.5);
@@ -795,15 +816,16 @@ extension CarreraMundo on Mundo {
       fogonazo = .12;
       sonar(const ['luz', 'fuego', 'chorro', 'tierra'][poder.elemento.index]);
       final b = k.apuntado;
+      // Sale de la mano del chofer, que saca el brazo por la ventana.
       for (var j = 0; j < poder.lineas; j++) {
-        k.disparos.add(Disparo(x + zTecho, y + ladoJugador + (j - (poder.lineas - 1) / 2) * 60, altoTecho + 400, b, poder));
+        k.disparos.add(Disparo(x + zConductor, y + ladoBrazo + (j - (poder.lineas - 1) / 2) * 60, altoCabeza + 120, b, poder));
       }
     }
-    // Michu también ataca desde el techo.
+    // Michu también ataca, desde donde va corriendo.
     if (mascota == 'michu' && petEspera <= 0 && muerto < 0 && !gano) {
       final b = k.apuntado;
       if (b != null && b.z - x < 9000) {
-        k.disparos.add(Disparo(x + zTecho, y + ladoMascota, altoTecho + 150, b, zarpazo));
+        k.disparos.add(Disparo(k.petZ, k.petLado, 120, b, zarpazo));
         petEspera = cadaZarpazo;
         petAccion = 1;
         sonar('lanza');
@@ -841,12 +863,87 @@ extension CarreraMundo on Mundo {
     k.disparos.removeWhere((s) => s.fin);
   }
 
+  /// El camión de asfalto estacionado en cada zona: también hay que esquivarlo.
+  void _asfaltadoras(Carrera k) {
+    if (muerto >= 0) return;
+    for (var i = 0; i < k.fresco.length; i++) {
+      final dz = k.zAsfaltadora(i) - x;
+      if (dz > largoCamion || dz < -largoAsfaltadora || (ladoAsfaltadora - y).abs() > medioCamion + medioAsfaltadora) continue;
+      if (dz > largoCamion - 300) {
+        // Por detrás: queda pegado (y puede girar para salir).
+        final fuerte = vx > 900;
+        x = k.zAsfaltadora(i) - largoCamion - 60;
+        vx = 0;
+        if (fuerte) {
+          sonar('golpe');
+          temblor = max(temblor, .35);
+          k.golpe = .5;
+          _danar(1);
+          if (k.avisados.add('asfaltadora')) _avisar('¡Frena al lado del camión, no detrás!');
+        }
+      } else {
+        // Lo rozó de lado: lo aparta.
+        y = ladoAsfaltadora - medioCamion - medioAsfaltadora - 2;
+        sonar('golpe');
+        k.golpe = .3;
+        _danar(.5);
+      }
+    }
+  }
+
+  /// ¿Hay algo estacionado (autobús, carro o el camión de asfalto) en (z, lado)? Con [r] de holgura.
+  bool _estorbo(Carrera k, double z, double lado, double r) {
+    for (final b in k.buses) {
+      if (b.b.velo == 0 && z > b.z - r && z < b.z + largoBus + r && (b.b.lado - lado).abs() < medioBus + r) return true;
+    }
+    for (final c in k.carros) {
+      if (c.parado && c.estado != 'fuera' && z > c.z - r && z < c.z + largoCarro + r && (c.lado - lado).abs() < medioCarro + r) return true;
+    }
+    for (var i = 0; i < k.fresco.length; i++) {
+      final a = k.zAsfaltadora(i);
+      if (z > a - r && z < a + largoAsfaltadora + r && (ladoAsfaltadora - lado).abs() < medioAsfaltadora + r) return true;
+    }
+    return false;
+  }
+
+  /// La mascota corre al lado del carro, un poco atrás. Prefiere el lado derecho; si allí hay algo
+  /// estacionado o se acaba la acera, se pasa al otro lado por detrás del carro (nunca por debajo).
+  /// Si el carro se le echa encima, ella se aparta: nunca la pisa.
+  void _mascotaCorre(Carrera k, double dt) {
+    if (mascota == null) return;
+    final aparte = medioCamion + holguraMascota, borde = medioVia + anchoAcera - 70;
+    if ((k.petZ - x).abs() > 4000) {
+      // Al empezar o al revivir: aparece a su lado.
+      k
+        ..petZ = x + zMascota
+        ..petLado = y + (y + aparte < borde ? aparte : -aparte);
+    }
+    final lado = k.petLado >= y ? 1.0 : -1.0;
+    bool sirve(double s) => (y + s * aparte).abs() < borde && !_estorbo(k, x + zMascota, y + s * aparte, 120);
+    // Se queda de su lado mientras pueda; si no, prueba el otro.
+    final quiere = sirve(lado) ? lado : (sirve(-lado) ? -lado : lado);
+    final cruza = quiere != lado;
+    // Para cruzar, primero se queda atrás del carro; ya atrás, se pasa al otro lado.
+    final atras = k.petZ < x + atrasMascota * .6;
+    final metaZ = cruza && !atras ? x + atrasMascota : x + zMascota;
+    k.petZ += vx * dt + (metaZ - k.petZ) * min(1.0, dt * (cruza ? 6 : 3));
+    final metaLado = cruza && !atras ? y + lado * aparte : y + quiere * aparte;
+    k.petLado += (metaLado - k.petLado).clamp(-2600 * dt, 2600 * dt);
+    // El carro nunca la pisa: si está a su lado y el carro se le acerca, se aparta con él.
+    if (k.petZ > x - 150 && k.petZ < x + largoCamion + 100 && (k.petLado - y).abs() < aparte) {
+      k.petLado = y + (k.petLado >= y ? 1 : -1) * aparte;
+    }
+    k.petLado = k.petLado.clamp(-borde, borde);
+    k.petPaso += max(vx, 0) * dt / 260;
+  }
+
   /// Un carril sin autobuses cerca para revivir (primero el derecho, que es el de uno).
   double _ladoLibre(Carrera k) {
     for (final l in const [350.0, 900.0, -350.0, -900.0, 0.0]) {
       final ocupado =
           k.buses.any((b) => b.z > x - largoBus - 200 && b.z < x + 9000 && (b.b.lado - l).abs() < medioCamion + medioBus + 40) ||
-          k.carros.any((c) => c.parado && c.z0 > x - largoCarro - 200 && c.z0 < x + 9000 && (c.lado0 - l).abs() < medioCamion + medioCarro + 40);
+          k.carros.any((c) => c.parado && c.z0 > x - largoCarro - 200 && c.z0 < x + 9000 && (c.lado0 - l).abs() < medioCamion + medioCarro + 40) ||
+          [for (var i = 0; i < k.fresco.length; i++) k.zAsfaltadora(i)].any((a) => a > x - largoAsfaltadora - 200 && a < x + 9000 && (ladoAsfaltadora - l).abs() < medioCamion + medioAsfaltadora + 40);
       if (!ocupado) return l;
     }
     return 0;

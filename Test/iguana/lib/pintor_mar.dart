@@ -582,7 +582,7 @@ extension PintorMar on Pintor {
     _c.scale(i.dir * 1.1, 1.1);
     if (!i.viva) _c.rotate(-min(.6, i.caida * .3));
     if (i.estado == 'nada') _c.rotate(atan2(i.vy, i.vx.abs() + 1) * .6);
-    final furia = i.vida < m.nivel.vidaFuria && i.viva;
+    final furia = i.vida < m.vidaFuriaJefe && i.viva;
     dibujarSirena(
       Pincel(_c, 1),
       t: i.t * (i.estado == 'nada' ? 2.2 : 1),

@@ -322,7 +322,7 @@ extension PintorCueva on Pintor {
       t: i.t * .55,
       boca: i.boca,
       golpe: i.golpe,
-      furia: i.vida < m.nivel.vidaFuria,
+      furia: i.vida < m.vidaFuriaJefe,
       mareado: i.estado == 'mareada',
       muerto: !i.viva,
       patas: i.estado == 'arrastra' || i.estado == 'mareada',

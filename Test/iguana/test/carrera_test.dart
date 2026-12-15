@@ -1,4 +1,4 @@
-// Mundo 9: el camión de asfalto por Carúpano.
+// Mundo 9: el Malibú por Carúpano y el camión de asfalto estacionado en cada zona.
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -253,5 +253,59 @@ void main() {
     expect(p.modo, Modo.camion);
     expect(p.x, greaterThan(1000));
     expect(p.vx, greaterThan(1000)); // Se desliza entre muestra y muestra.
+  });
+
+  test('el camión de asfalto está estacionado en cada zona, y no hay nada estacionado encima', () {
+    final m = Mundo(nivel: nivel9);
+    final k = m.carrera!;
+    for (var i = 0; i < nivel9.postes.length; i++) {
+      final a = k.zAsfaltadora(i);
+      // A un lado, en la zona donde hay que frenar.
+      expect(a, inInclusiveRange(nivel9.postes[i] - antesParada, nivel9.postes[i]));
+      expect(ladoAsfaltadora - medioAsfaltadora, greaterThan(350 + medioCamion), reason: 'por el carril derecho se pasa');
+      for (final b in k.buses.where((b) => b.b.velo == 0)) {
+        final cruza = b.z < a + largoAsfaltadora && b.z + largoBus > a && (b.b.lado - ladoAsfaltadora).abs() < medioBus + medioAsfaltadora;
+        expect(cruza, isFalse, reason: 'autobús encima del camión de la zona $i');
+      }
+      for (final c in k.carros.where((c) => c.parado)) {
+        final cruza = c.z < a + largoAsfaltadora && c.z + largoCarro > a && (c.lado - ladoAsfaltadora).abs() < medioCarro + medioAsfaltadora;
+        expect(cruza, isFalse, reason: 'carro encima del camión de la zona $i');
+      }
+    }
+  });
+
+  test('frenar al lado del camión asfalta; chocarlo por detrás frena y hace daño', () {
+    final m = Mundo(nivel: nivel9, mascota: null)..invul = 0;
+    final k = m.carrera!;
+    k.hoyos.clear();
+    k.carros.clear();
+    m
+      ..x = k.zAsfaltadora(0) - 5000
+      ..y = ladoAsfaltadora
+      ..vx = veloCamion;
+    pasos(m, 1.5);
+    expect(m.x, lessThan(k.zAsfaltadora(0)));
+    expect(m.corazones, lessThan(m.maxCorazones));
+  });
+
+  test('la mascota corre al lado del carro y el carro nunca la pisa', () {
+    final m = Mundo(nivel: nivel9, mascota: 'tsunami')..invul = 99;
+    final k = m.carrera!;
+    k.hoyos.clear();
+    k.carros.clear();
+    k.buses.clear();
+    m.vx = veloCamion;
+    pasos(m, 1);
+    expect(k.petLado - m.y, greaterThan(medioCamion), reason: 'va a la derecha');
+    expect(k.petZ - m.x, inInclusiveRange(0, 600), reason: 'al lado, un poco atrás');
+    // El carro se le echa encima hacia la derecha: ella se aparta y nunca queda debajo.
+    var minimo = 1e9;
+    m.entrada.der = true;
+    for (var j = 0; j < 180; j++) {
+      m.actualizar(1 / 60);
+      if (k.petZ > m.x && k.petZ < m.x + largoCamion) minimo = min(minimo, (k.petLado - m.y).abs());
+    }
+    expect(minimo, greaterThanOrEqualTo(medioCamion));
+    expect(k.petLado.abs(), lessThanOrEqualTo(medioVia + anchoAcera), reason: 'no se sale de la acera');
   });
 }

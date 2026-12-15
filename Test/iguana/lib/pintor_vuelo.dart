@@ -478,7 +478,7 @@ extension PintorVuelo on Pintor {
       carga: viva && i.estado == 'fuego' ? i.boca : 0,
       viento: viento,
       golpe: i.golpe,
-      furia: viva && i.vida < m.nivel.vidaFuria,
+      furia: viva && i.vida < m.vidaFuriaJefe,
       cansada: viva && i.estado == 'mareada',
     );
     _c.restore();

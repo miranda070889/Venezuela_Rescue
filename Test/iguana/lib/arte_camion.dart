@@ -1,5 +1,6 @@
-/// Mundo 9 (Carúpano): el camión de asfalto visto desde atrás, el jugador y su mascota de
-/// espaldas encima del tanque, los autobuses, los animales y las cosas de la calle.
+/// Mundo 9 (Carúpano): el camión de asfalto visto desde atrás (estacionado en cada zona de
+/// asfaltado), el jugador de espaldas, los autobuses, los animales y las cosas de la calle. El
+/// Malibú que maneja el jugador está en arte_malibu.dart.
 /// Todo se dibuja con los pies (o las ruedas) en (0, 0) y hacia arriba negativo.
 library;
 
@@ -14,10 +15,6 @@ import 'arte_personajes.dart';
 int _osc(int k, double f) => Pincelito.oscuro(k, f);
 
 // ---------------------------------------------------------------- El camión
-
-/// Medidas del dibujo del camión: dónde está la plataforma de arriba (los pies de la gente) y
-/// dónde va parado cada uno.
-const yPlataforma = -268.0, xJugadorCamion = -46.0, xMascotaCamion = 58.0;
 
 /// Caja del dibujo del camión (sin la gente).
 const cajaCamion = Rect.fromLTWH(-190, -440, 380, 445);
@@ -37,7 +34,7 @@ void conContorno(Canvas c, double g, void Function(Pincel) f, {int color = 0xff1
 }
 
 /// El camión de asfalto por detrás y un poco desde arriba: la cabina al fondo, el tanque de acero
-/// con su pasarela, la plataforma donde va la gente y el chasis con la barra regadora.
+/// con su pasarela, la plataforma de atrás y el chasis con la barra regadora.
 /// [freno] enciende las luces de freno; [rueda] (0 a 1) mueve el dibujo de las llantas.
 void dibujarCamion(Pincel p, {bool freno = false, double rueda = 0}) {
   final c = p.c;
@@ -218,15 +215,6 @@ void dibujarCamion(Pincel p, {bool freno = false, double rueda = 0}) {
   }
 }
 
-/// La baranda de atrás de la plataforma: va delante de las piernas de la gente.
-void dibujarBarandaTrasera(Pincel p) {
-  p.linea(const Offset(-122, -258), const Offset(-122, -300), 4, p.tono(0xf2c41e));
-  p.linea(const Offset(122, -258), const Offset(122, -300), 4, p.tono(0xf2c41e));
-  p.linea(const Offset(0, -258), const Offset(0, -296), 3.4, p.tono(0xf2c41e));
-  p.linea(const Offset(-122, -300), const Offset(122, -300), 4.4, p.tono(0xf8d040));
-  p.linea(const Offset(-122, -280), const Offset(122, -280), 3, p.tono(0xe0b018));
-}
-
 /// El riego de asfalto que sale de la barra (por debajo del camión).
 void dibujarRiego(Canvas c, double t) {
   final r = Random((t * 30).floor());
@@ -252,8 +240,9 @@ void dibujarRiego(Canvas c, double t) {
 
 // ---------------------------------------------------------------- La gente de espaldas
 
-/// El jugador de espaldas, vestido según [a]: mide unos 150. [ataca] de 0 a 1 levanta el brazo
-/// derecho para lanzar el poder; [agacha] de 0 a 1 lo encoge (cuando lo pica un zamuro).
+/// El jugador de espaldas, vestido según [a]: mide unos 150 (en el Malibú se ve de él, por el
+/// vidrio de atrás, de los hombros para arriba). [ataca] de 0 a 1 levanta el brazo derecho;
+/// [agacha] de 0 a 1 lo encoge.
 void dibujarDeEspaldas(Pincel p, Atuendo a, {double ataca = 0, double t = 0, double agacha = 0, Color? brillo}) {
   final c = p.c;
   const piel = 0xf2c8a0;
@@ -425,103 +414,6 @@ void dibujarDeEspaldas(Pincel p, Atuendo a, {double ataca = 0, double t = 0, dou
     default:
       p.c.drawArc(Rect.fromCenter(center: const Offset(0, -133), width: 44, height: 46), pi, pi, true, Paint()..color = p.tono(a.cabezaCol));
   }
-  c.restore();
-}
-
-/// Tsunami sentado de espaldas: el chaleco rojo de rescatista con su arnés, la capa tricolor al
-/// viento, las orejas caídas (una negra y otra gris) y la cola feliz.
-void dibujarTsunamiEspalda(Pincel p, {double t = 0, double accion = 0, double agacha = 0}) {
-  final c = p.c;
-  const blanco = 0xf8f6f0, gris = 0xcac6be, negro = 0x2a2a30;
-  final cola = sin(t * 9) * 12;
-  c.save();
-  c.scale(1, 1 - agacha * .15);
-  // Cola peluda, alta y moviéndose.
-  c.drawPath(
-    Path()
-      ..moveTo(6, -10)
-      ..quadraticBezierTo(26 + cola * .5, -14, 22 + cola, -40),
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
-      ..strokeCap = StrokeCap.round
-      ..color = p.tono(blanco),
-  );
-  p.bola(22 + cola, -42, 7, 8, blanco);
-  // Patas de atrás y el cuerpo, ancho abajo como un perro sentado.
-  p.bola(-18, -10, 14, 10, gris);
-  p.bola(18, -10, 14, 10, gris);
-  for (final s in [-1.0, 1.0]) {
-    p.bola(s * 20, -3, 9, 4, 0xe8e2d8);
-  }
-  p.bola(0, -30, 25, 27, blanco);
-  // Una mancha negra en el lomo, como la de Tsunami.
-  p.bola(-9, -20, 9, 7, negro);
-  // Chaleco rojo con cintas que brillan y el arnés.
-  final chaleco = RRect.fromRectAndRadius(const Rect.fromLTWH(-21, -54, 42, 28), const Radius.circular(10));
-  c.drawRRect(chaleco, Paint()..shader = Gradient.linear(const Offset(0, -54), const Offset(0, -26), [p.tono(0xf03a2a), p.tono(0xb81e16)]));
-  for (final x in [-15.0, 10.0]) {
-    p.caja(x, -54, 5, 28, 0xeef2f4);
-  }
-  p.caja(-6, -58, 12, 6, 0x2a2a30, rad: 2);
-  p.linea(const Offset(0, -58), const Offset(0, -64), 2.4, p.tono(0x8a8e96));
-  // Capa: amarillo, azul con estrellas y rojo, al viento.
-  final v = sin(t * 6) * 3;
-  for (final (k, col) in const [0xffd21e, 0x1c4aa8, 0xd8241e].indexed) {
-    final y0 = -58 + k * 7.0;
-    p.poli([Offset(-12 - k * 2.0, y0), Offset(12 + k * 2.0, y0), Offset(14 + k * 2.0 + v, y0 + 7), Offset(-14 - k * 2.0 + v, y0 + 7)], col);
-  }
-  for (var k = 0; k < 7; k++) {
-    c.drawCircle(Offset(-9 + k * 3.0 + v * .5, -47 - sin(k / 6 * pi) * 2), 1, Paint()..color = const Color(0xffffffff));
-  }
-  // Cabeza por detrás, con la nuca y las orejas caídas.
-  p.bola(0, -72, 17, 16, blanco);
-  p.bola(0, -84, 9, 5, blanco);
-  p.poli(const [Offset(-10, -84), Offset(-23, -80), Offset(-25, -56), Offset(-15, -58)], negro, vert: true);
-  p.poli(const [Offset(10, -84), Offset(23, -80), Offset(25, -56), Offset(15, -58)], gris, vert: true);
-  p.bola(-20, -58, 5, 4, negro);
-  p.bola(20, -58, 5, 4, gris);
-  // Collar.
-  p.caja(-12, -60, 24, 5, 0x2a6ad8, rad: 2);
-  if (accion > 0) p.resplandor(0, -70, 40 * accion, const Color(0x99ffe050));
-  c.restore();
-}
-
-/// Michu sentado de espaldas: rayas, orejas en punta, su morralito y la cola enroscada.
-void dibujarMichuEspalda(Pincel p, {double t = 0, double accion = 0, double agacha = 0}) {
-  final c = p.c;
-  final cola = sin(t * 4) * 10;
-  c.save();
-  c.scale(1, 1 - agacha * .15);
-  c.drawPath(
-    Path()
-      ..moveTo(6, -6)
-      ..quadraticBezierTo(28 + cola, -8, 24 + cola, -40)
-      ..quadraticBezierTo(22 + cola, -48, 16 + cola, -44),
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
-      ..strokeCap = StrokeCap.round
-      ..color = p.tono(0xb0906e),
-  );
-  p.bola(-12, -7, 10, 7, 0xa8896c);
-  p.bola(12, -7, 10, 7, 0xa8896c);
-  p.bola(0, -22, 19, 21, 0xb0906e);
-  for (var y = -36.0; y < -8; y += 7) {
-    p.linea(Offset(-14, y), Offset(14, y + 2), 2.6, p.tono(0x5c4636));
-  }
-  p.caja(-10, -38, 20, 20, 0x22a8a0, vert: true, rad: 6);
-  p.linea(const Offset(-10, -36), const Offset(-15, -44), 2.4, p.tono(0x168078));
-  p.linea(const Offset(10, -36), const Offset(15, -44), 2.4, p.tono(0x168078));
-  p.bola(0, -50, 14, 13, 0xb0906e);
-  for (final s in [-1.0, 1.0]) {
-    p.poli([Offset(s * 4, -60), Offset(s * 14, -72), Offset(s * 14, -52)], 0xb0906e);
-    p.poli([Offset(s * 7, -59), Offset(s * 12, -67), Offset(s * 12, -56)], 0x5c4636);
-  }
-  for (var k = 0; k < 3; k++) {
-    p.linea(Offset(-6.0 + k * 6, -62), Offset(-6.0 + k * 6, -54), 2, p.tono(0x5c4636));
-  }
-  if (accion > 0) p.resplandor(0, -50, 32 * accion, const Color(0x99c0f0ff));
   c.restore();
 }
 
@@ -1005,30 +897,137 @@ void dibujarBancoMosaico(Pincel p, int v) {
   );
 }
 
-/// La estatua del general José Francisco Bermúdez sobre su pedestal, en el centro de su plaza.
+/// La estatua del general José Francisco Bermúdez como está en su plaza: la figura de mármol
+/// blanco, de pie con la espada, sobre un pedestal alto de granito negro; abajo la base de piedra
+/// con su relieve de bronce y la pancarta con el retrato, todo en medio de una fuente redonda (seca)
+/// de brocal bajo con sus postecitos. 860 × 900.
 void dibujarEstatuaBermudez(Pincel p) {
-  // Escalones y pedestal de piedra clara.
-  p.caja(-150, -40, 300, 40, 0xcfc8bc, vert: true, a: 1.2, z: .8);
-  p.caja(-120, -80, 240, 40, 0xd8d2c6, vert: true, a: 1.2, z: .8);
-  p.caja(-80, -380, 160, 300, 0xe4ded2, vert: true, a: 1.25, z: .75);
-  p.caja(-96, -400, 192, 24, 0xd0c8ba, vert: true);
-  p.caja(-90, -100, 180, 22, 0xd0c8ba, vert: true);
-  // Placa de bronce.
-  p.caja(-52, -280, 104, 60, 0x8a6a2a, vert: true, a: 1.3, z: .7, rad: 4);
-  p.letrero('BERMÚDEZ', 0, -258, 13, 0xf0d890);
-  p.letrero('1782-1831', 0, -236, 10, 0xf0d890);
-  // La figura de bronce: de pie, con la espada en alto y la capa.
-  const bronce = 0x4a5a48;
-  p.poli(const [Offset(-30, -560), Offset(30, -560), Offset(46, -404), Offset(-46, -404)], 0x3a4a3a, vert: true);
-  for (final s in [-1.0, 1.0]) {
-    p.caja(s * 14 - 9, -480, 18, 78, bronce, a: 1.4, z: .6, rad: 6);
+  final c = p.c;
+  // La fuente: el brocal de atrás y el fondo.
+  final pileta = Rect.fromCenter(center: const Offset(0, -46), width: 820, height: 150);
+  c.drawOval(pileta, Paint()..color = p.tono(0xa6a29a));
+  c.drawOval(pileta.deflate(20), Paint()..shader = Gradient.linear(pileta.topCenter, pileta.bottomCenter, [p.tono(0x6e6c68), p.tono(0x8a8780)]));
+  // Base oscura escalonada, con la pancarta de colores y el retrato.
+  p.caja(-150, -70, 300, 40, 0x3a3a3e, vert: true, a: 1.2, z: .7);
+  p.caja(-120, -200, 240, 134, 0x2a2a2e, vert: true, a: 1.15, z: .7);
+  p.caja(-96, -190, 192, 112, 0x2a4aa8, rad: 3);
+  for (final (k, col) in const [0xf2c41e, 0x2a4aa8, 0xd82a26].indexed) {
+    p.caja(-96, -190 + k * 37.0, 60, 37, col);
   }
-  p.caja(-26, -580, 52, 104, bronce, a: 1.4, z: .6, rad: 10);
-  p.caja(-30, -580, 60, 14, 0x6a7a5a, rad: 4);
-  p.bola(0, -604, 19, 21, bronce);
-  p.linea(const Offset(-24, -570), const Offset(-42, -510), 11, p.tono(bronce));
-  p.linea(const Offset(24, -570), const Offset(52, -640), 11, p.tono(bronce));
-  p.linea(const Offset(52, -640), const Offset(70, -740), 4, p.tono(0xb8c0b0));
+  p.caja(-30, -186, 120, 104, 0xd85a2a, rad: 2);
+  p.bola(30, -146, 24, 30, 0xc8905a);
+  p.bola(30, -168, 26, 14, 0x2a1e18);
+  p.caja(6, -118, 48, 34, 0x1a2a4a, rad: 4);
+  p.letrero('BERMÚDEZ', 0, -88, 13, 0xffffff);
+  // El bloque de piedra con el relieve de bronce.
+  p.caja(-104, -278, 208, 80, 0xb8a88c, vert: true, a: 1.2, z: .75);
+  p.caja(-110, -284, 220, 12, 0xc8baa0, vert: true);
+  p.caja(-50, -266, 100, 56, 0x9a7430, vert: true, a: 1.3, z: .65, rad: 4);
+  for (var k = 0; k < 4; k++) {
+    p.bola(-30 + k * 20.0, -240, 7, 12, 0xb8924a);
+  }
+  // El pedestal alto de granito negro, brillante.
+  p.caja(-62, -610, 124, 330, 0x1c1c20, a: 1.6, z: .55);
+  c.drawRect(const Rect.fromLTWH(-44, -604, 10, 318), Paint()..color = const Color(0x22ffffff));
+  p.caja(-74, -634, 148, 26, 0x2a2a2e, vert: true, a: 1.4, z: .7);
+  p.caja(-70, -296, 140, 16, 0x2a2a2e, vert: true);
+  // El general en mármol blanco: levita larga, una mano en el pecho y la espada hacia un lado.
+  const marmol = 0xeeece4;
+  for (final s in [-1.0, 1.0]) {
+    p.caja(s * 13 - 10, -728, 20, 96, marmol, a: 1.15, z: .7, rad: 6);
+    p.bola(s * 14, -636, 13, 6, 0xd8d6ce);
+  }
+  p.poli(const [Offset(-34, -812), Offset(34, -812), Offset(46, -700), Offset(-46, -700)], marmol, vert: true, a: 1.15, z: .78);
+  p.caja(-30, -818, 60, 16, 0xf6f4ee, rad: 5);
+  p.linea(const Offset(-28, -800), const Offset(-12, -768), 11, p.tono(0xdcdad2));
+  p.linea(const Offset(30, -804), const Offset(64, -756), 11, p.tono(0xe6e4dc));
+  p.linea(const Offset(64, -756), const Offset(150, -700), 4.5, p.tono(0xd0d0cc));
+  p.bola(0, -842, 20, 22, marmol);
+  p.bola(-4, -856, 18, 10, 0xdedcd4);
+  // El brocal de adelante (tapa la parte de abajo) con sus postecitos.
+  final frente = Path()
+    ..addArc(pileta, 0, pi)
+    ..arcTo(pileta.inflate(1).translate(0, 26), pi, -pi, false)
+    ..close();
+  p.camino(frente, 0xb4b0a8, vert: true, a: 1.15, z: .8);
+  for (var k = 0; k <= 8; k++) {
+    final a = pi * (.06 + k * .11), x = cos(a) * 410, y = -46 + sin(a) * 75;
+    p.caja(x - 9, y - 30, 18, 30, 0xc4c0b8, vert: true, a: 1.2, z: .7, rad: 2);
+  }
+}
+
+/// Árbol de la plaza con su banco redondo de concreto alrededor (granito gris con pintas). [amarillo]
+/// es un araguaney florecido. 640 × 760.
+void dibujarArbolBanco(Pincel p, {bool amarillo = false}) {
+  final c = p.c;
+  p.rama(const Offset(0, -60), const Offset(-8, -360), 22, 15, 0x6a5038);
+  p.rama(const Offset(-8, -300), const Offset(-130, -430), 11, 6, 0x6a5038);
+  p.rama(const Offset(-6, -320), const Offset(140, -450), 11, 6, 0x6a5038);
+  if (amarillo) {
+    p.copa(0, -520, 300, 200, 0x6a8a2a, 300);
+    final r = Random(7);
+    for (var i = 0; i < 260; i++) {
+      final a = r.nextDouble() * 2 * pi, d = sqrt(r.nextDouble());
+      c.drawCircle(Offset(cos(a) * 280 * d, -520 + sin(a) * 180 * d), 5 + r.nextDouble() * 6, Paint()..color = p.tono(r.nextBool() ? 0xf2c818 : 0xe8b010));
+    }
+  } else {
+    p.copa(0, -520, 300, 210, 0x3f7a33, 650);
+  }
+  // El banco: el asiento redondo visto un poco desde arriba, su cara de adelante y sus patas.
+  final asiento = Rect.fromCenter(center: const Offset(0, -78), width: 380, height: 74);
+  for (final x in [-150.0, -50.0, 50.0, 150.0]) {
+    p.caja(x - 14, -60, 28, 60, 0x8a8880, vert: true);
+  }
+  final cara = Path()
+    ..addArc(asiento, 0, pi)
+    ..arcTo(asiento.translate(0, 26), pi, -pi, false)
+    ..close();
+  p.camino(cara, 0x9a9890, vert: true, a: 1.1, z: .75);
+  c.drawOval(asiento, Paint()..color = p.tono(0xb8b6ae));
+  c.drawOval(asiento.deflate(26), Paint()..color = p.tono(0x6a6458));
+  final r = Random(3);
+  for (var i = 0; i < 90; i++) {
+    final a = r.nextDouble() * 2 * pi;
+    c.drawCircle(Offset(cos(a) * (165 + r.nextDouble() * 14), -78 + sin(a) * 32), 1.6, Paint()..color = const Color(0x553a3a40));
+  }
+  // El tronco sale del medio.
+  p.caja(-20, -120, 40, 46, 0x6a5038, a: 1.3, z: .6);
+}
+
+/// El pórtico de la plaza Bermúdez: el dintel azul, rojo y verde con marco blanco sobre columnas
+/// grises de base morada, y al lado la pérgola de techitos azules. 1500 × 520.
+void dibujarPorticoBermudez(Pincel p) {
+  void columna(double x, double alto, double ancho) {
+    p.caja(x - ancho / 2, -alto, ancho, alto, 0x8a9098, a: 1.25, z: .65);
+    p.caja(x - ancho / 2 - 6, -46, ancho + 12, 46, 0x6a48b0, vert: true, a: 1.2, z: .7, rad: 4);
+    p.caja(x - ancho / 2 - 6, -alto - 12, ancho + 12, 14, 0xa8b0b8, vert: true);
+  }
+
+  // La pérgola, a la izquierda, más baja.
+  for (final x in [-700.0, -560.0, -420.0]) {
+    columna(x, 300, 26);
+  }
+  for (final x in [-630.0, -490.0]) {
+    p.camino(p.arco(x - 82, -380, 164, 70), 0x5aa8e0, vert: true, a: 1.2, z: .8);
+    p.caja(x - 86, -318, 172, 10, 0x3a88c8, vert: true);
+  }
+  // El pórtico grande.
+  for (final x in [-300.0, 300.0]) {
+    columna(x, 440, 40);
+  }
+  p.caja(-360, -500, 720, 66, 0xf4f4f0, vert: true, a: 1.1, z: .8, rad: 4);
+  for (final (k, col) in const [0x2a5ad0, 0xd8302a, 0x2aa060].indexed) {
+    p.caja(-350 + k * 233.3, -492, 233.3, 50, col, vert: true, a: 1.2, z: .8);
+  }
+}
+
+/// Jardinera de la plaza: cajón pintado de amarillo con franja gris y sus matas. 180 × 150.
+void dibujarJardinera(Pincel p) {
+  p.caja(-86, -60, 172, 60, 0xe8c030, vert: true, a: 1.15, z: .75, rad: 3);
+  p.caja(-86, -34, 172, 12, 0x8a9098);
+  p.caja(-90, -64, 180, 8, 0x9aa0a6, rad: 2);
+  p.arbusto(-36, -60, 44);
+  p.arbusto(34, -60, 40, flores: true);
 }
 
 /// La catedral Santa Rosa de Lima: fachada blanca con su portón, rosetón y las dos torres.

@@ -260,7 +260,7 @@ extension VueloMundo on Mundo {
   ///              después queda aturdida (doble daño)
   ///   lluvia  -> con furia, se va arriba y deja caer plumas de fuego donde marcan los avisos
   void _aguila(Iguana i, double dt, double dx, bool activo) {
-    final furia = i.vida < nivel.vidaFuria;
+    final furia = i.vida < vidaFuriaJefe;
     final medio = (this.inicioJefe + this.finArena) / 2;
     i.boca = 0;
     switch (i.estado) {

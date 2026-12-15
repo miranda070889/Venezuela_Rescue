@@ -1,34 +1,46 @@
-/// Duelo en línea (prueba, solo la Misión 1): dos jugadores en la misma misión al mismo tiempo.
+/// Duelo en línea (por ahora, las Misiones 1, 2 y 3): dos jugadores en la misma misión al mismo tiempo.
 ///
-/// Cada teléfono simula su propia copia del nivel (es igual en los dos: el azar tiene semilla
-/// fija). Por la red solo viaja lo mínimo:
-/// - dónde está cada uno, 10 veces por segundo, para dibujar al rival con sus colores;
-/// - lo que cada uno tomó primero (mango, enemigo, corneta, jefe): el primero que lo reclama
-///   se lo queda y al otro le desaparece sin premio;
-/// - los golpes al jefe, que comparten su vida;
-/// - el final de cada uno.
+/// Cada teléfono tiene su copia del nivel (igual en los dos: el azar tiene semilla fija), pero
+/// los enemigos los mueve uno solo, el anfitrión, para que los dos vean los mismos:
+/// - el anfitrión los simula (cada uno va por el jugador que tenga más cerca) y manda una foto
+///   10 veces por segundo, más cada bala que disparan;
+/// - el invitado los dibuja entre foto y foto, un poco atrás (como al rival), y deja que sus
+///   balas vuelen por su cuenta: cada jugador decide si a él lo alcanzaron;
+/// - el invitado ve sus golpes al momento y se los manda al anfitrión, que los cuenta y anota
+///   quién venció a cada enemigo (el jefe tiene una sola vida, la del anfitrión).
+/// Además viajan dónde está cada uno (10 veces por segundo), cada disparo (para verlo salir de
+/// la mano del rival), lo que cada uno tomó primero (mango, corneta: el primero se lo queda) y
+/// el final de cada uno.
 ///
 /// Realtime Database (en el proyecto tutoria-a7fe5, que ya la tiene; todo bajo venezuela_rescue/):
 ///   salas/m1/{sala}            {estado: 'espera'|'lista', creada, a: jugador, b: jugador}
 ///   partidas/{sala}/pos/{uid}  [ms, x, y, banderas]
-///   partidas/{sala}/tomados/{clave} = uid
-///   partidas/{sala}/golpes/{push}   {u: uid, f: fuerza}
+///   partidas/{sala}/tiros/{uid}/{push}  [ms, x, y, vx, vy, poder]
+///   partidas/{sala}/enemigos/{uid}      [ms, (id, tipo, x, y, banderas, vida, boca, reloj)…]  (anfitrión)
+///   partidas/{sala}/balas/{uid}/{push}  [ms, tipo, x, y, vx, vy, espera]                    (anfitrión)
+///   partidas/{sala}/tomados/{clave} = uid de quien se lo queda (los enemigos los anota el anfitrión)
+///   partidas/{sala}/golpes/{push}   {u: uid, e: enemigo, f: fuerza}                         (invitado)
 ///   partidas/{sala}/fin/{uid}       {puntos, gano}
 ///   partidas/{sala}/vivo/{uid}      true mientras esté conectado
+/// La campaña (los mismos dos, misión tras misión) está en campana.dart.
 library;
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 
-import 'fantasma.dart' show Modo, Pose;
+import 'fantasma.dart' show Modo, Pose, modoDe;
 import 'mundo.dart';
 
-/// Misiones que se pueden jugar en línea (por ahora, la prueba con la primera).
-const misionesEnLinea = {1};
+part 'campana.dart';
+
+/// Misiones que se pueden jugar en línea. Se van abriendo de a una: cada una necesita que su
+/// forma de moverse, sus enemigos y su jefe viajen bien por la red.
+const misionesEnLinea = {1, 2, 3};
 
 /// La base de datos en tiempo real está en otro proyecto de Firebase (tutoria-a7fe5), donde la
 /// app está registrada. Allí el juego entra como usuario anónimo; Google sigue siendo del
@@ -45,11 +57,21 @@ const opcionesDuelo = FirebaseOptions(
 const raizDuelo = 'venezuela_rescue';
 
 /// Puntos (XP) del duelo por cada cosa que se toma primero.
-const xpDueloCorneta = 20, xpDueloEnemigo = 5, xpDueloMango = 1, xpDueloDorado = 10, xpDueloJefe = 100;
+const xpDueloObjetivo = 20, xpDueloEnemigo = 5, xpDueloMango = 1, xpDueloDorado = 10, xpDueloJefe = 100;
 
 /// Cada cuánto se manda la posición (segundos) y cuánto atrás se dibuja al rival para que
 /// siempre haya dos muestras entre las que moverlo suave.
 const pasoPose = .1, retrasoRival = .15;
+
+/// Estados de los enemigos tal como viajan en la foto (por su número). Uno que no esté aquí
+/// llega como 'espera'. Solo se agregan al final: el número de cada uno no cambia.
+const estadosEnemigo = [
+  'espera', 'avisa', 'ataca', 'sube', 'mira', 'pica', 'baja', 'grita', 'sonido', 'picada', 'cae', //
+  'mareada', 'tierra', 'arrastra', 'llama', 'vuela', 'salta', 'salto', 'aire', 'asoma', 'carga', //
+  'corre', 'embiste', 'lanza', 'nada', 'burbujea', 'pisoteo', 'pisoton', 'jaula', 'roca',
+  'escupe', 'rueda', // La Iguanota (mundo 2).
+  'cardumen', 'ola', // El Bagre (mundo 3).
+];
 
 class Jugador {
   const Jugador({required this.uid, required this.nombre, required this.sexo, required this.puesto});
@@ -85,10 +107,29 @@ class Tomado extends Evento {
   final String clave, uid;
 }
 
-class GolpeJefe extends Evento {
-  GolpeJefe(this.uid, this.fuerza);
+/// Un disparo del rival: [ms, x, y, vx, vy, poder].
+class TiroRival extends Evento {
+  TiroRival(this.datos);
+  final List<int> datos;
+}
+
+/// La foto de los enemigos que manda el anfitrión.
+class EnemigosRival extends Evento {
+  EnemigosRival(this.datos);
+  final List<int> datos;
+}
+
+/// Una bala de un enemigo que mandó el anfitrión: [ms, tipo, x, y, vx, vy, espera].
+class BalaRival extends Evento {
+  BalaRival(this.datos);
+  final List<int> datos;
+}
+
+/// Un golpe del invitado a un enemigo (lo cuenta el anfitrión).
+class GolpeEnemigo extends Evento {
+  GolpeEnemigo(this.uid, this.enemigo, this.fuerza);
   final String uid;
-  final int fuerza;
+  final int enemigo, fuerza;
 }
 
 class FinRival extends Evento {
@@ -118,19 +159,56 @@ abstract class Red {
 
   /// La partida ya empezada: lo que llega del rival y lo que se le manda.
   Partida partida(String sala, String rival);
+
+  // --- Campaña (ver campana.dart) ---
+
+  /// Crea una campaña y devuelve su código.
+  Future<String> crearCampana(Jugador yo);
+
+  /// Entra (o vuelve a entrar) con el código. null: no existe o ya tiene dos jugadores.
+  Future<Campana?> unirseCampana(String codigo, Jugador yo);
+
+  /// La campaña cada vez que cambia.
+  Stream<Campana> verCampana(String codigo);
+
+  /// Este jugador está listo para jugar [mision].
+  Future<void> listoCampana(String codigo, String uid, int mision);
+
+  /// Los puntos de este jugador en [mision]; si era la que tocaba, la campaña sigue con la próxima.
+  Future<void> anotarCampana(String codigo, String uid, int mision, int puntos);
 }
 
 abstract class Partida {
   Stream<Evento> get eventos;
   void enviarPose(List<int> datos);
-  void reclamar(String clave);
-  void golpear(int fuerza);
+  void enviarTiro(List<int> datos);
+  void enviarEnemigos(List<int> datos);
+  void enviarBala(List<int> datos);
+
+  /// Se queda con [clave] si nadie la tomó antes; [para]: a nombre de otro (el anfitrión anota
+  /// los enemigos que venció el invitado).
+  void reclamar(String clave, {String? para});
+  void golpear(int enemigo, int fuerza);
   void terminar(int puntos, {required bool gano});
   Future<void> salir();
 }
 
 // ---------------------------------------------------------------------------------------------
 // Firebase.
+
+/// Un intento de unirse a una sala (la función de la transacción).
+///
+/// Ojo: la primera vez Firebase llama con null porque todavía no tiene la sala en el teléfono.
+/// Ahí no se puede abandonar: se devuelve null sin cambios, el servidor ve que no coincide y
+/// vuelve a llamar con lo que de verdad hay.
+@visibleForTesting
+({Transaction cambio, Jugador? rival}) unirseASala(Object? v, Jugador yo) {
+  if (v == null) return (cambio: Transaction.success(null), rival: null);
+  if (v is! Map || v['estado'] != 'espera' || v['b'] != null) return (cambio: Transaction.abort(), rival: null);
+  final rival = Jugador.deMapa(v['a']);
+  if (rival == null || rival.uid == yo.uid) return (cambio: Transaction.abort(), rival: null);
+  return (cambio: Transaction.success({...v, 'estado': 'lista', 'b': yo.aMapa()}), rival: rival);
+}
 
 class RedFirebase implements Red {
   FirebaseApp? _app;
@@ -151,22 +229,35 @@ class RedFirebase implements Red {
 
   @override
   Future<({String sala, Jugador? rival})> buscarSala(int mision, Jugador yo) async {
-    final esperando = await _salas(mision).orderByChild('estado').equalTo('espera').limitToFirst(6).get();
-    for (final s in esperando.children) {
-      final ref = s.ref;
-      Jugador? rival;
-      final r = await ref.runTransaction((v) {
-        if (v is! Map || v['estado'] != 'espera' || v['b'] != null) return Transaction.abort();
-        rival = Jugador.deMapa(v['a']);
-        if (rival == null || rival!.uid == yo.uid) return Transaction.abort();
-        return Transaction.success({...v, 'estado': 'lista', 'b': yo.aMapa()});
-      }, applyLocally: false);
-      if (r.committed && rival != null) return (sala: s.key!, rival: rival);
-    }
+    final libre = await _unirse(mision, yo);
+    if (libre != null) return libre;
     final nueva = _salas(mision).push();
     await nueva.onDisconnect().remove();
     await nueva.set({'estado': 'espera', 'creada': ServerValue.timestamp, 'a': yo.aMapa()});
+    // Los dos buscaron casi a la vez y cada uno abrió su sala: el de la sala más nueva se pasa
+    // a la más vieja (solo uno se mueve, así no se cruzan).
+    final otra = await _unirse(mision, yo, antesDe: nueva.key);
+    if (otra != null) {
+      await cancelarSala(mision, nueva.key!);
+      return otra;
+    }
     return (sala: nueva.key!, rival: null);
+  }
+
+  /// Entra a una sala que esté esperando; con [antesDe], solo a las creadas antes que esa.
+  Future<({String sala, Jugador rival})?> _unirse(int mision, Jugador yo, {String? antesDe}) async {
+    final esperando = await _salas(mision).orderByChild('estado').equalTo('espera').limitToFirst(6).get();
+    for (final s in esperando.children) {
+      if (antesDe != null && s.key!.compareTo(antesDe) >= 0) continue;
+      Jugador? rival;
+      final r = await s.ref.runTransaction((v) {
+        final paso = unirseASala(v, yo);
+        rival = paso.rival;
+        return paso.cambio;
+      }, applyLocally: false);
+      if (r.committed && rival != null) return (sala: s.key!, rival: rival!);
+    }
+    return null;
   }
 
   @override
@@ -193,6 +284,49 @@ class RedFirebase implements Red {
 
   @override
   Partida partida(String sala, String rival) => _PartidaFirebase(_db.ref('$raizDuelo/partidas/$sala'), _uid!, rival);
+
+  DatabaseReference _campana(String codigo) => _db.ref('$raizDuelo/campanas/$codigo');
+
+  @override
+  Future<String> crearCampana(Jugador yo) async {
+    // El código se escoge al azar: si ya existe (casi nunca), se prueba otro.
+    for (var k = 0; k < 8; k++) {
+      final codigo = codigoCampana();
+      final r = await _campana(codigo).runTransaction(
+        (v) => v == null ? Transaction.success({...nuevaCampana(yo), 'creada': DateTime.now().millisecondsSinceEpoch}) : Transaction.abort(),
+        applyLocally: false,
+      );
+      if (r.committed) return codigo;
+    }
+    throw StateError('No se pudo crear la campaña');
+  }
+
+  @override
+  Future<Campana?> unirseCampana(String codigo, Jugador yo) async {
+    final r = await _campana(codigo).runTransaction((v) {
+      // Como en las salas: la primera vez llega null aunque exista; el servidor vuelve a llamar.
+      if (v == null) return Transaction.success(null);
+      final n = v is Map ? unirseACampana(v, yo) : null;
+      return n == null ? Transaction.abort() : Transaction.success(n);
+    }, applyLocally: false);
+    final c = Campana.deMapa(codigo, r.snapshot.value);
+    return c != null && c.tiene(yo.uid) ? c : null;
+  }
+
+  @override
+  Stream<Campana> verCampana(String codigo) =>
+      _campana(codigo).onValue.map((e) => Campana.deMapa(codigo, e.snapshot.value)).where((c) => c != null).cast<Campana>();
+
+  @override
+  Future<void> listoCampana(String codigo, String uid, int mision) => _campana(codigo).child('listos/$uid').set(mision);
+
+  @override
+  Future<void> anotarCampana(String codigo, String uid, int mision, int puntos) async {
+    await _campana(codigo).runTransaction((v) {
+      if (v == null) return Transaction.success(null);
+      return v is Map ? Transaction.success(anotarEnCampana(v, uid, mision, puntos)) : Transaction.abort();
+    }, applyLocally: false);
+  }
 }
 
 class _PartidaFirebase implements Partida {
@@ -201,16 +335,28 @@ class _PartidaFirebase implements Partida {
     unawaited(vivo.onDisconnect().remove().then((_) => vivo.set(true)).catchError((Object e) => debugPrint('Duelo: $e')));
     _subs.addAll([
       _ref.child('pos/$_rival').onValue.listen((e) {
-        final v = e.snapshot.value;
-        if (v is List && v.length >= 4 && v.every((n) => n is int)) _salida.add(PoseRival([for (final n in v) n as int]));
+        final d = _enteros(e.snapshot.value, 4);
+        if (d != null) _salida.add(PoseRival(d));
       }),
       _ref.child('tomados').onChildAdded.listen((e) {
         final u = e.snapshot.value;
         if (u is String && e.snapshot.key != null) _salida.add(Tomado(e.snapshot.key!, u));
       }),
+      _ref.child('tiros/$_rival').onChildAdded.listen((e) {
+        final d = _enteros(e.snapshot.value, 6);
+        if (d != null) _salida.add(TiroRival(d));
+      }),
+      _ref.child('balas/$_rival').onChildAdded.listen((e) {
+        final d = _enteros(e.snapshot.value, 7);
+        if (d != null) _salida.add(BalaRival(d));
+      }),
+      _ref.child('enemigos/$_rival').onValue.listen((e) {
+        final d = _enteros(e.snapshot.value, 1);
+        if (d != null) _salida.add(EnemigosRival(d));
+      }),
       _ref.child('golpes').onChildAdded.listen((e) {
         final v = e.snapshot.value;
-        if (v is Map && v['u'] is String && v['f'] is int) _salida.add(GolpeJefe(v['u'] as String, v['f'] as int));
+        if (v is Map && v['u'] is String && v['e'] is int && v['f'] is int) _salida.add(GolpeEnemigo(v['u'] as String, v['e'] as int, v['f'] as int));
       }),
       _ref.child('fin/$_rival').onValue.listen((e) {
         final v = e.snapshot.value;
@@ -233,6 +379,9 @@ class _PartidaFirebase implements Partida {
   final _subs = <StreamSubscription<Object?>>[];
   bool _visto = false;
 
+  /// Una lista de al menos [n] enteros, o null si llegó otra cosa.
+  static List<int>? _enteros(Object? v, int n) => v is List && v.length >= n && v.every((k) => k is int) ? [for (final k in v) k as int] : null;
+
   void _cuidar(Future<Object?> f) => unawaited(f.catchError((Object e) {
     debugPrint('Duelo: $e');
     return null;
@@ -245,10 +394,20 @@ class _PartidaFirebase implements Partida {
   void enviarPose(List<int> datos) => _cuidar(_ref.child('pos/$_yo').set(datos));
 
   @override
-  void reclamar(String clave) => _cuidar(_ref.child('tomados/$clave').runTransaction((v) => v == null ? Transaction.success(_yo) : Transaction.abort(), applyLocally: false));
+  void enviarTiro(List<int> datos) => _cuidar(_ref.child('tiros/$_yo').push().set(datos));
 
   @override
-  void golpear(int fuerza) => _cuidar(_ref.child('golpes').push().set({'u': _yo, 'f': fuerza}));
+  void enviarEnemigos(List<int> datos) => _cuidar(_ref.child('enemigos/$_yo').set(datos));
+
+  @override
+  void enviarBala(List<int> datos) => _cuidar(_ref.child('balas/$_yo').push().set(datos));
+
+  @override
+  void reclamar(String clave, {String? para}) =>
+      _cuidar(_ref.child('tomados/$clave').runTransaction((v) => v == null ? Transaction.success(para ?? _yo) : Transaction.abort(), applyLocally: false));
+
+  @override
+  void golpear(int enemigo, int fuerza) => _cuidar(_ref.child('golpes').push().set({'u': _yo, 'e': enemigo, 'f': fuerza}));
 
   @override
   void terminar(int puntos, {required bool gano}) => _cuidar(_ref.child('fin/$_yo').set({'puntos': puntos, 'gano': gano}));
@@ -273,6 +432,7 @@ class _PartidaFirebase implements Partida {
 
 class ServidorLocal {
   final salas = <String, Map<String, Object?>>{};
+  final campanas = <String, Map<Object?, Object?>>{};
   final _cambios = StreamController<void>.broadcast(sync: true);
   final partidas = <String, ({Map<String, String> tomados, StreamController<(String, Evento)> canal})>{};
   int _n = 0;
@@ -330,6 +490,65 @@ class RedLocal implements Red {
 
   @override
   Partida partida(String sala, String rival) => _PartidaLocal(servidor._partida(sala), uid, rival);
+
+  @override
+  Future<String> crearCampana(Jugador yo) async {
+    var codigo = codigoCampana(Random(servidor._n++));
+    while (servidor.campanas.containsKey(codigo)) {
+      codigo = codigoCampana(Random(servidor._n++));
+    }
+    servidor.campanas[codigo] = nuevaCampana(yo);
+    servidor._cambios.add(null);
+    return codigo;
+  }
+
+  @override
+  Future<Campana?> unirseCampana(String codigo, Jugador yo) async {
+    final v = servidor.campanas[codigo];
+    final n = v == null ? null : unirseACampana(v, yo);
+    if (n == null) return null;
+    servidor.campanas[codigo] = n;
+    servidor._cambios.add(null);
+    return Campana.deMapa(codigo, n);
+  }
+
+  @override
+  Stream<Campana> verCampana(String codigo) {
+    StreamSubscription<void>? s;
+    late final StreamController<Campana> c;
+    void mandar() {
+      final x = Campana.deMapa(codigo, servidor.campanas[codigo]);
+      if (x != null) c.add(x);
+    }
+
+    c = StreamController(
+      onListen: () {
+        s = servidor._cambios.stream.listen((_) => mandar());
+        mandar();
+      },
+      onCancel: () => s?.cancel(),
+    );
+    return c.stream;
+  }
+
+  @override
+  Future<void> listoCampana(String codigo, String uid, int mision) async {
+    final v = servidor.campanas[codigo];
+    if (v == null) return;
+    servidor.campanas[codigo] = {
+      ...v,
+      'listos': {...?(v['listos'] as Map?), uid: mision},
+    };
+    servidor._cambios.add(null);
+  }
+
+  @override
+  Future<void> anotarCampana(String codigo, String uid, int mision, int puntos) async {
+    final v = servidor.campanas[codigo];
+    if (v == null) return;
+    servidor.campanas[codigo] = anotarEnCampana(v, uid, mision, puntos);
+    servidor._cambios.add(null);
+  }
 }
 
 class _PartidaLocal implements Partida {
@@ -340,7 +559,7 @@ class _PartidaLocal implements Partida {
   /// Todos reciben los reclamos y los golpes (también los propios, como en Firebase);
   /// lo demás, solo el rival.
   @override
-  Stream<Evento> get eventos => _p.canal.stream.where((e) => e.$1 == _rival || e.$2 is Tomado || e.$2 is GolpeJefe).map((e) => e.$2);
+  Stream<Evento> get eventos => _p.canal.stream.where((e) => e.$1 == _rival || e.$2 is Tomado || e.$2 is GolpeEnemigo).map((e) => e.$2);
 
   void _mandar(Evento e) {
     if (!_p.canal.isClosed) _p.canal.add((_yo, e));
@@ -350,14 +569,23 @@ class _PartidaLocal implements Partida {
   void enviarPose(List<int> datos) => _mandar(PoseRival(datos));
 
   @override
-  void reclamar(String clave) {
+  void enviarTiro(List<int> datos) => _mandar(TiroRival(datos));
+
+  @override
+  void enviarEnemigos(List<int> datos) => _mandar(EnemigosRival(datos));
+
+  @override
+  void enviarBala(List<int> datos) => _mandar(BalaRival(datos));
+
+  @override
+  void reclamar(String clave, {String? para}) {
     if (_p.tomados.containsKey(clave)) return;
-    _p.tomados[clave] = _yo;
-    _mandar(Tomado(clave, _yo));
+    _p.tomados[clave] = para ?? _yo;
+    _mandar(Tomado(clave, para ?? _yo));
   }
 
   @override
-  void golpear(int fuerza) => _mandar(GolpeJefe(_yo, fuerza));
+  void golpear(int enemigo, int fuerza) => _mandar(GolpeEnemigo(_yo, enemigo, fuerza));
 
   @override
   void terminar(int puntos, {required bool gano}) => _mandar(FinRival(puntos, gano: gano));
@@ -397,7 +625,7 @@ class Duelo extends ChangeNotifier {
     var n = 0;
     for (final c in claves) {
       n += switch (c[0]) {
-        'c' => xpDueloCorneta,
+        'c' => xpDueloObjetivo,
         'e' => xpDueloEnemigo,
         'j' => xpDueloJefe,
         'm' => _dorado(c) ? xpDueloDorado : xpDueloMango,
@@ -420,22 +648,35 @@ class Duelo extends ChangeNotifier {
   final Stopwatch _reloj;
   double get _ahora => _reloj.elapsedMicroseconds / 1e6;
 
-  /// Banderas de la pose.
-  static const _izq = 1, _suelo = 2, _agachado = 4, _oculto = 8, _escudo = 16;
-
-  /// Dónde dibujar al rival ahora; null = todavía no se sabe o no se ve.
-  Pose? poseRival() {
+  /// El momento del rival (en sus ms) que se dibuja ahora: un poco atrás, para tener siempre
+  /// dos muestras entre las que moverse. null = todavía no se sabe.
+  double? get _tRival {
     final d = _desfase;
-    if (d == null || _muestras.isEmpty) return null;
-    final t = (_ahora - d - retrasoRival) * 1000;
-    var a = _muestras.first, b = a;
-    for (final m in _muestras) {
+    return d == null ? null : (_ahora - d - retrasoRival) * 1000;
+  }
+
+  /// Las dos muestras de [l] (cada una empieza con sus ms) alrededor de [t], y cuánto se ha
+  /// avanzado de una a otra.
+  static (List<int>, List<int>, double) _tramo(List<List<int>> l, double t) {
+    var a = l.first, b = a;
+    for (final m in l) {
       b = m;
       if (m[0] >= t) break;
       a = m;
     }
     final span = b[0] - a[0];
-    final f = span <= 0 ? 1.0 : ((t - a[0]) / span).clamp(0.0, 1.0);
+    return (a, b, span <= 0 ? 1.0 : ((t - a[0]) / span).clamp(0.0, 1.0));
+  }
+
+  /// Banderas de la pose.
+  static const _izq = 1, _suelo = 2, _agachado = 4, _oculto = 8, _escudo = 16;
+
+  /// Dónde dibujar al rival ahora; null = todavía no se sabe o no se ve.
+  Pose? poseRival() {
+    final t = _tRival;
+    if (t == null || _muestras.isEmpty) return null;
+    final (a, b, f) = _tramo(_muestras, t);
+    final span = b[0] - a[0];
     var dx = (b[1] - a[1]).toDouble(), dy = (b[2] - a[2]).toDouble();
     // Reapareció en otro lado: no se desliza por el mapa.
     if (dx.abs() > 300 || dy.abs() > 300) dx = dy = 0;
@@ -464,34 +705,175 @@ class Duelo extends ChangeNotifier {
     _desfase = antes == null || (d - antes).abs() > 1 ? d : antes + (d - antes) * .1;
   }
 
+  /// Para los enemigos: dónde está el rival según lo último que llegó (sin el retraso con que
+  /// se dibuja, para que no apunten tan atrás).
+  void _ponerRival(Mundo m) {
+    final b = _muestras.lastOrNull;
+    if (b == null || estadoRival != EstadoRival.jugando || b[3] & _oculto != 0) {
+      m.rival = null;
+      return;
+    }
+    final a = _muestras.length > 1 ? _muestras[_muestras.length - 2] : b, dt = (b[0] - a[0]) / 1000;
+    m.rival = (x: b[1].toDouble(), y: b[2].toDouble(), vx: dt > 0 && (b[1] - a[1]).abs() < 300 ? (b[1] - a[1]) / dt : 0.0);
+    if (b[1] > m.inicioJefe) m.rivalEnJefe = true;
+  }
+
+  // --- Lo que hace el rival a su hora ------------------------------------------------------------
+
+  /// Disparos del rival y balas de los enemigos: salen cuando el dibujo llega a su momento, así
+  /// el disparo sale de la mano del rival y la bala de la boca del enemigo.
+  final _porSalir = <(int, void Function(Mundo, double))>[];
+
+  void _programar(List<int> d, void Function(Mundo, List<int>, double) hacer) => _porSalir.add((d[0], (m, atraso) => hacer(m, d.sublist(1), atraso)));
+
+  void _soltar(Mundo m) {
+    if (_porSalir.isEmpty) return;
+    final t = _tRival;
+    _porSalir.removeWhere((e) {
+      if (t != null && e.$1 > t) return false;
+      final atraso = t == null ? 0.0 : (t - e.$1) / 1000;
+      if (atraso < 1) e.$2(m, atraso); // Si se atrasó más de un segundo, ya pasó.
+      return true;
+    });
+  }
+
+  // --- Los enemigos ------------------------------------------------------------------------------
+
+  /// El que mueve a los enemigos: uno solo, el mismo en los dos teléfonos.
+  bool get anfitrion => yo.uid.compareTo(rival.uid) < 0;
+
+  /// Datos por enemigo en la foto: id, tipo, x, y, banderas, vida, boca y reloj (en centésimas).
+  static const _porEnemigo = 8;
+
+  /// Hasta dónde (de cualquiera de los dos jugadores) se mandan los enemigos.
+  static const _alcanceFoto = 1600;
+
+  /// Las últimas fotos del anfitrión (el invitado las dibuja como al rival: un poco atrás).
+  final _fotos = <List<int>>[];
+
+  /// La foto de los enemigos que están cerca de alguno de los dos.
+  List<int> _foto(Mundo m, int ms) {
+    final r = m.rival, f = [ms];
+    for (final i in m.iguanas) {
+      if (!i.viva || i.id < 0) continue;
+      if ((i.x - m.x).abs() > _alcanceFoto && (r == null || (i.x - r.x).abs() > _alcanceFoto)) continue;
+      final e = estadosEnemigo.indexOf(i.estado);
+      f.addAll([
+        i.id,
+        i.tipo.index,
+        i.x.round(),
+        i.y.round(),
+        (i.dir > 0 ? 1 : 0) | (i.alta ? 2 : 0) | max(0, e) << 2,
+        i.vida,
+        (i.boca * 100).round(),
+        (i.reloj * 100).round().clamp(-99999, 99999),
+      ]);
+    }
+    return f;
+  }
+
+  /// Las balas nuevas de los enemigos, para que el rival las vea (si le quedan cerca).
+  void _enviarBalas(Mundo m, int ms) {
+    final r = m.rival;
+    for (final p in m.proyectiles) {
+      if (p.enviado || p.poder != null || p.mia || p.ajeno || p.tipo == TipoProy.luz) continue;
+      p.enviado = true;
+      if (r == null || (p.x - r.x).abs() > _alcanceFoto) continue;
+      partida.enviarBala([ms, p.tipo.index, p.x.round(), p.y.round(), p.vx.round(), p.vy.round(), (p.espera * 1000).round()]);
+    }
+  }
+
+  void _nuevaFoto(List<int> f) {
+    if (_fotos.isNotEmpty && f[0] <= _fotos.last[0]) return;
+    _fotos.add(f);
+    if (_fotos.length > 8) _fotos.removeAt(0);
+  }
+
+  /// El invitado: pone a cada enemigo donde estaba en ese momento según el anfitrión.
+  void _moverEnemigos(Mundo m) {
+    if (_fotos.isEmpty) return;
+    final (a, b, f) = _tramo(_fotos, _tRival ?? _fotos.last[0].toDouble());
+    final dt = b[0] > a[0] ? (b[0] - a[0]) / 1000 : pasoPose;
+    final enA = {for (var k = 1; k + _porEnemigo <= a.length; k += _porEnemigo) a[k]: k};
+    for (var k = 1; k + _porEnemigo <= b.length; k += _porEnemigo) {
+      final tipo = b[k + 1];
+      if (tipo < 0 || tipo >= Tipo.values.length) continue;
+      // Si no estaba en la foto anterior, se queda en la nueva.
+      final ka = enA[b[k]], p = ka == null ? b : a, kp = ka ?? k;
+      var dx = (b[k + 2] - p[kp + 2]).toDouble(), dy = (b[k + 3] - p[kp + 3]).toDouble();
+      final salto = dx.abs() > 400 || dy.abs() > 400;
+      final u = salto ? 1.0 : f, ex = p[kp + 2] + dx * u, ey = p[kp + 3] + dy * u;
+      if (salto) dx = dy = 0;
+      final i = m.enemigoRed(b[k], Tipo.values[tipo], ex, ey);
+      if (i == null) continue;
+      final (q, kq) = u < .5 ? (p, kp) : (b, k);
+      final banderas = q[kq + 4], antes = i.estado;
+      i
+        ..x = ex
+        ..y = ey
+        ..vx = dx / dt
+        ..vy = dy / dt
+        ..dir = banderas & 1 != 0 ? 1 : -1
+        ..alta = banderas & 2 != 0
+        ..estado = estadosEnemigo[min(banderas >> 2, estadosEnemigo.length - 1)]
+        ..boca = q[kq + 6] / 100
+        ..reloj = q[kq + 7] / 100;
+      // La vida solo baja: los golpes propios ya se descontaron aquí antes de que el anfitrión
+      // los cuente; si baja más, fue el anfitrión quien le pegó.
+      if (q[kq + 5] < i.vida) {
+        i
+          ..vida = q[kq + 5]
+          ..golpe = .16;
+      }
+      // La planeadora que ya aterrizó camina (no se sabe por la foto: sigue 'vuela').
+      if (i.tipo == Tipo.planea && i.estado == 'vuela' && ey >= 0) i.bajo = true;
+      if (i.estado != antes) m.cambioRemoto(i, antes);
+    }
+  }
+
   // --- Cada cuadro -------------------------------------------------------------------------------
 
   double _paraPose = 0;
 
-  /// Envía lo que pasó en este cuadro. Casi siempre no hay nada: solo la pose cada 0,1 s.
+  /// Envía lo que pasó en este cuadro y pone lo del rival. Casi siempre no hay nada que enviar:
+  /// solo la pose (y, del anfitrión, la foto de los enemigos) cada 0,1 s.
   void cuadro(Mundo m, double dt) {
     _mundo = m;
     if (cerrado) return;
-    if (m.reclamos.isNotEmpty) {
-      for (final c in m.reclamos) {
-        if (!suyos.contains(c)) partida.reclamar(c);
-      }
-      m.reclamos.clear();
+    // Si el anfitrión ya no juega, el invitado mueve a los enemigos desde donde quedaron.
+    m.enemigosRemotos = !anfitrion && estadoRival == EstadoRival.jugando;
+    _ponerRival(m);
+    _soltar(m);
+    if (m.enemigosRemotos) _moverEnemigos(m);
+    for (final c in m.reclamos) {
+      if (!suyos.contains(c)) partida.reclamar(c);
     }
-    if (m.golpesJefe.isNotEmpty) {
-      m.golpesJefe.forEach(partida.golpear);
-      m.golpesJefe.clear();
+    m.reclamos.clear();
+    for (final c in m.bajasRival) {
+      partida.reclamar(c, para: rival.uid);
     }
+    m.bajasRival.clear();
+    for (final (id, f) in m.golpes) {
+      partida.golpear(id, f);
+    }
+    m.golpes.clear();
+    final ms = (_ahora * 1000).round();
+    for (final t in m.tiros) {
+      partida.enviarTiro([ms, ...t]);
+    }
+    m.tiros.clear();
+    if (anfitrion) _enviarBalas(m, ms);
     _paraPose -= dt;
     if (_paraPose <= 0) {
       _paraPose = pasoPose;
       final oculto = m.muerto >= 0 || m.entrando >= 0 || m.gano;
       partida.enviarPose([
-        (_ahora * 1000).round(),
+        ms,
         m.x.round(),
         m.y.round(),
-        (m.dir < 0 ? _izq : 0) | (m.suelo ? _suelo : 0) | (m.agachado ? _agachado : 0) | (oculto ? _oculto : 0) | (m.escudo ? _escudo : 0) | Modo.pie.index << 8,
+        (m.dir < 0 ? _izq : 0) | (m.suelo ? _suelo : 0) | (m.agachado ? _agachado : 0) | (oculto ? _oculto : 0) | (m.escudo ? _escudo : 0) | modoDe(m).index << 8,
       ]);
+      if (anfitrion && !m.perdio) partida.enviarEnemigos(_foto(m, ms));
     }
   }
 
@@ -509,17 +891,27 @@ class Duelo extends ChangeNotifier {
       case PoseRival(:final datos):
         _nuevaPose(datos);
         return; // No cambia el marcador.
+      case TiroRival(:final datos):
+        _programar(datos, (m, d, atraso) => m.tiroRival(d, atraso));
+        return;
+      case BalaRival(:final datos):
+        if (!anfitrion) _programar(datos, (m, d, atraso) => m.balaRemota(d, atraso));
+        return;
+      case EnemigosRival(:final datos):
+        if (!anfitrion) _nuevaFoto(datos);
+        return;
+      case GolpeEnemigo(:final uid, :final enemigo, :final fuerza):
+        if (uid != yo.uid && anfitrion) _mundo?.golpeDelRival(enemigo, fuerza);
+        return;
       case Tomado(:final clave, :final uid):
         if (uid == yo.uid) {
           mios.add(clave);
+          // Un enemigo que el anfitrión le anotó a este jugador: aquí ya debería haber caído.
+          if (clave[0] == 'e' || clave[0] == 'j') _mundo?.tomadoPorRival(clave);
         } else {
           suyos.add(clave);
           _mundo?.tomadoPorRival(clave);
         }
-      case GolpeJefe(:final uid, :final fuerza):
-        if (uid == yo.uid) return;
-        _mundo?.golpeRivalAlJefe(fuerza);
-        return;
       case FinRival(:final gano):
         estadoRival = gano ? EstadoRival.gano : EstadoRival.perdio;
       case RivalSeFue():

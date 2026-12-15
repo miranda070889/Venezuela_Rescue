@@ -1,11 +1,11 @@
 part of 'pintor.dart';
 
-/// Mundo 9: la carretera vista desde atrás del camión, como en los juegos de carreras clásicos.
+/// Mundo 9: la carretera vista desde atrás del Malibú, como en los juegos de carreras clásicos.
 /// La calle se arma por tramos de lejos a cerca; las fachadas se pegan a los lados desde un
 /// atlas que se dibuja una sola vez al cargar el mundo, y todo lo demás son sprites escalados.
 
-/// Línea del horizonte, altura de la cámara, distancia de la cámara a la cola del camión y
-/// la distancia focal (la cola del camión toca la calle en y = 705).
+/// Línea del horizonte, altura de la cámara, distancia de la cámara a la cola del carro y
+/// la distancia focal (la cola del carro toca la calle en y = 705).
 const _hz = 290.0, _altoCam = 1150.0, _distCam = 1500.0;
 const _focal = (705 - _hz) * _distCam / _altoCam;
 
@@ -56,7 +56,8 @@ class _Calle {
 
   List<int> _opciones(Zona z, int lado) => switch (z) {
     Zona.colonial || Zona.pilar => [0, 1, 2, 3, 4, 5],
-    Zona.comercial => [6, 7, 8, 9, 6, 7, 2, 0],
+    // Casas viejas con su local abajo, entre casas coloniales: casi nada de edificios.
+    Zona.comercial => [6, 8, 9, 0, 3, 6, 7, 1, 8, 5],
     Zona.malecon => [lado < 0 ? 14 : 15],
     Zona.barrio => [10, 11, 12, 13],
     Zona.salida => [19, 19, -1],
@@ -175,6 +176,10 @@ class _Calle {
     // al fondo de la suya, y la estatua de Bermúdez en el centro de la otra).
     for (final (a, b, l, plaza) in ruta.plazas) {
       final medio = (a + b) ~/ 2;
+      if (plaza == Plaza.bermudez) {
+        _plazaBermudez(a, b, l, r);
+        continue;
+      }
       for (var t = a; t < b; t++) {
         // Delante de la catedral no hay árboles altos: que se vea desde lejos.
         final frenteIglesia = plaza == Plaza.santaRosa && t > b - 32;
@@ -201,13 +206,17 @@ class _Calle {
         _poner(t, _Cosa('chevron', -c.dobla.sign * (medioVia + 130), c.dobla > 0 ? 1 : 0));
       }
     }
-    // Las zonas de asfaltado: aviso, conos y la pancarta.
+    // Las zonas de asfaltado: aviso, conos y la pancarta. Del lado derecho está estacionado el
+    // camión de asfalto: los conos van antes y después de él.
+    final camion = (colaAsfaltadora / largoTramo).round(), trompa = ((colaAsfaltadora - largoAsfaltadora) / largoTramo).floor();
     for (final p in ruta.paradas) {
       _poner(p - 30, const _Cosa('aviso', medioVia + 180));
       _poner(p - 14, const _Cosa('aviso', -(medioVia + 180)));
       for (var t = p - 8; t <= p + 2; t += 2) {
-        _poner(t, const _Cosa('cono', medioVia + 40));
         _poner(t, const _Cosa('cono', -(medioVia + 40)));
+      }
+      for (final t in [p - camion - 2, p - trompa, p, p + 2]) {
+        _poner(t, const _Cosa('cono', medioVia + 40));
       }
       _poner(p + 2, const _Cosa('pancarta', 0));
     }
@@ -216,6 +225,23 @@ class _Calle {
     }
     _poner(ruta.concha, const _Cosa('concha', medioVia + anchoAcera + 4200));
     _poner(ruta.arco, const _Cosa('arco', 0));
+  }
+
+  /// La plaza Bermúdez como es: piso de concreto, árboles (algunos araguaneyes) con bancos redondos
+  /// alrededor, jardineras amarillas, el pórtico de colores en la entrada y la estatua en su fuente.
+  void _plazaBermudez(int a, int b, int l, Random r) {
+    final borde = medioVia + anchoAcera, medio = (a + b) ~/ 2;
+    _poner(a + 3, _Cosa('portico', l * (borde + 1500)));
+    for (var t = a; t < b; t++) {
+      final cerca = (t - medio).abs() < 7;
+      if (t % 6 == 2 && !cerca) _poner(t, _Cosa((t ~/ 6).isEven ? 'arbolBancoA' : 'arbolBanco', l * (borde + 650 + ((t ~/ 6) % 3) * 900)));
+      if (t % 6 == 5 && (t - a) > 6) _poner(t, _Cosa('arbol', l * (borde + 2700), 0, 1.1));
+      if (t % 4 == 1) _poner(t, _Cosa('jardinera', l * (borde + 230)));
+      if (t % 6 == 3) _poner(t, _Cosa('faroCol', l * (borde + 120)));
+      if (r.nextDouble() < .4) _poner(t, _Cosa('gente', l * (borde + 300 + r.nextDouble() * 2400), r.nextInt(5)));
+    }
+    _poner(a + 2, _Cosa('placa${Plaza.bermudez.index}', l * (borde + 90)));
+    _poner(medio, _Cosa('estatua', l * (borde + 1500)));
   }
 
   void soltar() {
@@ -290,7 +316,11 @@ extension PintorCarrera on Pintor {
     'farolDoble': (const Rect.fromLTWH(-150, -760, 300, 765), 4.2, .7, dibujarFarolDoble),
     'faroCol': (const Rect.fromLTWH(-40, -360, 80, 365), 3.0, .8, dibujarFaroColonial),
     'bancoPlaza': (const Rect.fromLTWH(-90, -70, 180, 75), 3.0, .9, dibujarBancoPlaza),
-    'estatua': (const Rect.fromLTWH(-160, -760, 320, 765), 3.2, .7, dibujarEstatuaBermudez),
+    'estatua': (const Rect.fromLTWH(-430, -900, 860, 905), 3.0, .6, dibujarEstatuaBermudez),
+    'arbolBanco': (const Rect.fromLTWH(-320, -740, 640, 745), 4.2, .6, dibujarArbolBanco),
+    'arbolBancoA': (const Rect.fromLTWH(-320, -740, 640, 745), 4.2, .6, (p) => dibujarArbolBanco(p, amarillo: true)),
+    'portico': (const Rect.fromLTWH(-740, -520, 1100, 525), 3.0, .6, dibujarPorticoBermudez),
+    'jardinera': (const Rect.fromLTWH(-92, -110, 184, 115), 3.0, .8, dibujarJardinera),
     'iglesia': (const Rect.fromLTWH(-700, -1250, 1400, 1255), 3.7, .6, dibujarCatedralSantaRosa),
     for (var i = 0; i < 3; i++) 'banco$i': (const Rect.fromLTWH(-140, -130, 280, 135), 4.0, .8, (p) => dibujarBancoMosaico(p, i)),
     for (var i = 0; i < 2; i++) 'placa$i': (const Rect.fromLTWH(-160, -260, 320, 265), 3.0, .8, (p) => dibujarPlacaPlaza(p, i == 0 ? 'PLAZA SANTA ROSA' : 'PLAZA BERMÚDEZ')),
@@ -501,11 +531,13 @@ extension PintorCarrera on Pintor {
       final plazaI = ruta.plazaEn(t, -1) != null, plazaD = ruta.plazaEn(t, 1) != null;
       if (sueloVisible) {
         const asfalto = 0x807e7a, piso = 0xd8c8b0;
-        trap(-10, c1, y1, -10, c2, y2, k2(cruce ? asfalto : plazaI ? piso : fueraI));
-        trap(c1, _w + 10, y1, c2, _w + 10, y2, k2(cruce ? asfalto : plazaD ? piso : fueraD));
+        // La plaza Bermúdez es de concreto gris, con sus juntas.
+        int pisoDe(int lado) => ruta.plazaEn(t, lado) == Plaza.bermudez ? (franja ? 0xb6b2aa : 0xaeaaa2) : piso;
+        trap(-10, c1, y1, -10, c2, y2, k2(cruce ? asfalto : plazaI ? pisoDe(-1) : fueraI));
+        trap(c1, _w + 10, y1, c2, _w + 10, y2, k2(cruce ? asfalto : plazaD ? pisoDe(1) : fueraD));
         // Las plazas: grama a los lados de la caminería.
         for (final (lado, hay) in [(-1.0, plazaI), (1.0, plazaD)]) {
-          if (!hay) continue;
+          if (!hay || ruta.plazaEn(t, lado.toInt()) == Plaza.bermudez) continue;
           final b1 = medioVia + anchoAcera;
           for (final (d0, d1) in const [(500.0, 1600.0), (1900.0, 3400.0)]) {
             if (t % 12 == 0) continue; // Un caminito que cruza la grama.
@@ -755,7 +787,9 @@ extension PintorCarrera on Pintor {
         case 'chevron':
           _pegarMolde('chevron${o.v}', x, y, s);
         default:
-          _pegarMolde(o.tipo, x, y, s, esc: o.esc, espejo: o.lado > 0 && o.tipo != 'concha');
+          // Lo que tiene letras o colores en orden no se voltea.
+          const derechos = {'concha', 'portico', 'estatua', 'placa0', 'placa1'};
+          _pegarMolde(o.tipo, x, y, s, esc: o.esc, espejo: o.lado > 0 && !derechos.contains(o.tipo));
       }
     }
   }
@@ -989,22 +1023,53 @@ extension PintorCarrera on Pintor {
         _c.drawCircle(Offset(x, y), r * .55, Paint()..color = const Color(0xffffffff));
       });
     }
-    // El fantasma del récord: un camión transparente.
+    // El camión de asfalto estacionado en cada zona; riega cuando el carro se detiene a su lado.
+    for (var i = 0; i < k.fresco.length; i++) {
+      final z = k.zAsfaltadora(i);
+      if (z + largoAsfaltadora < m.x - _distCam || z > lejos) continue;
+      meter(z, () {
+        final (x, y, s) = proyectar(z, ladoAsfaltadora, 0);
+        final f = 1.75 * s;
+        if (cajaCamion.width * f < 2) return;
+        _sombra(x, y + 4, 380 * f);
+        _c.save();
+        _c.translate(x, y);
+        _c.scale(f);
+        _pegarRapido(_sprite('camionfalse0', cajaCamion, 1.2, (c) => dibujarCamion(Pincel(c, 1))), cajaCamion);
+        // Las licuadoras del techo, alternando: se ve desde lejos que allí es.
+        final gira = (_t * 3).floor() % 2;
+        _brillo(gira == 0 ? -88 : 88, -388, 40, const Color(0xaaffa020));
+        if (k.asfaltando == i) dibujarRiego(_c, _t);
+        _c.restore();
+      });
+    }
+    // La mascota, corriendo al lado del carro.
+    final pet = m.mascota;
+    if (pet != null && m.muerto < 0) {
+      meter(k.petZ, () {
+        final (x, y, s) = proyectar(k.petZ, k.petLado, 0);
+        final f = 2.0 * s;
+        _sombra(x, y, 90 * f);
+        final corre = m.vx > 60, acc = m.petAccion > .3 || m.burbuja > 0;
+        final q = corre ? (k.petPaso * 4).floor() % 4 : 0;
+        const b = Rect.fromLTWH(-46, -104, 92, 110);
+        final im = _sprite('corre$pet$q$acc', b, 2.2, (c) {
+          conContorno(c, 2, (p) => pet == 'michu' ? dibujarMichuCorre(p, paso: q / 4, accion: acc ? 1 : 0) : dibujarTsunamiCorre(p, paso: q / 4, accion: acc ? 1 : 0));
+        });
+        _pegarRapido(im, Rect.fromLTWH(x + b.left * f, y + b.top * f, b.width * f, b.height * f));
+        if (m.burbuja > 0) _brillo(x, y - 50 * f, 70 * f, const Color(0x557dffa0));
+      });
+    }
+    // El fantasma del récord: un carro transparente.
     final g = fantasma;
     if (g != null && !m.gano) {
       final p = g.en(m.tiempo);
       if (p != null && !p.oculto && p.modo == Modo.camion && (p.x - m.x).abs() > 20 && p.x < lejos && p.x > m.x - _distCam + 300) {
         meter(p.x, () {
           final (x, y, s) = proyectar(p.x, p.y, 0);
-          final f = 2 * s;
-          const b = Rect.fromLTWH(-190, -460, 380, 465);
-          final im = _silueta('camion', b, (c) {
-            dibujarCamion(Pincel(c, 1));
-            c.save();
-            c.translate(xJugadorCamion, yPlataforma);
-            dibujarDeEspaldas(Pincel(c, 1), _ropaFantasma ?? Atuendo());
-            c.restore();
-          });
+          final f = 1.8 * s;
+          const b = cajaMalibu;
+          final im = _silueta('malibu', b, (c) => dibujarMalibu(Pincel(c, 1), chofer: (cc) => dibujarChofer(cc, _ropaFantasma ?? Atuendo())));
           _pegarRapido(im, Rect.fromLTWH(x + b.left * f, y + b.top * f, b.width * f, b.height * f), Paint()..color = const Color(0x99ffffff));
           texto(_c, g.nombre, Offset(x, y + b.top * f - 14), 18, al: TextAlign.center, ancho: 300, color: const Color(0xdda8ecff));
         });
@@ -1017,11 +1082,13 @@ extension PintorCarrera on Pintor {
     _c.drawOval(Rect.fromCenter(center: Offset(x, y), width: ancho, height: ancho * .18), Paint()..color = const Color(0x55000000));
   }
 
-  // ------------------------------------------------------------ El camión y su gente
+  // ------------------------------------------------------------ El carro y su chofer
 
+  /// El Malibú del jugador: lo maneja él (se le ve por el vidrio de atrás) y saca el brazo por la
+  /// ventana para lanzar el poder.
   void _camion(Mundo m, Carrera k, double x, double y, double s, double dt) {
     _ataque = max(_ataque - dt * 3.5, m.fogonazo > 0 ? 1.0 : 0.0);
-    final f = 2 * s;
+    final f = 1.8 * s;
     final frena = m.entrada.abajo || m.entrada.salto || k.asfaltando >= 0 || m.vx < 1 && !m.gano;
     final sacude = k.golpe > 0 ? sin(_t * 70) * k.golpe * 14 : 0.0;
     final bache = m.vx > 100 ? sin(_t * 23) * 1.2 : 0.0;
@@ -1030,76 +1097,43 @@ extension PintorCarrera on Pintor {
     _c.translate(x + sacude, y + bache);
     _c.rotate(k.giro * .025 + (k.golpe > 0 ? sin(_t * 50) * k.golpe * .05 : 0));
     _c.scale(f);
-    final rueda = (m.x / 180) % 1;
-    final cuadro = (rueda * 4).floor();
+    final cuadro = ((m.x / 120) % 1 * 4).floor();
+    final ropa = atuendo, id = identityHashCode(ropa);
+    final agacha = k.picado > 0 || m.muerto >= 0;
     _pegarRapido(
-      _sprite('camion$frena$cuadro', cajaCamion, 1.2, (c) => dibujarCamion(Pincel(c, 1), freno: frena, rueda: cuadro / 4)),
-      cajaCamion,
+      _sprite('malibu$id$frena$cuadro$agacha', cajaMalibu, 1.2, (c) {
+        dibujarMalibu(Pincel(c, 1), freno: frena, rueda: cuadro / 4, chofer: (cc) => dibujarChofer(cc, ropa, agacha: agacha ? 1 : 0));
+      }),
+      cajaMalibu,
     );
-    // Turbo: llamaradas por los escapes de atrás.
+    // Turbo: llamarada por el tubo de escape.
     final turbo = ((m.vx - veloCamion - 300) / 1500).clamp(0.0, 1.0);
     if (turbo > 0 && !frena) {
-      for (final d in const [-132.0, 132.0]) {
-        final largo = (60 + 40 * sin(_t * 41 + d)) * turbo;
-        _llama
-          ..reset()
-          ..moveTo(d - 16, -6)
-          ..quadraticBezierTo(d, largo * 1.1, d + 16, -6)
-          ..close();
-        _c.drawPath(_llama, _pintaLlama);
-        _brillo(d, 10 + largo * .3, 30 + largo * .5, const Color(0x88ff9020));
-      }
+      final largo = (50 + 34 * sin(_t * 41)) * turbo;
+      _llama
+        ..reset()
+        ..moveTo(-124, -26)
+        ..quadraticBezierTo(-112, largo * 1.1 - 20, -100, -26)
+        ..close();
+      _c.drawPath(_llama, _pintaLlama);
+      _brillo(-112, -12 + largo * .3, 26 + largo * .5, const Color(0x88ff9020));
     }
-    // Las licuadoras del techo, alternando.
-    final gira = (_t * 3).floor() % 2;
-    _brillo(gira == 0 ? -88 : 88, -388, 40, const Color(0xaaffa020));
-    if (k.asfaltando >= 0) dibujarRiego(_c, _t);
-    // La gente encima de la plataforma, de espaldas.
-    final ropa = atuendo, id = identityHashCode(ropa);
-    final ataca = _ataque > .4, agacha = k.picado > 0 || m.muerto >= 0;
-    final paso = (_t * 2).floor() % 2;
-    final brillo = coloresElemento[m.poder.elemento]!.$2.withValues(alpha: .8);
-    void sombraPies(double px, double ancho) => _c.drawOval(Rect.fromCenter(center: Offset(px, yPlataforma - 4), width: ancho, height: 10), Paint()..color = const Color(0x44000000));
-    sombraPies(xJugadorCamion, 54);
-    const caja = Rect.fromLTWH(-56, -190, 112, 196);
-    _c.save();
-    _c.translate(xJugadorCamion, yPlataforma);
-    _pegarRapido(
-      _sprite('esp$id$ataca$paso$agacha', caja, 2.2, (c) => conContorno(c, 2.2, (p) => dibujarDeEspaldas(p, ropa, ataca: ataca ? 1 : 0, t: paso * .5, agacha: agacha ? 1 : 0, brillo: brillo))),
-      caja,
-    );
-    _c.restore();
-    if (m.mascota != null) {
-      sombraPies(xMascotaCamion, 50);
-      _c.save();
-      _c.translate(xMascotaCamion, yPlataforma);
-      _c.scale(1.12);
-      final acc = m.petAccion > .3;
-      final q = (_t * 3).floor() % 3;
-      final n = m.mascota == 'michu' ? 'michu' : 'tsunami';
-      const cajaPet = Rect.fromLTWH(-40, -100, 80, 106);
-      _pegarRapido(
-        _sprite('pet$n$acc$q$agacha', cajaPet, 2.2, (c) {
-          conContorno(c, 2, (p) => n == 'michu' ? dibujarMichuEspalda(p, t: q * .7, accion: acc ? 1 : 0, agacha: agacha ? 1 : 0) : dibujarTsunamiEspalda(p, t: q * .35, accion: acc ? 1 : 0, agacha: agacha ? 1 : 0));
-        }),
-        cajaPet,
-      );
-      _c.restore();
+    // El brazo afuera de la ventana mientras lanza el poder.
+    if (_ataque > .05 && m.muerto < 0) {
+      dibujarBrazoVentana(Pincel(_c, 1), ropa, ataca: _ataque, brillo: coloresElemento[m.poder.elemento]!.$2.withValues(alpha: .8));
     }
-    // La baranda de atrás va delante de las piernas.
-    dibujarBarandaTrasera(Pincel(_c, 1));
-    // Escudo o burbuja de Tsunami alrededor de los dos.
+    // Escudo (o la burbuja de Tsunami) alrededor del carro.
     if (m.escudo || m.burbuja > 0) {
       final k2 = m.burbuja > 0 ? const Color(0xff7dffa0) : const Color(0xff9fe4ff);
-      final r = Rect.fromCenter(center: const Offset(5, -350), width: 320, height: 230);
-      _c.drawOval(r, Paint()..shader = Gradient.radial(r.center, 160, [k2.withValues(alpha: .05), k2.withValues(alpha: .25), k2.withValues(alpha: .6)], const [0, .8, 1]));
+      final r = Rect.fromCenter(center: const Offset(0, -110), width: 430, height: 270);
+      _c.drawOval(r, Paint()..shader = Gradient.radial(r.center, 215, [k2.withValues(alpha: .05), k2.withValues(alpha: .25), k2.withValues(alpha: .6)], const [0, .8, 1]));
     }
-    // Plumas cuando un zamuro los acaba de picar.
+    // Plumas cuando un zamuro le acaba de picar al chofer.
     if (k.picado > 0) {
       for (var i = 0; i < 6; i++) {
         final u = 1 - k.picado / .6, a = i * 1.05;
         _c.save();
-        _c.translate(xJugadorCamion + cos(a) * (20 + u * 70), yPlataforma - 150 + sin(a) * 30 + u * 60);
+        _c.translate(xChofer + cos(a) * (20 + u * 70), -190 + sin(a) * 30 + u * 60);
         _c.rotate(a + u * 3);
         _c.drawOval(const Rect.fromLTWH(-9, -3, 18, 6), Paint()..color = Color.fromRGBO(40, 40, 48, 1 - u));
         _c.restore();
@@ -1109,7 +1143,7 @@ extension PintorCarrera on Pintor {
   }
 
   void _efectosCamion(Mundo m, Carrera k, double x, double y, double s) {
-    final f = 2 * s;
+    final f = 1.8 * s;
     if (m.muerto >= 0) {
       // Humo del motor.
       for (var i = 0; i < 6; i++) {

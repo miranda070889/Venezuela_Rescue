@@ -225,8 +225,11 @@ class Iguana {
   final double x0, y0;
   int poste;
 
-  /// Su número en el nivel (para el duelo en línea); -1 = apareció durante la partida.
+  /// Su número en el nivel (para el duelo en línea); -1 = todavía no se le dio.
   int id = -1;
+
+  /// Duelo: ahora va por el rival (el que tiene más cerca).
+  bool alRival = false;
 
   /// El otro zamuro de la pareja.
   Iguana? par;
@@ -303,6 +306,10 @@ class Proyectil {
 
   /// Devuelta con el escudo: ahora golpea a las iguanas.
   bool mia = false;
+
+  /// Duelo: disparo del rival (se ve, pero el daño lo cuenta quien disparó), y bala de un
+  /// enemigo que el anfitrión ya le mandó al rival.
+  bool ajeno = false, enviado = false;
   double x, y, vx, vy, t = 0;
 
   /// Segundos desde que cayó el relámpago (después del aviso).
@@ -333,6 +340,9 @@ class Proyectil {
   };
 }
 
+/// De quién es un golpe a un enemigo (ver Mundo._golpear).
+enum _Quien { yo, rival, red }
+
 class Particula {
   Particula(this.x, this.y, this.vx, this.vy, this.vida, this.color, this.r)
     : total = vida;
@@ -357,11 +367,12 @@ class Mundo {
       puntoY = -250;
     }
     _crear();
-    // Cada enemigo del nivel con su número: así los dos jugadores de un duelo saben de cuál
-    // se habla. Los que aparecen después (los que llama el jefe) son de cada uno.
+    // Cada enemigo con su número: así los dos jugadores de un duelo saben de cuál se habla.
+    // Los que aparecen después (los que llama el jefe) siguen la cuenta.
     for (final (k, i) in iguanas.indexed) {
       i.id = k;
     }
+    _proximoId = iguanas.length;
     if (paseo) {
       _avisar('¡Bienvenido a Maracaibo! Camina hasta el muelle del lago');
       avisoT = 4.5;
@@ -648,12 +659,122 @@ class Mundo {
   int vencidos = 0;
 
   /// Duelo en línea: lo que este jugador tomó primero ('m3' mango, 'e7' enemigo, 'c2' corneta,
-  /// 'jefe') y los golpes que le dio al jefe. El duelo lo envía y vacía las listas.
-  bool enLinea = false;
-  final reclamos = <String>[];
-  final golpesJefe = <int>[];
+  /// 'jefe'). El duelo lo envía y vacía las listas.
+  bool get enLinea => _enLinea;
+  bool _enLinea = false;
+  set enLinea(bool v) {
+    if (v == _enLinea) return;
+    _enLinea = v;
+    // Entre dos es muy fácil: en línea los jefes tienen el doble de vida.
+    final j = jefe;
+    if (j != null && j.viva) j.vida = v ? j.vida * 2 : (j.vida / 2).ceil();
+  }
 
-  /// Lo tomó el rival: aquí desaparece sin premio para este jugador.
+  /// La vida del jefe (llena) y desde cuánta se enfurece: el doble en línea.
+  int get vidaMaxJefe => nivel.vidaJefe * (enLinea ? 2 : 1);
+  int get vidaFuriaJefe => nivel.vidaFuria * (enLinea ? 2 : 1);
+  final reclamos = <String>[];
+
+  /// Duelo: los disparos de este jugador por enviar, [x, y, vx, vy, poder] (el centro de cada uno).
+  final tiros = <List<int>>[];
+
+  /// Duelo: dónde está el rival, para que los enemigos vayan por el que tengan más cerca
+  /// (null = no se le ve: todavía no llega, murió o terminó). [rivalEnJefe]: ya llegó al jefe.
+  ({double x, double y, double vx})? rival;
+  bool rivalEnJefe = false;
+
+  /// Duelo, el invitado: los enemigos los mueve el anfitrión y aquí solo se dibujan y muerden.
+  /// Los golpes que les da este jugador se ven al momento y se le mandan al anfitrión: (id, daño).
+  bool enemigosRemotos = false;
+  final golpes = <(int, int)>[];
+
+  /// Duelo, el anfitrión: los enemigos que venció el rival ('e7', 'jefe'); se le anotan a él.
+  final bajasRival = <String>[];
+
+  /// Enemigos ya vencidos: una foto vieja del anfitrión no los revive.
+  final vencidosIds = <int>{};
+  int _proximoId = 0;
+
+  /// Lo que pasa lejos del jugador (un enemigo que ataca al rival) no se oye.
+  bool _callado = false;
+
+  /// Un disparo del rival: se ve salir y chocar, pero no hace daño aquí. [atraso]: segundos
+  /// que lleva volando.
+  void tiroRival(List<int> d, double atraso) {
+    if (d.length < 5) return;
+    final pod = poderes[d[4].clamp(0, poderes.length - 1)];
+    final vx = d[2].toDouble(), vy = d[3].toDouble(), v = max(1.0, sqrt(vx * vx + vy * vy)), ux = vx / v, uy = vy / v;
+    for (var k = 0; k < pod.lineas; k++) {
+      final lado = (k - (pod.lineas - 1) / 2) * 44;
+      proyectiles.add(
+        Proyectil(TipoProy.luz, d[0] - uy * lado + vx * atraso, d[1] + ux * lado + vy * atraso, vx, vy, poder: pod)
+          ..ajeno = true
+          ..t = atraso,
+      );
+    }
+  }
+
+  /// Una bala de un enemigo que mueve el anfitrión: [tipo, x, y, vx, vy, espera en ms]. Aquí
+  /// vuela por su cuenta y cada jugador decide si lo alcanzó.
+  void balaRemota(List<int> d, double atraso) {
+    if (d.length < 6 || d[0] < 0 || d[0] >= TipoProy.values.length) return;
+    final p = Proyectil(TipoProy.values[d[0]], d[1].toDouble(), d[2].toDouble(), d[3].toDouble(), d[4].toDouble(), espera: d[5] / 1000)..enviado = true;
+    if (p.espera > 0) {
+      p.espera = max(.01, p.espera - atraso);
+    } else {
+      p
+        ..x += p.vx * atraso
+        ..y += p.vy * atraso;
+    }
+    proyectiles.add(p);
+  }
+
+  /// El anfitrión aplica un golpe que el rival le dio a un enemigo (el rival ya lo vio).
+  void golpeDelRival(int id, int fuerza) {
+    final i = iguanas.where((i) => i.id == id && i.viva).firstOrNull;
+    if (i == null) return;
+    _callado = (i.x - x).abs() > 1100;
+    _golpear(i, 0, fuerza, _Quien.rival);
+    _callado = false;
+  }
+
+  /// El invitado: el enemigo [id] según el anfitrión; lo crea si es nuevo (los que llama el
+  /// jefe). null si ya se venció aquí.
+  Iguana? enemigoRed(int id, Tipo tipo, double ex, double ey) {
+    for (final i in iguanas) {
+      if (i.id == id) return i.viva ? i : null;
+    }
+    if (vencidosIds.contains(id)) return null;
+    final i = Iguana(tipo, ex, ey)..id = id;
+    iguanas.add(i);
+    _proximoId = max(_proximoId, id + 1);
+    return i;
+  }
+
+  /// El invitado: un enemigo cambió de estado en el anfitrión. Aquí no corre su ataque, así
+  /// que se ponen los avisos que se oyen y se sienten.
+  void cambioRemoto(Iguana i, String antes) {
+    if ((i.x - x).abs() > 1100) return;
+    final ahora = i.estado;
+    switch (i.tipo) {
+      case Tipo.serpiente when ahora == 'avisa':
+        sonar('siseo');
+      case Tipo.murcielago when antes == 'grita':
+        sonar('chillido');
+      case Tipo.jefe:
+        if (antes == 'espera') sonar(ahora == 'sonido' || ahora == 'llama' ? 'chillido' : 'ruge');
+        if (antes == 'sonido' || antes == 'llama') sonar('chillido');
+        if (antes == 'cae' || antes == 'arrastra') {
+          temblor = .4;
+          sonar('piedra');
+          _chispas(i.x, -8, 22, 0xff9a8f80);
+        }
+      default:
+    }
+  }
+
+  /// Lo tomó el rival (o el anfitrión confirmó a quién se le anota): aquí desaparece sin
+  /// premio para este jugador. Si ya no estaba, no pasa nada.
   void tomadoPorRival(String clave) {
     final n = int.tryParse(clave.substring(1)) ?? -1;
     switch (clave[0]) {
@@ -663,6 +784,7 @@ class Mundo {
         m.tomado = true;
         _chispas(m.x, m.y, 5, 0xff9ad8ff, 180);
       case 'e':
+        vencidosIds.add(n);
         for (final i in iguanas) {
           if (i.id != n || !i.viva || i.tipo == Tipo.jefe) continue;
           i
@@ -671,21 +793,15 @@ class Mundo {
           _chispas(i.x, i.y - i.alto * .6, 6, 0xff9ad8ff);
         }
       case 'c' when n >= 0 && n < postes.length:
+        // El agua es de toda la ciudad: el desagüe que abre el rival también la baja aquí.
+        if (inundado && !postes[n].listo) _drena += aguaBaja;
         postes[n].listo = true;
-    }
-  }
-
-  /// El rival le pegó al jefe: comparten la misma vida.
-  void golpeRivalAlJefe(int fuerza) {
-    final j = iguanas.where((i) => i.tipo == Tipo.jefe && i.viva).firstOrNull;
-    if (j == null) return;
-    j.vida -= fuerza;
-    j.golpe = .16;
-    if (j.vida <= 0) {
-      final antes = enLinea;
-      enLinea = false; // El último golpe fue del rival: no se reclama aquí.
-      _golpear(j, 1, 0);
-      enLinea = antes;
+      case 'j':
+        // El jefe cayó (comparten su vida): termina la misión para los dos.
+        final j = jefe;
+        if (j == null || !j.viva) return;
+        j.vida = 0;
+        _golpear(j, 0, 0, _Quien.red);
     }
   }
 
@@ -866,7 +982,7 @@ class Mundo {
     return null;
   }
 
-  void sonar(String s) => sonidos.length < 30 ? sonidos.add(s) : null;
+  void sonar(String s) => sonidos.length < 30 && !_callado ? sonidos.add(s) : null;
 
   void _avisar(String s) {
     aviso = s;
@@ -965,6 +1081,9 @@ class Mundo {
     }
     for (final i in iguanas) {
       _iguana(i, dt);
+    }
+    for (final i in _nuevas) {
+      i.id = _proximoId++;
     }
     iguanas.addAll(_nuevas);
     _nuevas.clear();
@@ -1373,6 +1492,7 @@ class Mundo {
       final lado = (k - (poder.lineas - 1) / 2) * (vuelo ? 30 : 44);
       proyectiles.add(Proyectil(TipoProy.luz, x + ux * largo - uy * lado, mano + uy * largo + ux * lado, ux * v, uy * v, poder: poder));
     }
+    if (enLinea) tiros.add([(x + ux * largo).round(), (mano + uy * largo).round(), (ux * v).round(), (uy * v).round(), poderes.indexOf(poder)]);
   }
 
   /// Aparece adentro de la cueva.
@@ -1525,10 +1645,48 @@ class Mundo {
       }
       return;
     }
-    final dx = x - i.x, cerca = dx.abs();
-    if (cerca > 1500) return;
-    i.reloj -= dt;
     final activo = muerto < 0 && !gano && entrando < 0 && despegue < 0;
+    if (enemigosRemotos) {
+      // Lo mueve el anfitrión: aquí solo puede morder.
+      i.reloj -= dt;
+    } else {
+      // En el duelo va por el jugador que tenga más cerca: mientras ataca, el rival es "el
+      // jugador" (x, y), y luego todo vuelve a ser de este.
+      final r = rival, sx = x, sy = y, svx = vx, sDentro = dentro;
+      final alRival = r != null && _vaPorRival(i, r, activo);
+      if (alRival) {
+        x = r.x;
+        y = r.y;
+        vx = r.vx;
+        if (cueva) dentro = r.x >= nivel.dentro;
+        _callado = (i.x - sx).abs() > 1100;
+      }
+      final dx = x - i.x;
+      if (dx.abs() <= 1500) {
+        i.reloj -= dt;
+        _atacar(i, dt, dx, alRival || activo);
+      }
+      x = sx;
+      y = sy;
+      vx = svx;
+      dentro = sDentro;
+      _callado = false;
+      if ((x - i.x).abs() > 1500) return;
+    }
+    _morder(i, activo);
+  }
+
+  /// ¿Va por el rival? El que esté más cerca, con un margen para que no cambie a cada rato.
+  bool _vaPorRival(Iguana i, ({double x, double y, double vx}) r, bool activo) {
+    // Este jugador no se puede atacar (murió, entra a la cueva…): va por el rival si lo tiene a la vista.
+    if (!activo) return i.alRival = (r.x - i.x).abs() <= 1500;
+    final yo = (x - i.x).abs() + (y - i.y).abs() * .5, el = (r.x - i.x).abs() + (r.y - i.y).abs() * .5;
+    return i.alRival = i.alRival ? el < yo + 80 : el + 80 < yo;
+  }
+
+  /// Lo que hace cada enemigo; [x], [y] son los del jugador al que ataca.
+  void _atacar(Iguana i, double dt, double dx, bool activo) {
+    final cerca = dx.abs();
     switch (i.tipo) {
       case Tipo.piso:
         _piso(i, dt, dx);
@@ -1574,7 +1732,7 @@ class Mundo {
       case Tipo.tiburon:
         _tiburon(i, dt, dx, activo);
       case Tipo.jefe:
-        if (enJefe) {
+        if (enJefe || rivalEnJefe) {
           zoo
               ? _mandril(i, dt, dx, activo)
               : vuelo
@@ -1608,6 +1766,10 @@ class Mundo {
       case Tipo.tortuga:
         _tortuga(i, dt, dx, activo);
     }
+  }
+
+  /// Si toca al jugador, le hace daño.
+  void _morder(Iguana i, bool activo) {
     if (!activo) return;
     if (i.tipo == Tipo.murcielago && enRio) return;
     // Los peces solo hacen daño cuando saltan fuera del agua, o bajo el agua cuando embisten.
@@ -1660,7 +1822,7 @@ class Mundo {
   ///   pisoteo -> se abren grietas: apartarse antes o saltarlas
   ///   embiste -> subir a los escalones y saltarla, o cubrirse; si choca queda mareada (doble daño)
   void _jefe(Iguana i, double dt, double dx, bool activo) {
-    final furia = i.vida < vidaFuria;
+    final furia = i.vida < vidaFuriaJefe;
     final frente = i.x + i.dir * 150;
     i.boca = 0;
     switch (i.estado) {
@@ -1852,7 +2014,7 @@ class Mundo {
   ///   ola      -> coletazo que manda una ola: saltarla
   ///   cardumen -> llama sardinas que saltan
   void _bagre(Iguana i, double dt, double dx, bool activo) {
-    final furia = i.vida < nivel.vidaFuria;
+    final furia = i.vida < vidaFuriaJefe;
     final nado = -agua + 60;
     void hacia(double meta, double v) => i.y += (meta - i.y).clamp(-v * dt, v * dt);
     i.boca = 0;
@@ -2243,7 +2405,7 @@ class Mundo {
   ///   embiste  -> corre: subirse a una losa o saltarla; si choca queda cansada
   ///   ratones  -> llama a dos ratones
   void _rata(Iguana i, double dt, double dx, bool activo) {
-    final furia = i.vida < nivel.vidaFuria;
+    final furia = i.vida < vidaFuriaJefe;
     void cansa(double s) {
       i
         ..estado = 'mareada'
@@ -2347,7 +2509,7 @@ class Mundo {
   ///   tierra -> aterriza, se arrastra hacia el jugador y golpea el piso: alejarse y saltar la onda
   ///   llama  -> llama a dos murciélagos
   void _murcielagon(Iguana i, double dt, double dx, bool activo) {
-    final furia = i.vida < nivel.vidaFuria;
+    final furia = i.vida < vidaFuriaJefe;
     void ondas() {
       temblor = .4;
       sonar('piedra');
@@ -2447,7 +2609,7 @@ class Mundo {
 
   void _descansa(Iguana i, double s) {
     i.estado = 'espera';
-    i.reloj = i.vida < nivel.vidaFuria ? s * .8 : s;
+    i.reloj = i.vida < vidaFuriaJefe ? s * .8 : s;
   }
 
   bool _alcanza(Proyectil p, Iguana i) =>
@@ -2493,6 +2655,14 @@ class Mundo {
         p.muerto = true;
         // Se apaga donde termina su alcance.
         if (p.poder != null) _chispas(p.x, p.y, 7, const [0xffffd850, 0xffff8030, 0xff70c8ff, 0xffb08858][p.poder!.elemento.index], 130);
+      }
+      if (p.ajeno) {
+        // Del rival: choca y echa chispas, pero el golpe lo cuenta él.
+        if (iguanas.any((i) => _alcanza(p, i))) {
+          p.muerto = true;
+          _chispas(p.x, p.y, 6, 0xfffff3b0);
+        }
+        continue;
       }
       if (p.tipo == TipoProy.luz && (margarita || lago)) {
         // Un disparo revienta la bala del cañón, la nota del canto, el barril o el petróleo.
@@ -2573,24 +2743,26 @@ class Mundo {
     proyectiles.removeWhere((p) => p.muerto);
   }
 
-  void _golpear(Iguana i, double vxLuz, [int fuerza = 1]) {
+  /// [quien]: el golpe de este jugador, uno del rival que aplica el anfitrión, o un enemigo
+  /// que la red ya dio por vencido.
+  void _golpear(Iguana i, double vxLuz, [int fuerza = 1, _Quien quien = _Quien.yo]) {
     if (!i.viva) return;
     if (zoo && _resiste(i)) return;
-    final dano = i.tipo == Tipo.jefe && i.estado == 'mareada' ? 2 * fuerza : fuerza;
+    // El del rival ya viene con el doble si lo vio mareado.
+    final dano = quien == _Quien.yo && i.tipo == Tipo.jefe && i.estado == 'mareada' ? 2 * fuerza : fuerza;
     i.vida -= dano;
-    if (enLinea && i.tipo == Tipo.jefe && dano > 0) golpesJefe.add(dano);
+    // El invitado lo ve al momento; el que cuenta es el anfitrión.
+    if (enemigosRemotos && quien == _Quien.yo && dano > 0 && i.id >= 0) golpes.add((i.id, dano));
     sonar('golpe');
     i.golpe = .16;
     _chispas(i.x, i.y - i.alto * .6, 8, 0xfffff3b0);
     if (i.vida > 0) return;
     i.caida = 0;
-    if (fuerza > 0) vencidos++;
-    if (enLinea) {
-      if (i.tipo == Tipo.jefe) {
-        reclamos.add('jefe');
-      } else if (i.id >= 0) {
-        reclamos.add('e${i.id}');
-      }
+    if (i.id >= 0) vencidosIds.add(i.id);
+    if (fuerza > 0 && quien == _Quien.yo) vencidos++;
+    // Quién lo venció lo anota el anfitrión (el invitado solo lo ve caer).
+    if (enLinea && !enemigosRemotos && quien != _Quien.red && i.id >= 0) {
+      (quien == _Quien.rival ? bajasRival : reclamos).add(i.tipo == Tipo.jefe ? 'jefe' : 'e${i.id}');
     }
     if (zoo) {
       _dormir(i);

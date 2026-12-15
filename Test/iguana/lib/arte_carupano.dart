@@ -16,7 +16,7 @@ const anchoFachada = 512.0, altoFachada = 384.0;
 const fachadas = 20;
 const altoFachadaMundo = [
   1350.0, 1350, 1350, 1350, 1350, 1350, // coloniales
-  2300, 2300, 2300, 2300, // comerciales
+  1350, 1350, 1350, 1350, // comerciales: casas viejas con local abajo (una sola de dos pisos)
   1150, 1150, 1150, 1150, // barrio
   2600, 300, // cerro y muro del malecón
   1800, 260, 3200, 900, // talud, baranda, roca y cerca de monte
@@ -26,20 +26,20 @@ const altoFachadaMundo = [
 /// altura del mundo, cuánto sale, cuánto baja hacia afuera, y el color de arriba y del borde.
 /// Altura 0 = nada (cerro, muro, baranda…).
 const aleroFachada = <(double, double, double, int, int)>[
-  (1095, 90, 0, 0xe8a060, 0xc07030), // coloniales: pretil, tejado, pretil, tejado, tejado, pretil
-  (1045, 230, 70, 0xb85a34, 0x6a3020),
-  (1095, 90, 0, 0xf4f4ee, 0x3a6ab0),
-  (1045, 230, 70, 0xa84e2c, 0x5a2a1a),
-  (1095, 230, 70, 0xb85a34, 0x6a3020),
-  (1045, 90, 0, 0xf8e070, 0x2a7ab0),
-  (680, 300, 0, 0xc8c4bc, 0x2a7a4a), // comerciales: marquesina sobre las santamarías
-  (680, 300, 0, 0xd0ccc4, 0x2a8a4a),
-  (680, 300, 0, 0xc8c4bc, 0x8a8a90),
-  (680, 300, 0, 0xc8c4bc, 0xd83a6a),
-  (800, 190, 50, 0x9aa0a6, 0x6a7076), // barrio: láminas de zinc
-  (800, 190, 50, 0x8a9096, 0x5a6066),
-  (800, 190, 50, 0x9aa0a6, 0x6a7076),
-  (800, 190, 50, 0xa8aeb4, 0x6a7076),
+  (1095, 90, 0, 0xc8a070, 0x9a7048), // coloniales: pretil, tejado, pretil, tejado, tejado, pretil
+  (1045, 230, 70, 0x9a5a3a, 0x5a3424),
+  (1095, 90, 0, 0xd8d4c8, 0x5a7090),
+  (1045, 230, 70, 0x8e5236, 0x4e2e20),
+  (1095, 230, 70, 0x9a5a3a, 0x5a3424),
+  (1045, 90, 0, 0xd4c488, 0x4a6a88),
+  (700, 200, 0, 0xa8a49c, 0x5a6a5a), // comerciales: alero de zinc sobre las santamarías
+  (700, 200, 0, 0xa8a49c, 0x7a5a4a),
+  (700, 200, 0, 0xa09c94, 0x6a6a70),
+  (700, 200, 0, 0xa8a49c, 0x8a5a5a),
+  (800, 190, 50, 0x8a8e90, 0x5a5e62), // barrio: láminas de zinc oxidadas
+  (800, 190, 50, 0x8a7e72, 0x5a5048),
+  (800, 190, 50, 0x8a8e90, 0x5a5e62),
+  (800, 190, 50, 0x968a7c, 0x5e544a),
   (0, 0, 0, 0, 0),
   (0, 0, 0, 0, 0),
   (0, 0, 0, 0, 0),
@@ -120,9 +120,10 @@ void _tejado(Pincel p, double y) {
 }
 
 void _colonial(Pincel p, int v) {
-  const muros = [0xf2e2c4, 0xf0b8a8, 0xfafaf4, 0x9fd0a8, 0xf4ecd8, 0xf6d860];
-  const marcos = [0xe08a3a, 0xfafaf4, 0x3a6ab0, 0xf4f0e0, 0xd8c8a8, 0x2a7ab0];
-  const maderas = [0x8a4a2a, 0x7a3020, 0x6a2a18, 0x5a3a2a, 0x7a4a2a, 0x8a3a24];
+  // Pintura vieja, desteñida por el sol y la sal: nada recién pintado.
+  const muros = [0xdccfb4, 0xcfaea0, 0xdedad0, 0xa9bfa6, 0xd6cdb8, 0xd8c588];
+  const marcos = [0xb88a5a, 0xd8d4c8, 0x5a7090, 0xd4d0c2, 0xb8ac94, 0x4a6a88];
+  const maderas = [0x6a4a34, 0x5e3a2a, 0x54362a, 0x4e3e32, 0x5e4630, 0x6a4030];
   final muro = muros[v], marco = marcos[v], madera = maderas[v];
   final alto = v.isEven ? 300.0 : 285.0;
   p.muro(0, -alto, 512, alto, muro);
@@ -195,6 +196,82 @@ void _colonial(Pincel p, int v) {
     p.caja(300, -272, 120, 28, 0xfafaf4, rad: 3);
     p.letrero('BOTICA', 360, -258, 15, 0x2a5a90);
   }
+  _vejez(p, alto, v);
+}
+
+/// Los años encima: la pintura lavada por el sol, desconchones que dejan ver el friso y los
+/// bloques, chorreados de lluvia desde arriba, humedad verdosa abajo y alguna grieta.
+void _vejez(Pincel p, double alto, int v) {
+  final c = p.c, r = Random(40 + v);
+  final pared = Rect.fromLTWH(0, -alto, 512, alto);
+  c.save();
+  c.clipRect(pared);
+  // Todo un poco lavado y amarillento.
+  c.drawRect(pared, Paint()..color = const Color(0x22a89880));
+  // Chorreados oscuros que bajan desde el techo.
+  for (var i = 0; i < 9; i++) {
+    final x = r.nextDouble() * 512, w = 6 + r.nextDouble() * 18, h = alto * (.15 + r.nextDouble() * .45);
+    c.drawRect(
+      Rect.fromLTWH(x, -alto, w, h),
+      Paint()..shader = Gradient.linear(Offset(0, -alto), Offset(0, -alto + h), const [Color(0x40302418), Color(0x00302418)]),
+    );
+  }
+  // Desconchones: se cae la pintura y asoma el friso gris (y a veces los bloques).
+  for (var i = 0; i < 5; i++) {
+    final cx = 20 + r.nextDouble() * 472, cy = -alto + 30 + r.nextDouble() * (alto - 90);
+    final w = 26 + r.nextDouble() * 46, h = 14 + r.nextDouble() * 26;
+    final mancha = Path();
+    for (var k = 0; k < 9; k++) {
+      final a = k / 9 * 2 * pi, f = .7 + r.nextDouble() * .5;
+      final o = Offset(cx + cos(a) * w / 2 * f, cy + sin(a) * h / 2 * f);
+      k == 0 ? mancha.moveTo(o.dx, o.dy) : mancha.lineTo(o.dx, o.dy);
+    }
+    mancha.close();
+    c.drawPath(mancha, Paint()..color = const Color(0xffb0a898));
+    if (i.isEven) {
+      c.save();
+      c.clipPath(mancha);
+      for (var y = cy - h; y < cy + h; y += 9) {
+        for (var x = cx - w + (y ~/ 9).abs() % 2 * 9; x < cx + w; x += 18) {
+          c.drawRect(Rect.fromLTWH(x, y, 16, 7), Paint()..color = const Color(0xffa8604a));
+        }
+      }
+      c.restore();
+    }
+    c.drawPath(
+      mancha,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..color = const Color(0x66403428),
+    );
+  }
+  // Humedad abajo, con el borde de arriba disparejo.
+  final humedad = Path()..moveTo(0, 0);
+  for (var x = 0.0; x <= 512; x += 32) {
+    humedad.lineTo(x, -40 - r.nextDouble() * 34);
+  }
+  humedad
+    ..lineTo(512, 0)
+    ..close();
+  c.drawPath(humedad, Paint()..shader = Gradient.linear(const Offset(0, -74), Offset.zero, const [Color(0x10404a30), Color(0x60384030)]));
+  // Una o dos grietas.
+  for (var i = 0; i < 2; i++) {
+    var o = Offset(40 + r.nextDouble() * 430, -alto + 10 + r.nextDouble() * 40);
+    final grieta = Path()..moveTo(o.dx, o.dy);
+    for (var k = 0; k < 6; k++) {
+      o += Offset((r.nextDouble() - .5) * 22, 12 + r.nextDouble() * 14);
+      grieta.lineTo(o.dx, o.dy);
+    }
+    c.drawPath(
+      grieta,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3
+        ..color = const Color(0x8a2a2018),
+    );
+  }
+  c.restore();
 }
 
 // ---------------------------------------------------------------- Comerciales
@@ -207,75 +284,68 @@ void _santamaria(Pincel p, double x, double w, double h) {
   p.caja(x - 4, -h - 10, w + 8, 10, 0x6a6e74);
 }
 
+/// Casa vieja con el local abajo: santamarías, un aviso pintado a mano y el alero de zinc. Solo
+/// la [v] = 1 tiene un segundo piso (en Carúpano casi no hay edificios altos).
 void _comercial(Pincel p, int v) {
-  const muros = [0xe07840, 0xe8e4dc, 0xf2c84a, 0xd8d4cc];
+  const muros = [0xc89a76, 0xd6d0c4, 0xd8c07a, 0xc4bfb4];
   final muro = muros[v];
-  final pisos = v == 1 ? 3 : 2;
-  final alto = pisos == 3 ? 372.0 : 300.0;
+  final pisos = v == 1 ? 2 : 1;
+  final alto = pisos == 2 ? 360.0 : 250.0;
   p.muro(0, -alto, 512, alto, muro);
-  // Planta baja: santamarías y una entrada abierta.
+  // Planta baja: santamarías (una abierta, con la mercancía).
   for (var k = 0; k < 3; k++) {
-    final x = 20.0 + k * 166;
+    final x = 16.0 + k * 168;
     if (k == 1) {
-      p.caja(x, -100, 140, 100, 0x2a2622, vert: true);
+      p.caja(x, -170, 150, 170, 0x2a2622, vert: true);
+      // La santamaría enrollada arriba.
+      p.caja(x - 4, -178, 158, 14, 0x8a8e92, vert: true, rad: 5);
       for (var j = 0; j < 4; j++) {
-        p.caja(x + 10 + j * 32, -70 + (j % 2) * 10, 24, 30, [0xe84a3a, 0x3a8ae0, 0xf2c030, 0x48b060][j], rad: 3);
+        p.caja(x + 12 + j * 34, -66 + (j % 2) * 10, 26, 30, [0xc84a3a, 0x3a7ac0, 0xd8b030, 0x48985a][j], rad: 3);
       }
+      p.caja(x + 8, -36, 134, 8, 0x6a4a34);
     } else {
-      _santamaria(p, x, 140, 100);
+      _santamaria(p, x, 150, 170);
+      // Óxido en la lámina y algo escrito.
+      p.c.drawRect(Rect.fromLTWH(x, -60, 150, 60), Paint()..shader = Gradient.linear(const Offset(0, -60), Offset.zero, const [Color(0x008a4a20), Color(0x558a4a20)]));
+      if ((k + v).isEven) p.letrero(['NO ESTACIONAR', 'SE VENDE', 'J+M', 'CERRADO'][v], x + 75, -100, 11, 0x2a2a30);
     }
   }
-  // Aviso grande.
-  const avisos = ['COMERCIAL', 'MI CASA', 'BOUTIQUE', 'MINI MARKET'];
-  const fondos = [0x2a7a4a, 0x2a8a4a, 0xf4f0e8, 0xd83a6a];
-  p.caja(30, -150, 452, 40, fondos[v], rad: 4);
-  p.letrero(avisos[v], 256, -130, 24, v == 2 ? 0x2a3a6a : 0xffffff);
-  // Pisos de arriba: ventanas con balcón.
-  for (var piso = 1; piso < pisos; piso++) {
-    final y = -150.0 - piso * 100;
-    for (var k = 0; k < 4; k++) {
-      final x = 28.0 + k * 122;
-      p.caja(x, y + 18, 84, 56, 0x2a3446, vert: true);
-      p.c.drawRect(Rect.fromLTWH(x + 6, y + 22, 30, 48), Paint()..color = const Color(0x22ffffff));
+  // Aviso pintado sobre la pared (ya medio borrado).
+  const avisos = ['ABASTO EL CARMEN', 'FERRETERÍA', 'VARIEDADES', 'FARMACIA'];
+  const letras = [0x2a5a3a, 0x8a2a20, 0x2a3a6a, 0x2a6a4a];
+  p.caja(40, -232, 432, 40, _osc(muro, 1.06), rad: 2);
+  p.letrero(avisos[v], 256, -212, 22, letras[v]);
+  p.c.drawRect(const Rect.fromLTWH(40, -232, 432, 40), Paint()..color = const Color(0x30d8d0c0));
+  if (pisos == 2) {
+    // Segundo piso: ventanas con su balconcito de hierro y un aire acondicionado viejo.
+    for (var k = 0; k < 3; k++) {
+      final x = 50.0 + k * 160;
+      p.caja(x, -338, 90, 76, 0x2a3040, vert: true);
+      p.caja(x + 4, -334, 38, 68, 0x6a5a48, vert: true);
       for (var b = 0; b < 9; b++) {
-        p.linea(Offset(x - 4 + b * 11.5, y + 58), Offset(x - 4 + b * 11.5, y + 80), 1.8, p.tono(0x3a3a40));
+        p.linea(Offset(x - 6 + b * 12.5, -284), Offset(x - 6 + b * 12.5, -258), 1.8, p.tono(0x3a3a40));
       }
-      p.caja(x - 6, y + 78, 96, 6, _osc(muro, .7));
-      p.caja(x - 6, y + 56, 96, 3, 0x3a3a40);
+      p.caja(x - 8, -260, 106, 6, _osc(muro, .7));
     }
+    p.caja(384, -334, 34, 24, 0xc8c4b8, vert: true, rad: 2);
+    p.cornisa(-6, -alto - 8, 524, _osc(muro, .85), 10);
+  } else {
+    // Pretil sencillo arriba.
+    p.caja(0, -alto - 24, 512, 24, muro, vert: true);
+    p.cornisa(-6, -alto - 30, 524, _osc(muro, .85), 8);
   }
-  p.cornisa(-6, -alto - 8, 524, _osc(muro, .85), 10);
-  // Sombra de la marquesina sobre las santamarías, y afiches pegados.
-  p.c.drawRect(const Rect.fromLTWH(0, -110, 512, 40), Paint()..shader = Gradient.linear(const Offset(0, -110), const Offset(0, -70), const [Color(0x66000000), Color(0x00000000)]));
-  for (final (x, col, txt) in const [(40.0, 0xf2e040, 'SE ALQUILA'), (378.0, 0xfafaf4, 'OFERTA')]) {
-    p.caja(x, -66, 70, 30, col, rad: 2);
-    p.letrero(txt, x + 35, -51, 9, 0xd02a20);
-  }
-  // Aires acondicionados y matas en los balcones de arriba.
-  for (var piso = 1; piso < pisos; piso++) {
-    final y = -150.0 - piso * 100;
-    for (var k = 0; k < 4; k++) {
-      final x = 28.0 + k * 122;
-      if ((k + piso + v).isEven) {
-        p.caja(x + 50, y + 26, 30, 22, 0xe8e8e4, vert: true, rad: 2);
-        for (var j = 0; j < 4; j++) {
-          p.linea(Offset(x + 53, y + 30 + j * 4.5), Offset(x + 77, y + 30 + j * 4.5), 1, p.tono(0x8a8e96));
-        }
-      } else {
-        p.bola(x + 64, y + 52, 13, 10, 0x3a9a3a);
-      }
-    }
-  }
-  // Toldo rayado sobre la entrada.
-  for (var k = 0; k < 8; k++) {
-    p.poli([Offset(186.0 + k * 18, -108), Offset(204.0 + k * 18, -108), Offset(208.0 + k * 18, -84), Offset(190.0 + k * 18, -84)], k.isEven ? 0xd83a30 : 0xfafaf4);
-  }
+  // Sombra del alero sobre las santamarías.
+  p.c.drawRect(const Rect.fromLTWH(0, -190, 512, 40), Paint()..shader = Gradient.linear(const Offset(0, -190), const Offset(0, -150), const [Color(0x66000000), Color(0x00000000)]));
+  // El medidor de luz y su cable.
+  p.caja(470, -150, 20, 26, 0x8a9096, vert: true, rad: 3);
+  p.linea(const Offset(480, -150), Offset(500, -alto + 10), 1.6, p.tono(0x1a1a1e));
+  _vejez(p, alto, v + 6);
 }
 
 // ---------------------------------------------------------------- Barrio
 
 void _barrio(Pincel p, int v) {
-  const muros = [0xecd060, 0x9cc8e8, 0xf0ece0, 0xe8f4f0];
+  const muros = [0xd2c07c, 0xa4b8c6, 0xd8d2c4, 0xc6d0c8];
   final muro = muros[v];
   const alto = 250.0;
   p.muro(0, -alto, 512, alto, muro);
@@ -329,6 +399,7 @@ void _barrio(Pincel p, int v) {
     p.caja(196, -240, 46, 40, 0xd83030, rad: 3);
     p.letrero('BODEGA', 120, -226, 22, 0xc82a2a);
   }
+  _vejez(p, alto, v + 10);
 }
 
 // ---------------------------------------------------------------- Naturaleza

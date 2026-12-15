@@ -385,7 +385,7 @@ extension MundoZoo on Mundo {
   ///   corre  -> baja y cruza la arena corriendo (salta los disparos); tocarlo quita medio corazón
   ///   tras varios brincos baja cansado al piso (mareada): ahí no esquiva y recibe doble.
   void _mandril(Iguana i, double dt, double dx, bool activo) {
-    final furia = i.vida < nivel.vidaFuria;
+    final furia = i.vida < vidaFuriaJefe;
     i.esquiva -= dt;
     final golpeado = i.segunda;
     i.segunda = false;

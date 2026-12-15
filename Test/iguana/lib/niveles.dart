@@ -243,7 +243,7 @@ class Nivel {
   final List<(double, double)> guacamayas;
   final List<double> tortugas, caimanes, tigres, leones;
 
-  /// Mundo 9: se va en el camión de asfalto por esta carretera (vista desde atrás del camión).
+  /// Mundo 9: se va en el Malibú por esta carretera (vista desde atrás del carro).
   /// Los objetivos ([postes]) son las zonas de asfaltado.
   final Ruta? ruta;
 
@@ -1025,8 +1025,9 @@ const nivel8 = Nivel(
   ],
 );
 
-/// Mundo 9: Carúpano en el camión de asfalto. Se ve desde atrás del camión, con el jugador y su
-/// mascota parados encima del tanque. Hay que frenar en cada zona de asfaltado (tres en la ciudad y
+/// Mundo 9: Carúpano manejando un Malibú. Se ve desde atrás del carro, con la mascota corriendo a
+/// su lado. En cada zona de asfaltado espera estacionado el camión de asfalto: hay que frenar a su
+/// lado para que riegue la calle (tres zonas en la ciudad y
 /// tres en la subida a El Pilar) y al final esquivar las rocas del derrumbe. No hay jefe.
 const nivel9 = Nivel(
   numero: 9,

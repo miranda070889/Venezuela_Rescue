@@ -56,6 +56,8 @@ void main() {
       if (quiero('c13')) await foto('c13_santarosa', 186);
       if (quiero('c13')) await foto('c13b_santarosa', 202);
       if (quiero('c14')) await foto('c14_bermudez', 452);
+      if (quiero('c14')) await foto('c14b_bermudez', 462);
+      if (quiero('c14')) await foto('c14c_portico', 436);
       if (quiero('c15')) await foto('c15_paseo', 590);
       if (quiero('c16')) await foto('c16_zamuros', 86);
       if (quiero('c16')) await foto('c16b_zamuros', 99);

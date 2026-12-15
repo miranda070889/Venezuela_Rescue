@@ -13,6 +13,8 @@ import 'package:iguana/pantalla_salas.dart';
 import 'package:iguana/pintor.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'nivel_test.dart' show jugarAgua, jugarSolo;
+
 const ana = Jugador(uid: 'a', nombre: 'Ana', sexo: 'f', puesto: ['policia']);
 const beto = Jugador(uid: 'b', nombre: 'Beto', sexo: 'm', puesto: []);
 
@@ -33,6 +35,17 @@ void main() {
     // Cancelar la quita.
     await rc.cancelarSala(1, c.sala);
     expect(s.salas, isEmpty);
+  });
+
+  test('unirse a una sala: el primer intento de Firebase llega vacío y no se abandona', () {
+    final vacio = unirseASala(null, beto);
+    expect((vacio.cambio.aborted, vacio.rival), (false, null));
+    final sala = {'estado': 'espera', 'a': ana.aMapa()};
+    final entra = unirseASala(sala, beto);
+    expect((entra.cambio.aborted, entra.rival?.uid), (false, 'a'));
+    expect((entra.cambio.value as Map)['estado'], 'lista');
+    expect(unirseASala(sala, ana).cambio.aborted, isTrue, reason: 'su propia sala');
+    expect(unirseASala(entra.cambio.value, beto).cambio.aborted, isTrue, reason: 'ya está llena');
   });
 
   group('en la partida', () {
@@ -90,23 +103,164 @@ void main() {
       expect(m.xp, xpMundo + m.xpObjetivos + m.xpTiempo + 4 * xpEnemigo);
     });
 
-    test('comparten la vida del jefe; el último golpe se lo lleva quien lo dio', () {
-      final ja = ma.iguanas.firstWhere((i) => i.tipo == Tipo.jefe), jb = mb.iguanas.firstWhere((i) => i.tipo == Tipo.jefe);
-      final vida = jb.vida;
-      ma.golpesJefe.add(2);
+    test('anfitrión hay uno solo: el mismo en los dos teléfonos', () {
+      expect((da.anfitrion, db.anfitrion), (true, false));
+      expect((ma.enemigosRemotos, mb.enemigosRemotos), (false, true));
+    });
+
+    test('los disparos del rival se ven salir, pero no hacen daño', () async {
+      ma
+        ..x = 1000
+        ..dir = 1
+        ..entrada.luz = true;
+      ma.actualizar(.016);
+      final mio = ma.proyectiles.singleWhere((p) => p.tipo == TipoProy.luz);
       da.cuadro(ma, .016);
+      expect(ma.tiros, isEmpty);
+      // Sale cuando el dibujo del rival llega a ese momento (un poco atrás).
+      db.cuadro(mb, 0);
+      expect(mb.proyectiles.where((p) => p.ajeno), isEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      db.cuadro(mb, 0);
+      final suyo = mb.proyectiles.singleWhere((p) => p.ajeno);
+      expect(suyo.vx, closeTo(mio.vx, 1));
+      expect(suyo.vy, closeTo(mio.vy, 1));
+      expect(suyo.poder, mio.poder);
+      expect(suyo.y, closeTo(mio.y, 2));
+      expect(suyo.x, inInclusiveRange(mio.x - 2, mio.x + 150), reason: 'adelantado lo que se atrasó');
+      // Choca con un enemigo y se apaga, sin hacerle nada.
+      final i = mb.iguanas.firstWhere((i) => i.tipo == Tipo.murcielago);
+      final vida = i.vida;
+      suyo
+        ..x = i.x
+        ..y = i.y - 10
+        ..vx = 0
+        ..vy = 0;
+      mb.actualizar(.016);
+      expect((suyo.muerto, i.vida, i.viva, mb.golpes.length), (true, vida, true, 0));
+    });
+
+    test('los enemigos van por el jugador que tengan más cerca', () {
+      // Un mono a casi 2000 del jugador: solo, no le tira nada.
+      Mundo sola() => Mundo(nivel: nivel1)..invul = 99;
+      final m = sola(), mono = m.iguanas.firstWhere((i) => i.tipo == Tipo.mono);
+      for (var k = 0; k < 300; k++) {
+        m.actualizar(1 / 60);
+      }
+      expect(m.proyectiles.where((p) => p.tipo == TipoProy.piedra), isEmpty);
+      // Con el rival al lado del mono, se la tira al rival (hacia su lado, no hacia este jugador).
+      final d = sola()..rival = (x: mono.x + 300, y: 0, vx: 0);
+      for (var k = 0; k < 300; k++) {
+        d.actualizar(1 / 60);
+      }
+      final piedras = d.proyectiles.where((p) => p.tipo == TipoProy.piedra || p.tipo == TipoProy.lanzada).toList();
+      // El primer mono le tira hacia la derecha (el jugador está a la izquierda) y los demás
+      // monos también van por el rival, que les queda más cerca.
+      expect(piedras.where((p) => p.vx > 0), isNotEmpty);
+      expect(d.iguanas.where((i) => i.tipo == Tipo.mono).every((i) => i.alRival), isTrue);
+      expect(d.sonidos, isEmpty, reason: 'pasa lejos de este jugador: no se oye');
+      // Este jugador más cerca que el rival: va por él.
+      final c = sola()
+        ..x = mono.x - 250
+        ..rival = (x: mono.x + 900, y: 0, vx: 0);
+      for (var k = 0; k < 300; k++) {
+        c.actualizar(1 / 60);
+      }
+      expect(c.iguanas.firstWhere((i) => i.tipo == Tipo.mono).alRival, isFalse);
+      expect(c.proyectiles.where((p) => p.tipo == TipoProy.piedra && p.vx < 0), isNotEmpty);
+    });
+
+    test('los murciélagos de la cueva atacan al rival aunque este jugador siga afuera', () {
+      final m = Mundo(nivel: nivel1)..invul = 99;
+      final bat = m.iguanas.firstWhere((i) => i.tipo == Tipo.murcielago);
+      m.rival = (x: bat.x + 150, y: 0, vx: 0);
+      final estados = <String>{};
+      for (var k = 0; k < 600; k++) {
+        m.actualizar(1 / 60);
+        estados.add(bat.estado);
+      }
+      expect(estados, containsAll(['mira']));
+      expect(m.dentro, isFalse, reason: 'el jugador sigue afuera');
+    });
+
+    test('el invitado ve a los enemigos donde los tiene el anfitrión', () async {
+      final ia = ma.iguanas.firstWhere((i) => i.tipo == Tipo.murcielago), ib = mb.iguanas.firstWhere((i) => i.id == ia.id);
+      ma.x = ia.x - 200;
+      ia
+        ..x += 333
+        ..y = -150
+        ..estado = 'grita'
+        ..dir = 1;
+      da.cuadro(ma, pasoPose);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      db.cuadro(mb, 0);
+      expect((ib.x, ib.y, ib.estado, ib.dir), (ia.x.roundToDouble(), -150, 'grita', 1));
+      // Lo que el anfitrión no mueve, en el invitado no se mueve solo.
+      final antes = ib.x;
+      mb.actualizar(.5);
+      expect(ib.x, antes);
+    });
+
+    test('el golpe del invitado se ve al momento; lo cuenta el anfitrión y se le anota a él', () {
+      final ib = mb.iguanas.firstWhere((i) => i.tipo == Tipo.murcielago), ia = ma.iguanas.firstWhere((i) => i.id == ib.id);
+      mb.proyectiles.add(Proyectil(TipoProy.luz, ib.x, ib.y - 10, 0, 0, poder: poderes.first));
+      mb.actualizar(.016);
+      expect(ib.viva, isFalse, reason: 'el invitado no espera a la red para verlo caer');
+      expect(mb.golpes, [(ib.id, 1)]);
+      expect(mb.reclamos, isEmpty, reason: 'quién lo venció lo anota el anfitrión');
+      db.cuadro(mb, 0);
+      expect(ia.viva, isFalse);
+      expect(ma.vencidos, 0);
+      da.cuadro(ma, 0);
+      expect(db.mios, {'e${ib.id}'});
+      expect(da.suyos, {'e${ib.id}'});
+      expect(da.mios, isEmpty);
+      expect(db.misPuntos, xpDueloEnemigo);
+    });
+
+    test('el jefe tiene una sola vida, la del anfitrión; el que lo remata se lo lleva', () async {
+      final ja = ma.jefe!, jb = mb.jefe!;
+      final vida = ja.vida;
+      mb.golpes.add((jb.id, 2));
+      db.cuadro(mb, 0);
+      expect(ja.vida, vida - 2);
+      // La foto del anfitrión trae la vida que queda.
+      ma.x = ja.x - 300;
+      da.cuadro(ma, pasoPose);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      db.cuadro(mb, 0);
       expect(jb.vida, vida - 2);
-      expect(ja.vida, vida, reason: 'el propio golpe ya se descontó al darlo');
-      mb.golpeRivalAlJefe(jb.vida); // Como si lo hubiera rematado Ana.
-      expect((jb.viva, mb.gano), (false, true));
-      expect(mb.reclamos, isEmpty, reason: 'el último golpe fue del rival: aquí no se reclama');
+      // El invitado lo remata.
+      ma.golpeDelRival(ja.id, ja.vida);
+      expect((ja.viva, ma.gano, ma.reclamos.length), (false, true, 0));
+      da.cuadro(ma, 0);
+      expect((jb.viva, mb.gano), (false, true), reason: 'termina la misión para los dos');
+      expect(db.mios, {'jefe'});
+      expect(da.puntosRival, xpDueloJefe);
+    });
+
+    test('las balas de los enemigos le llegan al invitado y vuelan por su cuenta', () async {
+      ma.proyectiles.add(Proyectil(TipoProy.sonido, 400, -100, -240, 0));
+      da.cuadro(ma, 0);
+      da.cuadro(ma, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      db.cuadro(mb, 0);
+      final b = mb.proyectiles.singleWhere((p) => p.tipo == TipoProy.sonido);
+      expect((b.vx, b.y), (-240, -100));
+      expect(b.x, inInclusiveRange(400 - 240 * .2, 400), reason: 'adelantada lo que se atrasó');
+    });
+
+    test('si el anfitrión se va, el invitado sigue moviendo a los enemigos', () async {
+      await da.cerrar();
+      db.cuadro(mb, 0);
+      expect(mb.enemigosRemotos, isFalse);
     });
 
     test('las cornetas que apaga el rival quedan apagadas', () {
       ma.reclamos.add('c1');
       da.cuadro(ma, .016);
       expect(mb.postes[1].listo, isTrue);
-      expect(db.puntosRival, xpDueloCorneta);
+      expect(db.puntosRival, xpDueloObjetivo);
     });
 
     test('el rival se mueve suave entre las muestras', () async {
@@ -141,6 +295,74 @@ void main() {
     });
   });
 
+  group('mundo 2', () {
+    test('está abierto en línea', () => expect(misionesEnLinea, containsAll([1, 2])));
+
+    test('los ataques de la Iguanota viajan en la foto', () {
+      for (final e in ['espera', 'roca', 'lanza', 'salto', 'aire', 'embiste', 'escupe', 'rueda', 'pisoteo', 'mareada', 'vuela']) {
+        expect(estadosEnemigo, contains(e));
+      }
+    });
+
+    test('la planeadora que aterrizó camina también en el invitado', () async {
+      final s = ServidorLocal();
+      final ma = Mundo(nivel: nivel2)..enLinea = true, mb = Mundo(nivel: nivel2)..enLinea = true;
+      final da = Duelo(partida: RedLocal(s, 'a').partida('x', 'b'), yo: ana, rival: beto);
+      final db = Duelo(partida: RedLocal(s, 'b').partida('x', 'a'), yo: beto, rival: ana);
+      da.cuadro(ma, 0);
+      db.cuadro(mb, 0);
+      final ia = ma.iguanas.firstWhere((i) => i.tipo == Tipo.planea), ib = mb.iguanas.firstWhere((i) => i.id == ia.id);
+      // El invitado dibuja un poco atrás: la foto se manda varias veces, como en el juego.
+      Future<void> foto() async {
+        for (var k = 0; k < 3; k++) {
+          da.cuadro(ma, pasoPose);
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        db.cuadro(mb, 0);
+      }
+
+      ma.x = ia.x - 300;
+      ia
+        ..estado = 'vuela'
+        ..y = -120;
+      await foto();
+      expect((ib.estado, ib.bajo), ('vuela', false), reason: 'todavía planea');
+      ia
+        ..y = 0
+        ..bajo = true;
+      await foto();
+      expect((ib.y, ib.bajo), (0, true));
+    });
+
+    test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel2, jugarSolo));
+  });
+
+  group('mundo 3', () {
+    test('el desagüe que abre el rival también baja el agua aquí', () {
+      final m = Mundo(nivel: nivel3)..enLinea = true;
+      m.agua = 150;
+      m.tomadoPorRival('c0');
+      for (var k = 0; k < 120; k++) {
+        m.actualizar(1 / 60);
+      }
+      expect(m.agua, lessThan(150 - aguaBaja * .5));
+      expect(m.reparados, 0, reason: 'el punto es del rival');
+    });
+
+    test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel3, jugarAgua));
+  });
+
+  test('en línea los jefes tienen el doble de vida', () {
+    for (final n in niveles) {
+      final m = Mundo(nivel: n);
+      if (m.jefe == null) continue; // La carrera no tiene jefe.
+      final antes = m.jefe!.vida;
+      m.enLinea = true;
+      expect((m.jefe!.vida, m.vidaMaxJefe), (antes * 2, n.vidaJefe * 2), reason: n.nombre);
+    }
+  });
+
   testWidgets('salas: busca rival, cuenta 3, juegan y al final suma la XP del duelo', (t) async {
     SharedPreferences.setMockInitialValues({'nombre': 'Ana', 'sexo': 'f', 'puesto': ['policia']});
     t.view
@@ -169,7 +391,15 @@ void main() {
     await t.tap(find.text('Duelo en línea'));
     await espera(3);
     expect(find.byType(PantallaSalas), findsOneWidget);
-    expect(find.text('Misión 2 · pronto'), findsOneWidget);
+    // Primero, en grande: PVP o Campaña.
+    expect(find.text('¿Cómo quieres jugar?'), findsOneWidget);
+    expect(find.text('Buscar rival'), findsNothing);
+    await t.tap(find.text('PVP'));
+    await t.tap(find.text('Continuar'));
+    await espera(2);
+    expect(find.text('¿Cómo quieres jugar?'), findsNothing);
+    expect(find.text('Modo PVP'), findsOneWidget);
+    expect(find.text('Misión 4 · pronto'), findsOneWidget);
     await t.tap(find.text('Buscar rival'));
     await espera(2);
     expect(find.text('¡Rival: Beto!'), findsOneWidget);
@@ -211,13 +441,13 @@ void main() {
     b.terminar(gano: true);
     await espera(1);
     expect(find.text('¡Ganaste el duelo!'), findsOneWidget);
-    expect(j.progreso.xp, xpAntes + xpDueloCorneta);
+    expect(j.progreso.xp, xpAntes + xpDueloObjetivo);
     await t.ensureVisible(find.text('Menú principal'));
     await t.pump();
     await t.tap(find.text('Menú principal'));
     await espera(3);
     expect(j.duelo, isNull);
-    expect(j.progreso.xp, xpAntes + xpDueloCorneta, reason: 'se suma una sola vez');
+    expect(j.progreso.xp, xpAntes + xpDueloObjetivo, reason: 'se suma una sola vez');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 30));
   });
@@ -253,4 +483,55 @@ void main() {
       File('${dir.path}/duelo_rival.png').writeAsBytesSync((await im.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
     });
   });
+}
+
+/// Dos jugadores automáticos juegan [nivel] completo, unidos por la red en memoria.
+Future<void> simularDuelo(Nivel nivel, void Function(Mundo, double) jugar) async {
+    final s = ServidorLocal();
+    final ma = Mundo(nivel: nivel)..enLinea = true, mb = Mundo(nivel: nivel)..enLinea = true;
+    final da = Duelo(partida: RedLocal(s, 'a').partida('x', 'b'), yo: ana, rival: beto);
+    final db = Duelo(partida: RedLocal(s, 'b').partida('x', 'a'), yo: beto, rival: ana);
+    final (anf, inv, dAnf, dInv) = da.anfitrion ? (ma, mb, da, db) : (mb, ma, db, da);
+    for (final m in [ma, mb]) {
+      m.vidas = 99;
+    }
+    dAnf.cuadro(anf, 0);
+    dInv.cuadro(inv, 0);
+    final vistos = <String>{}, raros = <String>{};
+    var t = 0.0, alRival = 0;
+    const paso = 1 / 60;
+    while (t < 600 && !(ma.gano && mb.gano)) {
+      for (final (m, d) in [(ma, da), (mb, db)]) {
+        if (m.gano) continue;
+        jugar(m, t);
+        m.actualizar(paso);
+        m.sonidos.clear();
+        d.cuadro(m, paso);
+      }
+      for (final i in anf.iguanas) {
+        if (!i.viva) continue;
+        (estadosEnemigo.contains(i.estado) ? vistos : raros).add('${i.tipo.name}:${i.estado}');
+        if (i.alRival) alRival++;
+      }
+      t += paso;
+      // Que la red en memoria entregue lo de este cuadro.
+      await Future<void>.delayed(Duration.zero);
+    }
+    // Lo último (quién remató al jefe) termina de llegar por la red.
+    for (var k = 0; k < 5; k++) {
+      da.cuadro(ma, 0);
+      db.cuadro(mb, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    // ignore: avoid_print
+    print('t=${t.round()} anfitrión x=${anf.x.round()} postes=${anf.listos} · invitado x=${inv.x.round()} postes=${inv.listos} · '
+        'XP ${dAnf.misPuntos}/${dInv.misPuntos} · vistos=$vistos');
+    expect(raros, isEmpty, reason: 'estados que no viajan en la foto');
+    expect(ma.gano && mb.gano, isTrue, reason: 'vencido el jefe, termina para los dos');
+    expect(anf.listos, anf.postes.length);
+    expect(inv.listos, inv.postes.length, reason: 'los postes que repara el rival quedan reparados');
+    expect(alRival, greaterThan(0), reason: 'los enemigos también van por el invitado');
+    expect(dAnf.mios.intersection(dAnf.suyos), isEmpty, reason: 'nada se lo quedan los dos');
+    expect(dAnf.mios.contains('jefe') != dAnf.suyos.contains('jefe'), isTrue, reason: 'el jefe se lo lleva uno solo');
+    expect(dAnf.misPuntos + dInv.misPuntos, greaterThan(xpDueloJefe));
 }

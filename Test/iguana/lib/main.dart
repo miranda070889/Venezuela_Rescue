@@ -16,6 +16,7 @@ import 'mundo.dart';
 import 'nube.dart';
 import 'pantalla_menu.dart';
 import 'pantalla_perfil.dart';
+import 'pantalla_campana.dart';
 import 'pantalla_salas.dart';
 import 'pantalla_tienda.dart';
 import 'pintor.dart';
@@ -52,6 +53,22 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   Red red = RedFirebase();
   Duelo? duelo;
   bool _xpDueloCobrada = false;
+
+  /// La campaña en línea en la que está este jugador (su código), y la del duelo en curso con
+  /// si ya se anotaron sus puntos allá.
+  String? campana;
+
+  /// Las misiones de campaña que ya empezó este jugador (su sala): no se vuelven a empezar
+  /// mientras sus puntos llegan a la campaña.
+  final campanaJugadas = <String>{};
+
+  /// Al terminar una misión de la campaña escogió seguir: en las salas dice "listo" solo.
+  bool continuarCampana = false;
+  String? _campanaDuelo;
+
+  /// El código de la campaña del duelo en curso (null: es PVP).
+  String? get campanaDuelo => _campanaDuelo;
+  bool _campanaAnotada = false;
 
   /// La partida que se está grabando, por si resulta ser el nuevo récord.
   Grabacion grabacion = Grabacion();
@@ -91,14 +108,19 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   }
 
   /// Contra otro jugador en línea: la misma misión para los dos, sin récord ni fantasma.
-  void empezarDuelo(Nivel n, {required String sala, required Jugador yo, required Jugador rival}) {
+  /// [campana]: el código, si el duelo es una misión de una campaña.
+  void empezarDuelo(Nivel n, {required String sala, required Jugador yo, required Jugador rival, String? campana}) {
     _dejarDuelo();
+    _campanaDuelo = campana;
+    _campanaAnotada = false;
     nivel = n;
     _crearMundo();
     mundo.enLinea = true;
     final d = duelo = Duelo(partida: red.partida(sala, rival.uid), yo: yo, rival: rival);
     _xpDueloCobrada = false;
     d.addListener(_avisosDuelo);
+    // Desde el primer cuadro: el invitado ya no mueve a los enemigos por su cuenta.
+    d.cuadro(mundo, 0);
     grabacion = Grabacion();
     pintor
       ..ponerFantasma(null)
@@ -133,12 +155,23 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     if (d == null || _xpDueloCobrada) return;
     _xpDueloCobrada = true;
     progreso.sumarXp(d.misPuntos);
+    _anotarCampana();
+  }
+
+  /// En la campaña: los puntos de esta misión, una sola vez (al terminar o al salir).
+  void _anotarCampana() {
+    final d = duelo, c = _campanaDuelo;
+    if (d == null || c == null || _campanaAnotada) return;
+    _campanaAnotada = true;
+    unawaited(red.anotarCampana(c, d.yo.uid, nivel.numero, d.misPuntos).catchError((Object e) => debugPrint('Campaña: $e')));
   }
 
   void _dejarDuelo() {
     final d = duelo;
     if (d == null) return;
     if (_fin) _cobrarDuelo();
+    _anotarCampana();
+    _campanaDuelo = null;
     d.removeListener(_avisosDuelo);
     unawaited(d.cerrar());
     duelo = null;
@@ -236,6 +269,9 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   }
 
   bool get _enMenus => ['menu', 'mundos', 'tienda', 'perfil', 'salas'].any(overlays.isActive);
+
+  /// El duelo en curso es una misión de la campaña.
+  bool get enCampana => _campanaDuelo != null;
 
   void irAlMenu() {
     _dejarDuelo();
@@ -502,14 +538,14 @@ String get ayudaLago => _esMovil
           'Pasa por encima de cada mancha de petróleo: la moto la absorbe. Usa las rampas para saltar las murallas.\n'
           'Debajo de casas, plataformas y del arco no saltes. En el Catatumbo apártate del aro brillante: ahí cae el rayo.';
 
-/// Cómo se juega el Mundo 9, manejando el camión de asfalto por Carúpano.
+/// Cómo se juega el Mundo 9, manejando el Malibú por Carúpano.
 String get ayudaCarrera => _esMovil
-    ? 'Palanca: ← → mueve el camión, ↑ turbo, ↓ frenar.   Botón: frenar.\n'
-          'Frena entre los conos de cada zona de asfaltado y quédate quieto 3 segundos: la calle queda nueva.\n'
+    ? 'Palanca: ← → mueve el carro, ↑ turbo, ↓ frenar.   Botón: frenar.\n'
+          'Frena al lado del camión de asfalto, entre los conos de cada zona, y quédate quieto 3 segundos: la calle queda nueva.\n'
           'Poder: dispara al animal marcado con la mira roja (zamuros y monos).   Escudo: un toque te cubre 3 segundos.\n'
           'Esquiva huecos, autobuses, los carros que vienen de frente y, al final, las 15 rocas del derrumbe.'
-    : 'Mover el camión: ← →     Turbo: ↑     Frenar: ↓ o espacio     Poder: X     Escudo: C\n'
-          'Frena entre los conos de cada zona de asfaltado y quédate quieto 3 segundos: la calle queda nueva.\n'
+    : 'Mover el carro: ← →     Turbo: ↑     Frenar: ↓ o espacio     Poder: X     Escudo: C\n'
+          'Frena al lado del camión de asfalto, entre los conos de cada zona, y quédate quieto 3 segundos: la calle queda nueva.\n'
           'El poder va al animal de la mira roja. Esquiva huecos, autobuses, carros de frente y las 15 rocas del derrumbe.';
 
 String get ayudaMar => _esMovil
@@ -582,7 +618,7 @@ class _FinDuelo extends StatelessWidget {
     return ListenableBuilder(
       listenable: d,
       builder: (_, _) {
-        final yo = d.misPuntos, el = d.puntosRival, nombre = d.rival.nombre;
+        final yo = d.misPuntos, el = d.puntosRival, nombre = d.rival.nombre, siguiente = siguienteMision(j.nivel.numero);
         final estado = switch (d.estadoRival) {
           EstadoRival.jugando => '$nombre sigue jugando…',
           EstadoRival.gano => '$nombre terminó la misión',
@@ -601,12 +637,19 @@ class _FinDuelo extends StatelessWidget {
               : yo < el
               ? 'Ganó $nombre'
               : '¡Empate!',
-          texto:
-              'Tú: $yo XP   ·   $nombre: $el XP\n$estado\n'
-              'Corneta $xpDueloCorneta · enemigo $xpDueloEnemigo · mango $xpDueloMango · dorado $xpDueloDorado · jefe $xpDueloJefe\n'
+          texto: j.enCampana
+              ? 'Esta misión:   Tú $yo XP   ·   $nombre $el XP\n$estado'
+              : 'Tú: $yo XP   ·   $nombre: $el XP\n$estado\n'
+              '${j.nivel.objetivos.split(' ').first} $xpDueloObjetivo · enemigo $xpDueloEnemigo · mango $xpDueloMango · dorado $xpDueloDorado · jefe $xpDueloJefe\n'
               'Mangos: ${j.mundo.cuentaMangos}   ·   Ganaste ${j.mundo.bombillos} ${j.mundo.bombillos == 1 ? 'crédito' : 'créditos'} 🪙',
-          boton: 'Buscar otro rival',
+          medio: j.enCampana ? ResumenFinCampana(j, d) : null,
+          boton: !j.enCampana
+              ? 'Buscar otro rival'
+              : siguiente == 0
+              ? 'Ver la campaña'
+              : 'Continuar a la Misión $siguiente',
           accion: () {
+            j.continuarCampana = j.enCampana && siguiente != 0;
             j.irAlMenu();
             j.abrir('salas');
           },
@@ -679,9 +722,11 @@ class _RecordMision extends StatelessWidget {
 }
 
 class _Cartel extends StatelessWidget {
-  const _Cartel({required this.titulo, required this.boton, required this.accion, this.texto, this.extra, this.arriba});
+  const _Cartel({required this.titulo, required this.boton, required this.accion, this.texto, this.extra, this.arriba, this.medio});
   final String titulo, boton;
-  final Widget? arriba;
+
+  /// [medio]: debajo del texto, antes de los botones.
+  final Widget? arriba, medio;
   final String? texto;
   final VoidCallback accion;
   final Widget? extra;
@@ -717,6 +762,7 @@ class _Cartel extends StatelessWidget {
                   style: const TextStyle(fontSize: 18, height: 1.4, shadows: [Shadow(blurRadius: 8)]),
                 ),
               ),
+            ?medio,
             const SizedBox(height: 10),
             Wrap(
               alignment: WrapAlignment.center,

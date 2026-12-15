@@ -756,7 +756,7 @@ extension PintorLago on Pintor {
 
   /// Barrilón: medio cuerpo fuera del agua; la otra mitad la tapa el crudo.
   void _barrilon(Mundo m, Iguana i) {
-    final furia = i.vida < m.nivel.vidaFuria;
+    final furia = i.vida < m.vidaFuriaJefe;
     // Sombra enorme bajo el agua.
     _c.drawOval(Rect.fromCenter(center: Offset(i.x, 34), width: 560, height: 50), Paint()..color = Color.fromRGBO(4, 12, 8, .53 * (1 - _lagoLimpio(m))));
     if (i.viva && i.estado == 'acecha') {

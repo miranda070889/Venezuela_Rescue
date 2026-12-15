@@ -24,6 +24,19 @@ const maxMuestras = 12000;
 /// [camion]: el mundo 9; ahí x es lo que avanzó por la carretera e y, dónde va de lado a lado.
 enum Modo { pie, bici, nado, avion, moto, camion }
 
+/// Cómo se mueve el jugador ahora (para dibujar al fantasma o al rival del duelo).
+Modo modoDe(Mundo m) => m.carrera != null
+    ? Modo.camion
+    : m.vuelo
+    ? Modo.avion
+    : m.lago
+    ? Modo.moto
+    : m.buceo || m.nada && m.muerto < 0
+    ? Modo.nado
+    : m.sismo
+    ? Modo.bici
+    : Modo.pie;
+
 /// Gana quien tenga más estrellas y, con las mismas, el menor tiempo.
 bool superaRecord(int estrellas, double tiempo, Fantasma? record) =>
     record == null || estrellas > record.estrellas || (estrellas == record.estrellas && tiempo < record.tiempo);
@@ -36,18 +49,7 @@ class Grabacion {
 
   void tomar(Mundo m) {
     while (muestras < maxMuestras && m.tiempo >= muestras * pasoMuestra) {
-      final modo = m.carrera != null
-          ? Modo.camion
-          : m.vuelo
-          ? Modo.avion
-          : m.lago
-          ? Modo.moto
-          : m.buceo || m.nada && m.muerto < 0
-          ? Modo.nado
-          : m.sismo
-          ? Modo.bici
-          : Modo.pie;
-      agregar(m.x, m.y, izq: m.dir < 0, suelo: m.suelo, agachado: m.agachado, oculto: m.muerto >= 0 || m.entrando >= 0, modo: modo);
+      agregar(m.x, m.y, izq: m.dir < 0, suelo: m.suelo, agachado: m.agachado, oculto: m.muerto >= 0 || m.entrando >= 0, modo: modoDe(m));
     }
   }
 

@@ -343,7 +343,7 @@ extension MarMundo on Mundo {
   ///   cardumen -> llama a las sardinas, que embisten desde los lados
   ///   hechizo  -> con furia, canta y arrastra al buzo hacia ella: alejarse nadando o cubrirse
   void _sirena(Iguana i, double dt, double dx, bool activo) {
-    final furia = i.vida < nivel.vidaFuria;
+    final furia = i.vida < vidaFuriaJefe;
     final medio = (this.inicioJefe + this.finArena) / 2;
     i.boca = 0;
     switch (i.estado) {
