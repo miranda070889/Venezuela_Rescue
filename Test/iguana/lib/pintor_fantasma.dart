@@ -57,29 +57,8 @@ extension PintorFantasma on Pintor {
     final Rect b;
     final Image im;
     var centro = 0.0, altoNombre = 168.0;
-    void heroe(
-      Canvas c, {
-      double correr = 0,
-      bool suelo = true,
-      double vy = 0,
-      double agache = 0,
-      double fase = 0,
-      double apunta = 0,
-      double? pedal,
-      void Function()? montura,
-    }) => dibujarHeroe(
-      Pincel(c, 1),
-      fase: fase,
-      correr: correr,
-      suelo: suelo,
-      vy: vy,
-      apunta: apunta,
-      t: 0,
-      agache: agache,
-      atuendo: ropa,
-      pedal: pedal,
-      montura: montura,
-    );
+    void heroe(Canvas c, {double correr = 0, bool suelo = true, double vy = 0, double agache = 0, double fase = 0, double apunta = 0, double? pedal, void Function()? montura}) =>
+        dibujarHeroe(Pincel(c, 1), fase: fase, correr: correr, suelo: suelo, vy: vy, apunta: apunta, t: 0, agache: agache, atuendo: ropa, pedal: pedal, montura: montura);
     switch (p.modo) {
       case Modo.pie:
         final pose = !p.suelo
@@ -108,12 +87,7 @@ extension PintorFantasma on Pintor {
         altoNombre = 205;
         im = hacer('bici$q', b, (c) {
           c.translate(0, -altoSillin);
-          heroe(
-            c,
-            pedal: pedal,
-            fase: pedal,
-            montura: () => dibujarBici(Pincel(c, 1), rueda: pedal, pedal: pedal, carga: 0),
-          );
+          heroe(c, pedal: pedal, fase: pedal, montura: () => dibujarBici(Pincel(c, 1), rueda: pedal, pedal: pedal, carga: 0));
         });
       case Modo.nado:
         q = (_t * 8).floor() % 8;
@@ -128,21 +102,17 @@ extension PintorFantasma on Pintor {
       case Modo.avion:
         b = const Rect.fromLTRB(-160, -180, 160, 60);
         altoNombre = 140;
-        im = hacer(
-          'avion',
-          b,
-          (c) => dibujarAvion(
-            Pincel(c, 1),
-            t: 0,
-            piloto: () {
-              c.save();
-              c.translate(-15.7, -8.6);
-              c.scale(.62);
-              heroe(c, apunta: .3);
-              c.restore();
-            },
-          ),
-        );
+        im = hacer('avion', b, (c) => dibujarAvion(
+          Pincel(c, 1),
+          t: 0,
+          piloto: () {
+            c.save();
+            c.translate(-15.7, -8.6);
+            c.scale(.62);
+            heroe(c, apunta: .3);
+            c.restore();
+          },
+        ));
       case Modo.camion:
         return null; // Lo dibuja pintor_carrera.dart.
       case Modo.moto:
