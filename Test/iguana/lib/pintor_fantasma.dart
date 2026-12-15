@@ -19,12 +19,14 @@ extension PintorFantasma on Pintor {
     if (p == null || p.oculto || p.x < camX - 200 || p.x > camX + _w + 200) return;
     final f = _figura(p, _ropaFantasma!, _silueta);
     if (f == null) return;
+    // En el mundo 10 el piso baja con la montaña.
+    final dy = m.huida != null ? _d(p.x) : 0.0;
     _c.save();
-    _c.translate(p.x, p.y + 2 + f.centro);
+    _c.translate(p.x, p.y + dy + 2 + f.centro);
     if (p.izq) _c.scale(-1, 1);
     _pegar(f.im, f.b, Paint()..color = const Color(0xa6ffffff));
     _c.restore();
-    texto(_c, g.nombre, Offset(p.x, p.y - f.altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xdda8ecff));
+    texto(_c, g.nombre, Offset(p.x, p.y + dy - f.altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xdda8ecff));
   }
 
   /// El rival del duelo en línea, con sus colores de verdad, su escudo y su nombre.
@@ -55,8 +57,29 @@ extension PintorFantasma on Pintor {
     final Rect b;
     final Image im;
     var centro = 0.0, altoNombre = 168.0;
-    void heroe(Canvas c, {double correr = 0, bool suelo = true, double vy = 0, double agache = 0, double fase = 0, double apunta = 0, double? pedal, void Function()? montura}) =>
-        dibujarHeroe(Pincel(c, 1), fase: fase, correr: correr, suelo: suelo, vy: vy, apunta: apunta, t: 0, agache: agache, atuendo: ropa, pedal: pedal, montura: montura);
+    void heroe(
+      Canvas c, {
+      double correr = 0,
+      bool suelo = true,
+      double vy = 0,
+      double agache = 0,
+      double fase = 0,
+      double apunta = 0,
+      double? pedal,
+      void Function()? montura,
+    }) => dibujarHeroe(
+      Pincel(c, 1),
+      fase: fase,
+      correr: correr,
+      suelo: suelo,
+      vy: vy,
+      apunta: apunta,
+      t: 0,
+      agache: agache,
+      atuendo: ropa,
+      pedal: pedal,
+      montura: montura,
+    );
     switch (p.modo) {
       case Modo.pie:
         final pose = !p.suelo
@@ -85,7 +108,12 @@ extension PintorFantasma on Pintor {
         altoNombre = 205;
         im = hacer('bici$q', b, (c) {
           c.translate(0, -altoSillin);
-          heroe(c, pedal: pedal, fase: pedal, montura: () => dibujarBici(Pincel(c, 1), rueda: pedal, pedal: pedal, carga: 0));
+          heroe(
+            c,
+            pedal: pedal,
+            fase: pedal,
+            montura: () => dibujarBici(Pincel(c, 1), rueda: pedal, pedal: pedal, carga: 0),
+          );
         });
       case Modo.nado:
         q = (_t * 8).floor() % 8;
@@ -100,17 +128,21 @@ extension PintorFantasma on Pintor {
       case Modo.avion:
         b = const Rect.fromLTRB(-160, -180, 160, 60);
         altoNombre = 140;
-        im = hacer('avion', b, (c) => dibujarAvion(
-          Pincel(c, 1),
-          t: 0,
-          piloto: () {
-            c.save();
-            c.translate(-15.7, -8.6);
-            c.scale(.62);
-            heroe(c, apunta: .3);
-            c.restore();
-          },
-        ));
+        im = hacer(
+          'avion',
+          b,
+          (c) => dibujarAvion(
+            Pincel(c, 1),
+            t: 0,
+            piloto: () {
+              c.save();
+              c.translate(-15.7, -8.6);
+              c.scale(.62);
+              heroe(c, apunta: .3);
+              c.restore();
+            },
+          ),
+        );
       case Modo.camion:
         return null; // Lo dibuja pintor_carrera.dart.
       case Modo.moto:

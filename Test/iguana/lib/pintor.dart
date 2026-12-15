@@ -17,6 +17,7 @@ import 'arte_fauna.dart';
 import 'arte_lago.dart';
 import 'arte_malibu.dart';
 import 'arte_margarita.dart';
+import 'arte_merida.dart';
 import 'arte_mascotas.dart';
 import 'arte_maturin.dart' show ejeBalancin;
 import 'arte_peces.dart';
@@ -32,6 +33,8 @@ part 'pintor_carrera.dart';
 part 'pintor_costa.dart';
 part 'pintor_cueva.dart';
 part 'pintor_fantasma.dart';
+part 'pintor_huida.dart';
+part 'pintor_huida2.dart';
 part 'pintor_fantasia.dart';
 part 'pintor_lago.dart';
 part 'pintor_maracaibo.dart';
@@ -89,6 +92,7 @@ class Pintor {
     fantasma = f;
     _ropaFantasma = f == null ? null : vestir({for (final id in f.puesto) ?articulo(id)?.ranura: id}, nina: f.sexo == 'f');
   }
+
   /// El rival del duelo en línea: se dibuja con sus colores. Ver pintor_fantasma.dart.
   Duelo? duelo;
   Atuendo? _ropaRival;
@@ -121,6 +125,11 @@ class Pintor {
   final _topes = <(int, int, double, double, double)>[];
   double _ataque = 0, _camLado = 0, _camAlto = 0;
   double? _camSuave;
+
+  // Mundo 10 (pintor_huida.dart): la altura de la cámara sobre la montaña, y cuánto más arriba
+  // o abajo de lo normal queda el jugador en la pantalla (para apuntar con el dedo).
+  double? _camYHuida;
+  double _desvioY = 0;
   late Canvas _c;
   late Mundo _m;
   late double _w;
@@ -258,6 +267,7 @@ class Pintor {
     _cache.clear();
     _bytesCache = 0;
     if (nivel.lago) _precalentarLago();
+    if (nivel.montana != null) _precalentarHuida(nivel);
     if (nivel.ruta != null) {
       await _prepararCarrera(nivel.ruta!);
     } else {
@@ -266,6 +276,34 @@ class Pintor {
     }
     await Future.wait(usadas.map(_leer));
     listo = true;
+  }
+
+  /// El mundo 10 tiene muchas imágenes (montañas, casas, obstáculos…): se preparan todas al
+  /// cargar recorriéndolo, para que no se hagan en plena carrera (cada una es un tirón).
+  void _precalentarHuida(Nivel nivel) {
+    final (t, cam, suave, mundo, camY, desvio) = (_t, camX, _camSuave, _mm, _camYHuida, _desvioY);
+    listo = true; // Si no, pintar solo muestra «Cargando…».
+    try {
+      final rec = PictureRecorder(), lienzo = Canvas(rec);
+      final m = Mundo(nivel: nivel);
+      m.huida!.intro = duraIntro; // Ya corriendo: la cámara sigue al jugador.
+      for (var x = 0.0; x <= nivel.largo; x += 1000) {
+        // La vista mide más de 1600: no se salta nada.
+        m.x = x;
+        _camSuave = null;
+        _camYHuida = null;
+        pintar(lienzo, const Size(1600, altoVista), m, 0, hud: false);
+      }
+      rec.endRecording().dispose();
+    } finally {
+      _t = t;
+      camX = cam;
+      _camSuave = suave;
+      _camYHuida = camY;
+      _desvioY = desvio;
+      if (mundo != null) _m = mundo;
+      listo = false;
+    }
   }
 
   Mundo? get _mm {
@@ -291,10 +329,7 @@ class Pintor {
     for (var i = 0; i < 44; i++) {
       final x = i * 36.4, w = 24 + p.r.nextDouble() * 34, h = 70 + p.r.nextDouble() * 120;
       final b = Rect.fromLTWH(min(x, 1600 - w), -h, w, h);
-      p.c.drawRect(
-        b,
-        Paint()..shader = Gradient.linear(b.topCenter, b.bottomCenter, const [Color(0xff28335f), Color(0xff4a4f84)]),
-      );
+      p.c.drawRect(b, Paint()..shader = Gradient.linear(b.topCenter, b.bottomCenter, const [Color(0xff28335f), Color(0xff4a4f84)]));
       for (var y = -h + 8; y < -10; y += 11) {
         for (var q = 4.0; q < w - 6; q += 9) {
           if (p.r.nextDouble() < .45) {
@@ -375,12 +410,8 @@ class Pintor {
     return im;
   }
 
-  void _pegar(Image im, Rect dst, [Paint? q]) => _c.drawImageRect(
-    im,
-    Rect.fromLTWH(0, 0, im.width.toDouble(), im.height.toDouble()),
-    dst,
-    (q ?? Paint())..filterQuality = FilterQuality.medium,
-  );
+  void _pegar(Image im, Rect dst, [Paint? q]) =>
+      _c.drawImageRect(im, Rect.fromLTWH(0, 0, im.width.toDouble(), im.height.toDouble()), dst, (q ?? Paint())..filterQuality = FilterQuality.medium);
 
   void _mancha(Rect r, Color k, {BlendMode mezcla = BlendMode.plus}) {
     const b = Rect.fromLTWH(-64, -64, 128, 128);
@@ -406,7 +437,18 @@ class Pintor {
   /// Ángulo desde la linterna del jugador hasta un punto de la pantalla.
   double anguloHacia(Offset punto, Size tam, Mundo m) {
     final e = tam.height / altoVista;
-    return atan2(punto.dy / e - ySuelo - (m.y - (m.vuelo ? 24 : m.lago ? 80 : m.buceo || m.nada ? 30 : m.agachado ? 44 : 72)), punto.dx / e + camX - m.x);
+    final mano = m.huida?.colgado ?? false
+        ? 150
+        : m.vuelo
+        ? 24
+        : m.lago
+        ? 80
+        : m.buceo || m.nada
+        ? 30
+        : m.agachado
+        ? 44
+        : 72;
+    return atan2(punto.dy / e - ySuelo - _desvioY - (m.y - mano), punto.dx / e + camX - m.x);
   }
 
   void pintar(Canvas lienzo, Size tam, Mundo m, double dt, {bool hud = true}) {
@@ -429,7 +471,7 @@ class Pintor {
       _textos.clear();
     }
     _w = tam.width / esc;
-    if (m.carrera != null) {
+    if (m.carrera != null || m.huida != null) {
       if (_anotar != null) return;
       _c.save();
       _c.clipRect(Offset.zero & tam);
@@ -438,7 +480,7 @@ class Pintor {
         final f = min(m.temblor, .4) * 18;
         _c.translate(sin(_t * 71) * f, cos(_t * 63) * f);
       }
-      _pintarCarrera(m, dt);
+      m.huida != null ? _pintarHuida(m, dt) : _pintarCarrera(m, dt);
       _c.restore();
       if (hud) {
         _c.save();
@@ -452,9 +494,24 @@ class Pintor {
     _c.clipRect(Offset.zero & tam);
     _c.scale(esc);
     var meta = m.vuelo || m.lago ? m.x - _w * .30 + m.dir * 60 : m.x - _w * .38 + m.dir * 40;
-    final fin = m.cueva && !m.dentro ? m.nivel.finBosque : m.margarita && !m.buceo ? m.nivel.orilla! + 900 : m.paseo ? m.nivel.muelle! + 520 : m.finArena + 60;
+    final fin = m.cueva && !m.dentro
+        ? m.nivel.finBosque
+        : m.margarita && !m.buceo
+        ? m.nivel.orilla! + 900
+        : m.paseo
+        ? m.nivel.muelle! + 520
+        : m.finArena + 60;
     final desde = m.paseo ? m.nivel.desde : 0.0;
-    meta = meta.clamp(m.enJefe ? min(m.inicioJefe - 110, fin - _w) : m.dentro ? m.nivel.dentro - 300 : m.buceo ? m.nivel.fondoMar - 300 : desde, max(desde, fin - _w));
+    meta = meta.clamp(
+      m.enJefe
+          ? min(m.inicioJefe - 110, fin - _w)
+          : m.dentro
+          ? m.nivel.dentro - 300
+          : m.buceo
+          ? m.nivel.fondoMar - 300
+          : desde,
+      max(desde, fin - _w),
+    );
     _camSuave = _camSuave == null || (meta - _camSuave!).abs() > 1500 ? meta : _camSuave! + (meta - _camSuave!) * min(1, dt * 7);
     camX = _camSuave!;
     if (m.temblor > 0) {
@@ -516,23 +573,22 @@ class Pintor {
     if (m.cueva) return _dia(m);
     if (m.sismo) return _cieloCosta(m);
     if (!m.inundado) {
-    final az = Random(3);
-    for (var s = 0; s < (ligero ? 40 : 110); s++) {
-      final x = az.nextDouble() * 2400 % _w, y = az.nextDouble() * 330;
-      final br = .25 + .75 * (.5 + .5 * sin(_t * (1 + az.nextDouble() * 2) + s));
-      _c.drawCircle(Offset(x, y), .6 + az.nextDouble() * 1.2,
-          Paint()..color = Color.fromRGBO(255, 250, 230, br * .8 * (1 - y / 360)));
-    }
-    final lx = _w * .80 - camX * .012;
-    _brillo(lx, 120, 230, const Color(0x50d8e0ff));
-    _c.drawCircle(
-      Offset(lx, 120),
-      50,
-      Paint()..shader = Gradient.radial(Offset(lx - 14, 104), 74, const [Color(0xfffffdf0), Color(0xfff2e8cc), Color(0xffb8b4c0)], const [0, .55, 1]),
-    );
-    for (final (x, y, q) in const [(-16.0, -8.0, 10.0), (14.0, 12.0, 13.0), (20.0, -20.0, 6.0), (-8.0, 22.0, 7.0)]) {
-      _c.drawCircle(Offset(lx + x, 120 + y), q, Paint()..color = const Color(0x18504860));
-    }
+      final az = Random(3);
+      for (var s = 0; s < (ligero ? 40 : 110); s++) {
+        final x = az.nextDouble() * 2400 % _w, y = az.nextDouble() * 330;
+        final br = .25 + .75 * (.5 + .5 * sin(_t * (1 + az.nextDouble() * 2) + s));
+        _c.drawCircle(Offset(x, y), .6 + az.nextDouble() * 1.2, Paint()..color = Color.fromRGBO(255, 250, 230, br * .8 * (1 - y / 360)));
+      }
+      final lx = _w * .80 - camX * .012;
+      _brillo(lx, 120, 230, const Color(0x50d8e0ff));
+      _c.drawCircle(
+        Offset(lx, 120),
+        50,
+        Paint()..shader = Gradient.radial(Offset(lx - 14, 104), 74, const [Color(0xfffffdf0), Color(0xfff2e8cc), Color(0xffb8b4c0)], const [0, .55, 1]),
+      );
+      for (final (x, y, q) in const [(-16.0, -8.0, 10.0), (14.0, 12.0, 13.0), (20.0, -20.0, 6.0), (-8.0, 22.0, 7.0)]) {
+        _c.drawCircle(Offset(lx + x, 120 + y), q, Paint()..color = const Color(0x18504860));
+      }
     }
     for (var n = 0; n < 6; n++) {
       final x = (n * 420 - camX * .05 + _t * 6) % (_w + 700) - 350, y = 90.0 + (n * 97 % 210);
@@ -546,7 +602,11 @@ class Pintor {
       // Nubarrones y, de vez en cuando, un relámpago.
       for (var n = 0; n < 9; n++) {
         final x = (n * 310 - camX * .08 + _t * 14) % (_w + 700) - 350, y = 40.0 + n * 53 % 170;
-        _mancha(Rect.fromCenter(center: Offset(x, y), width: 520, height: 150), const Color(0xff283040).withValues(alpha: .6 * (1 - sol)), mezcla: BlendMode.srcOver);
+        _mancha(
+          Rect.fromCenter(center: Offset(x, y), width: 520, height: 150),
+          const Color(0xff283040).withValues(alpha: .6 * (1 - sol)),
+          mezcla: BlendMode.srcOver,
+        );
       }
       final ry = _t % 9;
       if (sol == 0 && (ry < .08 || (ry > .16 && ry < .26))) _c.drawRect(r, Paint()..color = const Color(0x55ffffff));
@@ -597,7 +657,11 @@ class Pintor {
     // Bruma que separa el fondo de la calle.
     _c.drawRect(
       Rect.fromLTWH(-20, 150, _w + 40, ySuelo - 140),
-      Paint()..shader = Gradient.linear(const Offset(0, 150), const Offset(0, ySuelo), [const Color(0x00203058), Color.lerp(const Color(0x66203058), const Color(0x22c8e8f8), m.sol)!]),
+      Paint()
+        ..shader = Gradient.linear(const Offset(0, 150), const Offset(0, ySuelo), [
+          const Color(0x00203058),
+          Color.lerp(const Color(0x66203058), const Color(0x22c8e8f8), m.sol)!,
+        ]),
     );
   }
 
@@ -614,7 +678,10 @@ class Pintor {
         Path()..addPolygon(const [Offset(-7, -58), Offset(7, -58), Offset(34, -330), Offset(-34, -330)], true),
         Paint()
           ..blendMode = BlendMode.plus
-          ..shader = Gradient.linear(const Offset(0, -50), const Offset(0, -330), [const Color(0xfffff0b0).withValues(alpha: .24 * f), const Color(0x00fff0b0)]),
+          ..shader = Gradient.linear(const Offset(0, -50), const Offset(0, -330), [
+            const Color(0xfffff0b0).withValues(alpha: .24 * f),
+            const Color(0x00fff0b0),
+          ]),
       );
     }
     _c.restore();
@@ -630,10 +697,14 @@ class Pintor {
           final u = (g / 15 + _t * .55 + h * .21) % 1, dd = d * (.75 + h * .12), hh = alto * (.8 + h * .08);
           final o = Offset(sx + x + dd * u, ySuelo - 92 - hh * 4 * u * (1 - u));
           final v = Offset(dd, -hh * 4 * (1 - 2 * u)) * .06;
-          _c.drawLine(o, o + v, Paint()
-            ..strokeWidth = 2.4
-            ..strokeCap = StrokeCap.round
-            ..color = k.withValues(alpha: k.a * (1 - u * .6)));
+          _c.drawLine(
+            o,
+            o + v,
+            Paint()
+              ..strokeWidth = 2.4
+              ..strokeCap = StrokeCap.round
+              ..color = k.withValues(alpha: k.a * (1 - u * .6)),
+          );
         }
       }
       _brillo(sx + x + d, ySuelo - 92, 34, k.withValues(alpha: .3));
@@ -659,9 +730,7 @@ class Pintor {
   void _grietas(Mundo m) {
     for (final g in m.grietas) {
       final az = Random(g.x.round());
-      List<Offset> borde(double x, double d) => [
-        for (var k = 0; k <= 7; k++) Offset(x + d * (k * 3 + (k == 0 ? 0 : az.nextDouble() * 12)), k * 24.0 - 1),
-      ];
+      List<Offset> borde(double x, double d) => [for (var k = 0; k <= 7; k++) Offset(x + d * (k * 3 + (k == 0 ? 0 : az.nextDouble() * 12)), k * 24.0 - 1)];
       if (!g.abierta) {
         final u = (g.t / Grieta.aviso).clamp(0.0, 1.0), f = .5 + .5 * sin(_t * 22);
         _mancha(Rect.fromCenter(center: Offset(g.x, 4), width: Grieta.ancho * 1.5, height: 60), Color.fromRGBO(255, 70, 30, .35 + .35 * f));
@@ -672,19 +741,25 @@ class Pintor {
             o += Offset(((k - 2) * 10 + (az.nextDouble() - .5) * 24) * u, 14 + 10 * u);
             rayo.lineTo(o.dx, o.dy);
           }
-          _c.drawPath(rayo, Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2 + 3 * u
-            ..color = const Color(0xee0a0608));
+          _c.drawPath(
+            rayo,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2 + 3 * u
+              ..color = const Color(0xee0a0608),
+          );
         }
         if (f > .4) texto(_c, '!', Offset(g.x, -70), 46, al: TextAlign.center, ancho: 100, color: const Color(0xffff5030));
       } else {
         final hoyo = Path()..addPolygon([...borde(g.a, 1), ...borde(g.b, -1).reversed], true);
         _c.drawPath(hoyo, Paint()..shader = Gradient.linear(Offset.zero, const Offset(0, 150), const [Color(0xff16090c), Color(0xff000000)]));
-        _c.drawPath(hoyo, Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4
-          ..color = const Color(0xffc8603c));
+        _c.drawPath(
+          hoyo,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4
+            ..color = const Color(0xffc8603c),
+        );
         _mancha(Rect.fromLTRB(g.a, 60, g.b, 200), const Color(0x66ff5020));
       }
     }
@@ -694,7 +769,11 @@ class Pintor {
     final t = _m.nivel.suelo(x);
     // Bajo el agua, el mar bajito de la orilla ya es fondo.
     // Fuera del agua, la arena sigue igual hasta meterse en el mar (el agua la pone el pintor).
-    return t == 'mar' ? (_m.buceo ? 'lecho' : 'orilla') : t == 'lago' ? 'orilla' : t;
+    return t == 'mar'
+        ? (_m.buceo ? 'lecho' : 'orilla')
+        : t == 'lago'
+        ? 'orilla'
+        : t;
   }
 
   void _capaJuego(Mundo m) {
@@ -736,7 +815,21 @@ class Pintor {
         continue;
       }
       final q = piezas[p.tipo]!;
-      if (ve(p.x, q.ancho)) _pieza(p.tipo, p.x - (q.ancho - p.w) / 2, p.y + (q.alto - (p.tipo == 'toldo' ? 10 : p.tipo == 'bus' ? 14 : p.tipo == 'banco' ? 20 : 0)), m.luzEn(p.x));
+      if (ve(p.x, q.ancho))
+        _pieza(
+          p.tipo,
+          p.x - (q.ancho - p.w) / 2,
+          p.y +
+              (q.alto -
+                  (p.tipo == 'toldo'
+                      ? 10
+                      : p.tipo == 'bus'
+                      ? 14
+                      : p.tipo == 'banco'
+                      ? 20
+                      : 0)),
+          m.luzEn(p.x),
+        );
       if (p.tipo == 'toldo' && p.y < -200) {
         for (final dx in [18.0, 192.0]) {
           Pincel(_c, m.luzEn(p.x)).caja(p.x + dx, p.y + 139, 8, -(p.y + 139), 0xa8a8ae);
@@ -776,8 +869,14 @@ class Pintor {
       final x = 30.0 + i * 197;
       if (m.cueva && x > m.nivel.boca! - 900) break; // Ni en el letrero, ni en la boca, ni adentro.
       if (m.cueva && i.isOdd) continue;
-      if (m.sismo && (x > m.nivel.suelos[1].$1 - 150 || i.isOdd || m.postes.any((p) => (p.x - x - 75).abs() < 220) || m.plataformas.any((p) => x > p.x - 160 && x < p.x + p.w + 20))) continue;
-      if (!ve(x, 150) || _m.plataformas.any((p) => p.tipo == 'bus' && x > p.x - 130 && x < p.x + p.w) || _m.huecos.any((h) => x + 130 > h.a && x + 20 < h.b)) continue;
+      if (m.sismo &&
+          (x > m.nivel.suelos[1].$1 - 150 ||
+              i.isOdd ||
+              m.postes.any((p) => (p.x - x - 75).abs() < 220) ||
+              m.plataformas.any((p) => x > p.x - 160 && x < p.x + p.w + 20)))
+        continue;
+      if (!ve(x, 150) || _m.plataformas.any((p) => p.tipo == 'bus' && x > p.x - 130 && x < p.x + p.w) || _m.huecos.any((h) => x + 130 > h.a && x + 20 < h.b))
+        continue;
       if (_tipoSuelo(x) == 'cesped' || i % 4 == 0) _pieza('mata', x, 2, m.luzEn(x));
     }
     for (final g in m.mangos) {
@@ -814,9 +913,13 @@ class Pintor {
       final a = (p.vida / p.total).clamp(0.0, 1.0), k = Color(p.color);
       _c.drawCircle(Offset(p.x, p.y), p.r * (.4 + a * .6), Paint()..color = k.withValues(alpha: k.a * a));
       if (!ligero) {
-        _c.drawCircle(Offset(p.x, p.y), p.r * 2.6, Paint()
-          ..blendMode = BlendMode.plus
-          ..color = k.withValues(alpha: .14 * a));
+        _c.drawCircle(
+          Offset(p.x, p.y),
+          p.r * 2.6,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..color = k.withValues(alpha: .14 * a),
+        );
       }
     }
     _mariposas(m, x0, x1);
@@ -838,26 +941,45 @@ class Pintor {
           cono,
           Paint()
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9)
-            ..shader = Gradient.linear(const Offset(0, -318), const Offset(0, 4), [const Color(0xffffd890).withValues(alpha: .42), const Color(0xffffb050).withValues(alpha: .06)]),
+            ..shader = Gradient.linear(const Offset(0, -318), const Offset(0, 4), [
+              const Color(0xffffd890).withValues(alpha: .42),
+              const Color(0xffffb050).withValues(alpha: .06),
+            ]),
         );
       });
-      _pegar(im, b.shift(Offset(lx, 0)), Paint()
-        ..blendMode = BlendMode.plus
-        ..color = Color.fromRGBO(255, 255, 255, l));
+      _pegar(
+        im,
+        b.shift(Offset(lx, 0)),
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..color = Color.fromRGBO(255, 255, 255, l),
+      );
       _brillo(lx, -318, 120, Color(0xffffdc98).withValues(alpha: .55 * l));
     }
     if (!p.listo) {
       _brillo(p.x, -100, 40 + sin(_t * 5) * 8, const Color(0x8050c8ff));
       if (p.progreso > 0) {
         final r = Rect.fromCircle(center: Offset(p.x, -100), radius: 34);
-        _c.drawArc(r, 0, 2 * pi, false, Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 7
-          ..color = const Color(0x66000000));
-        _c.drawArc(r, -pi / 2, 2 * pi * p.progreso, false, Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 7
-          ..color = const Color(0xffffd84a));
+        _c.drawArc(
+          r,
+          0,
+          2 * pi,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 7
+            ..color = const Color(0x66000000),
+        );
+        _c.drawArc(
+          r,
+          -pi / 2,
+          2 * pi * p.progreso,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 7
+            ..color = const Color(0xffffd84a),
+        );
       }
     }
   }
@@ -868,33 +990,51 @@ class Pintor {
       for (var x = x0; x < x1; x += 24) {
         c.lineTo(x, _m.alturaCable(x) - d * 1.2);
       }
-      _c.drawPath(c, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = d == 0 ? 4 : 2.4
-        ..color = const Color(0xff0d0f18));
-      _c.drawPath(c.shift(const Offset(0, -1.4)), Paint()
-        ..style = PaintingStyle.stroke
-        ..color = const Color(0x55a8b8e0));
+      _c.drawPath(
+        c,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = d == 0 ? 4 : 2.4
+          ..color = const Color(0xff0d0f18),
+      );
+      _c.drawPath(
+        c.shift(const Offset(0, -1.4)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = const Color(0x55a8b8e0),
+      );
     }
   }
 
   void _suelo(Mundo m, double x0, double x1) {
     // Debajo de las piezas, un fondo del mismo color: así no se notan las juntas.
-    final base = m.buceo ? const [Color(0xff9aa89a), Color(0xff5a665e)] : m.margarita ? const [Color(0xffe0c690), Color(0xffa88c5c)] : const [Color(0xff1a1620), Color(0xff050408)];
+    final base = m.buceo
+        ? const [Color(0xff9aa89a), Color(0xff5a665e)]
+        : m.margarita
+        ? const [Color(0xffe0c690), Color(0xffa88c5c)]
+        : const [Color(0xff1a1620), Color(0xff050408)];
     _c.drawRect(Rect.fromLTWH(x0, 2, x1 - x0, 178), Paint()..shader = Gradient.linear(const Offset(0, 0), const Offset(0, 130), base));
     for (final h in _m.huecos) {
       if (!h.agua || h.b < x0 || h.a > x1) continue;
       final l = m.luzEn((h.a + h.b) / 2);
       _c.drawRect(
         Rect.fromLTRB(h.a, 10, h.b, 170),
-        Paint()..shader = Gradient.linear(const Offset(0, 10), const Offset(0, 150), [Color.lerp(const Color(0xff2a6c8c), const Color(0xff4ab0b8), l)!, const Color(0xff061828)]),
+        Paint()
+          ..shader = Gradient.linear(const Offset(0, 10), const Offset(0, 150), [
+            Color.lerp(const Color(0xff2a6c8c), const Color(0xff4ab0b8), l)!,
+            const Color(0xff061828),
+          ]),
       );
       for (var k = 0; k < 9; k++) {
         final x = h.a + ((k * 61 + _t * 22) % (h.b - h.a - 34)), y = 18.0 + k * 12;
-        _c.drawLine(Offset(x, y), Offset(x + 30, y + sin(_t * 3 + k) * 1.5), Paint()
-          ..strokeWidth = 2
-          ..strokeCap = StrokeCap.round
-          ..color = Color.fromRGBO(190, 235, 255, .34 - k * .03));
+        _c.drawLine(
+          Offset(x, y),
+          Offset(x + 30, y + sin(_t * 3 + k) * 1.5),
+          Paint()
+            ..strokeWidth = 2
+            ..strokeCap = StrokeCap.round
+            ..color = Color.fromRGBO(190, 235, 255, .34 - k * .03),
+        );
       }
       final o = Path()..moveTo(h.a, 18);
       for (var x = h.a; x <= h.b; x += 8) {
@@ -925,8 +1065,10 @@ class Pintor {
           }
         }
         for (final (e, s) in [(a, 1.0), (b, -1.0)]) {
-          _c.drawRect(Rect.fromLTRB(min(e, e + 16 * s), 0, max(e, e + 16 * s), 180),
-              Paint()..shader = Gradient.linear(Offset(e, 0), Offset(e + 16 * s, 0), const [Color(0xaa000000), Color(0x00000000)]));
+          _c.drawRect(
+            Rect.fromLTRB(min(e, e + 16 * s), 0, max(e, e + 16 * s), 180),
+            Paint()..shader = Gradient.linear(Offset(e, 0), Offset(e + 16 * s, 0), const [Color(0xaa000000), Color(0x00000000)]),
+          );
         }
         _c.restore();
       }
@@ -970,27 +1112,39 @@ class Pintor {
     for (var x = (x0 / 16).floor() * 16.0; x <= x1 + 16; x += 16) {
       ola.lineTo(x, s + sin(x * .045 + _t * 2.6) * 2.5 + sin(x * .11 - _t * 1.7) * 1.5);
     }
-    _c.drawPath(ola, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..color = const Color(0xc0e8f8ff));
+    _c.drawPath(
+      ola,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..color = const Color(0xc0e8f8ff),
+    );
     // Anillos de la lluvia al caer.
     for (var k = (x0 / 90).floor(); k < x1 / 90; k++) {
       final u = (_t * 1.5 + k * .37) % 1, x = k * 90.0 + (k * 53 % 70), y = s + 8 + (k * 31 % 5) * 9.0;
-      _c.drawOval(Rect.fromCenter(center: Offset(x, y), width: 8 + 34 * u, height: 2 + 7 * u), Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..color = Color.fromRGBO(230, 245, 255, .5 * (1 - u)));
+      _c.drawOval(
+        Rect.fromCenter(center: Offset(x, y), width: 8 + 34 * u, height: 2 + 7 * u),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..color = Color.fromRGBO(230, 245, 255, .5 * (1 - u)),
+      );
     }
     // Remolino donde hay un desagüe abierto.
     for (final p in m.postes) {
       if (!p.listo || p.x < x0 - 200 || p.x > x1 + 200) continue;
       for (var k = 0; k < 3; k++) {
         final u = (_t * .9 + k / 3) % 1;
-        _c.drawArc(Rect.fromCenter(center: Offset(p.x + 120, s + 10), width: 120 * (1 - u) + 14, height: 22 * (1 - u) + 4), _t * 5 + k * 2, 4.2, false, Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
-          ..color = Color.fromRGBO(255, 255, 255, .2 + .5 * u));
+        _c.drawArc(
+          Rect.fromCenter(center: Offset(p.x + 120, s + 10), width: 120 * (1 - u) + 14, height: 22 * (1 - u) + 4),
+          _t * 5 + k * 2,
+          4.2,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4
+            ..color = Color.fromRGBO(255, 255, 255, .2 + .5 * u),
+        );
       }
     }
   }
@@ -1005,28 +1159,48 @@ class Pintor {
     _c.save();
     _c.translate(cx, cy);
     _c.rotate(p.listo ? .5 : p.progreso * 4 * pi);
-    _c.drawCircle(Offset.zero, 24, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
-      ..color = col);
+    _c.drawCircle(
+      Offset.zero,
+      24,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..color = col,
+    );
     for (var k = 0; k < 3; k++) {
       final d = Offset(cos(k * pi / 3), sin(k * pi / 3)) * 24;
-      _c.drawLine(-d, d, Paint()
-        ..strokeWidth = 5
-        ..color = col);
+      _c.drawLine(
+        -d,
+        d,
+        Paint()
+          ..strokeWidth = 5
+          ..color = col,
+      );
     }
     _c.drawCircle(Offset.zero, 6, Paint()..color = const Color(0xff40444c));
     _c.restore();
     if (!p.listo && p.progreso > 0) {
       final r = Rect.fromCircle(center: Offset(cx, cy), radius: 38);
-      _c.drawArc(r, 0, 2 * pi, false, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
-        ..color = const Color(0x66000000));
-      _c.drawArc(r, -pi / 2, 2 * pi * p.progreso, false, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
-        ..color = const Color(0xff58d8ff));
+      _c.drawArc(
+        r,
+        0,
+        2 * pi,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..color = const Color(0x66000000),
+      );
+      _c.drawArc(
+        r,
+        -pi / 2,
+        2 * pi * p.progreso,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..color = const Color(0xff58d8ff),
+      );
     }
   }
 
@@ -1034,10 +1208,13 @@ class Pintor {
     if (i.estado == 'avisa') {
       // Burbujea antes de saltar.
       final u = (_t * 3) % 1;
-      _c.drawOval(Rect.fromCenter(center: Offset(i.x, -m.agua), width: 30 + 50 * u, height: 6 + 10 * u), Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4
-        ..color = Color.fromRGBO(255, 255, 255, 1 - u));
+      _c.drawOval(
+        Rect.fromCenter(center: Offset(i.x, -m.agua), width: 30 + 50 * u, height: 6 + 10 * u),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4
+          ..color = Color.fromRGBO(255, 255, 255, 1 - u),
+      );
       if ((_t * 10).floor().isEven) texto(_c, '!', Offset(i.x, -m.agua - 34), 30, al: TextAlign.center, ancho: 60, color: const Color(0xffff5030));
     }
     final salta = i.estado == 'salta';
@@ -1055,13 +1232,20 @@ class Pintor {
     if (i.viva && i.estado == 'salto') {
       // Burbujas y aviso donde va a salir.
       final s = -m.agua;
-      _c.drawOval(Rect.fromCenter(center: Offset(i.x, s + 6), width: 280, height: 26), Paint()..color = Color.fromRGBO(230, 30, 20, .3 + .3 * sin(_t * 20).abs()));
+      _c.drawOval(
+        Rect.fromCenter(center: Offset(i.x, s + 6), width: 280, height: 26),
+        Paint()..color = Color.fromRGBO(230, 30, 20, .3 + .3 * sin(_t * 20).abs()),
+      );
       for (var k = 0; k < 6; k++) {
         final u = (_t * 2.2 + k * .17) % 1;
-        _c.drawCircle(Offset(i.x + (k - 2.5) * 40, s - 4 - 30 * u), 5 + 6 * u, Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = Color.fromRGBO(255, 255, 255, 1 - u));
+        _c.drawCircle(
+          Offset(i.x + (k - 2.5) * 40, s - 4 - 30 * u),
+          5 + 6 * u,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = Color.fromRGBO(255, 255, 255, 1 - u),
+        );
       }
       if ((_t * 8).floor().isEven) texto(_c, '!', Offset(i.x, s - 80), 46, al: TextAlign.center, ancho: 100, color: const Color(0xffff5030));
     }
@@ -1081,7 +1265,13 @@ class Pintor {
 
   void _sombra(double x, double w, [double f = 1]) {
     if (_m.inundado || _m.huecoEn(x) != null) return;
-    _mancha(Rect.fromCenter(center: Offset(x, 5), width: w * 1.5, height: 26), Color.fromRGBO(0, 0, 0, .8 * f), mezcla: BlendMode.srcOver);
+    final k = _m.huida;
+    if (k != null && (k.colgado || k.final_ >= 0 || k.brechaEn(x) != null || x < 150)) return;
+    _mancha(
+      Rect.fromCenter(center: Offset(x, 5), width: w * 1.5, height: 26),
+      Color.fromRGBO(0, 0, 0, .8 * f),
+      mezcla: BlendMode.srcOver,
+    );
   }
 
   void _iguana(Mundo m, Iguana i) {
@@ -1101,7 +1291,11 @@ class Pintor {
     if (i.tipo == Tipo.murcielago) return _murcielago(m, i);
     if (i.tipo == Tipo.serpiente) return _serpiente(m, i);
     if (i.tipo == Tipo.mono) return _mono(m, i);
-    final piel = jefe ? pielVolcan : i.tipo == Tipo.arbol || i.tipo == Tipo.planea ? pielNaranja : pielVerde;
+    final piel = jefe
+        ? pielVolcan
+        : i.tipo == Tipo.arbol || i.tipo == Tipo.planea
+        ? pielNaranja
+        : pielVerde;
     if (i.viva && i.y > -20) _sombra(i.x, jefe ? 420 : 170);
     _c.save();
     _c.translate(i.x, i.y + (i.tipo == Tipo.cable ? 2 : 0));
@@ -1122,13 +1316,26 @@ class Pintor {
     final mareada = !i.viva || i.estado == 'mareada', planea = i.estado == 'vuela' && !i.bajo;
     final luz = max(.6, m.luzEn(i.x));
     if (jefe) {
-      dibujarIguana(Pincel(_c, luz), piel, t: i.t * (corre ? 2.2 : .6), paso: paso, boca: i.boca, golpe: i.golpe, mareada: mareada, furia: i.vida < m.vidaFuriaJefe);
+      dibujarIguana(
+        Pincel(_c, luz),
+        piel,
+        t: i.t * (corre ? 2.2 : .6),
+        paso: paso,
+        boca: i.boca,
+        golpe: i.golpe,
+        mareada: mareada,
+        furia: i.vida < m.vidaFuriaJefe,
+      );
     } else {
       // 16 cuadros de animación por pose, preparados una sola vez.
       const ciclo = 2 * pi / 5.5, b = Rect.fromLTWH(-150, -115, 275, 125);
       final q = (i.t % ciclo / ciclo * 16).floor() % 16, boca = (i.boca * 2).round() / 2;
-      final im = _sprite('ig${piel.cuerpo}/$q/$boca/$paso/$mareada/$planea', b, 1.3,
-          (c) => dibujarIguana(Pincel(c, 1), piel, t: q / 16 * ciclo, paso: paso, boca: boca, mareada: mareada, planea: planea));
+      final im = _sprite(
+        'ig${piel.cuerpo}/$q/$boca/$paso/$mareada/$planea',
+        b,
+        1.3,
+        (c) => dibujarIguana(Pincel(c, 1), piel, t: q / 16 * ciclo, paso: paso, boca: boca, mareada: mareada, planea: planea),
+      );
       final tinte = Color.lerp(const Color(0xff5c6ea0), const Color(0xffffffff), luz)!;
       _pegar(im, b, Paint()..colorFilter = ColorFilter.mode(tinte, BlendMode.modulate));
       if (i.golpe > 0) _brillo(10, -36, 95, const Color(0xaafff6d0));
@@ -1163,7 +1370,12 @@ class Pintor {
     final mueve = corre > .08;
     final q = mueve ? (fase * 12).floor() % 12 : (_t * 6).floor() % 8;
     const b = Rect.fromLTRB(-90, -108, 66, 12);
-    final im = _sprite('pet/$id/$mueve/$q', b, 1.3, (c) => dibujarMascota(id, Pincel(c, 1), t: q / (mueve ? 12 : 8) * 2 * pi / 3, fase: q / 12, correr: mueve ? 1 : 0));
+    final im = _sprite(
+      'pet/$id/$mueve/$q',
+      b,
+      1.3,
+      (c) => dibujarMascota(id, Pincel(c, 1), t: q / (mueve ? 12 : 8) * 2 * pi / 3, fase: q / 12, correr: mueve ? 1 : 0),
+    );
     final k = .4 + .6 * max(.72, luz);
     _pegar(im, b, k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate)));
   }
@@ -1180,7 +1392,10 @@ class Pintor {
       _c.translate(m.nivel.boca! - bocaInicio.dx + o.dx, o.dy + 2);
       _c.scale(tam);
       final k = 1 - .8 * u * u;
-      _c.saveLayer(const Rect.fromLTWH(-120, -200, 240, 230), Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate));
+      _c.saveLayer(
+        const Rect.fromLTWH(-120, -200, 240, 230),
+        Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate),
+      );
     } else {
       _c.translate(m.x, m.y + 2);
       _c.scale(m.dir.toDouble(), 1);
@@ -1197,17 +1412,27 @@ class Pintor {
       _c.rotate(m.apunta);
       final fuerte = m.fogonazo > 0;
       const b = Rect.fromLTRB(-24, -118, 424, 118);
-      final im = _sprite('haz$fuerte', b, .5, (c) => c.drawPath(
-        Path()
-          ..moveTo(0, -8)
-          ..lineTo(370, -92)
-          ..quadraticBezierTo(410, 0, 370, 92)
-          ..lineTo(0, 8)
-          ..close(),
-        Paint()
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8)
-          ..shader = Gradient.radial(Offset.zero, 400, [const Color(0xfffff0b8).withValues(alpha: fuerte ? .6 : .36), const Color(0x22ffe8a0), const Color(0x00ffe8a0)], [0, .55, 1]),
-      ));
+      final im = _sprite(
+        'haz$fuerte',
+        b,
+        .5,
+        (c) => c.drawPath(
+          Path()
+            ..moveTo(0, -8)
+            ..lineTo(370, -92)
+            ..quadraticBezierTo(410, 0, 370, 92)
+            ..lineTo(0, 8)
+            ..close(),
+          Paint()
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8)
+            ..shader = Gradient.radial(
+              Offset.zero,
+              400,
+              [const Color(0xfffff0b8).withValues(alpha: fuerte ? .6 : .36), const Color(0x22ffe8a0), const Color(0x00ffe8a0)],
+              [0, .55, 1],
+            ),
+        ),
+      );
       _pegar(im, b, Paint()..blendMode = BlendMode.plus);
       _c.restore();
     }
@@ -1220,7 +1445,11 @@ class Pintor {
     dibujarHeroe(
       Pincel(_c, max(.72, m.luzEn(m.x))),
       fase: m.fase,
-      correr: entra || m.zambullida >= 0 ? 1 : m.sismo ? 0 : (m.vx.abs() / 330).clamp(0, 1),
+      correr: entra || m.zambullida >= 0
+          ? 1
+          : m.sismo
+          ? 0
+          : (m.vx.abs() / 330).clamp(0, 1),
       suelo: m.suelo || m.sismo,
       pedal: pedal,
       montura: pedal == null ? null : () => dibujarBici(Pincel(_c, 1), rueda: m.x / 23.5 * m.dir, pedal: pedal, carga: 1 - m.listos / m.postes.length),
@@ -1253,17 +1482,32 @@ class Pintor {
     _mancha(b.inflate(30), k.withValues(alpha: .3 * f));
     _c.drawOval(
       b,
-      Paint()..shader = Gradient.radial(b.center, b.width / 2, [k.withValues(alpha: .04), k.withValues(alpha: .10 * f), k.withValues(alpha: .5 * f)], const [0, .65, 1]),
+      Paint()
+        ..shader = Gradient.radial(
+          b.center,
+          b.width / 2,
+          [k.withValues(alpha: .04), k.withValues(alpha: .10 * f), k.withValues(alpha: .5 * f)],
+          const [0, .65, 1],
+        ),
     );
-    _c.drawOval(b, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = Color.lerp(k, const Color(0xffffffff), .8)!.withValues(alpha: .9 * f));
-    _c.drawArc(b.deflate(9), pi * 1.1, .7, false, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.round
-      ..color = const Color(0xffffffff).withValues(alpha: .7 * f));
+    _c.drawOval(
+      b,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..color = Color.lerp(k, const Color(0xffffffff), .8)!.withValues(alpha: .9 * f),
+    );
+    _c.drawArc(
+      b.deflate(9),
+      pi * 1.1,
+      .7,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0xffffffff).withValues(alpha: .7 * f),
+    );
   }
 
   void _proyectil(Mundo m, Proyectil p) {
@@ -1288,7 +1532,11 @@ class Pintor {
                   ..style = PaintingStyle.stroke
                   ..strokeWidth = borde ? 13 : 8
                   ..strokeCap = StrokeCap.round
-                  ..color = borde ? const Color(0x88602800) : d == 0 ? const Color(0xffffffff) : const Color(0xffffe060),
+                  ..color = borde
+                      ? const Color(0x88602800)
+                      : d == 0
+                      ? const Color(0xffffffff)
+                      : const Color(0xffffe060),
               );
             }
           }
@@ -1302,15 +1550,21 @@ class Pintor {
         final r = Random((_t * 30).floor());
         for (var i = 0; i < 6; i++) {
           final a = r.nextDouble() * 2 * pi;
-          _c.drawLine(Offset(p.x, p.y), Offset(p.x + cos(a) * 20, p.y + sin(a) * 20), Paint()
-            ..strokeWidth = 2
-            ..color = const Color(0xffc8f4ff));
+          _c.drawLine(
+            Offset(p.x, p.y),
+            Offset(p.x + cos(a) * 20, p.y + sin(a) * 20),
+            Paint()
+              ..strokeWidth = 2
+              ..color = const Color(0xffc8f4ff),
+          );
         }
         _c.drawCircle(Offset(p.x, p.y), 7, Paint()..color = const Color(0xffffffff));
       case TipoProy.onda:
         for (var i = 0; i < 4; i++) {
-          _mancha(Rect.fromCenter(center: Offset(p.x - p.vx.sign * i * 14, -10), width: 60 - i * 8, height: 46 - i * 8),
-              Color.fromRGBO(255, 190, 110, .5 - i * .1));
+          _mancha(
+            Rect.fromCenter(center: Offset(p.x - p.vx.sign * i * 14, -10), width: 60 - i * 8, height: 46 - i * 8),
+            Color.fromRGBO(255, 190, 110, .5 - i * .1),
+          );
         }
         _c.drawPath(
           Path()
@@ -1339,7 +1593,11 @@ class Pintor {
         }
       case TipoProy.ladrillo:
         // Sombra roja: avisa dónde va a caer.
-        if (!p.mia && !m.vuelo) _c.drawOval(Rect.fromCenter(center: Offset(p.x, 4), width: 66 - ((-p.y) / 700).clamp(0.0, 1.0) * 30, height: 13), Paint()..color = const Color(0x88d02010));
+        if (!p.mia && !m.vuelo)
+          _c.drawOval(
+            Rect.fromCenter(center: Offset(p.x, 4), width: 66 - ((-p.y) / 700).clamp(0.0, 1.0) * 30, height: 13),
+            Paint()..color = const Color(0x88d02010),
+          );
         _c.save();
         _c.translate(p.x, p.y);
         _c.rotate(p.t * 4);
@@ -1356,17 +1614,22 @@ class Pintor {
           ..quadraticBezierTo(p.x + d * 20, s - 10, p.x + d * 40, s + 4)
           ..close();
         _c.drawPath(ola, Paint()..shader = Gradient.linear(Offset(0, s - 92), Offset(0, s), const [Color(0xeec8f0ff), Color(0xcc3c8cb0)]));
-        _c.drawPath(ola, Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..color = const Color(0xffffffff));
+        _c.drawPath(
+          ola,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..color = const Color(0xffffffff),
+        );
       case TipoProy.piedra || TipoProy.rodante || TipoProy.roca || TipoProy.lanzada:
         if (p.mia) _brillo(p.x, p.y, 70, const Color(0xaa70d0ff));
         if (p.tipo == TipoProy.roca) {
           // Aviso claro: sombra que crece y se pone roja donde va a caer.
           final u = (p.t / 1.4).clamp(0.0, 1.0);
-          _c.drawOval(Rect.fromCenter(center: Offset(p.x, 5), width: 40 + 80 * u, height: 12 + 8 * u),
-              Paint()..color = Color.fromRGBO(230, 30, 20, .25 + .4 * u));
+          _c.drawOval(
+            Rect.fromCenter(center: Offset(p.x, 5), width: 40 + 80 * u, height: 12 + 8 * u),
+            Paint()..color = Color.fromRGBO(230, 30, 20, .25 + .4 * u),
+          );
           if ((_t * 8).floor().isEven) texto(_c, '!', Offset(p.x, -150), 44, al: TextAlign.center, ancho: 100, color: const Color(0xffff5030));
           if (p.espera > 0) return;
         }
@@ -1386,7 +1649,10 @@ class Pintor {
       case TipoProy.barril || TipoProy.rayo || TipoProy.aceite:
         _proyectilLago(m, p);
       case TipoProy.fruta:
-        _c.drawOval(Rect.fromCenter(center: Offset(p.x, 4), width: 60 - ((-p.y) / 700).clamp(0.0, 1.0) * 26, height: 12), Paint()..color = const Color(0x77d02010));
+        _c.drawOval(
+          Rect.fromCenter(center: Offset(p.x, 4), width: 60 - ((-p.y) / 700).clamp(0.0, 1.0) * 26, height: 12),
+          Paint()..color = const Color(0x77d02010),
+        );
         _c.save();
         _c.translate(p.x, p.y);
         _c.rotate(p.t * 9);
@@ -1469,7 +1735,16 @@ class Pintor {
       }
     }
     final r = Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40);
-    _c.drawRect(r, Paint()..shader = Gradient.radial(r.center, _w * .66, [const Color(0x00000010), const Color(0x00000010), Color.lerp(Color(m.cueva ? 0x22102008 : 0x5a000010), const Color(0x18000010), m.sol)!], const [0, .6, 1]));
+    _c.drawRect(
+      r,
+      Paint()
+        ..shader = Gradient.radial(
+          r.center,
+          _w * .66,
+          [const Color(0x00000010), const Color(0x00000010), Color.lerp(Color(m.cueva ? 0x22102008 : 0x5a000010), const Color(0x18000010), m.sol)!],
+          const [0, .6, 1],
+        ),
+    );
   }
 
   /// Textos ya armados, con su sombra difusa, como imagen: armar y difuminar párrafos en cada
@@ -1482,17 +1757,27 @@ class Pintor {
     var e = _textos.remove(clave);
     if (e == null) {
       final p = ParagraphBuilder(ParagraphStyle(textAlign: al))
-        ..pushStyle(TextStyle(
-          color: color.withValues(alpha: 1),
-          fontFamily: 'Segoe UI',
-          fontSize: tam,
-          fontWeight: FontWeight.w900,
-          shadows: const [Shadow(color: Color(0xdd000000), blurRadius: 6, offset: Offset(1.5, 2))],
-        ))
+        ..pushStyle(
+          TextStyle(
+            color: color.withValues(alpha: 1),
+            fontFamily: 'Segoe UI',
+            fontSize: tam,
+            fontWeight: FontWeight.w900,
+            shadows: const [Shadow(color: Color(0xdd000000), blurRadius: 6, offset: Offset(1.5, 2))],
+          ),
+        )
         ..addText(t);
       final g = p.build()..layout(ParagraphConstraints(width: ancho));
-      final corre = al == TextAlign.center ? ancho / 2 : al == TextAlign.right ? ancho : 0.0;
-      final izq = al == TextAlign.center ? (ancho - g.longestLine) / 2 : al == TextAlign.right ? ancho - g.longestLine : 0.0;
+      final corre = al == TextAlign.center
+          ? ancho / 2
+          : al == TextAlign.right
+          ? ancho
+          : 0.0;
+      final izq = al == TextAlign.center
+          ? (ancho - g.longestLine) / 2
+          : al == TextAlign.right
+          ? ancho - g.longestLine
+          : 0.0;
       // Solo la parte con letras, más el borde de la sombra.
       final caja = Rect.fromLTWH(izq - 10, -8, g.longestLine + 22, g.height + 18);
       final rec = PictureRecorder();
@@ -1520,8 +1805,10 @@ class Pintor {
   }
 
   void _hud(Mundo m) {
-    _c.drawRect(Rect.fromLTWH(0, 0, _w, 100),
-        Paint()..shader = Gradient.linear(Offset.zero, const Offset(0, 100), const [Color(0x99060818), Color(0x00060818)]));
+    _c.drawRect(
+      Rect.fromLTWH(0, 0, _w, 100),
+      Paint()..shader = Gradient.linear(Offset.zero, const Offset(0, 100), const [Color(0x99060818), Color(0x00060818)]),
+    );
     final mx = m.maxCorazones.round(), dx = (mx - 3) * 40.0;
     for (var i = 0; i < mx; i++) {
       final x = 44.0 + i * 40;
@@ -1538,10 +1825,13 @@ class Pintor {
         pinta(const [Color(0xffff9a8a), Color(0xffe02030), Color(0xff8a0818)]);
         _c.restore();
       }
-      _c.drawPath(h, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = const Color(0xaaffffff));
+      _c.drawPath(
+        h,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = const Color(0xaaffffff),
+      );
     }
     // Energía del escudo.
     final eb = const Rect.fromLTWH(30, 70, 124, 9);
@@ -1549,9 +1839,23 @@ class Pintor {
     final listo = !m.escudo && m.escudoEspera <= 0;
     _c.drawRRect(
       RRect.fromRectAndRadius(Rect.fromLTWH(eb.left, eb.top, eb.width * m.cargaEscudo, eb.height), const Radius.circular(5)),
-      Paint()..color = listo ? const Color(0xff58c8ff) : m.escudo ? const Color(0xffe8f8ff) : const Color(0xff7080a0),
+      Paint()
+        ..color = listo
+            ? const Color(0xff58c8ff)
+            : m.escudo
+            ? const Color(0xffe8f8ff)
+            : const Color(0xff7080a0),
     );
-    texto(_c, m.escudo ? '¡Cubierto!' : listo ? 'Escudo listo' : 'Escudo en ${m.escudoEspera.ceil()}', const Offset(164, 74), 15);
+    texto(
+      _c,
+      m.escudo
+          ? '¡Cubierto!'
+          : listo
+          ? 'Escudo listo'
+          : 'Escudo en ${m.escudoEspera.ceil()}',
+      const Offset(164, 74),
+      15,
+    );
     texto(_c, 'Vidas ${m.vidas}/$maxVidas', Offset(170 + dx, 38), 22);
     _mango(318 + dx, 38, false);
     // Con las vidas al tope, los mangos solo se acumulan.
@@ -1566,9 +1870,13 @@ class Pintor {
         if (on) _brillo(x, 34, 24, const Color(0x9958c8ff));
         _c.drawCircle(Offset(x, 34), 12, Paint()..color = on ? const Color(0xff58c8ff) : const Color(0x88303a58));
         for (final d in [-5.0, 0.0, 5.0]) {
-          _c.drawLine(Offset(x - 7, 34 + d), Offset(x + 7, 34 + d), Paint()
-            ..strokeWidth = 2
-            ..color = on ? const Color(0xff10405c) : const Color(0x88808aa8));
+          _c.drawLine(
+            Offset(x - 7, 34 + d),
+            Offset(x + 7, 34 + d),
+            Paint()
+              ..strokeWidth = 2
+              ..color = on ? const Color(0xff10405c) : const Color(0x88808aa8),
+          );
         }
         continue;
       }
@@ -1595,14 +1903,20 @@ class Pintor {
       if (m.sismo) {
         // Cajas de medicina: con su cruz rosada cuando ya se entregaron.
         if (on) _brillo(x, 34, 26, const Color(0x99ff70b0));
-        _c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, 34), width: 25, height: 25), const Radius.circular(5)), Paint()..color = on ? const Color(0xffffffff) : const Color(0x99303a58));
+        _c.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, 34), width: 25, height: 25), const Radius.circular(5)),
+          Paint()..color = on ? const Color(0xffffffff) : const Color(0x99303a58),
+        );
         cruzRosada(_c, x, 34, 16, on ? const Color(0xffff4f9c) : const Color(0x88c0c8e0));
         continue;
       }
       if (m.cueva) {
         // Cornetas: azul y tranquila cuando ya está apagada.
         if (on) _brillo(x, 34, 24, const Color(0x9970e0a0));
-        _c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, 35), width: 20, height: 30), const Radius.circular(4)), Paint()..color = on ? const Color(0xff58d088) : const Color(0xcc303a58));
+        _c.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, 35), width: 20, height: 30), const Radius.circular(4)),
+          Paint()..color = on ? const Color(0xff58d088) : const Color(0xcc303a58),
+        );
         for (final (dy, r) in const [(27.0, 4.0), (40.0, 6.5)]) {
           _c.drawCircle(Offset(x, dy), r, Paint()..color = on ? const Color(0xff10502c) : const Color(0xffff6a50));
         }
@@ -1618,7 +1932,14 @@ class Pintor {
       // Cuenta regresiva: lo que falta para que el agua lo tape todo.
       final poco = m.cuenta < 30;
       if (!poco || (_t * 4).floor().isEven) {
-        texto(_c, 'Se inunda en ${_reloj(m.cuenta)}', Offset(_w - 24, 76), poco ? 28 : 23, al: TextAlign.right, color: poco ? const Color(0xffff5a40) : const Color(0xffd8f0ff));
+        texto(
+          _c,
+          'Se inunda en ${_reloj(m.cuenta)}',
+          Offset(_w - 24, 76),
+          poco ? 28 : 23,
+          al: TextAlign.right,
+          color: poco ? const Color(0xffff5a40) : const Color(0xffd8f0ff),
+        );
       }
     }
     if (m.carrera != null) _hudCarrera(m);
@@ -1634,7 +1955,14 @@ class Pintor {
     }
     if (m.avisoT > 0) {
       final a = min(1.0, m.avisoT * 2);
-      texto(_c, m.aviso, Offset(_w / 2, 150), 34, al: TextAlign.center, color: const Color(0xffffe6a0).withValues(alpha: a));
+      texto(
+        _c,
+        m.aviso,
+        Offset(_w / 2, 150),
+        34,
+        al: TextAlign.center,
+        color: const Color(0xffffe6a0).withValues(alpha: a),
+      );
     }
   }
 

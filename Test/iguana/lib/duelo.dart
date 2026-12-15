@@ -71,6 +71,7 @@ const estadosEnemigo = [
   'corre', 'embiste', 'lanza', 'nada', 'burbujea', 'pisoteo', 'pisoton', 'jaula', 'roca',
   'escupe', 'rueda', // La Iguanota (mundo 2).
   'cardumen', 'ola', // El Bagre (mundo 3).
+  'posado', // Zamuros en las guayas (mundo 10).
 ];
 
 class Jugador {

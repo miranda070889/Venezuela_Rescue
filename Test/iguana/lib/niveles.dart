@@ -4,8 +4,10 @@ library;
 
 import 'dart:math';
 
+import 'montana.dart';
 import 'ruta.dart';
 
+export 'montana.dart';
 export 'ruta.dart';
 
 /// Medidas del mundo 2 (el apagón).
@@ -123,6 +125,7 @@ class Nivel {
     this.tigres = const [],
     this.leones = const [],
     this.ruta,
+    this.montana,
     this.avisoInicio,
     this.avisoObjetivo = '¡Objetivo completado! +1 crédito',
     this.avisoTodos = '¡Todos los objetivos completados! +5 créditos',
@@ -246,6 +249,10 @@ class Nivel {
   /// Mundo 9: se va en el Malibú por esta carretera (vista desde atrás del carro).
   /// Los objetivos ([postes]) son las zonas de asfaltado.
   final Ruta? ruta;
+
+  /// Mundo 10: se huye del cóndor montaña abajo, sin poder frenar (ver montana.dart).
+  /// Los objetivos ([postes]) son los aros.
+  final Montana? montana;
 
   /// Lo que se dice al empezar, con cada objetivo, con el último y al terminar.
   final String? avisoInicio;
@@ -775,7 +782,7 @@ const nivel5 = Nivel(
   ],
 );
 
-const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9];
+const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9, nivel10];
 
 /// Mundo 6: las playas de Margarita. Primero a pie por la playa, entre castillos con cañones;
 /// después se entra al mar y se bucea entre arrecifes para liberar a los peces atrapados.
@@ -1057,4 +1064,60 @@ const nivel9 = Nivel(
   objetivos: 'Calles asfaltadas',
   exito: '¡Calles asfaltadas!',
   reto: 'Asfalté las calles del país',
+);
+
+/// Mundo 10: en la cumbre del Pico Bolívar el jugador le toma una foto a un nido y el gran cóndor
+/// sale furioso. Hay que huir montaña abajo sin frenar: la bajada nevada, las guayas del
+/// teleférico, Mucuchíes, el páramo mágico, otra bajada y, al final, lanzarse a la Laguna Negra.
+const montanaMerida = Montana(
+  tramos: [
+    (3200, Tramo.cumbre),
+    (34000, Tramo.nevada),
+    (35600, Tramo.estacion),
+    (51600, Tramo.guayas),
+    (53200, Tramo.llegada),
+    (74000, Tramo.pueblo),
+    (103000, Tramo.paramo),
+    (125500, Tramo.bajada),
+    (135000, Tramo.laguna),
+  ],
+  aros: [
+    (8000, 0), (14500, 1), (21000, 2), (27500, 1), (32500, 0), //
+    (57500, 1), (63500, 0), (69500, 2),
+    (77500, 1), (83500, 2), (89500, 0), (95500, 1),
+    (107500, 1), (114000, 2), (120500, 0),
+  ],
+  orilla: 130000,
+  nido: 330,
+  monos: [59000, 66000, 72400, 80500, 86500, 92000, 98000, 105500, 110500, 117000, 122500],
+);
+
+const nivel10 = Nivel(
+  numero: 10,
+  nombre: 'El descenso',
+  jefe: 'EL GRAN CÓNDOR',
+  mision:
+      'Un excursionista ha estado molestando a los pichones del Gran Cóndor Real y lo ha hecho enojar. '
+      'Ahora está furioso y debes correr de prisa para escapar de sus ataques. '
+      'Esquiva todos los obstáculos y escapa de Condorito.',
+  largo: 135000,
+  inicioJefe: 1e9,
+  finArena: 135000,
+  tiempoMeta: 225,
+  musica: 'huida',
+  inicio: (600, 0),
+  montana: montanaMerida,
+  postes: [8000, 14500, 21000, 27500, 32500, 57500, 63500, 69500, 77500, 83500, 89500, 95500, 107500, 114000, 120500],
+  plataformas: [],
+  escalones: [],
+  arboles: [],
+  fondo: [],
+  cielo: [(0, 0x8aa4c0, 0xc8d4e0, 0xeef2f6), (1e9, 0x8aa4c0, 0xc8d4e0, 0xeef2f6)],
+  suelos: [(1e9, 'nieve')],
+  avisoInicio: '¡Mira, un nido de cóndor! Tómale una foto',
+  avisoObjetivo: '¡Aro! +1 crédito',
+  avisoTodos: '¡Pasaste por todos los aros! +5 créditos',
+  objetivos: 'Aros superados',
+  exito: '¡Escapaste del cóndor!',
+  reto: 'Escapé del gran cóndor de Mérida',
 );

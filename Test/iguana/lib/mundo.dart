@@ -12,6 +12,7 @@ part 'mundo_mar.dart';
 part 'mundo_lago.dart';
 part 'mundo_zoo.dart';
 part 'mundo_carrera.dart';
+part 'mundo_huida.dart';
 
 /// Reglas del juego, sin nada gráfico. Suelo en y = 0; hacia arriba es negativo.
 const vidaJefe = 60, vidaFuria = 28;
@@ -354,7 +355,10 @@ class Particula {
 class Mundo {
   /// [mejoras]: lo comprado con los bombillos. [mangosPrevios]: los acumulados antes de entrar
   /// (solo se muestran: no cuentan para ganar vidas).
-  Mundo({this.mejoras = const {}, this.nivel = nivel1, Poder? poder, this.mangosPrevios = 0, this.mascota}) : poder = poder ?? poderes.first {
+  Mundo({this.mejoras = const {}, this.nivel = nivel1, Poder? poder, this.mangosPrevios = 0, String? mascota})
+    : poder = poder ?? poderes.first,
+      // En la huida del cóndor se corre solo.
+      mascota = nivel.montana == null ? mascota : null {
     corazones = maxCorazones;
     x = puntoX = sueloX = nivel.inicio.$1;
     y = puntoY = nivel.inicio.$2;
@@ -542,6 +546,9 @@ class Mundo {
   // El camión de asfalto (mundo 9): la carretera y todo lo que pasa en ella.
   late final Carrera? carrera = nivel.ruta == null ? null : Carrera(nivel.ruta!, rnd);
 
+  // La huida del cóndor (mundo 10): la montaña, los obstáculos, las guayas y el cóndor.
+  late final Huida? huida = nivel.montana == null ? null : Huida(nivel.montana!, rnd);
+
   // La cueva (mundo 1).
   bool get cueva => nivel.cueva;
 
@@ -647,7 +654,7 @@ class Mundo {
   double muerto = -1, temblor = 0, fogonazo = 0;
   double _coyote = 0, _buffer = 0, _bloqT = 0;
   final _avisado = <String>{};
-  bool _saltoAntes = false, _cortar = false;
+  bool _saltoAntes = false, _cortar = false, _arribaAntes = false, _abajoAntes = false;
   double _saltoT = 9;
   double puntoX = 200, puntoY = 0, sueloX = 200;
   String aviso = '';
@@ -838,6 +845,7 @@ class Mundo {
 
   void _crear() {
     if (nivel.ruta != null) return _crearCarrera();
+    if (nivel.montana != null) return _crearHuida();
     // Mangos sueltos: unos a mano, otros altos, otros colgando de los árboles.
     // Con la ciudad inundada van todos altos, para que el agua no los tape.
     final alturas = inundado
@@ -1070,6 +1078,8 @@ class Mundo {
       _volar(dt);
     } else if (carrera != null) {
       _conducir(dt);
+    } else if (huida != null) {
+      _correr(dt);
     } else if (lago) {
       _moto(dt);
     } else if (zambullida >= 0) {
@@ -1398,35 +1408,12 @@ class Mundo {
     invul -= dt;
     recarga -= dt;
     apunta += (ang - apunta) * min(1, dt * 24);
-    if (e.luz && recarga <= 0) {
-      recarga = poder.espera * (mejoras.contains('rayo') ? .73 : 1);
-      _rafaga = poder.rafaga;
-      _rafagaT = 0;
-    }
-    if (_rafaga > 0 && (_rafagaT -= dt) <= 0) {
-      _rafaga--;
-      _rafagaT = .09;
-      _disparar(ang);
-    }
+    _disparos(ang, dt);
     for (final p in plataformas) {
       if (p.tipo == 'barra' && (p.x - x).abs() < 190 && _avisado.add('barra')) _avisar('¡Agáchate para pasar!');
     }
 
-    for (final (k, m) in mangos.indexed) {
-      if (m.tomado) continue;
-      final iman = mejoras.contains('iman') ? 55 : 0;
-      if ((m.x - x).abs() > 42 + iman || m.y > y + 10 + iman || m.y < y - alto - 22 - iman) continue;
-      m.tomado = true;
-      if (enLinea) reclamos.add('m$k');
-      sonar(m.dorado ? 'vida' : 'mango');
-      _chispas(m.x, m.y, 8, 0xffffc93c);
-      if (m.dorado) {
-        _avisar(_sumarVida() ? '¡Mango dorado! +1 vida' : '¡Ya tienes $maxVidas vidas!');
-      } else if (++cuentaMangos % mangosPorVida == 0 && _sumarVida()) {
-        sonar('vida');
-        _avisar('¡$mangosPorVida mangos! +1 vida');
-      }
-    }
+    _tomarMangos();
     for (var k = 0; k < postes.length; k++) {
       final p = postes[k];
       if (p.listo || (p.x - x).abs() > (sismo ? 100 : 70)) continue;
@@ -1461,13 +1448,46 @@ class Mundo {
     }
   }
 
+  /// Dispara con el botón de luz (en ráfagas, según el poder).
+  void _disparos(double ang, double dt) {
+    if (entrada.luz && recarga <= 0) {
+      recarga = poder.espera * (mejoras.contains('rayo') ? .73 : 1);
+      _rafaga = poder.rafaga;
+      _rafagaT = 0;
+    }
+    if (_rafaga > 0 && (_rafagaT -= dt) <= 0) {
+      _rafaga--;
+      _rafagaT = .09;
+      _disparar(ang);
+    }
+  }
+
+  /// Recoge los mangos que toca.
+  void _tomarMangos() {
+    for (final (k, m) in mangos.indexed) {
+      if (m.tomado) continue;
+      final iman = mejoras.contains('iman') ? 55 : 0;
+      if ((m.x - x).abs() > 42 + iman || m.y > y + 10 + iman || m.y < y - alto - 22 - iman) continue;
+      m.tomado = true;
+      if (enLinea) reclamos.add('m$k');
+      sonar(m.dorado ? 'vida' : 'mango');
+      _chispas(m.x, m.y, 8, 0xffffc93c);
+      if (m.dorado) {
+        _avisar(_sumarVida() ? '¡Mango dorado! +1 vida' : '¡Ya tienes $maxVidas vidas!');
+      } else if (++cuentaMangos % mangosPorVida == 0 && _sumarVida()) {
+        sonar('vida');
+        _avisar('¡$mangosPorVida mangos! +1 vida');
+      }
+    }
+  }
+
   /// Objetivo cumplido: poste reparado, corneta apagada, desagüe abierto, medicinas entregadas o incendio apagado.
   void _cumplir(Poste p) {
     p.listo = true;
     if (enLinea) reclamos.add('c${postes.indexOf(p)}');
     puntoX = p.x;
     puntoY = vuelo ? -260 : margarita ? yPoste(p) + 40 : lago ? 0 : yPoste(p);
-    sonar(carrera != null ? 'libre' : cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita || lago ? 'libre' : zoo ? 'jaula' : 'poste');
+    sonar(carrera != null || huida != null ? 'libre' : cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita || lago ? 'libre' : zoo ? 'jaula' : 'poste');
     if (inundado) {
       _drena += aguaBaja;
       sonar('desague');
@@ -1485,9 +1505,10 @@ class Mundo {
   void _disparar(double ang) {
     fogonazo = .1;
     sonar(const ['luz', 'fuego', 'chorro', 'tierra'][poder.elemento.index]);
-    final ux = dir * cos(ang), uy = sin(ang), v = poder.velocidad;
+    final hacia = huida?.atras ?? false ? -1 : dir;
+    final ux = hacia * cos(ang), uy = sin(ang), v = poder.velocidad;
     // En la avioneta sale del cañón del ala.
-    final mano = vuelo ? y - 24 : lago ? y - 80 : buceo || nada ? y - 30 : y - (agachado ? 44 : 72), largo = vuelo ? 40.0 : lago ? 60.0 : buceo || nada ? 66.0 : 46.0;
+    final mano = huida?.colgado ?? false ? y - 150 : vuelo ? y - 24 : lago ? y - 80 : buceo || nada ? y - 30 : y - (agachado ? 44 : 72), largo = vuelo ? 40.0 : lago ? 60.0 : buceo || nada ? 66.0 : 46.0;
     for (var k = 0; k < poder.lineas; k++) {
       final lado = (k - (poder.lineas - 1) / 2) * (vuelo ? 30 : 44);
       proyectiles.add(Proyectil(TipoProy.luz, x + ux * largo - uy * lado, mano + uy * largo + ux * lado, ux * v, uy * v, poder: poder));
@@ -1529,6 +1550,9 @@ class Mundo {
       _morir();
     } else if (carrera != null) {
       carrera!.golpe = .5;
+    } else if (huida != null) {
+      // Corriendo no se echa para atrás: tropieza y sigue.
+      huida!.tropiezo = duraTropiezo;
     } else {
       vy = -420;
       // El golpe no te tira a un hoyo: si hay uno detrás, solo te levanta.
@@ -1598,6 +1622,7 @@ class Mundo {
       rayoT = 3;
     }
     if (carrera != null) _revivirCamion();
+    if (huida != null) _revivirHuida();
     grietas.clear();
     derrumbes.clear();
     sismoT = min(sismoT, sismoCada - 6); // Un respiro antes del próximo.
@@ -1708,7 +1733,7 @@ class Mundo {
           final t = vuelo ? 1.0 : 1.15;
           const g = 1100.0;
           final destino = vuelo ? (y - altoAvion / 2) - (i.y - 40) : -40 - (i.y - 40);
-          final lejos = vuelo ? dx + vx * t * .5 : dx;
+          final lejos = vuelo ? dx + vx * t * .5 : huida != null ? dx + vx * t * .9 : dx;
           proyectiles.add(Proyectil(TipoProy.piedra, i.x, i.y - 40, lejos / t, destino / t - g * t / 2));
         }
       case Tipo.planea:
@@ -1754,7 +1779,11 @@ class Mundo {
       case Tipo.murcielago:
         _murcielago(i, dt, dx, activo);
       case Tipo.zamuro:
-        vuelo ? _zamuroVuelo(i, dt, dx, activo) : _zamuro(i, dt, dx, activo);
+        if (i.estado == 'posado') {
+          // Posado en la guaya del teleférico: no hace nada (el choque está en mundo_huida).
+        } else {
+          vuelo ? _zamuroVuelo(i, dt, dx, activo) : _zamuro(i, dt, dx, activo);
+        }
       case Tipo.raton:
         _raton(i, dt, dx, activo);
       case Tipo.felino:
@@ -1772,6 +1801,7 @@ class Mundo {
   void _morder(Iguana i, bool activo) {
     if (!activo) return;
     if (i.tipo == Tipo.murcielago && enRio) return;
+    if (i.estado == 'posado') return;
     // Los peces solo hacen daño cuando saltan fuera del agua, o bajo el agua cuando embisten.
     if (i.tipo == Tipo.sardina && i.estado != (buceo ? 'carga' : 'salta')) return;
     // La sirena aturdida tampoco.

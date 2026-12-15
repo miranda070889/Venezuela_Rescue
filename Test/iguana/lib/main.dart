@@ -344,7 +344,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     sonido
       ..musica(pista)
       ..fuerza(pista == 'bulla' ? mundo.bulla : 1);
-    if (!_fin && (mundo.perdio || (mundo.gano && mundo.ganoT > 4))) {
+    // En la huida se espera a que el cóndor se pierda entre las nubes.
+    if (!_fin && (mundo.perdio || (mundo.gano && mundo.ganoT > (mundo.huida != null ? 6 : 4)))) {
       _fin = true;
       sonido.callarEfectos();
       sonido.musica(null);

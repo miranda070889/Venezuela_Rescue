@@ -357,6 +357,52 @@ def jefe_mandril():
     guarda('jefe_mandril', o, .62)
 
 
+# ---------------------------------------------------------------- La huida del cóndor (mundo 10)
+def huida():
+    """Persecución andina montaña abajo: flauta de los Andes, cuatro rasgueado, bombo legüero que
+    galopa y bajo que no se detiene, en Mi menor a 152 bpm. Adrenalina pura, sin frenar."""
+    R = np.random.default_rng(101)
+    bpm, tono = 152, 64
+    s16 = 60 / bpm / 4
+    # i - VI - III - VII | i - iv - V - i  (dos veces)
+    prog = [(0, 1), (8, 0), (3, 0), (10, 0), (0, 1), (5, 1), (7, 0), (0, 1)] * 2
+    o = np.zeros(int(F * s16 * 16 * len(prog)))
+    def en(c, s): return (c * 16 + s) * s16
+    for c, (semi, menor) in enumerate(prog):
+        raiz = tono + semi
+        ac = [raiz, raiz + (3 if menor else 4), raiz + 7]
+        # Bombo legüero al galope: TA-ta-ta TA-ta-ta.
+        for s, f0, v in ((0, 62, 1), (3, 90, .5), (4, 90, .6), (6, 62, .8), (8, 62, 1), (11, 90, .5), (12, 90, .6), (14, 120, .7), (15, 120, .5)):
+            pon(o, en(c, s), tambor(f0), .6 * v)
+        for s in range(16): pon(o, en(c, s), maraca(R, 1 if s % 2 == 0 else .5), .07)
+        # Cuatro rasgueado: rasgueos rápidos con el acorde.
+        for s in (0, 2, 3, 6, 8, 10, 11, 14):
+            for k, m in enumerate(ac + [ac[0] + 12]):
+                pon(o, en(c, s) + k * .008, cuerda(m - 12 + 12, .22, R, .985), .1)
+        # Bajo que corre.
+        for s in range(0, 16, 2):
+            m = raiz - 24 + (7 if s in (6, 14) else 12 if s == 10 else 0)
+            pon(o, en(c, s), bajo(m, 2 * s16 + .03), .5)
+    # La flauta andina: frases en escala menor, con saltos y notas repetidas que apuran.
+    tema = [(0, 7, 2), (2, 7, 1), (3, 10, 1), (4, 12, 4), (8, 10, 2), (10, 7, 2), (12, 5, 2), (14, 3, 2),
+            (16, 2, 2), (18, 3, 2), (20, 5, 4), (24, 3, 2), (26, 2, 2), (28, 0, 4),
+            (32, 7, 2), (34, 7, 1), (35, 10, 1), (36, 12, 2), (38, 15, 2), (40, 14, 4), (44, 12, 2), (46, 10, 2),
+            (48, 12, 2), (50, 10, 2), (52, 7, 2), (54, 5, 2), (56, 7, 8),
+            (64, 15, 2), (66, 14, 2), (68, 12, 4), (72, 10, 2), (74, 12, 2), (76, 14, 4),
+            (80, 15, 2), (82, 17, 2), (84, 19, 4), (88, 17, 2), (90, 15, 2), (92, 14, 4),
+            (96, 12, 2), (98, 14, 2), (100, 15, 2), (102, 14, 2), (104, 12, 2), (106, 10, 2), (108, 7, 4),
+            (112, 10, 2), (114, 7, 2), (116, 5, 2), (118, 3, 2), (120, 2, 2), (122, 3, 2), (124, 0, 4)]
+    for rep in range(2):
+        for s, d_semi, d in tema:
+            m = tono + 12 + d_semi
+            pon(o, (rep * 128 + s) * s16, flauta(m, d * s16 * .92, R), .42)
+            if rep == 1: pon(o, (rep * 128 + s) * s16, flauta(m - 12, d * s16 * .92, R), .18)
+    # Viento del páramo de fondo.
+    viento = np.convolve(R.standard_normal(len(o)), np.ones(400) / 400, 'same')
+    o = o / np.abs(o).max() + 1.2 * viento / np.abs(viento).max() * .12
+    guarda('huida', o, .62)
+
+
 if __name__ == '__main__':
     aventura()
     alegre('bosque', 118, 55, 'marimba', 1, pajaros=.25)           # Mundo 1: la selva junto a la cueva.
@@ -370,3 +416,4 @@ if __name__ == '__main__':
     jefe_tiburon()
     alegre('zoo', 122, 55, 'marimba', 9, pajaros=.35)               # Mundo 8: el zoológico La Guaricha.
     jefe_mandril()
+    huida()                                                          # Mundo 10: la huida del cóndor.
