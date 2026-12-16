@@ -14,6 +14,9 @@ import 'package:iguana/pintor.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'nivel_test.dart' show jugarAgua, jugarSolo;
+import 'carrera_test.dart' show manejar;
+import 'huida_test.dart' show bot;
+import 'zoo_test.dart' show jugarZoo;
 
 const ana = Jugador(uid: 'a', nombre: 'Ana', sexo: 'f', puesto: ['policia']);
 const beto = Jugador(uid: 'b', nombre: 'Beto', sexo: 'm', puesto: []);
@@ -296,7 +299,7 @@ void main() {
   });
 
   group('mundo 2', () {
-    test('está abierto en línea', () => expect(misionesEnLinea, containsAll([1, 2, 3, 4, 5, 6, 7])));
+    test('está abierto en línea', () => expect(misionesEnLinea, containsAll([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])));
 
     test('los ataques de la Iguanota viajan en la foto', () {
       for (final e in ['espera', 'roca', 'lanza', 'salto', 'aire', 'embiste', 'escupe', 'rueda', 'pisoteo', 'mareada', 'vuela']) {
@@ -351,6 +354,48 @@ void main() {
     });
 
     test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel3, jugarAgua));
+  });
+
+  group('mundo 8', () {
+    test('el animal que duerme el rival se duerme aquí y vuela a su jaula', () {
+      final m = Mundo(nivel: nivel8)..enLinea = true;
+      final i = m.iguanas.firstWhere((i) => i.residente);
+      m.tomadoPorRival('e${i.id}');
+      expect(i.viva, isFalse);
+      for (var k = 0; k < 60 * 3; k++) {
+        m.actualizar(1 / 60);
+      }
+      expect(m.postes[i.poste].dormidos, contains(i.especie));
+      expect(m.vencidos, 0, reason: 'el punto es del rival');
+    });
+
+    test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel8, jugarZoo));
+  });
+
+  group('mundo 9', () {
+    test('la calle que asfalta el rival queda por asfaltar aquí (cada uno asfalta la suya)', () {
+      final m = Mundo(nivel: nivel9)..enLinea = true;
+      m.tomadoPorRival('c0');
+      expect(m.postes[0].listo, isFalse);
+    });
+
+    test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel9, manejar, conJefe: false));
+  });
+
+  group('mundo 10', () {
+    test('el aro que cruzó el rival también lo cruza este jugador (corazón y punto de control)', () {
+      final m = Mundo(nivel: nivel10)..enLinea = true;
+      m.tomadoPorRival('c0');
+      expect(m.postes[0].listo, isFalse);
+      for (var k = 0; k < 60 * 60 && m.huida!.aroSig < 1; k++) {
+        bot(m);
+        m.actualizar(1 / 60);
+      }
+      expect(m.postes[0].listo, isTrue);
+      expect(m.huida!.fallados, isEmpty);
+    });
+
+    test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel10, (m, _) => bot(m), conJefe: false));
   });
 
   test('en línea los jefes tienen el doble de vida', () {
@@ -486,7 +531,8 @@ void main() {
 }
 
 /// Dos jugadores automáticos juegan [nivel] completo, unidos por la red en memoria.
-Future<void> simularDuelo(Nivel nivel, void Function(Mundo, double) jugar) async {
+/// Sin [conJefe] (la huida y la carrera) no hay jefe que rematar ni enemigos que persigan.
+Future<void> simularDuelo(Nivel nivel, void Function(Mundo, double) jugar, {bool conJefe = true}) async {
     final s = ServidorLocal();
     final ma = Mundo(nivel: nivel)..enLinea = true, mb = Mundo(nivel: nivel)..enLinea = true;
     final da = Duelo(partida: RedLocal(s, 'a').partida('x', 'b'), yo: ana, rival: beto);
@@ -530,8 +576,12 @@ Future<void> simularDuelo(Nivel nivel, void Function(Mundo, double) jugar) async
     expect(ma.gano && mb.gano, isTrue, reason: 'vencido el jefe, termina para los dos');
     expect(anf.listos, anf.postes.length);
     expect(inv.listos, inv.postes.length, reason: 'los postes que repara el rival quedan reparados');
-    expect(alRival, greaterThan(0), reason: 'los enemigos también van por el invitado');
     expect(dAnf.mios.intersection(dAnf.suyos), isEmpty, reason: 'nada se lo quedan los dos');
+    if (!conJefe) {
+      expect(dAnf.misPuntos + dInv.misPuntos, greaterThan(0));
+      return;
+    }
+    expect(alRival, greaterThan(0), reason: 'los enemigos también van por el invitado');
     expect(dAnf.mios.contains('jefe') != dAnf.suyos.contains('jefe'), isTrue, reason: 'el jefe se lo lleva uno solo');
     expect(dAnf.misPuntos + dInv.misPuntos, greaterThan(xpDueloJefe));
 }

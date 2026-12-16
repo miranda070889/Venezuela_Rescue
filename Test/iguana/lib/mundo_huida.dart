@@ -326,7 +326,8 @@ extension HuidaMundo on Mundo {
 
     final subida = k.tramo(x) == Tramo.paramo;
     final nominal = k.colgado ? veloGuaya : veloHuida * (subida ? subidaHuida : 1);
-    final meta = k.tropiezo > 0 ? veloTropiezo : nominal;
+    // Con el super salto avanza más rápido por el aire: llega más lejos.
+    final meta = k.tropiezo > 0 ? veloTropiezo : nominal * (superSalto && !suelo && !k.colgado ? fuerzaSuperSalto : 1.0);
     vx += (meta - vx).clamp(-2600 * dt, 1500 * dt);
     fase += vx * dt * .031;
     final xAntes = x;
@@ -385,7 +386,7 @@ extension HuidaMundo on Mundo {
     _buffer = pulso ? .18 : _buffer - dt;
     _saltoT += dt;
     if (_buffer > 0 && _coyote > 0) {
-      vy = -1000;
+      vy = -1000 * (superSalto ? fuerzaSuperSalto : 1.0);
       _saltoT = 0;
       _cortar = false;
       _buffer = _coyote = 0;
@@ -398,7 +399,8 @@ extension HuidaMundo on Mundo {
     if (vy >= 0 || e.saltoLargo) _cortar = false;
     if (_cortar && _saltoT >= .17) {
       _cortar = false;
-      if (vy < -560) vy = -560;
+      final corte = -560 * (superSalto ? fuerzaSuperSalto : 1.0);
+      if (vy < corte) vy = corte;
     }
     _saltoAntes = e.salto;
     final g = vy.abs() < 130 && e.salto ? 1500 : (vy > 0 ? 2600 : 2250);

@@ -63,6 +63,7 @@ extension PintorHuida on Pintor {
       }
     }
     _fantasma(m);
+    _rival(m);
     _heroeHuida(m, k);
     _aros(m, k, x0, x1, frente: true);
     for (final p in m.proyectiles) {

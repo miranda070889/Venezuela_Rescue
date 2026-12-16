@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'arte_base.dart';
+import 'arte_explorador.dart';
 import 'arte_nina.dart';
 import 'arte_personajes.dart';
 import 'poderes.dart';
@@ -11,26 +12,51 @@ import 'poderes.dart';
 class Atuendo {
   Atuendo();
 
-  /// La ropa de siempre de la niña: vestido rosado, lazo y baletas.
+  /// La ropa de siempre de la niña: la exploradora. Pelo rojo con cola de caballo y gafas,
+  /// franela turquesa con chaleco azul, pantalón con parches y botas con luces.
   Atuendo.nina()
     : nina = true,
-      torso = 'vestido',
-      tela = 0xff7ab4,
-      adorno = 0xffffff,
-      cinto = 0xffffff,
-      pantalon = 0xf4cfae,
-      corte = 'piel',
-      falda = 0xff7ab4,
-      faldaCorte = 'vuelo',
-      zapato = 0xff4a8a,
-      baleta = true,
-      cabeza = 'lazo',
-      cabezaCol = 0xff3a86,
-      cabezaCol2 = 0xffffff,
+      pelo = peloExploradora,
+      torso = 'exploradora',
+      tela = 0x26a49a,
+      adorno = 0x2c3e66,
+      cinto = 0x6a4424,
+      mangaLarga = false,
+      pantalon = 0x2e3f6c,
+      corte = 'parches',
+      zapato = 0x3e5494,
+      bota = true,
+      botaLuz = true,
+      guante = 0x5a3a2a,
+      brazal = 0xb8843c,
+      cabeza = 'gafas',
+      peinado = 'cola',
+      ojoColor = 0x3f9a4a,
+      cabezaCol = 0x5a3a24,
+      cabezaCol2 = 0xd8a448,
+      bolso = 'tecno',
+      bolsoCol = 0x8a5a34,
       bufanda = null;
 
-  /// Es la niña: cabello largo amarillo y su propia ropa.
+  /// Es la niña: su propio peinado y su propia ropa.
   bool nina = false;
+
+  /// Color del pelo.
+  int pelo = peloExplorador;
+
+  /// El rostro (sección Rostro de la tienda): peinado, tipo y color de ojos, nariz y boca.
+  /// Peinados: ver peinadosNino y peinadosNina en arte_rostro.dart.
+  String peinado = 'explorador';
+
+  /// 'normal', 'grandes', 'pequenos' o 'almendra'.
+  String ojos = 'normal';
+  int ojoColor = 0x3a7ed6;
+
+  /// 'boton', 'recta' o 'respingada'.
+  String nariz = 'boton';
+
+  /// 'abierta', 'cerrada', 'riendo' o 'molesto'.
+  String boca = 'abierta';
 
   /// Color de la falda (o de la parte de abajo del vestido); null = sin falda.
   int? falda;
@@ -49,34 +75,47 @@ class Atuendo {
   /// Zapato bajo de niña.
   bool baleta = false;
 
-  /// Torso: sueter, camisa, policia, bombero, electricista, doctor, estudiante, bata, samurai o armadura.
-  String torso = 'sueter';
+  /// Torso: explorador, exploradora, sueter, camisa, policia, bombero, electricista, doctor,
+  /// estudiante, bata, samurai o armadura.
+  String torso = 'explorador';
 
   /// Dibujo de la tela: rayas, flores, tricolor, camo o vinotinto.
   String estampa = '';
-  int tela = 0x2f7fe0, adorno = 0xf6f4ee, cinto = 0x5a3a20;
+  int tela = 0x2c3e6a, adorno = 0xdca23a, cinto = 0x6a4424;
 
   /// Manga larga: cubre el antebrazo. Ancha: como de bata.
-  bool mangaLarga = false, mangaAncha = false;
+  bool mangaLarga = true, mangaAncha = false;
   int? hombrera, capa;
 
-  int pantalon = 0x3f68b8;
+  /// Guantes sin dedos y brazaletes de cuero; null = sin ellos.
+  int? guante = 0x34302e, brazal;
 
-  /// Pantalón: jean, liso, raya, camo, corto, reflectivo o armadura.
-  String corte = 'jean';
-  int zapato = 0xe23a34;
-  bool bota = false;
+  int pantalon = 0x2c3e6a;
 
-  String cabeza = 'gorra';
-  int cabezaCol = 0x7a1230, cabezaCol2 = 0xffd24a;
+  /// Pantalón: explorador, parches, jean, liso, raya, camo, corto, reflectivo o armadura.
+  String corte = 'explorador';
+  int zapato = 0x9a6634;
+  bool bota = true;
+
+  /// Botas con una franja de luz en la suela.
+  bool botaLuz = false;
+
+  String cabeza = 'aviador';
+  int cabezaCol = 0x2a3858, cabezaCol2 = 0xcc9a42;
 
   /// Color de la bufanda (y de su segunda punta); null = sin bufanda.
-  int? bufanda = 0xe8343a;
-  int bufanda2 = 0xb8242c;
-  String bolso = '';
-  int bolsoCol = 0;
+  int? bufanda = 0xe0a430;
+  int bufanda2 = 0xb8821c;
+  String bolso = 'alas';
+  int bolsoCol = 0xb8873e;
   Elemento elemento = Elemento.rayo;
+
+  /// El arma con la que lanza los poderes ('' = el lanzador de siempre). Ver arte_armas.dart.
+  String arma = '';
 }
+
+/// Pelo castaño rojizo del niño y rojo con puntas fucsia de la niña.
+const peloExplorador = 0x8e4a26, peloExploradora = 0xc23a36;
 
 int aclarar(int h, double f) {
   int m(int s) {
@@ -126,6 +165,8 @@ void dibujarEspalda(Pincel p, Atuendo a, {required double correr, required doubl
       z: .6,
     );
   }
+  if (a.bolso == 'alas') dibujarAlas(p, a, correr: correr, t: t);
+  if (a.bolso == 'tecno') dibujarMochilaTecno(p, a, t: t);
   if (a.bolso == 'morral') {
     p.caja(-38, -92, 28, 42, a.bolsoCol, rad: 9);
     p.caja(-41, -72, 17, 20, Pincelito.oscuro(a.bolsoCol, .78), rad: 5);
@@ -167,12 +208,15 @@ void dibujarEspalda(Pincel p, Atuendo a, {required double correr, required doubl
 
 // ---------------------------------------------------------------- Torso
 
+/// El torso: hombros redondos, pecho, cintura un poco más fina y la cadera.
 final _silueta = Path()
   ..moveTo(-13, -46)
-  ..lineTo(-14, -82)
-  ..quadraticBezierTo(-12, -95, 2, -95)
-  ..quadraticBezierTo(17, -94, 17.5, -80)
-  ..lineTo(14, -46)
+  ..cubicTo(-14.6, -54, -13.4, -62, -14, -70)
+  ..cubicTo(-14.8, -78, -15.6, -86, -12.6, -91)
+  ..cubicTo(-9.6, -95.4, -3, -95.8, 2, -95.8)
+  ..cubicTo(9, -95.8, 15.8, -94, 17.6, -86)
+  ..cubicTo(18.8, -80, 17, -72, 15.6, -66)
+  ..cubicTo(14.2, -60, 14.6, -52, 14.4, -46)
   ..close();
 
 void dibujarTorso(Pincel p, Atuendo a) {
@@ -205,6 +249,8 @@ void dibujarTorso(Pincel p, Atuendo a) {
   p.camino(_silueta, a.tela, a: .8, z: 1.12);
   c.save();
   c.clipPath(_silueta);
+  if (a.torso == 'explorador') torsoExplorador(p, a);
+  if (a.torso == 'exploradora') torsoExploradora(p, a);
   void banda(double y, double alto, int col) => c.drawRect(Rect.fromLTWH(-20, y, 44, alto), Paint()..color = p.tono(col));
   switch (a.estampa) {
     case 'rayas':
@@ -328,6 +374,8 @@ void dibujarTorso(Pincel p, Atuendo a) {
 void _cinto(Pincel p, Atuendo a) {
   // Con falda encima, la pretina de la falda hace de cinto.
   if (faldaEncima(a)) return;
+  if (a.torso == 'explorador') return cintoExplorador(p, a);
+  if (a.torso == 'exploradora') return cintoExploradora(p, a);
   p.caja(-13, -50, 27, 6, a.cinto, vert: true, rad: 3);
   if (a.torso == 'policia' || a.torso == 'bombero' || a.torso == 'armadura') p.caja(5, -51, 8, 8, 0xffd24a, rad: 2);
 }
@@ -409,333 +457,6 @@ void dibujarCorreas(Pincel p, Atuendo a) {
   }
 }
 
-// ---------------------------------------------------------------- Cabeza
-
-Path get _copa => Path()
-  ..moveTo(-20, -123)
-  ..quadraticBezierTo(-22, -152, 5, -152)
-  ..quadraticBezierTo(28, -151, 30, -128)
-  ..quadraticBezierTo(6, -134, -20, -123);
-
-Paint _redondo(Pincel p, int col) => Paint()
-  ..shader = Gradient.radial(const Offset(0, -147), 42, [p.tono(col, 1.7), p.tono(col, 1), p.tono(col, .6)], [0, .45, 1]);
-
-void _visera(Pincel p, int col) => p.camino(
-  Path()
-    ..moveTo(20, -132)
-    ..quadraticBezierTo(42, -135, 52, -124)
-    ..quadraticBezierTo(38, -121, 22, -124)
-    ..close(),
-  col,
-  vert: true,
-  a: 1.5,
-  z: .8,
-);
-
-/// Domo de casco, un poco más grande que la gorra.
-void _domo(Pincel p, int col) => p.c.drawPath(
-  Path()
-    ..moveTo(-24, -121)
-    ..cubicTo(-28, -158, -2, -158, 5, -158)
-    ..cubicTo(26, -158, 36, -146, 34, -126)
-    ..quadraticBezierTo(6, -133, -24, -121),
-  _redondo(p, col),
-);
-
-void dibujarSombrero(Pincel p, Atuendo a, double t) {
-  if (sombreroNina(p, a, t)) return;
-  final c = p.c, k1 = a.cabezaCol, k2 = a.cabezaCol2;
-  switch (a.cabeza) {
-    case 'gorra':
-      c.drawPath(_copa, _redondo(p, k1));
-      for (final (fin, ctrl) in const [(Offset(-13, -127), Offset(-12, -143)), (Offset(5, -134), Offset(4, -142))]) {
-        c.drawPath(
-          Path()
-            ..moveTo(4, -152)
-            ..quadraticBezierTo(ctrl.dx, ctrl.dy, fin.dx, fin.dy),
-          _trazo(p.tono(k1, .5), 1.1),
-        );
-      }
-      p.bola(4, -152, 3.2, 2.4, aclarar(k1, .18));
-      _visera(p, Pincelito.oscuro(k1, .75));
-      // La V dorada.
-      final v = Path()
-        ..addPolygon(const [Offset(9, -147), Offset(13.5, -147), Offset(17, -138), Offset(20.5, -147), Offset(25, -147), Offset(19, -131.5), Offset(15, -131.5)], true);
-      c.drawPath(v, _trazo(const Color(0xffffffff), 1.6));
-      c.drawPath(v, Paint()..color = p.tono(k2, 1.1));
-    case 'tricolor':
-      c.save();
-      c.clipPath(_copa);
-      for (final (y, h, k) in const [(-154.0, 12.0, 0xffcf20), (-142.0, 8.0, 0x1c3fa8), (-134.0, 14.0, 0xd8202c)]) {
-        c.drawRect(Rect.fromLTWH(-24, y, 58, h), Paint()..color = p.tono(k));
-      }
-      for (var k = 0; k < 5; k++) {
-        c.drawPath(_estrella(Offset(2.0 + k * 5, -137.5 - sin(k * pi / 4) * 2), 2.3), Paint()..color = p.tono(0xffffff));
-      }
-      c.drawPath(_copa, Paint()..shader = Gradient.linear(const Offset(0, -152), const Offset(0, -124), const [Color(0x33ffffff), Color(0x44000000)]));
-      c.restore();
-      _visera(p, 0xd8202c);
-    case 'pelo' || 'cinta':
-      for (final (x, y) in const [(-16.0, -140.0), (-6.0, -149.0), (6.0, -151.0), (17.0, -147.0), (26.0, -138.0)]) {
-        p.poli([Offset(x - 9, y + 12), Offset(x - 8, y - 10), Offset(x + 9, y + 8)], 0x8a5428, vert: true, a: 1.3, z: .9);
-      }
-      c.drawPath(_copa, _redondo(p, 0x8a5428));
-      if (a.cabeza == 'cinta') {
-        for (final d in [0.0, 6.0]) {
-          final o = sin(t * 8 + d) * 3;
-          p.poli([const Offset(-18, -126), Offset(-36, -128 + o + d), Offset(-38, -121 + o + d), const Offset(-17, -121)], k1);
-        }
-        c.drawPath(
-          Path()
-            ..moveTo(-18, -125)
-            ..quadraticBezierTo(6, -135, 29, -129),
-          _trazo(p.tono(k1, 1.1), 7),
-        );
-        p.caja(8, -137, 15, 9, k2, rad: 2);
-      }
-    case 'policia':
-      p.camino(
-        Path()
-          ..moveTo(-21, -130)
-          ..quadraticBezierTo(-40, -146, -10, -155)
-          ..quadraticBezierTo(34, -164, 39, -142)
-          ..quadraticBezierTo(36, -136, 30, -132)
-          ..quadraticBezierTo(4, -138, -21, -130),
-        k1,
-        vert: true,
-        a: 1.4,
-        z: .8,
-      );
-      c.drawPath(
-        Path()
-          ..moveTo(-20, -126)
-          ..quadraticBezierTo(6, -136, 30, -129),
-        _trazo(p.tono(0x10141c), 7),
-      );
-      _visera(p, 0x10141c);
-      c.drawPath(_estrella(const Offset(21, -144), 8), Paint()..color = p.tono(0xffd24a, 1.1));
-    case 'bombero':
-      _domo(p, k1);
-      p.camino(
-        Path()
-          ..moveTo(-34, -116)
-          ..quadraticBezierTo(-12, -134, 10, -132)
-          ..quadraticBezierTo(36, -133, 48, -123)
-          ..quadraticBezierTo(20, -127, 4, -125)
-          ..quadraticBezierTo(-14, -122, -34, -116),
-        Pincelito.oscuro(k1, .85),
-        vert: true,
-        a: 1.4,
-        z: .7,
-      );
-      c.drawPath(
-        Path()
-          ..moveTo(-18, -138)
-          ..quadraticBezierTo(0, -164, 24, -150),
-        _trazo(p.tono(aclarar(k1, .25)), 4),
-      );
-      p.poli(const [Offset(15, -153), Offset(29, -151), Offset(30, -139), Offset(22, -132), Offset(14, -140)], 0xffd24a, vert: true);
-    case 'casco':
-      _domo(p, k1);
-      c.drawPath(
-        Path()
-          ..moveTo(-12, -128)
-          ..quadraticBezierTo(-10, -156, 6, -157)
-          ..quadraticBezierTo(18, -152, 18, -132),
-        _trazo(p.tono(k1, .72), 2.4),
-      );
-      _visera(p, Pincelito.oscuro(k1, .9));
-    case 'militar':
-      _domo(p, k1);
-      _manchas(p, k1, const [(-12, -138), (2, -149), (14, -140), (-2, -135), (25, -145)], 7);
-      c.drawPath(
-        Path()
-          ..moveTo(-25, -121)
-          ..quadraticBezierTo(6, -134, 35, -126),
-        _trazo(p.tono(k1, .6), 4),
-      );
-      p.linea(const Offset(-10, -122), const Offset(4, -90), 2.4, p.tono(0x3a3020));
-    case 'cirujano':
-      _domo(p, k1);
-      c.drawPath(
-        Path()
-          ..moveTo(-22, -123)
-          ..quadraticBezierTo(6, -134, 32, -127),
-        _trazo(p.tono(k2), 5),
-      );
-    case 'llanero':
-      p.camino(
-        Path()
-          ..moveTo(-15, -128)
-          ..quadraticBezierTo(-14, -160, -4, -160)
-          ..quadraticBezierTo(6, -153, 16, -160)
-          ..quadraticBezierTo(26, -158, 27, -130)
-          ..close(),
-        k1,
-        a: 1.25,
-        z: .8,
-      );
-      p.camino(
-        Path()
-          ..moveTo(-46, -134)
-          ..quadraticBezierTo(-20, -122, 6, -124)
-          ..quadraticBezierTo(34, -122, 58, -136)
-          ..quadraticBezierTo(34, -134, 6, -137)
-          ..quadraticBezierTo(-20, -135, -46, -134),
-        k1,
-        vert: true,
-        a: 1.3,
-        z: .7,
-      );
-      c.drawPath(
-        Path()
-          ..moveTo(-14, -138)
-          ..quadraticBezierTo(6, -142, 26, -139),
-        _trazo(p.tono(k2), 5),
-      );
-    case 'turbante':
-      final b = Path()
-        ..moveTo(-23, -120)
-        ..cubicTo(-36, -158, -6, -168, 6, -167)
-        ..cubicTo(28, -166, 44, -146, 33, -125)
-        ..quadraticBezierTo(6, -134, -23, -120);
-      c.drawPath(b, _redondo(p, k1));
-      c.save();
-      c.clipPath(b);
-      for (var k = 0; k < 5; k++) {
-        c.drawPath(
-          Path()
-            ..moveTo(-34, -126.0 - k * 9)
-            ..quadraticBezierTo(4, -136.0 - k * 8, 42, -150.0 - k * 7),
-          _trazo(p.tono(k1, .6), 2),
-        );
-      }
-      c.restore();
-      p.camino(
-        Path()
-          ..moveTo(16, -150)
-          ..quadraticBezierTo(10, -172, 22, -180)
-          ..quadraticBezierTo(28, -164, 18, -150),
-        aclarar(k2, .6),
-      );
-      p.poli(const [Offset(16, -152), Offset(22, -145), Offset(16, -134), Offset(10, -145)], k2, vert: true, a: 1.4);
-    case 'vikingo':
-      for (final s in [-1, 1]) {
-        p.camino(
-          Path()
-            ..moveTo(6.0 + s * 22, -138)
-            ..quadraticBezierTo(6.0 + s * 46, -140, 6.0 + s * 44, -172)
-            ..quadraticBezierTo(6.0 + s * 36, -152, 6.0 + s * 20, -152)
-            ..close(),
-          0xf4ead0,
-          vert: true,
-          a: 1.15,
-          z: .75,
-        );
-      }
-      _domo(p, k1);
-      c.drawPath(
-        Path()
-          ..moveTo(-23, -123)
-          ..quadraticBezierTo(6, -134, 33, -128),
-        _trazo(p.tono(k2), 7),
-      );
-      p.linea(const Offset(8, -157), const Offset(9, -132), 5, p.tono(k2));
-      for (final (x, y) in const [(-16.0, -125.0), (-4.0, -128.0), (18.0, -130.0), (28.0, -129.0)]) {
-        c.drawCircle(Offset(x, y), 1.7, Paint()..color = p.tono(Pincelito.oscuro(k2, .6)));
-      }
-    case 'kabuto':
-      // Cubrenuca, domo, visera y medialuna dorada.
-      for (var k = 0; k < 4; k++) {
-        p.poli(
-          [Offset(-18.0 - k * 4, -126.0 + k * 7), Offset(-6, -126.0 + k * 7), Offset(-6, -118.0 + k * 7), Offset(-22.0 - k * 4, -118.0 + k * 7)],
-          k.isEven ? k1 : Pincelito.oscuro(k1, .75),
-          vert: true,
-        );
-        p.linea(Offset(-21.0 - k * 4, -119.0 + k * 7), Offset(-7, -119.0 + k * 7), 1.2, p.tono(k2));
-      }
-      _domo(p, k1);
-      for (final (x, y) in const [(-14.0, -126.0), (0.0, -131.0), (14.0, -132.0)]) {
-        c.drawPath(
-          Path()
-            ..moveTo(5, -158)
-            ..quadraticBezierTo(x - 1, -150, x, y),
-          _trazo(p.tono(k2, .9), 1.4),
-        );
-      }
-      _visera(p, Pincelito.oscuro(k1, .7));
-      p.camino(
-        Path()
-          ..moveTo(20, -136)
-          ..cubicTo(2, -146, 0, -164, 4, -178)
-          ..cubicTo(8, -162, 14, -152, 21, -148)
-          ..cubicTo(30, -154, 38, -164, 42, -178)
-          ..cubicTo(46, -160, 38, -142, 20, -136),
-        k2,
-        vert: true,
-        a: 1.35,
-        z: .85,
-      );
-      p.bola(20, -141, 4, 4, 0xd8202c);
-    case 'caballero':
-      final o = sin(t * 7) * 4;
-      p.camino(
-        Path()
-          ..moveTo(4, -156)
-          ..cubicTo(-2, -180, -30, -178, -44, -152 + o)
-          ..cubicTo(-30, -158, -18, -156, -8, -148)
-          ..close(),
-        k2,
-        a: 1.25,
-        z: .75,
-      );
-      // Protege la oreja y la nuca; la cara queda descubierta.
-      p.camino(
-        Path()
-          ..moveTo(-23, -126)
-          ..quadraticBezierTo(-27, -102, -12, -90)
-          ..quadraticBezierTo(0, -90, 4, -96)
-          ..quadraticBezierTo(-4, -108, 0, -126)
-          ..close(),
-        k1,
-        a: .75,
-        z: 1.2,
-      );
-      _domo(p, k1);
-      p.camino(
-        Path()
-          ..moveTo(-8, -136)
-          ..quadraticBezierTo(20, -150, 44, -136)
-          ..quadraticBezierTo(40, -128, 32, -126)
-          ..quadraticBezierTo(8, -133, -8, -136),
-        aclarar(k1, .25),
-        vert: true,
-        a: 1.2,
-        z: .7,
-      );
-      for (final x in [12.0, 20.0, 28.0]) {
-        p.linea(Offset(x, -139), Offset(x + 1, -133), 2, p.tono(0x30343c));
-      }
-      c.drawCircle(const Offset(-6, -132), 4, Paint()..color = p.tono(Pincelito.oscuro(k1, .6)));
-    case 'kasa':
-      p.camino(
-        Path()
-          ..moveTo(-44, -122)
-          ..quadraticBezierTo(-8, -150, 5, -168)
-          ..quadraticBezierTo(18, -150, 56, -126)
-          ..quadraticBezierTo(6, -136, -44, -122),
-        k1,
-        vert: true,
-        a: 1.2,
-        z: .75,
-      );
-      for (final x in [-26.0, -8.0, 10.0, 28.0, 42.0]) {
-        p.linea(const Offset(5, -166), Offset(x, -129 + (x - 6).abs() * .08), 1.1, p.tono(k1, .62));
-      }
-      p.linea(const Offset(-30, -124), const Offset(-34, -106), 2.4, p.tono(k2));
-  }
-}
-
 // ---------------------------------------------------------------- Poderes
 
 /// Colores de cada elemento: centro, medio y brillo.
@@ -746,9 +467,11 @@ const coloresElemento = {
   Elemento.tierra: (Color(0xffe8d0a0), Color(0xff9a6a38), Color(0x44d0a060)),
 };
 
-/// Un disparo volando hacia la derecha, con la punta cerca de (0,0).
-void dibujarDisparo(Canvas c, Elemento e, double t) {
+/// Un disparo volando hacia la derecha, con la punta cerca de (0,0). [bomba]: una minibomba
+/// de fuego (la del poder en abanico).
+void dibujarDisparo(Canvas c, Elemento e, double t, {bool bomba = false}) {
   final (k0, k1, k2) = coloresElemento[e]!;
+  if (bomba) return _bomba(c, t);
   switch (e) {
     case Elemento.rayo:
       // Relámpago corto y recto, como el del ícono.
@@ -793,5 +516,36 @@ void dibujarDisparo(Canvas c, Elemento e, double t) {
       }
       c.drawCircle(Offset.zero, 25, _trazo(k0, 3));
       dibujarPiedra(Pincel(c, 1), 24, t * 12);
+  }
+}
+
+/// Minibomba de fuego: una bola roja que arde, con su estela de llamas y chispas.
+void _bomba(Canvas c, double t) {
+  final late = 1 + sin(t * 30) * .08;
+  // Estela.
+  for (final (l, h, k) in [(46.0, 10.0, const Color(0x88ff5a10)), (32.0, 7.0, const Color(0xccffa020)), (18.0, 4.0, const Color(0xfffff0a0))]) {
+    final o = sin(t * 40 + l) * 2;
+    c.drawPath(
+      Path()
+        ..moveTo(2, -h)
+        ..quadraticBezierTo(-l * .5, -h * .8 + o, -l, o)
+        ..quadraticBezierTo(-l * .5, h * .8 + o, 2, h)
+        ..close(),
+      Paint()..color = k,
+    );
+  }
+  c.drawCircle(Offset.zero, 22 * late, Paint()..color = const Color(0x55ff4010));
+  final r = 11.5 * late;
+  c.drawCircle(Offset.zero, r + 1.6, Paint()..color = const Color(0xff7a0a06));
+  c.drawCircle(
+    Offset.zero,
+    r,
+    Paint()..shader = Gradient.radial(Offset(-r * .3, -r * .35), r * 1.3, const [Color(0xfffffbe0), Color(0xffffc030), Color(0xffff3a10), Color(0xffb01008)], const [0, .25, .65, 1]),
+  );
+  c.drawCircle(Offset(-r * .35, -r * .4), r * .22, Paint()..color = const Color(0xeeffffff));
+  // Chispas alrededor.
+  for (var i = 0; i < 4; i++) {
+    final a = t * 9 + i * pi / 2, d = r + 4 + sin(t * 25 + i) * 2;
+    c.drawCircle(Offset(cos(a), sin(a)) * d, 1.6, Paint()..color = const Color(0xffffe060));
   }
 }

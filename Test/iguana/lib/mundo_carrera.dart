@@ -988,7 +988,9 @@ extension CarreraMundo on Mundo {
       final b = k.apuntado;
       // Sale de la parte de adelante del carro.
       for (var j = 0; j < poder.lineas; j++) {
-        k.disparos.add(Disparo(x + zDisparoCamion, y + (j - (poder.lineas - 1) / 2) * 90, altoDisparoCamion, b, poder));
+        // En abanico se abren a lo ancho y a lo alto.
+        final m = j - (poder.lineas - 1) / 2;
+        k.disparos.add(Disparo(x + zDisparoCamion, y + m * (poder.abanico > 0 ? 70 : 90), altoDisparoCamion + (poder.abanico > 0 ? (m.abs() - 1) * 40 : 0), b, poder));
       }
     }
     // Michu también ataca, desde donde va corriendo.

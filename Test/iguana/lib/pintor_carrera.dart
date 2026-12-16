@@ -1163,7 +1163,7 @@ extension PintorCarrera on Pintor {
     }
     // La mascota, corriendo al lado del carro.
     final pet = m.mascota;
-    if (pet != null && m.muerto < 0) {
+    if (pet != null && pet != 'kody' && m.muerto < 0) {
       meter(k.petZ, () {
         final (x, y, s) = proyectar(k.petZ, k.petLado, 0);
         final f = 2.0 * s;
@@ -1192,6 +1192,26 @@ extension PintorCarrera on Pintor {
           texto(_c, g.nombre, Offset(x, y + b.top * f - 14), 18, al: TextAlign.center, ancho: 300, color: const Color(0xdda8ecff));
         });
       }
+    }
+    // El rival del duelo: su Malibú, con su chofer vestido como él.
+    final d = duelo, ropa = _ropaRival;
+    final r = d?.poseRival();
+    if (d != null && ropa != null && r != null && !r.oculto && r.modo == Modo.camion && r.x < lejos && r.x > m.x - _distCam + 300) {
+      meter(r.x, () {
+        final (x, y, s) = proyectar(r.x, r.y, 0);
+        final f = 1.8 * s;
+        const b = cajaMalibu;
+        if (b.width * f < 2) return;
+        _sombra(x, y + 4, 380 * f);
+        final cuadro = ((r.x / 120) % 1 * 4).floor();
+        final im = _rivales['malibu$cuadro'] ??= Pintor._crearSprite(b, 1.2, (c) => dibujarMalibu(Pincel(c, 1), rueda: cuadro / 4, chofer: (cc) => dibujarChofer(cc, ropa)));
+        _pegarRapido(im, Rect.fromLTWH(x + b.left * f, y + b.top * f, b.width * f, b.height * f));
+        if (d.escudoRival) {
+          final o = Rect.fromCenter(center: Offset(x, y - 110 * f), width: 430 * f, height: 270 * f);
+          _c.drawOval(o, Paint()..shader = Gradient.radial(o.center, 215 * f, const [Color(0x0d9fe4ff), Color(0x409fe4ff), Color(0x999fe4ff)], const [0, .8, 1]));
+        }
+        texto(_c, d.rival.nombre, Offset(x, y + b.top * f - 14), 18, al: TextAlign.center, ancho: 300, color: const Color(0xffffb347));
+      });
     }
   }
 
@@ -1223,6 +1243,14 @@ extension PintorCarrera on Pintor {
       }),
       cajaMalibu,
     );
+    // Kody vuela sobre el carro, de espaldas como el chofer.
+    if (m.mascota == 'kody') {
+      _c.save();
+      _c.translate(0, cajaMalibu.top - 30 + sin(_t * 3) * 8);
+      _c.scale(1.7);
+      dibujarKodyEspalda(Pincel(_c, 1), aleteo: _t * 2.2 % 1, accion: m.petAccion);
+      _c.restore();
+    }
     // Turbo: llamarada por el tubo de escape.
     final turbo = ((m.vx - veloCamion - 300) / 1500).clamp(0.0, 1.0);
     if (turbo > 0 && !frena) {

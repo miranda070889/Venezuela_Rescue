@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -38,14 +39,14 @@ class ControlCampana extends ChangeNotifier {
   /// Ya la jugó este jugador y sus puntos van llegando a la campaña.
   bool get jugada {
     final c = campana;
-    return c != null && j.campanaJugadas.contains(salaCampana(c.codigo, c.mision));
+    return c != null && j.campanaJugadas.contains(salaCampana(c.codigo, c.ronda));
   }
 
   bool get estoyListo => _listo(yo);
   bool get rivalListo => _listo(rival);
   bool _listo(Jugador? p) {
     final c = campana;
-    return c != null && p != null && c.listos[p.uid] == c.mision;
+    return c != null && p != null && c.listos[p.uid] == c.ronda;
   }
 
   void _avisar() {
@@ -119,29 +120,29 @@ class ControlCampana extends ChangeNotifier {
     if (_cerrado) return;
     campana = c;
     final y = yo;
-    // Al terminar una misión escogió "continuar": dice "listo" para la siguiente apenas llega.
-    if (j.continuarCampana && (c.terminada || (c.b != null && !jugada && !estoyListo))) {
-      j.continuarCampana = false;
-      if (!c.terminada) unawaited(listo(true));
+    // Cambió la misión mientras contaba: no arranca.
+    if (_cuenta != null && !c.arrancan) {
+      _cuenta?.cancel();
+      _cuenta = null;
     }
-    // Los dos están listos: cuenta 3, 2, 1 y empieza la misión (la que ya jugó no se repite).
+    // Los dos están listos: cuenta 3, 2, 1 y empieza la ronda (la que ya jugó no se repite).
     if (y != null && c.arrancan && _cuenta == null && !jugada) {
-      final r = c.rivalDe(y.uid)!, mision = c.mision;
+      final r = c.rivalDe(y.uid)!, mision = c.mision, ronda = c.ronda, vidas = c.vidasDe(y.uid);
       falta = 3;
       _cuenta = Timer.periodic(const Duration(seconds: 1), (t) {
         if (_cerrado) return t.cancel();
         if (--falta > 0) return _avisar();
         t.cancel();
         _cuenta = null;
-        final sala = salaCampana(c.codigo, mision);
+        final sala = salaCampana(c.codigo, ronda);
         j.campanaJugadas.add(sala);
-        j.empezarDuelo(niveles.firstWhere((n) => n.numero == mision), sala: sala, yo: y, rival: r, campana: c.codigo);
+        j.empezarDuelo(niveles.firstWhere((n) => n.numero == mision), sala: sala, yo: y, rival: r, campana: c.codigo, ronda: ronda, vidas: vidas);
       });
     }
     _avisar();
   }
 
-  /// Este jugador está (o ya no está) listo para la misión que toca.
+  /// Este jugador está (o ya no está) listo para la ronda que toca.
   Future<void> listo(bool si) async {
     final c = campana, y = yo;
     if (c == null || y == null || c.terminada) return;
@@ -150,10 +151,37 @@ class ControlCampana extends ChangeNotifier {
       _cuenta = null;
     }
     try {
-      await j.red.listoCampana(c.codigo, y.uid, si ? c.mision : 0);
+      await j.red.listoCampana(c.codigo, y.uid, si ? c.ronda : 0);
     } catch (e) {
       debugPrint('Campaña: $e');
     }
+  }
+
+  /// Se puede cambiar la misión de la ronda que toca (ninguno la empezó todavía).
+  bool get puedeElegir {
+    final c = campana;
+    return c != null && c.b != null && !c.terminada && !contando && !jugada;
+  }
+
+  /// Escoge la misión de la ronda que toca (cualquiera de las abiertas, aunque ya la hayan
+  /// jugado). Si cambia, los dos vuelven a decir "listo".
+  Future<void> elegir(int mision) async {
+    final c = campana;
+    if (c == null || !puedeElegir || c.mision == mision) return;
+    try {
+      await j.red.elegirMisionCampana(c.codigo, c.ronda, mision);
+    } catch (e) {
+      debugPrint('Campaña: $e');
+    }
+  }
+
+  /// Una misión al azar (puede salir cualquiera, también la que acaban de jugar).
+  Future<void> alAzar([Random? rnd]) async {
+    final c = campana;
+    if (c == null) return;
+    final otras = [...misionesCampana]..remove(c.mision);
+    if (otras.isEmpty) return;
+    await elegir(otras[(rnd ?? Random()).nextInt(otras.length)]);
   }
 
   /// Deja la campaña en este teléfono (sigue guardada: se puede volver con el código).
@@ -185,9 +213,12 @@ const _error = TextStyle(fontSize: 16, color: Color(0xffffb0a0), fontWeight: Fon
 
 /// La tarjeta de un jugador en el marcador: su nombre y su XP total, grande.
 class TarjetaPuntos extends StatelessWidget {
-  const TarjetaPuntos({super.key, required this.nombre, required this.xp, required this.yo, this.lider = false, this.ancho = 190});
+  const TarjetaPuntos({super.key, required this.nombre, required this.xp, required this.yo, this.lider = false, this.ancho = 190, this.vidas});
   final String nombre;
   final int xp;
+
+  /// En la campaña: las vidas que lleva (pasan de una ronda a otra).
+  final int? vidas;
   final bool yo, lider;
   final double ancho;
 
@@ -215,6 +246,13 @@ class TarjetaPuntos extends StatelessWidget {
             children: [
               if (lider) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.emoji_events, size: 18, color: dorado)),
               Text('${yo ? 'Tú · ' : ''}$nombre', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white)),
+              // En la campaña, sus vidas al lado del nombre.
+              if (vidas case final v?) ...[
+                const SizedBox(width: 8),
+                Icon(v > 0 ? Icons.favorite : Icons.heart_broken, size: 17, color: const Color(0xffff5a6a)),
+                const SizedBox(width: 2),
+                Text('$v', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white)),
+              ],
             ],
           ),
         ),
@@ -239,6 +277,7 @@ class BarraCampana extends StatelessWidget {
       final c = k.campana, yo = k.yo, rival = k.rival;
       if (c == null || yo == null) return const SizedBox();
       final mio = c.total(yo.uid), suyo = rival == null ? 0 : c.total(rival.uid);
+      final ganador = c.ganador;
       const chico = TextStyle(fontSize: 15, height: 1.25, fontWeight: FontWeight.w700);
       final Widget medio;
       if (rival == null) {
@@ -254,7 +293,7 @@ class BarraCampana extends StatelessWidget {
         medio = Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('¡Empieza la Misión ${c.mision}!', style: chico),
+            Text('¡Empieza la Misión ${c.mision}! (ronda ${c.ronda})', style: chico),
             Text('${k.falta}', style: const TextStyle(fontSize: 44, height: 1.1, fontWeight: FontWeight.w900, color: dorado)),
           ],
         );
@@ -263,14 +302,19 @@ class BarraCampana extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              mio > suyo
+              ganador == null
+                  ? '¡Empate!'
+                  : ganador.uid == yo.uid
                   ? '¡Ganaste la campaña!'
-                  : mio < suyo
-                  ? 'Ganó ${rival.nombre}'
-                  : '¡Empate!',
+                  : 'Ganó ${rival.nombre}',
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: crema),
             ),
-            const Text('Jugaron todas las misiones abiertas.', style: chico),
+            Text(
+              c.vidasDe(yo.uid) <= 0 && c.vidasDe(rival.uid) <= 0
+                  ? 'Los dos se quedaron sin vidas: gana el que sumó más XP.'
+                  : '${c.vidasDe(yo.uid) <= 0 ? 'Te quedaste' : '${rival.nombre} se quedó'} sin vidas.',
+              style: chico,
+            ),
             TextButton(onPressed: k.salir, child: const Text('Nueva campaña', style: TextStyle(fontSize: 16))),
           ],
         );
@@ -289,7 +333,15 @@ class BarraCampana extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (k.rivalListo) Text('¡${rival.nombre} ya está listo!', style: chico.copyWith(color: crema)),
-            Boton3D(icono: Icons.play_arrow, texto: 'Jugar Misión ${c.mision}', ancho: 250, alto: 48, tamTexto: 19, tinta: tintaVerde, alPulsar: () => k.listo(true)),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Boton3D(icono: Icons.play_arrow, texto: 'Jugar Misión ${c.mision}', ancho: 250, alto: 48, tamTexto: 19, tinta: tintaVerde, alPulsar: () => k.listo(true)),
+                const SizedBox(width: 10),
+                Boton3D(icono: Icons.casino, texto: 'Al azar', ancho: 150, alto: 48, tamTexto: 18, tinta: tintaGris, alPulsar: k.alAzar),
+              ],
+            ),
+            Text('Ronda ${c.ronda} · toca otro mundo para cambiar la misión', style: chico.copyWith(fontSize: 13, color: Colors.white70)),
           ],
         );
       }
@@ -300,10 +352,10 @@ class BarraCampana extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              TarjetaPuntos(nombre: yo.nombre, xp: mio, yo: true, lider: rival != null && mio > suyo, ancho: ancho),
+              TarjetaPuntos(nombre: yo.nombre, xp: mio, yo: true, lider: rival != null && mio > suyo, ancho: ancho, vidas: c.vidasDe(yo.uid)),
               Expanded(child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: medio))),
               if (rival != null)
-                TarjetaPuntos(nombre: rival.nombre, xp: suyo, yo: false, lider: suyo > mio, ancho: ancho)
+                TarjetaPuntos(nombre: rival.nombre, xp: suyo, yo: false, lider: suyo > mio, ancho: ancho, vidas: c.vidasDe(rival.uid))
               else
                 SizedBox(width: ancho),
             ],
@@ -626,10 +678,12 @@ class _ResumenFinCampanaState extends State<ResumenFinCampana> {
 
   @override
   Widget build(BuildContext context) {
-    final d = widget.d, c = _c, m = widget.j.nivel.numero;
-    int total(String uid, int ahora) => (c?.total(uid) ?? 0) + (c?.puntos(uid, m) == null ? ahora : 0);
+    final j = widget.j, d = widget.d, c = _c, r = j.rondaCampana;
+    int total(String uid, int ahora) => (c?.total(uid) ?? 0) + (c?.puntosRonda(uid, r) == null ? ahora : 0);
     final mio = total(d.yo.uid, d.misPuntos), suyo = total(d.rival.uid, d.puntosRival);
-    final siguiente = siguienteMision(m);
+    // Las vidas que se lleva cada uno a la próxima ronda (las del rival, cuando las anota).
+    final misVidas = j.mundo.perdio ? 0 : j.mundo.vidas;
+    final susVidas = d.estadoRival == EstadoRival.perdio ? 0 : c?.puntosRonda(d.rival.uid, r) != null ? c!.vidasDe(d.rival.uid) : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -638,15 +692,15 @@ class _ResumenFinCampanaState extends State<ResumenFinCampana> {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TarjetaPuntos(nombre: d.yo.nombre, xp: mio, yo: true, lider: mio > suyo),
+            TarjetaPuntos(nombre: d.yo.nombre, xp: mio, yo: true, lider: mio > suyo, vidas: misVidas),
             const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('VS', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: dorado))),
-            TarjetaPuntos(nombre: d.rival.nombre, xp: suyo, yo: false, lider: suyo > mio),
+            TarjetaPuntos(nombre: d.rival.nombre, xp: suyo, yo: false, lider: suyo > mio, vidas: susVidas),
           ],
         ),
-        if (siguiente != 0 && c != null && c.listos[d.rival.uid] == siguiente)
+        if (c != null && c.ronda > r && c.listos[d.rival.uid] == c.ronda)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('¡${d.rival.nombre} ya quiere jugar la Misión $siguiente!', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: crema)),
+            child: Text('¡${d.rival.nombre} ya quiere jugar la Misión ${c.mision}!', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: crema)),
           ),
       ],
     );

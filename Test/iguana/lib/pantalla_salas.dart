@@ -20,7 +20,8 @@ enum ModoEnLinea { pvp, campana }
 ///   y, cuando están los dos, cuenta 3, 2, 1 y empiezan. Sin códigos: el primero que espera es
 ///   el rival del siguiente que entra.
 /// - Campaña: se crea (y se pasa el código) o se entra con el código del anfitrión; los mismos
-///   dos juegan misión tras misión y la XP se va sumando (pantalla_campana.dart).
+///   dos juegan ronda tras ronda (en la misión que escojan) y la XP se va sumando; las vidas
+///   pasan de una ronda a otra (pantalla_campana.dart).
 /// Escogido el modo, la ventana se cierra: atrás quedan las misiones y abajo, al centro, lo que
 /// sigue (buscar rival, o el marcador de la campaña).
 class PantallaSalas extends StatefulWidget {
@@ -141,12 +142,17 @@ class _PantallaSalasState extends State<PantallaSalas> {
   Widget _tarjeta(Nivel n) {
     final abierta = misionesEnLinea.contains(n.numero);
     final c = _campana ? _k.campana : null, yo = _k.yo, rival = _k.rival;
-    // En la campaña: la que toca se juega (en orden); las ya jugadas muestran sus puntos.
+    // En la campaña: la escogida para la ronda que toca (tocar otra la cambia; tocarla otra vez
+    // es "listo"); las ya jugadas muestran sus puntos (sumados, si se jugó más de una vez).
     final ahora = c != null && rival != null && !c.terminada && c.mision == n.numero;
     final sel = _campana ? ahora : n == _sel;
     final jugada = c != null && yo != null && (c.puntos(yo.uid, n.numero) != null || (rival != null && c.puntos(rival.uid, n.numero) != null));
     final VoidCallback? tocar = _campana
-        ? (ahora && !_k.estoyListo && !_k.contando && !_k.jugada ? () => _k.listo(true) : null)
+        ? (ahora
+              ? (!_k.estoyListo && !_k.contando && !_k.jugada ? () => _k.listo(true) : null)
+              : abierta && _k.puedeElegir
+              ? () => _k.elegir(n.numero)
+              : null)
         : (abierta && _estado == Busqueda.nada ? () => setState(() => _sel = n) : null);
     final etiqueta = !abierta
         ? 'Misión ${n.numero} · pronto'
@@ -154,6 +160,7 @@ class _PantallaSalasState extends State<PantallaSalas> {
         ? 'Misión ${n.numero} · ¡ahora!'
         : 'Misión ${n.numero}';
     String p(String? uid) => uid == null ? '' : '${c?.puntos(uid, n.numero) ?? '—'}';
+    final veces = c?.vecesJugada(n.numero) ?? 0;
     return GestureDetector(
       onTap: tocar,
       child: Container(
@@ -181,7 +188,7 @@ class _PantallaSalasState extends State<PantallaSalas> {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      'Tú ${p(yo.uid)}  ·  ${rival?.nombre ?? ''} ${p(rival?.uid)}',
+                      '${veces > 1 ? '×$veces  ' : ''}Tú ${p(yo.uid)}  ·  ${rival?.nombre ?? ''} ${p(rival?.uid)}',
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: crema),
                     ),
                   ),

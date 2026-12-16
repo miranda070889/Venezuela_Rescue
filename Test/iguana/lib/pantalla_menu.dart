@@ -249,11 +249,10 @@ class _LogoGoogle extends CustomPainter {
   bool shouldRepaint(_LogoGoogle oldDelegate) => false;
 }
 
-/// Mangos y XP acumulados por el jugador (y, en el menú principal, los créditos ganados).
+/// Mangos, XP y créditos que tiene el jugador para gastar.
 class Acumulado extends StatelessWidget {
-  const Acumulado(this.j, {super.key, this.creditos = false});
+  const Acumulado(this.j, {super.key});
   final JuegoIguanas j;
-  final bool creditos;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: j.progreso,
@@ -266,11 +265,10 @@ class Acumulado extends StatelessWidget {
           icono: const Icon(Icons.star_rounded, color: dorado, size: 24),
           texto: '${j.progreso.xp} XP',
         ),
-        if (creditos)
-          _Ficha(
-            icono: const Icon(Icons.monetization_on, color: dorado, size: 24),
-            texto: '${j.progreso.creditosTotales} ${j.progreso.creditosTotales == 1 ? 'crédito' : 'créditos'}',
-          ),
+        _Ficha(
+          icono: const Icon(Icons.monetization_on, color: dorado, size: 24),
+          texto: '${j.progreso.bombillos} ${j.progreso.bombillos == 1 ? 'crédito' : 'créditos'}',
+        ),
       ],
     ),
   );
@@ -563,7 +561,7 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
             children: [FichaPerfil(j), FichaGoogle(j)],
           ),
           const SizedBox(height: 10),
-          Acumulado(j, creditos: true),
+          Acumulado(j),
           const SizedBox(height: 14),
           Boton3D(icono: Icons.public, texto: 'Misiones', ancho: 270, alto: 66, tamTexto: 27, alPulsar: () => j.abrir('mundos')),
           const SizedBox(height: 12),

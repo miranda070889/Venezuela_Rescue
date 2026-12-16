@@ -3,9 +3,12 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'arte_armas.dart';
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_cascos.dart' show cascosListos;
 import 'arte_personajes.dart';
+import 'arte_rostro.dart' show cabezaTapada;
 import 'arte_mascotas.dart';
 import 'catalogo.dart';
 import 'fondo_selva.dart';
@@ -14,14 +17,62 @@ import 'mascotas.dart';
 import 'pantalla_menu.dart';
 import 'poderes.dart';
 import 'progreso.dart';
-
-/// Cuánto hay que dejar presionado Confirmar para el truco de pruebas.
-const _truco = Duration(seconds: 5);
+import 'superpoderes.dart';
 
 /// Distancia que ocupa el alcance más largo en la vista previa de los poderes.
 const _anchoVista = 300.0;
 
 const _violeta = Color(0xffc070ff);
+
+/// Botón Confirmar compacto: deja más espacio al personaje y a la lista.
+final _estiloConfirmar = estiloDorado.copyWith(
+  padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+  minimumSize: const WidgetStatePropertyAll(Size(0, 38)),
+  textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+);
+
+/// Las secciones de la tienda, en el orden de sus pestañas.
+const _secciones = [
+  (Icons.checkroom, 'Ropa'),
+  (Icons.face, 'Rostro'),
+  (Icons.backpack, 'Accesorios'),
+  (Icons.gps_fixed, 'Armas'),
+  (Icons.bolt, 'Power'),
+  (Icons.pets, 'Mascotas'),
+  (Icons.flash_on, 'Super'),
+];
+
+/// La insignia de la XP (lo especial se compra con XP).
+Widget insigniaXp(double tam) => Container(
+  padding: EdgeInsets.symmetric(horizontal: tam * .3, vertical: tam * .06),
+  decoration: BoxDecoration(color: _violeta, borderRadius: BorderRadius.circular(tam * .35)),
+  child: Text(
+    'XP',
+    style: TextStyle(fontSize: tam * .72, height: 1.15, fontWeight: FontWeight.w900, color: Colors.black),
+  ),
+);
+
+/// La moneda de los créditos (los que se ganan cumpliendo objetivos).
+Widget insigniaCreditos(double tam) => Icon(Icons.monetization_on, size: tam + 4, color: dorado);
+
+/// El ícono de cada moneda: el mango, la insignia de XP o la moneda de créditos.
+Widget iconoMoneda(Moneda m, double tam) => switch (m) {
+  Moneda.mangos => IconoMango(tam + 3),
+  Moneda.xp => insigniaXp(tam),
+  Moneda.creditos => insigniaCreditos(tam),
+};
+
+/// Lo que cuesta algo, con el ícono de su moneda.
+Widget _precio(int n, Moneda m, {double tam = 13.5}) => Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    iconoMoneda(m, tam),
+    Text(
+      ' $n',
+      style: TextStyle(fontSize: tam, fontWeight: FontWeight.w900, color: m == Moneda.xp ? const Color(0xffe2c4ff) : m == Moneda.creditos ? dorado : crema),
+    ),
+  ],
+);
 
 /// Parte del héroe que se ve en la tarjeta de cada artículo.
 Rect _encuadre(Ranura r) => switch (r) {
@@ -31,12 +82,23 @@ Rect _encuadre(Ranura r) => switch (r) {
   Ranura.pies => const Rect.fromLTRB(-30, -38, 46, 14),
   Ranura.camisa => const Rect.fromLTRB(-44, -108, 56, -40),
   Ranura.pantalon => const Rect.fromLTRB(-42, -62, 46, 14),
+  Ranura.peinado || Ranura.peloColor => const Rect.fromLTRB(-34, -158, 46, -84),
+  Ranura.ojos || Ranura.ojoColor => const Rect.fromLTRB(-5, -121, 28, -97),
+  Ranura.nariz || Ranura.boca => const Rect.fromLTRB(-3, -110, 26, -87),
   _ => const Rect.fromLTRB(-58, -182, 74, 14),
 };
 
+/// Cómo se ve el héroe con un artículo del rostro: con lo que ya lleva puesto y, si es del
+/// pelo, sin gorra para que se vea el peinado.
+Atuendo _conRostro(Map<Ranura, String> puesto, Articulo a, bool nina) {
+  final at = vestir(ponerse(puesto, a), nina: nina);
+  if ((a.ranura == Ranura.peinado || a.ranura == Ranura.peloColor) && cabezaTapada(at)) at.cabeza = 'pelo';
+  return at;
+}
+
 /// Dibuja al héroe, o una parte de él, dentro del espacio que haya.
 class _PintaHeroe extends CustomPainter {
-  _PintaHeroe(this.atuendo, this.zona, {this.reloj, this.poder}) : super(repaint: reloj);
+  _PintaHeroe(this.atuendo, this.zona, {this.reloj, this.poder}) : super(repaint: Listenable.merge([reloj, cascosListos]));
   final Atuendo atuendo;
   final Rect zona;
   final Animation<double>? reloj;
@@ -65,12 +127,20 @@ class _PintaHeroe extends CustomPainter {
         final v = u - k * .09;
         if (v > 0 && v < .1) fogonazo = .1;
         if (v < 0 || v * p.velocidad > p.alcance) continue;
+        // El alcance se ve a escala: el más largo llega al borde.
+        final d = v * p.velocidad * _anchoVista / largo;
         for (var l = 0; l < p.lineas; l++) {
-          canvas
-            ..save()
-            // El alcance se ve a escala: el más largo llega al borde.
-            ..translate(70 + v * p.velocidad * _anchoVista / largo, -69 + (l - (p.lineas - 1) / 2) * 44);
-          dibujarDisparo(canvas, p.elemento, t);
+          final m = l - (p.lineas - 1) / 2, ang = m * p.abanico;
+          canvas.save();
+          if (p.abanico > 0) {
+            // En abanico: todas salen del arma, cada una en su dirección.
+            canvas
+              ..translate(60 + cos(ang) * d, -69 + sin(ang) * d)
+              ..rotate(ang);
+          } else {
+            canvas.translate(70 + d, -69 + m * 44);
+          }
+          dibujarDisparo(canvas, p.elemento, t, bomba: p.abanico > 0);
           canvas.restore();
         }
       }
@@ -80,6 +150,23 @@ class _PintaHeroe extends CustomPainter {
 
   @override
   bool shouldRepaint(_PintaHeroe o) => o.atuendo != atuendo || o.poder != poder || o.zona != zona;
+}
+
+/// Un arma de la tienda, sola y grande; con [reloj] se anima (chispas, burbujas...).
+class _PintaArma extends CustomPainter {
+  _PintaArma(this.id, {this.reloj}) : super(repaint: reloj);
+  final String id;
+  final Animation<double>? reloj;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = reloj == null ? .4 : reloj!.value * 60;
+    canvas.clipRect(Offset.zero & size);
+    dibujarArmaSola(canvas, id, t, size.center(Offset.zero), min(size.width / 62, size.height / 46));
+  }
+
+  @override
+  bool shouldRepaint(_PintaArma o) => o.id != id;
 }
 
 /// Dibuja una mascota dentro del espacio que haya; con [reloj] camina en su sitio.
@@ -115,11 +202,27 @@ class _PintaPoder extends CustomPainter {
   final Poder p;
   @override
   void paint(Canvas canvas, Size size) {
-    final e = min(size.width / 300, size.height / 110);
+    final abanico = p.abanico > 0;
+    final e = min(size.width / 300, size.height / (abanico ? 230 : 110));
     canvas
       ..clipRect(Offset.zero & size)
       ..translate(size.width / 2, size.height / 2)
       ..scale(e * (p.rafaga == 1 ? 1.4 : 1));
+    if (abanico) {
+      // Bombitas en abanico: cada línea sale en su dirección.
+      for (var l = 0; l < p.lineas; l++) {
+        final ang = (l - (p.lineas - 1) / 2) * p.abanico;
+        for (var k = 0; k < p.rafaga; k++) {
+          canvas
+            ..save()
+            ..translate(-130 + cos(ang) * (90 + k * 70), sin(ang) * (90 + k * 70))
+            ..rotate(ang);
+          dibujarDisparo(canvas, p.elemento, .3 + k * .2, bomba: true);
+          canvas.restore();
+        }
+      }
+      return;
+    }
     for (var l = 0; l < p.lineas; l++) {
       for (var k = 0; k < p.rafaga; k++) {
         canvas
@@ -145,20 +248,21 @@ class PantallaTienda extends StatefulWidget {
 class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProviderStateMixin {
   late final _reloj = AnimationController(vsync: this, duration: const Duration(minutes: 1))..repeat();
 
-  /// 0 ropa, 1 accesorios, 2 power, 3 mascotas.
+  /// 0 ropa, 1 rostro, 2 accesorios, 3 armas, 4 power, 5 mascotas, 6 super.
+  static const _mascotas = 5, _supers = 6;
   int _seccion = 0;
   Articulo? _sel;
 
   /// La mascota que se está viendo en la sección Mascotas.
   Mascota? _pet;
-  Timer? _espera;
-  bool _regalado = false;
+
+  /// El superpoder que se está viendo en la sección Super.
+  Superpoder? _sp;
 
   Progreso get _p => widget.j.progreso;
 
   @override
   void dispose() {
-    _espera?.cancel();
     _borra?.cancel();
     _reloj.dispose();
     super.dispose();
@@ -173,33 +277,20 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
     _borra = Timer(const Duration(seconds: 3), () => setState(() => _aviso = ''));
   }
 
-  // Truco de pruebas: dejar presionado Confirmar.
-  void _presiona(Articulo a) {
-    _regalado = false;
-    _espera?.cancel();
-    if (!modoPruebas || _p.tiene(a)) return;
-    _espera = Timer(_truco, () {
-      _regalado = true;
-      _p.adquirir(a, gratis: true);
-      widget.j.sonido.efecto('compra');
-      _decir('¡Es tuyo! (prueba)');
-    });
-  }
+  /// Lo que falta para comprar algo, para el aviso.
+  String _falta(int precio, Moneda m) => switch (m) {
+    Moneda.creditos => 'Te faltan ${_p.falta(precio, m)} créditos. Se ganan cumpliendo los objetivos de las misiones.',
+    _ => 'Te faltan ${_p.falta(precio, m)} ${m == Moneda.xp ? 'XP' : 'mangos'}. ¡Sigue jugando!',
+  };
 
   void _confirmar(Articulo a) {
-    _espera?.cancel();
-    // Ya se entregó mientras estaba presionado: soltar no hace nada más.
-    if (_regalado) {
-      _regalado = false;
-      return;
-    }
     if (llevaPuesto(_p.puesto, a)) {
       if (a.precio > 0) _p.quitar(a);
       return;
     }
     final nuevo = !_p.tiene(a);
     if (!_p.adquirir(a)) {
-      _decir('Te faltan ${a.precio - _p.mangos} mangos. ¡Sigue jugando!');
+      _decir(_falta(a.precio, a.moneda));
       return;
     }
     if (nuevo) widget.j.sonido.efecto('compra');
@@ -225,43 +316,37 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
 
   Widget _vista() {
     final a = _sel;
-    final atuendo = vestir(a == null ? _p.puesto : ponerse(_p.puesto, a), nina: _p.nina);
-    final poder = a?.poder;
+    final rostro = _seccion == Seccion.rostro.index;
+    final atuendo = a != null && a.seccion == Seccion.rostro ? _conRostro(_p.puesto, a, _p.nina) : vestir(a == null ? _p.puesto : ponerse(_p.puesto, a), nina: _p.nina);
+    // Con un arma, la prueba disparando el poder que lleva puesto.
+    final poder = a?.poder ?? (a?.arma != null ? poderDe(_p.puesto[Ranura.poder]) : null);
     if (poder != null) atuendo.elemento = poder.elemento;
-    return Container(
-      decoration: BoxDecoration(color: const Color(0x66060d12), borderRadius: BorderRadius.circular(16)),
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        children: [
-          Expanded(
-            child: CustomPaint(
-              size: Size.infinite,
-              painter: _PintaHeroe(
-                atuendo,
-                poder == null ? const Rect.fromLTRB(-76, -190, 82, 26) : const Rect.fromLTRB(-60, -190, _anchoVista + 70, 26),
-                reloj: _reloj,
-                poder: poder,
-              ),
-            ),
-          ),
-          Text(
-            a?.nombre ?? (_p.nombre.isEmpty ? 'Tu personaje' : _p.nombre),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: crema),
-          ),
-          if (a != null && a.premium) Padding(padding: const EdgeInsets.only(top: 2), child: _etiquetaPremium()),
-          if (_aviso.isNotEmpty)
-            Text(
-              _aviso,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xff8ce8ff)),
-            )
-          else if (poder != null)
-            _datos(poder),
-          const SizedBox(height: 6),
-          if (a == null) const Text('Toca algo para probártelo', style: TextStyle(color: Colors.white70)) else _botonConfirmar(a),
-        ],
+    return _marco(
+      CustomPaint(
+        size: Size.infinite,
+        painter: _PintaHeroe(
+          atuendo,
+          poder != null
+              ? const Rect.fromLTRB(-60, -190, _anchoVista + 70, 26)
+              : rostro
+              ? const Rect.fromLTRB(-48, -170, 64, -64)
+              : const Rect.fromLTRB(-66, -188, 72, 20),
+          reloj: _reloj,
+          poder: poder,
+        ),
       ),
+      [
+        _titulo(a?.nombre ?? (_p.nombre.isEmpty ? 'Tu personaje' : _p.nombre)),
+        if (a != null && a.premium) Padding(padding: const EdgeInsets.only(top: 2), child: _etiquetaPremium(9.5)),
+        if (_aviso.isNotEmpty)
+          _avisoTexto()
+        else if (a?.arma != null)
+          _detalle(a!.arma!.detalle)
+        else if (poder != null)
+          _datos(poder),
+        const SizedBox(height: 5),
+        if (a == null) _detalle('Toca algo para probártelo') else _botonConfirmar(a),
+      ],
     );
   }
 
@@ -275,35 +360,76 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
         : p.velocidad < 1000
         ? 'media'
         : 'alta'} · Fuerza ${p.fuerza}\n'
-    '${p.rafaga == 1 ? '1 disparo' : '${p.rafaga} disparos seguidos'} · ${p.lineas == 1 ? 'una línea' : 'doble línea'}',
+    '${p.rafaga == 1 ? '1 disparo' : '${p.rafaga} disparos seguidos'} · ${p.abanico > 0
+        ? '${p.lineas} líneas en abanico: al frente, arriba y abajo'
+        : p.lineas == 1
+        ? 'una línea'
+        : 'doble línea'}',
     textAlign: TextAlign.center,
-    style: const TextStyle(fontSize: 12.5, height: 1.3, color: Colors.white70),
+    style: const TextStyle(fontSize: 11.5, height: 1.25, color: Colors.white70),
+  );
+
+  /// Confirmar (comprar, ponérselo o quitárselo), con el precio si todavía no es suyo.
+  Widget _boton(String texto, VoidCallback alPulsar, {int? precio, Moneda moneda = Moneda.mangos}) => SizedBox(
+    width: double.infinity,
+    child: FilledButton(
+      key: const Key('confirmar'),
+      style: _estiloConfirmar,
+      onPressed: alPulsar,
+      child: FittedBox(
+        child: Row(
+          children: [
+            Text(texto),
+            if (precio != null) ...[
+              const SizedBox(width: 8),
+              iconoMoneda(moneda, moneda == Moneda.mangos ? 17 : 15),
+              Text(' $precio'),
+            ],
+          ],
+        ),
+      ),
+    ),
   );
 
   Widget _botonConfirmar(Articulo a) {
-    final mio = _p.tiene(a), puesto = llevaPuesto(_p.puesto, a);
-    return Listener(
-      onPointerDown: (_) => _presiona(a),
-      onPointerUp: (_) => _espera?.cancel(),
-      onPointerCancel: (_) => _espera?.cancel(),
-      child: SizedBox(
-        width: double.infinity,
-        child: FilledButton(
-          key: const Key('confirmar'),
-          style: estiloDorado,
-          onPressed: () => _confirmar(a),
-          child: FittedBox(
-            child: Row(
-              children: [
-                Text(puesto ? (a.precio > 0 ? 'Quitar' : 'En uso') : 'Confirmar'),
-                if (!mio) ...[const SizedBox(width: 10), const IconoMango(24), Text(' ${a.precio}')],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    final puesto = llevaPuesto(_p.puesto, a);
+    return _boton(puesto ? (a.precio > 0 ? 'Quitar' : 'En uso') : 'Confirmar', () => _confirmar(a), precio: _p.tiene(a) ? null : a.precio, moneda: a.moneda);
   }
+
+  /// Nombre, aviso o detalle y el botón, debajo de la vista previa: letra pequeña.
+  Widget _titulo(String t) => Text(
+    t,
+    textAlign: TextAlign.center,
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    style: const TextStyle(fontSize: 15, height: 1.15, fontWeight: FontWeight.w900, color: crema),
+  );
+
+  Widget _avisoTexto() => Text(
+    _aviso,
+    textAlign: TextAlign.center,
+    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xff8ce8ff)),
+  );
+
+  Widget _detalle(String t) => Text(
+    t,
+    textAlign: TextAlign.center,
+    maxLines: 4,
+    overflow: TextOverflow.ellipsis,
+    style: const TextStyle(fontSize: 11.5, height: 1.25, color: Colors.white70),
+  );
+
+  /// El marco de la vista previa: el dibujo arriba y lo demás abajo, justo.
+  Widget _marco(Widget dibujo, List<Widget> abajo) => Container(
+    decoration: BoxDecoration(color: const Color(0x66060d12), borderRadius: BorderRadius.circular(14)),
+    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+    child: Column(
+      children: [
+        Expanded(child: dibujo),
+        ...abajo,
+      ],
+    ),
+  );
 
   // ---------------------------------------------------------------- Artículos
 
@@ -326,7 +452,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: borde, width: sel ? 3 : 1.5),
         ),
-        padding: const EdgeInsets.all(6),
+        padding: const EdgeInsets.all(5),
         child: Stack(
           children: [
             Column(
@@ -335,7 +461,14 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                   child: RepaintBoundary(
                     child: CustomPaint(
                       size: Size.infinite,
-                      painter: a.poder != null ? _PintaPoder(a.poder!) : _PintaHeroe(vestir(a.precio == 0 ? const {} : {a.ranura: a.id}, nina: _p.nina), _encuadre(a.ranura)),
+                      painter: a.poder != null
+                          ? _PintaPoder(a.poder!)
+                          : a.arma != null
+                          ? _PintaArma(a.arma!.id)
+                          : _PintaHeroe(
+                              a.seccion == Seccion.rostro ? _conRostro(_p.puesto, a, _p.nina) : vestir(a.precio == 0 ? const {} : {a.ranura: a.id}, nina: _p.nina),
+                              _encuadre(a.ranura),
+                            ),
                     ),
                   ),
                 ),
@@ -344,28 +477,19 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                   maxLines: 2,
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, height: 1.1, fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontSize: 11.5, height: 1.1, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 2),
                 if (mio)
                   Text(
                     puesto ? 'En uso' : 'Tuyo',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: puesto ? const Color(0xff7ad860) : Colors.white60),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: puesto ? const Color(0xff7ad860) : Colors.white60),
                   )
                 else
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const IconoMango(17),
-                      Text(
-                        ' ${a.precio}',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: crema),
-                      ),
-                    ],
-                  ),
+                  _precio(a.precio, a.moneda, tam: 12.5),
               ],
             ),
-            if (a.premium) Positioned(top: 0, left: 0, child: _etiquetaPremium(8.5)),
+            if (a.premium) Positioned(top: 0, left: 0, child: _etiquetaPremium(7.5)),
             if (puesto) const Positioned(top: 0, right: 0, child: Icon(Icons.check_circle, size: 20, color: Color(0xff7ad860))),
           ],
         ),
@@ -385,15 +509,15 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
         for (final MapEntry(key: g, value: l) in grupos.entries) ...[
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+              padding: const EdgeInsets.fromLTRB(2, 8, 2, 5),
               child: Text(
                 g,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: crema),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: crema),
               ),
             ),
           ),
           SliverGrid(
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, mainAxisExtent: 148, crossAxisSpacing: 8, mainAxisSpacing: 8),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 104, mainAxisExtent: 118, crossAxisSpacing: 6, mainAxisSpacing: 6),
             delegate: SliverChildListDelegate([for (final a in l) _tarjeta(a)]),
           ),
         ],
@@ -402,29 +526,141 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
     );
   }
 
+  // ---------------------------------------------------------------- Super
+
+  Superpoder? get _spActual => _sp ?? superDe(_p.superpoder);
+
+  void _confirmarSuper(Superpoder s) {
+    if (_p.superpoder == s.id) {
+      _p.dejarSuper();
+      _decir('Ya no llevas ${s.nombre}.');
+      return;
+    }
+    final nuevo = !_p.tieneSuper(s.id);
+    if (!_p.adquirirSuper(s)) {
+      _decir(_falta(s.precio, Moneda.creditos));
+      return;
+    }
+    if (nuevo) widget.j.sonido.efecto('compra');
+    _decir(nuevo ? '¡${s.nombre} es tuyo!' : '¡Llevas ${s.nombre}!');
+  }
+
+  /// El ícono del superpoder en un círculo brillante de su color.
+  Widget _iconoSuper(Superpoder s, double tam) => Container(
+    width: tam,
+    height: tam,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      gradient: RadialGradient(
+        center: const Alignment(-.3, -.4),
+        colors: [Color.lerp(Color(s.color), Colors.white, .5)!, Color(s.color), Color.lerp(Color(s.color), Colors.black, .45)!],
+        stops: const [0, .55, 1],
+      ),
+      border: Border.all(color: Colors.white70, width: 2.5),
+      boxShadow: [BoxShadow(color: Color(s.color).withValues(alpha: .6), blurRadius: tam * .25, spreadRadius: 2)],
+    ),
+    child: Icon(iconoSuper(s.id), size: tam * .55, color: const Color(0xff1a1420)),
+  );
+
+  Widget _vistaSuper() {
+    final s = _spActual;
+    return _marco(
+      Center(
+        child: s == null
+            ? const Icon(Icons.flash_on, size: 60, color: Colors.white38)
+            : LayoutBuilder(builder: (_, c) => _iconoSuper(s, min(100, min(c.maxWidth, c.maxHeight) * .75))),
+      ),
+      [
+        _titulo(s?.nombre ?? 'Tu superpoder'),
+        if (_aviso.isNotEmpty)
+          _avisoTexto()
+        else if (s != null) ...[
+          Text(
+            '${s.efecto} · ${s.dura.round()} s',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: Color(s.color)),
+          ),
+          _detalle(s.detalle),
+        ],
+        const SizedBox(height: 5),
+        if (s == null)
+          _detalle('Toca un superpoder para conocerlo')
+        else
+          _boton(
+            _p.superpoder == s.id ? 'Dejar de llevarlo' : (_p.tieneSuper(s.id) ? 'Llevarlo' : 'Confirmar'),
+            () => _confirmarSuper(s),
+            precio: _p.tieneSuper(s.id) ? null : s.precio,
+            moneda: Moneda.creditos,
+          ),
+      ],
+    );
+  }
+
+  Widget _tarjetaSuper(Superpoder s) {
+    final sel = s.id == _spActual?.id, mio = _p.tieneSuper(s.id), lleva = _p.superpoder == s.id;
+    return GestureDetector(
+      key: Key('super_${s.id}'),
+      onTap: () => setState(() {
+        _sp = s;
+        _aviso = '';
+      }),
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0x66101c26),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: sel ? dorado : Colors.white24, width: sel ? 3 : 1.5),
+        ),
+        padding: const EdgeInsets.all(8),
+        child: Stack(
+          children: [
+            Column(
+              children: [
+                Expanded(child: Center(child: _iconoSuper(s, 50))),
+                FittedBox(fit: BoxFit.scaleDown, child: Text(s.nombre, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: crema))),
+                Text(s.efecto, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Colors.white70)),
+                Text('${s.dura.round()} segundos', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(s.color))),
+                const SizedBox(height: 2),
+                if (mio)
+                  Text(
+                    lleva ? 'Lo llevas' : 'Tuyo',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: lleva ? const Color(0xff7ad860) : Colors.white60),
+                  )
+                else
+                  _precio(s.precio, Moneda.creditos),
+              ],
+            ),
+            if (lleva) const Positioned(top: 0, right: 0, child: Icon(Icons.check_circle, size: 22, color: Color(0xff7ad860))),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _listaSupers() => CustomScrollView(
+    key: const ValueKey('supers'),
+    slivers: [
+      const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(2, 8, 2, 6),
+          child: Text(
+            'Lleva un superpoder y úsalo con su botón: una sola vez por partida. En el camión no se puede usar. Se compran con créditos (los ganas cumpliendo objetivos).',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: crema),
+          ),
+        ),
+      ),
+      SliverGrid(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 160, mainAxisExtent: 156, crossAxisSpacing: 8, mainAxisSpacing: 8),
+        delegate: SliverChildListDelegate([for (final s in superpoderes) _tarjetaSuper(s)]),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+    ],
+  );
+
   // ---------------------------------------------------------------- Mascotas
 
   Mascota? get _petActual => _pet ?? mascotaDe(_p.mascota);
 
-  // Truco de pruebas: dejar presionado Confirmar.
-  void _presionaPet(Mascota m) {
-    _regalado = false;
-    _espera?.cancel();
-    if (!modoPruebas || _p.tieneMascota(m.id)) return;
-    _espera = Timer(_truco, () {
-      _regalado = true;
-      _p.adquirirMascota(m, gratis: true);
-      widget.j.sonido.efecto('compra');
-      _decir('¡${m.nombre} es tu mascota! (prueba)');
-    });
-  }
-
   void _confirmarPet(Mascota m) {
-    _espera?.cancel();
-    if (_regalado) {
-      _regalado = false;
-      return;
-    }
     if (_p.mascota == m.id) {
       _p.dejarMascota();
       _decir('${m.nombre} se queda en casa.');
@@ -432,7 +668,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
     }
     final nuevo = !_p.tieneMascota(m.id);
     if (!_p.adquirirMascota(m)) {
-      _decir('Te faltan ${m.precio - _p.mangos} mangos. ¡Sigue jugando!');
+      _decir(_falta(m.precio, Moneda.xp));
       return;
     }
     if (nuevo) widget.j.sonido.efecto('compra');
@@ -441,75 +677,43 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
 
   Widget _vistaMascota() {
     final m = _petActual;
-    return Container(
-      decoration: BoxDecoration(color: const Color(0x66060d12), borderRadius: BorderRadius.circular(16)),
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        children: [
-          Expanded(
-            child: m == null
-                ? const Center(child: Icon(Icons.pets, size: 72, color: Colors.white38))
-                : CustomPaint(size: Size.infinite, painter: _PintaMascota(m.id, reloj: _reloj)),
-          ),
-          Text(
-            m?.nombre ?? 'Tu mascota',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: crema),
-          ),
-          if (_aviso.isNotEmpty)
-            Text(
-              _aviso,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xff8ce8ff)),
-            )
-          else if (m != null) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(m.ataca ? Icons.flash_on : Icons.shield, size: 18, color: m.ataca ? const Color(0xffffc030) : const Color(0xff58c8ff)),
-                Flexible(
-                  child: Text(
-                    ' ${m.habilidad}',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: m.ataca ? const Color(0xffffc030) : const Color(0xff58c8ff)),
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              m.detalle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12.5, height: 1.25, color: Colors.white70),
-            ),
-          ],
-          const SizedBox(height: 6),
-          if (m == null)
-            const Text('Toca una mascota para conocerla', style: TextStyle(color: Colors.white70))
-          else
-            Listener(
-              onPointerDown: (_) => _presionaPet(m),
-              onPointerUp: (_) => _espera?.cancel(),
-              onPointerCancel: (_) => _espera?.cancel(),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  key: const Key('confirmar'),
-                  style: estiloDorado,
-                  onPressed: () => _confirmarPet(m),
-                  child: FittedBox(
-                    child: Row(
-                      children: [
-                        Text(_p.mascota == m.id ? 'Dejar en casa' : (_p.tieneMascota(m.id) ? 'Llevar conmigo' : 'Confirmar')),
-                        if (!_p.tieneMascota(m.id)) ...[const SizedBox(width: 10), const IconoMango(24), Text(' ${m.precio}')],
-                      ],
-                    ),
-                  ),
+    return _marco(
+      m == null ? const Center(child: Icon(Icons.pets, size: 60, color: Colors.white38)) : CustomPaint(size: Size.infinite, painter: _PintaMascota(m.id, reloj: _reloj)),
+      [
+        _titulo(m?.nombre ?? 'Tu mascota'),
+        if (_aviso.isNotEmpty)
+          _avisoTexto()
+        else if (m != null) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(_iconoPet(m), size: 15, color: _colorPet(m)),
+              Flexible(
+                child: Text(
+                  ' ${m.habilidad}',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: _colorPet(m)),
                 ),
               ),
-            ),
+            ],
+          ),
+          _detalle(m.detalle),
         ],
-      ),
+        const SizedBox(height: 5),
+        if (m == null)
+          _detalle('Toca una mascota para conocerla')
+        else
+          _boton(
+            _p.mascota == m.id ? 'Dejar en casa' : (_p.tieneMascota(m.id) ? 'Llevar conmigo' : 'Confirmar'),
+            () => _confirmarPet(m),
+            precio: _p.tieneMascota(m.id) ? null : m.precio,
+            moneda: Moneda.xp,
+          ),
+      ],
     );
   }
+
+  IconData _iconoPet(Mascota m) => m.sana ? Icons.favorite : m.ataca ? Icons.flash_on : Icons.shield;
+  Color _colorPet(Mascota m) => m.sana ? const Color(0xffff6a80) : m.ataca ? const Color(0xffffc030) : const Color(0xff58c8ff);
 
   Widget _tarjetaMascota(Mascota m) {
     final sel = m.id == _petActual?.id, mio = _p.tieneMascota(m.id), conmigo = _p.mascota == m.id;
@@ -533,13 +737,13 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                 Expanded(
                   child: RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: _PintaMascota(m.id))),
                 ),
-                Text(m.nombre, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: crema)),
-                Text(m.oficio, style: const TextStyle(fontSize: 12.5, color: Colors.white70)),
+                Text(m.nombre, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: crema)),
+                Text(m.oficio, style: const TextStyle(fontSize: 11.5, color: Colors.white70)),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(m.ataca ? Icons.flash_on : Icons.shield, size: 15, color: m.ataca ? const Color(0xffffc030) : const Color(0xff58c8ff)),
-                    Text(m.ataca ? ' Ataca' : ' Defiende', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    Icon(_iconoPet(m), size: 15, color: _colorPet(m)),
+                    Text(m.sana ? ' Sana' : m.ataca ? ' Ataca' : ' Defiende', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -549,16 +753,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: conmigo ? const Color(0xff7ad860) : Colors.white60),
                   )
                 else
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const IconoMango(17),
-                      Text(
-                        ' ${m.precio}',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: crema),
-                      ),
-                    ],
-                  ),
+                  _precio(m.precio, Moneda.xp),
               ],
             ),
             if (conmigo) const Positioned(top: 0, right: 0, child: Icon(Icons.check_circle, size: 22, color: Color(0xff7ad860))),
@@ -568,24 +763,74 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
     );
   }
 
-  Widget _mascotas() => CustomScrollView(
+  Widget _listaMascotas() => CustomScrollView(
     key: const ValueKey('mascotas'),
     slivers: [
       const SliverToBoxAdapter(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(4, 10, 4, 6),
+          padding: EdgeInsets.fromLTRB(2, 8, 2, 6),
           child: Text(
-            'Tu mascota te acompaña en todas las misiones. Nadie la puede lastimar.',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: crema),
+            'Tu mascota te acompaña en todas las misiones. Nadie la puede lastimar. Se compran con XP.',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: crema),
           ),
         ),
       ),
       SliverGrid(
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 200, mainAxisExtent: 216, crossAxisSpacing: 10, mainAxisSpacing: 10),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 160, mainAxisExtent: 178, crossAxisSpacing: 8, mainAxisSpacing: 8),
         delegate: SliverChildListDelegate([for (final m in mascotas) _tarjetaMascota(m)]),
       ),
       const SliverToBoxAdapter(child: SizedBox(height: 16)),
     ],
+  );
+
+  /// Las pestañas de las secciones: todas a la vista, cada una con su ícono y su nombre.
+  Widget _pestanas() => SizedBox(
+    height: 36,
+    child: Row(
+      children: [
+        for (final (k, (i, n)) in _secciones.indexed)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Material(
+                color: _seccion == k ? dorado : const Color(0x66101c26),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(color: _seccion == k ? dorado : Colors.white24),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() {
+                    _seccion = k;
+                    _sel = null;
+                    _pet = null;
+                    _sp = null;
+                    _aviso = '';
+                  }),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          children: [
+                            Icon(k == 2 && _p.nina ? Icons.shopping_bag : i, size: 16, color: _seccion == k ? Colors.black : Colors.white),
+                            const SizedBox(width: 3),
+                            Text(
+                              n,
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900, color: _seccion == k ? Colors.black : Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
   );
 
   @override
@@ -617,53 +862,32 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                   builder: (_, c) {
                     final lista = Column(
                       children: [
-                        SizedBox(
-                          height: 46,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            children: [
-                              for (final (k, (i, n)) in [
-                                (Icons.checkroom, 'Ropa'),
-                                (_p.nina ? Icons.shopping_bag : Icons.backpack, 'Accesorios'),
-                                (Icons.bolt, 'Power'),
-                                (Icons.pets, 'Mascotas'),
-                              ].indexed)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    avatar: Icon(i, size: 18, color: _seccion == k ? Colors.black : Colors.white),
-                                    showCheckmark: false,
-                                    label: Text(n),
-                                    selected: _seccion == k,
-                                    selectedColor: dorado,
-                                    labelStyle: TextStyle(fontWeight: FontWeight.w900, color: _seccion == k ? Colors.black : Colors.white),
-                                    onSelected: (_) => setState(() {
-                                      _seccion = k;
-                                      _sel = null;
-                                      _pet = null;
-                                      _aviso = '';
-                                    }),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+                        _pestanas(),
+                        const SizedBox(height: 4),
                         Expanded(
-                          child: _seccion == 3
-                              ? _mascotas()
+                          child: _seccion == _mascotas
+                              ? _listaMascotas()
+                              : _seccion == _supers
+                              ? _listaSupers()
                               : _articulos(),
                         ),
                       ],
                     );
                     final ancho = c.maxWidth > c.maxHeight;
+                    final vista = _seccion == _mascotas
+                        ? _vistaMascota()
+                        : _seccion == _supers
+                        ? _vistaSuper()
+                        : _vista();
+                    // La vista previa ocupa lo justo para el personaje; el resto es para la lista.
                     return Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
                       child: Flex(
                         direction: ancho ? Axis.horizontal : Axis.vertical,
                         children: [
-                          Expanded(flex: ancho ? 34 : 40, child: _seccion == 3 ? _vistaMascota() : _vista()),
-                          const SizedBox(width: 12, height: 8),
-                          Expanded(flex: ancho ? 66 : 60, child: lista),
+                          if (ancho) SizedBox(width: (c.maxWidth * .23).clamp(165.0, 260.0), child: vista) else SizedBox(height: (c.maxHeight * .36).clamp(200.0, 330.0), child: vista),
+                          const SizedBox(width: 10, height: 8),
+                          Expanded(child: lista),
                         ],
                       ),
                     );

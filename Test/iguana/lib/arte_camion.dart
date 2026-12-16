@@ -9,7 +9,6 @@ import 'dart:ui';
 
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
-import 'arte_nina.dart' show rubio;
 import 'arte_personajes.dart';
 
 int _osc(int k, double f) => Pincelito.oscuro(k, f);
@@ -246,7 +245,7 @@ void dibujarRiego(Canvas c, double t) {
 void dibujarDeEspaldas(Pincel p, Atuendo a, {double ataca = 0, double t = 0, double agacha = 0, Color? brillo}) {
   final c = p.c;
   const piel = 0xf2c8a0;
-  final pelo = a.nina ? rubio : 0x6a3c1c;
+  final pelo = a.pelo;
   final balanceo = sin(t * 3) * 1.5;
   c.save();
   c.translate(0, 0);
@@ -313,8 +312,28 @@ void dibujarDeEspaldas(Pincel p, Atuendo a, {double ataca = 0, double t = 0, dou
     );
     p.caja(-20, -62, 40, 8, a.cinto, rad: 2);
   }
+  // Alas de cristal a los lados del tanque.
+  if (a.bolso == 'alas') {
+    for (final s in [-1.0, 1.0]) {
+      final o = sin(t * 6) * 3;
+      p.c.drawPath(
+        Path()..addPolygon([Offset(s * 10, -96), Offset(s * 52, -120 + o), Offset(s * 48, -100 + o), Offset(s * 12, -80)], true),
+        Paint()..color = p.tono(0x8ee8ff).withValues(alpha: .6),
+      );
+      p.c.drawPath(
+        Path()..addPolygon([Offset(s * 10, -96), Offset(s * 52, -120 + o), Offset(s * 48, -100 + o), Offset(s * 12, -80)], true),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = p.tono(0xcc9a42),
+      );
+    }
+    p.caja(-12, -100, 24, 40, 0x56606e, vert: true, rad: 8);
+    p.caja(-13, -94, 26, 5, 0xcc9a42, rad: 2);
+    p.c.drawCircle(const Offset(0, -78), 3, Paint()..color = const Color(0xff5ff0ff));
+  }
   // Morral con sus correas sobre los hombros.
-  if (a.bolso == 'morral' || a.bolso == 'cohete') {
+  if (a.bolso == 'morral' || a.bolso == 'cohete' || a.bolso == 'tecno') {
     final col = a.bolsoCol == 0 ? 0x2a7ab0 : a.bolsoCol;
     for (final s in [-1.0, 1.0]) {
       p.linea(Offset(s * 13, -104), Offset(s * 14, -94), 4, p.tono(_osc(col, .7)));
@@ -342,13 +361,13 @@ void dibujarDeEspaldas(Pincel p, Atuendo a, {double ataca = 0, double t = 0, dou
     p.bola(sg * 18.5, -128, 5, 7.5, piel);
     p.bola(sg * 19, -128, 2.4, 4, _osc(piel, .78));
   }
-  final peloOsc = a.nina ? pelo : 0x4a2a14;
+  final peloOsc = a.nina ? pelo : _osc(pelo, .75);
   p.bola(0, -132, 19, 20, peloOsc);
-  // Mechones y la nuca.
-  for (final (dx, dy) in const [(-10.0, -122.0), (-3.0, -119.0), (4.0, -119.0), (11.0, -122.0)]) {
+  // Mechones y la nuca (con moños, el pelo corto termina parejo).
+  for (final (dx, dy) in a.peinado == 'monos' || a.peinado == 'bob' ? const <(double, double)>[] : const [(-10.0, -122.0), (-3.0, -119.0), (4.0, -119.0), (11.0, -122.0)]) {
     p.poli([Offset(dx - 4, dy - 6), Offset(dx + 4, dy - 6), Offset(dx, dy + 4)], peloOsc);
   }
-  for (var k = 0; k < 4; k++) {
+  for (var k = 0; k < (a.peinado == 'monos' ? 0 : 4); k++) {
     c.drawArc(
       Rect.fromCenter(center: Offset(-6.0 + k * 4, -138), width: 22, height: 26),
       pi * .7,
@@ -370,7 +389,28 @@ void dibujarDeEspaldas(Pincel p, Atuendo a, {double ataca = 0, double t = 0, dou
       ..strokeWidth = 2.4
       ..color = const Color(0x55ffffff),
   );
-  if (a.nina) {
+  if (a.peinado == 'monos') {
+    // Dos moños.
+    for (final s in [-1.0, 1.0]) {
+      p.c.drawCircle(Offset(s * 13, -150), 10, Paint()..color = p.tono(pelo));
+      p.c.drawArc(Rect.fromCircle(center: Offset(s * 13, -150), radius: 6), -.5, 4, false, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..color = p.tono(_osc(pelo, .6)));
+    }
+  } else if (a.peinado == 'melena' || a.peinado == 'largo') {
+    // Pelo largo suelto por la espalda.
+    p.camino(
+      Path()
+        ..moveTo(-18, -134)
+        ..quadraticBezierTo(-22 + balanceo * 2, -104, -16 + balanceo * 3, a.peinado == 'largo' ? -104 : -88)
+        ..lineTo(16 + balanceo * 3, a.peinado == 'largo' ? -104 : -88)
+        ..quadraticBezierTo(22 + balanceo * 2, -104, 18, -134)
+        ..close(),
+      pelo,
+      vert: true,
+    );
+  } else if (a.peinado == 'cola' || a.peinado == 'trenza') {
     // Cola de caballo.
     p.camino(
       Path()
@@ -379,13 +419,25 @@ void dibujarDeEspaldas(Pincel p, Atuendo a, {double ataca = 0, double t = 0, dou
         ..lineTo(6 + balanceo * 3, -86)
         ..quadraticBezierTo(14 + balanceo * 2, -100, 8, -130)
         ..close(),
-      rubio,
+      pelo,
       vert: true,
     );
-    p.bola(0, -128, 6, 4, a.cabezaCol == 0 ? 0xe84a8a : a.cabezaCol);
+    p.bola(0, -128, 6, 4, 0xe0408a);
   }
+  // La correa de las gafas de la exploradora.
+  if (a.cabeza == 'gafas') p.caja(-19, -143, 38, 3, a.cabezaCol, rad: 1.5);
   // Lo de la cabeza.
   switch (a.cabeza) {
+    case 'aviador':
+      // Casco de cuero por detrás: domo con costura, orejeras con luz y la correa de las gafas.
+      p.c.drawArc(Rect.fromCenter(center: const Offset(0, -130), width: 46, height: 50), pi * .85, pi * 1.3, true, Paint()..color = p.tono(a.cabezaCol));
+      p.c.drawArc(Rect.fromCenter(center: const Offset(0, -130), width: 46, height: 50), pi * 1.55, pi * .5, true, Paint()..color = const Color(0x22000000));
+      p.linea(const Offset(0, -155), const Offset(0, -110), 1.6, p.tono(_osc(a.cabezaCol, .5)));
+      p.caja(-23, -138, 46, 5, 0x3a2a20, rad: 2);
+      for (final s in [-1.0, 1.0]) {
+        p.bola(s * 21, -124, 6.5, 8, a.cabezaCol2);
+        p.bola(s * 21.5, -124, 3, 4, 0x5ff0ff);
+      }
     case 'gorra' || 'tricolor' || 'policia' || 'militar':
       // Gorra por detrás: la copa con sus costuras, el botón y la abertura de la correa.
       p.c.drawArc(Rect.fromCenter(center: const Offset(0, -133), width: 42, height: 42), pi, pi, true, Paint()..color = p.tono(a.cabezaCol));

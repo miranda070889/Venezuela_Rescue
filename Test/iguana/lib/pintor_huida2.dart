@@ -396,7 +396,7 @@ extension PintorHuida2 on Pintor {
       _c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(m.x, arriba + 2), width: 30, height: 14), const Radius.circular(5)), Paint()..color = const Color(0xff5a6068));
       _c.drawCircle(Offset(m.x, arriba), 5, Paint()..color = const Color(0xfff0c020));
     }
-    if (!(m.invul > 0 && m.muerto < 0 && k.corriendo && (_t * 12).floor().isEven)) _heroe(m);
+    if (!(m.invul > 0 && m.muerto < 0 && k.corriendo && (_t * 12).floor().isEven)) _conSuper(m, () => _heroe(m));
     // La foto al nido.
     if (!k.corriendo && k.intro > 1.2 && k.intro < condorSale + .3) {
       _c.save();

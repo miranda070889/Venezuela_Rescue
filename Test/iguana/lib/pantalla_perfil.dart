@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_cascos.dart' show cascosListos;
 import 'arte_personajes.dart';
 import 'catalogo.dart';
 import 'fondo_selva.dart';
@@ -14,7 +15,7 @@ import 'progreso.dart';
 
 /// Dibuja al personaje entero (o solo la cabeza) dentro del espacio que haya.
 class PintaPersonaje extends CustomPainter {
-  const PintaPersonaje(this.atuendo, {this.cabeza = false});
+  PintaPersonaje(this.atuendo, {this.cabeza = false}) : super(repaint: cascosListos);
   final Atuendo atuendo;
   final bool cabeza;
 

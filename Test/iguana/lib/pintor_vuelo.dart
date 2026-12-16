@@ -135,7 +135,9 @@ extension PintorVuelo on Pintor {
     }
     _mira(m);
     _fantasma(m);
-    if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _avion(m);
+    _rival(m);
+    if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _conSuper(m, () => _avion(m));
+    _kody(m);
     for (final p in m.proyectiles) {
       _proyectil(m, p);
     }
@@ -420,7 +422,7 @@ extension PintorVuelo on Pintor {
       t: _t,
       fogonazo: m.fogonazo,
       golpe: m.invul > 1.2 ? 1 : 0,
-      pasajero: m.mascota == null
+      pasajero: m.mascota == null || m.mascota == 'kody'
           ? null
           : () {
               // La mascota va en el puesto de atrás.

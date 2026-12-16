@@ -1,4 +1,4 @@
-/// Duelo en línea (por ahora, las Misiones 1 a 7): dos jugadores en la misma misión al mismo tiempo.
+/// Duelo en línea: dos jugadores en la misma misión al mismo tiempo.
 ///
 /// Cada teléfono tiene su copia del nivel (igual en los dos: el azar tiene semilla fija), pero
 /// los enemigos los mueve uno solo, el anfitrión, para que los dos vean los mismos:
@@ -40,7 +40,7 @@ part 'campana.dart';
 
 /// Misiones que se pueden jugar en línea. Se van abriendo de a una: cada una necesita que su
 /// forma de moverse, sus enemigos y su jefe viajen bien por la red.
-const misionesEnLinea = {1, 2, 3, 4, 5, 6, 7};
+const misionesEnLinea = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
 /// La base de datos en tiempo real está en otro proyecto de Firebase (tutoria-a7fe5), donde la
 /// app está registrada. Allí el juego entra como usuario anónimo; Google sigue siendo del
@@ -76,6 +76,7 @@ const estadosEnemigo = [
   'fuego', 'tornado', 'lluvia', // El Águila Arpía (mundo 5).
   'canto', 'grito', 'hechizo', 'huye', 'vuelve', 'descarga', // La Sirena, sus sardinas y las medusas (mundo 6).
   'barriles', 'emboscada', 'acecha', // Barrilón y los tiburones (mundo 7).
+  'agazapa', 'brinca', 'camina', 'concha', 'grazna', 'jadea', 'muerde', 'ronda', // El zoológico (mundo 8).
 ];
 
 class Jugador {
@@ -176,11 +177,15 @@ abstract class Red {
   /// La campaña cada vez que cambia.
   Stream<Campana> verCampana(String codigo);
 
-  /// Este jugador está listo para jugar [mision].
-  Future<void> listoCampana(String codigo, String uid, int mision);
+  /// Este jugador está listo para jugar la ronda [ronda] (0: ya no).
+  Future<void> listoCampana(String codigo, String uid, int ronda);
 
-  /// Los puntos de este jugador en [mision]; si era la que tocaba, la campaña sigue con la próxima.
-  Future<void> anotarCampana(String codigo, String uid, int mision, int puntos);
+  /// Cambia la misión de la ronda [ronda] (si todavía es la que toca).
+  Future<void> elegirMisionCampana(String codigo, int ronda, int mision);
+
+  /// Los puntos y las vidas de este jugador en [ronda] (que fue [mision]); si era la que tocaba,
+  /// la campaña sigue con la próxima.
+  Future<void> anotarCampana(String codigo, String uid, int ronda, int mision, int puntos, int vidas);
 }
 
 abstract class Partida {
@@ -323,13 +328,21 @@ class RedFirebase implements Red {
       _campana(codigo).onValue.map((e) => Campana.deMapa(codigo, e.snapshot.value)).where((c) => c != null).cast<Campana>();
 
   @override
-  Future<void> listoCampana(String codigo, String uid, int mision) => _campana(codigo).child('listos/$uid').set(mision);
+  Future<void> listoCampana(String codigo, String uid, int ronda) => _campana(codigo).child('listos/$uid').set(ronda);
 
   @override
-  Future<void> anotarCampana(String codigo, String uid, int mision, int puntos) async {
+  Future<void> elegirMisionCampana(String codigo, int ronda, int mision) async {
     await _campana(codigo).runTransaction((v) {
       if (v == null) return Transaction.success(null);
-      return v is Map ? Transaction.success(anotarEnCampana(v, uid, mision, puntos)) : Transaction.abort();
+      return v is Map ? Transaction.success(elegirEnCampana(v, ronda, mision)) : Transaction.abort();
+    }, applyLocally: false);
+  }
+
+  @override
+  Future<void> anotarCampana(String codigo, String uid, int ronda, int mision, int puntos, int vidas) async {
+    await _campana(codigo).runTransaction((v) {
+      if (v == null) return Transaction.success(null);
+      return v is Map ? Transaction.success(anotarEnCampana(v, uid, ronda, mision, puntos, vidas)) : Transaction.abort();
     }, applyLocally: false);
   }
 }
@@ -537,21 +550,29 @@ class RedLocal implements Red {
   }
 
   @override
-  Future<void> listoCampana(String codigo, String uid, int mision) async {
+  Future<void> listoCampana(String codigo, String uid, int ronda) async {
     final v = servidor.campanas[codigo];
     if (v == null) return;
     servidor.campanas[codigo] = {
       ...v,
-      'listos': {...?(v['listos'] as Map?), uid: mision},
+      'listos': {...?(v['listos'] as Map?), uid: ronda},
     };
     servidor._cambios.add(null);
   }
 
   @override
-  Future<void> anotarCampana(String codigo, String uid, int mision, int puntos) async {
+  Future<void> elegirMisionCampana(String codigo, int ronda, int mision) async {
     final v = servidor.campanas[codigo];
     if (v == null) return;
-    servidor.campanas[codigo] = anotarEnCampana(v, uid, mision, puntos);
+    servidor.campanas[codigo] = elegirEnCampana(v, ronda, mision);
+    servidor._cambios.add(null);
+  }
+
+  @override
+  Future<void> anotarCampana(String codigo, String uid, int ronda, int mision, int puntos, int vidas) async {
+    final v = servidor.campanas[codigo];
+    if (v == null) return;
+    servidor.campanas[codigo] = anotarEnCampana(v, uid, ronda, mision, puntos, vidas);
     servidor._cambios.add(null);
   }
 }

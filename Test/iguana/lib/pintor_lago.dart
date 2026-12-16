@@ -582,7 +582,9 @@ extension PintorLago on Pintor {
     }
     _estela(m);
     _fantasma(m);
-    if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _motoHeroe(m);
+    _rival(m);
+    if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _conSuper(m, () => _motoHeroe(m));
+    _kody(m);
     for (final p in m.proyectiles) {
       _proyectil(m, p);
     }
@@ -686,7 +688,7 @@ extension PintorLago on Pintor {
       correr: 0,
       suelo: true,
       pedal: .6,
-      montura: id == null
+      montura: id == null || id == 'kody'
           ? null
           : () {
               _c.save();

@@ -1,13 +1,17 @@
 import 'dart:math';
 import 'dart:ui';
 
+import 'arte_armas.dart';
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_cascos.dart';
 import 'arte_bici.dart' show pedalEn;
+import 'arte_explorador.dart';
 import 'arte_nina.dart';
-import 'poderes.dart';
+import 'arte_rostro.dart';
 
-/// Miembro redondeado (brazo, pierna): cápsula con volumen.
+/// Miembro redondeado (brazo, pierna): no es un tubo recto sino que se ensancha un poco
+/// cerca del comienzo (muslo, pantorrilla, antebrazo) y se afina hacia la punta.
 void miembro(Pincel p, Offset a, Offset b, double ra, double rb, int col) {
   final d = b - a;
   if (d.distance < .1) return;
@@ -15,11 +19,17 @@ void miembro(Pincel p, Offset a, Offset b, double ra, double rb, int col) {
   if (n.dy > 0 || (n.dy == 0 && n.dx > 0)) n = -n;
   final m = (a + b) / 2, g = max(ra, rb);
   final pt = Paint()
-    ..shader = Gradient.linear(m + n * g, m - n * g,
-        [p.tono(col, 1.35), p.tono(col, 1), p.tono(col, .5)], [0, .4, 1]);
+    ..shader = Gradient.linear(m + n * g * 1.1, m - n * g * 1.1,
+        [p.tono(col, 1.3), p.tono(col, 1.02), p.tono(col, .52)], [0, .42, 1]);
+  // Con un poquito de volumen a un tercio del largo; en las piezas cortas casi nada.
+  final bulto = d.distance > ra * 2.2 ? 1.1 : 1.0;
   p.c.drawPath(
     Path()
-      ..addPolygon([a + n * ra, b + n * rb, b - n * rb, a - n * ra], true),
+      ..moveTo((a + n * ra).dx, (a + n * ra).dy)
+      ..cubicTo((a + d * .3 + n * ra * bulto).dx, (a + d * .3 + n * ra * bulto).dy, (b - d * .3 + n * rb * 1.02).dx, (b - d * .3 + n * rb * 1.02).dy, (b + n * rb).dx, (b + n * rb).dy)
+      ..lineTo((b - n * rb).dx, (b - n * rb).dy)
+      ..cubicTo((b - d * .3 - n * rb * 1.02).dx, (b - d * .3 - n * rb * 1.02).dy, (a + d * .3 - n * ra * bulto).dx, (a + d * .3 - n * ra * bulto).dy, (a - n * ra).dx, (a - n * ra).dy)
+      ..close(),
     pt,
   );
   p.c.drawCircle(a, ra, pt);
@@ -28,16 +38,30 @@ void miembro(Pincel p, Offset a, Offset b, double ra, double rb, int col) {
 
 Offset _pol(Offset o, double ang, double l) => o + Offset(sin(ang), cos(ang)) * l;
 
-/// El niño del rayo, vestido según [atuendo]. Pies en (0,0), mira a la derecha, mide unos 142 px.
+/// El explorador (o la exploradora), vestido según [atuendo]. Pies en (0,0), mira a la derecha,
+/// mide unos 142 px (sin contar lo que lleve en la cabeza).
+/// La cabeza se encoge alrededor del cuello: así no se ve tan grande al lado del cuerpo.
+const escalaCabeza = .86, cuello = Offset(6, -90);
+
 void dibujarHeroe(Pincel p,
     {required double fase, required double correr, required bool suelo, required double vy, required double apunta, required double t, double fogonazo = 0, double agache = 0, Atuendo? atuendo, double? pedal, void Function()? montura, bool buceo = false}) {
   // En bicicleta agacharse es inclinarse sobre el manubrio.
   final inclina = pedal == null ? 0.0 : agache;
   if (pedal != null) agache = 0;
-  const piel = 0xffdcc0;
+  const piel = 0xfcd4b6;
   final a = atuendo ?? Atuendo();
-  final pelo = a.nina ? rubio : 0x8a5428;
   final c = p.c;
+  // La cabeza va un poco más pequeña que antes: se encoge alrededor del cuello.
+  void cabeza(void Function() dibujar) {
+    c
+      ..save()
+      ..translate(cuello.dx, cuello.dy)
+      ..scale(escalaCabeza)
+      ..translate(-cuello.dx, -cuello.dy);
+    dibujar();
+    c.restore();
+  }
+
   c.save();
   final rebote = suelo ? -(sin(fase * 2)).abs() * 5 * correr + sin(t * 2.4) * 1.2 * (1 - correr) : 0.0;
   c.scale(1 + .06 * agache, 1 - .18 * agache);
@@ -50,8 +74,9 @@ void dibujarHeroe(Pincel p,
       muslo = tono < 1 ? -.5 : .75;
       rod = vy < 0 ? (tono < 1 ? -.9 : -1.15) : (tono < 1 ? -.35 : -.6);
     } else {
-      muslo = sin(f) * .95 * correr + (tono < 1 ? -.08 : .10) * (1 - correr);
-      rod = -(max(0, sin(f + 2.1)) * 1.5 + .12) * correr;
+      // Quieto, las rodillas quedan apenas dobladas: se ve más natural que con las piernas tiesas.
+      muslo = sin(f) * .95 * correr + (tono < 1 ? -.02 : .18) * (1 - correr);
+      rod = -(max(0, sin(f + 2.1)) * 1.5 + .12) * correr - .2 * (1 - correr);
     }
     final ag = sin(f) * .35 * correr;
     muslo += ((tono < 1 ? -1.0 : 1.35) + ag - muslo) * agache;
@@ -70,6 +95,14 @@ void dibujarHeroe(Pincel p,
     miembro(p, cad, ro, 10, 8, col);
     miembro(p, ro, pie, 8, 7, a.corte == 'corto' ? sombra(0xf4c8a8) : col);
     switch (a.corte) {
+      case 'explorador':
+        // Bolsillo del muslo, franja mostaza y rodillera.
+        miembro(p, cad + u * 8, cad + u * 15, 7, 6.6, sombra(Pincelito.oscuro(a.pantalon, .8)));
+        p.linea(cad + u * 8 + const Offset(-2, 0), cad + u * 8 + const Offset(5, 0), 1.2, p.tono(sombra(0xdca23a)));
+        if (!a.bota || buceo) break;
+        dibujarRodillera(p, ro, sombra);
+      case 'parches':
+        dibujarParches(p, cad, ro, pie, sombra);
       case 'jean': // Ruedo doblado.
         miembro(p, ro + d * 14, ro + d * 16, 8.4, 8.4, tono < 1 ? 0x4a6aa8 : 0x7ea2e0);
       case 'corto':
@@ -91,9 +124,14 @@ void dibujarHeroe(Pincel p,
         miembro(p, ro + d * 5, ro + d * 14, 8.6, 8, sombra(a.adorno));
         p.bola(ro.dx + 2, ro.dy, 8.5, 8, sombra(a.adorno));
     }
-    if (a.bota) miembro(p, ro + d * 9, pie, 9.2, 8.6, sombra(a.zapato));
     final an = muslo + rod;
     Offset q(double x, double y) => pie + Offset(cos(an) * x + sin(an) * y, -sin(an) * x + cos(an) * y);
+    if (a.bota && !buceo) {
+      miembro(p, ro + d * 9, pie, 9.2, 8.6, sombra(a.zapato));
+      // Doblez de arriba.
+      miembro(p, ro + d * 8.5, ro + d * 11, 9.8, 9.6, sombra(Pincelito.oscuro(a.zapato, .78)));
+      if (a.corte == 'explorador' || a.corte == 'parches') dibujarBota(p, a, q, ro, pie, sombra);
+    }
     if (buceo) {
       // Chapaleta: zapatilla de goma y una aleta larga que se dobla al patalear.
       final dobla = sin(fase * 2 + (tono < 1 ? pi : 0)) * 3;
@@ -127,8 +165,8 @@ void dibujarHeroe(Pincel p,
 
   c.save();
   tronco();
-  // La melena va detrás de la mochila y la bufanda.
-  if (a.nina) dibujarMelena(p, correr: correr, t: t);
+  // La cola, la trenza o la melena van detrás de la mochila y la bufanda.
+  cabeza(() => dibujarPeinadoAtras(p, a, correr: correr, t: t));
   dibujarEspalda(p, a, correr: correr, t: t);
 
   // Brazo de atrás.
@@ -139,8 +177,9 @@ void dibujarHeroe(Pincel p,
   miembro(p, hombro, codoA, 7 + gorda, 6 + gorda, Pincelito.oscuro(manga, .7));
   // La chama lleva manga corta abombada.
   if (a.nina && !a.mangaLarga) p.bola(hombro.dx, hombro.dy + 3, 7.6, 7, Pincelito.oscuro(manga, .7));
-  miembro(p, codoA, manoA, 5 + funda + gorda, 4.6 + funda + gorda, a.mangaLarga ? Pincelito.oscuro(manga, .7) : 0xe8bc9c);
-  p.bola(manoA.dx, manoA.dy, 6, 6, piel);
+  miembro(p, codoA, manoA, 5 + funda + gorda, 4.6 + funda + gorda, a.mangaLarga ? Pincelito.oscuro(manga, .7) : 0xeab89a);
+  dibujarPunos(p, a, codoA, manoA, 4.6 + funda + gorda);
+  dibujarMano(p, manoA, 6, 6, 0xeab89a, a.guante == null ? null : Pincelito.oscuro(a.guante!, .8));
 
   c.restore();
   pierna(fase + pi, .7);
@@ -157,101 +196,38 @@ void dibujarHeroe(Pincel p,
   // Nudo de la bufanda.
   if (a.bufanda != null) miembro(p, const Offset(-7, -90), const Offset(14, -89), 6, 5.5, a.bufanda!);
 
-  // Cabeza grande de niño.
-  if (!a.nina) {
-    for (final (x, y) in const [(-18.0, -112.0), (-19.0, -104.0), (-14.0, -98.0)]) {
-      p.poli([Offset(x - 6, y + 5), Offset(x + 4, y - 9), Offset(x + 12, y + 3)], pelo);
-    }
-  }
-  // Sombra suave, para que la cara se vea clara.
-  c.drawOval(
-    Rect.fromCenter(center: const Offset(6, -112), width: 48, height: 46),
-    Paint()..shader = Gradient.radial(const Offset(12, -114), 34, [p.tono(piel, 1.12), p.tono(piel, 1.06), p.tono(0xf0b896)], [0, .6, 1]),
-  );
-  // Pelo de los lados y oreja.
-  p.camino(
-    Path()
-      ..moveTo(-17, -124)
-      ..quadraticBezierTo(-21, -106, -13, -95)
-      ..quadraticBezierTo(-9, -104, -5, -106)
-      ..lineTo(-2, -126)
-      ..close(),
-    pelo,
-  );
-  if (a.nina) {
-    dibujarMechonLado(p);
-  } else {
-    p.bola(-4, -110, 5.5, 6.5, 0xf6c4a4);
-    p.linea(const Offset(-5, -112), const Offset(-4, -108), 1.6, p.tono(0xd89878));
-  }
-  // Ojos grandes.
-  final parpadea = t % 3.4 > 3.28;
-  for (final (x, r) in const [(13.0, 6.6), (24.5, 5.4)]) {
-    if (parpadea) {
-      p.linea(Offset(x - r * .7, -111), Offset(x + r * .7, -111), 2.2, p.tono(0x3a2416));
-      continue;
-    }
-    c.drawOval(Rect.fromCenter(center: Offset(x, -112), width: r * 1.75, height: r * 2.4), Paint()..color = const Color(0xffffffff));
-    c.drawOval(Rect.fromCenter(center: Offset(x + 1.6, -111), width: r * 1.15, height: r * 1.7), Paint()..color = Color(a.nina ? 0xff2fa457 : 0xff2c84d8));
-    c.drawOval(Rect.fromCenter(center: Offset(x + 2, -111), width: r * .66, height: r * 1.1), Paint()..color = const Color(0xff10203c));
-    c.drawCircle(Offset(x + 3, -114), r * .27, Paint()..color = const Color(0xffffffff));
-  }
-  if (a.nina && !parpadea) dibujarPestanas(p);
-  final ceja = a.nina ? rubioOscuro : pelo;
-  p.linea(const Offset(7, -121), const Offset(17, -121.5), 2.6, p.tono(ceja, .8));
-  p.linea(const Offset(22, -121), const Offset(28, -119), 2.4, p.tono(ceja, .8));
-  // Cachetes, nariz, pecas y sonrisa.
-  if (!a.nina) {
-    c.drawOval(const Rect.fromLTWH(3, -104, 10, 6), Paint()..color = const Color(0x55ff6a5a));
-    c.drawOval(const Rect.fromLTWH(22, -104, 7, 5), Paint()..color = const Color(0x55ff6a5a));
-  }
-  p.bola(29, -106, 3.6, 3.2, 0xffcdb0);
-  if (!a.nina) {
-    for (final o in const [Offset(6, -104), Offset(10, -105), Offset(9, -101.5)]) {
-      c.drawCircle(o, .9, Paint()..color = const Color(0x99b86a40));
-    }
-  }
-  final sonrisa = Path()
-    ..moveTo(12, -99.5)
-    ..quadraticBezierTo(20, -98, 26, -101)
-    ..quadraticBezierTo(22, -91.5, 12, -99.5)
-    ..close();
-  c.drawPath(sonrisa, Paint()..color = const Color(0xff8a2a2a));
-  p.linea(const Offset(14, -99), const Offset(24, -99.6), 1.8, const Color(0xffffffff));
-  // Mechones que se salen de la gorra; la niña lleva flequillo.
-  if (a.nina) dibujarFlequillo(p);
-  for (final pts in a.nina ? const <List<Offset>>[] : const [
-    [Offset(2, -128), Offset(6, -117), Offset(13, -128)],
-    [Offset(10, -128), Offset(16, -119), Offset(21, -128)],
-    [Offset(18, -128), Offset(26, -121), Offset(28, -128)],
-  ]) {
-    p.poli(pts, pelo, vert: true, a: .9, z: 1.25);
-  }
-  dibujarSombrero(p, a, t);
-  if (buceo) dibujarCareta(p);
+  // La cabeza: cara, peinado y lo que lleve puesto encima.
+  cabeza(() {
+    dibujarRostro(p, a, t);
+    dibujarPeinadoArriba(p, a, t);
+    dibujarSombrero(p, a, t);
+    if (buceo) dibujarCareta(p);
+  });
 
-  // Brazo con el lanzador de poderes.
+  // Brazo con el arma de los poderes.
   c.save();
   const h2 = Offset(4, -84);
   c.translate(h2.dx, h2.dy);
   c.rotate(apunta - fogonazo * .8);
+  final guante = a.arma == 'guante';
+  // El guante magnético va en la mano: el arma se dibuja antes que el puño.
+  if (guante) dibujarArma(p, a.arma, a.elemento, t, fogonazo: fogonazo, mano: const Offset(31, 18));
   miembro(p, Offset.zero, const Offset(16, 12), 7.5 + gorda, 6.8 + gorda, manga);
   if (a.nina && !a.mangaLarga) p.bola(6, 5, 7.6, 7, manga);
+  if (a.torso == 'explorador') miembro(p, const Offset(3, 2.2), const Offset(7, 5), 8 + gorda, 7.6 + gorda, a.adorno);
   miembro(p, const Offset(16, 12), const Offset(30, 15), 5 + funda + gorda, 4.8 + funda + gorda, a.mangaLarga ? manga : piel);
+  if (!guante) dibujarPunos(p, a, const Offset(16, 12), const Offset(30, 15), 4.8 + funda + gorda);
   if (a.hombrera != null) {
     for (final (x, y) in const [(9.0, 8.0), (4.0, 3.0), (-1.0, -2.0)]) {
       p.bola(x, y, 11, 9, a.hombrera!);
     }
   }
-  final (tubo0, tubo1, _) = coloresElemento[a.elemento]!;
-  miembro(p, const Offset(28, 15), const Offset(44, 15), 8, 7, 0xe8ecf4);
-  for (final x in [33.0, 39.0, 45.0]) {
-    p.linea(Offset(x, 8), Offset(x, 22), 2.6, Color.lerp(a.elemento == Elemento.rayo ? const Color(0xff38c8ff) : tubo1, const Color(0xffffffff), .5 + .5 * sin(t * 8 - x))!);
+  if (guante) {
+    dibujarArma(p, a.arma, a.elemento, t, fogonazo: fogonazo, mano: const Offset(31, 18), encima: true);
+  } else {
+    dibujarArma(p, a.arma, a.elemento, t, fogonazo: fogonazo, mano: const Offset(31, 18));
+    dibujarMano(p, const Offset(31, 18), 5.5, 5, piel, a.guante);
   }
-  p.poli(const [Offset(46, 9), Offset(55, 6), Offset(55, 24), Offset(46, 21)], a.elemento == Elemento.rayo ? 0xffc020 : tubo1.toARGB32() & 0xffffff, vert: true);
-  c.drawOval(const Rect.fromLTWH(52, 6, 6, 18), Paint()..color = tubo0);
-  p.resplandor(57, 15, 24 + fogonazo * 320, tubo0.withValues(alpha: fogonazo > 0 ? 1 : .5));
-  p.bola(31, 18, 5.5, 5, piel);
   c.restore();
   c.restore();
 }
@@ -541,7 +517,7 @@ void dibujarMango(Pincel p, double t, bool dorado) {
 void dibujarCareta(Pincel p) {
   final c = p.c;
   // Correa que rodea la cabeza.
-  p.linea(const Offset(-18, -118), const Offset(6, -116), 5, p.tono(0x202a34));
+  p.linea(const Offset(-15, -117), const Offset(5, -113), 5, p.tono(0x202a34));
   // Tubo: sale de la boca, pasa junto a la oreja y sube por encima de la cabeza.
   final tubo = Path()
     ..moveTo(18, -97)

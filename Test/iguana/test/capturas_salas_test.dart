@@ -82,8 +82,8 @@ void main() {
       await t.runAsync(() async {
         await j.red.unirseCampana(codigo, const Jugador(uid: 'a', nombre: 'Ana', sexo: 'f', puesto: []));
         await RedLocal(s, 'b').unirseCampana(codigo, beto);
-        await j.red.anotarCampana(codigo, 'a', 1, 141);
-        await j.red.anotarCampana(codigo, 'b', 1, 96);
+        await j.red.anotarCampana(codigo, 'a', 1, 1, 141, 2);
+        await j.red.anotarCampana(codigo, 'b', 1, 1, 96, 3);
         await RedLocal(s, 'b').listoCampana(codigo, 'b', 2);
       });
       await foto('6_marcador');

@@ -276,13 +276,15 @@ void main() {
       m.entrada.luz = true;
       pasos(m, 1);
       expect(m.proyectiles, hasLength(p.lineas), reason: p.nombre);
-      final x0 = m.proyectiles.first.x;
+      // En abanico salen en diagonal: cuenta la distancia recorrida, no solo la horizontal.
+      final x0 = m.proyectiles.first.x, y0 = m.proyectiles.first.y;
       m.entrada.luz = false;
       pasos(m, 15);
       expect(m.proyectiles, hasLength(p.lineas * p.rafaga), reason: p.nombre);
       var lejos = 0.0;
       for (var i = 0; i < 120 && m.proyectiles.isNotEmpty; i++) {
-        lejos = max(lejos, m.proyectiles.first.x - x0);
+        final q = m.proyectiles.first;
+        lejos = max(lejos, sqrt(pow(q.x - x0, 2) + pow(q.y - y0, 2)));
         pasos(m, 1);
       }
       expect(m.proyectiles, isEmpty);

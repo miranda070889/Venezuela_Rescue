@@ -3,10 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'catalogo.dart';
 import 'mascotas.dart';
-
-/// Pruebas: dejar presionado Confirmar 5 segundos en la tienda da el artículo gratis.
-/// Poner en false antes de publicar el juego.
-const modoPruebas = true;
+import 'superpoderes.dart';
 
 /// Cambio de XP por mangos en la tienda.
 const xpCanje = 100, mangosCanje = 10;
@@ -46,10 +43,15 @@ class Progreso extends ChangeNotifier {
   final articulos = <String>{};
   Map<Ranura, String> puesto = {};
 
-  /// La mascota que lo acompaña ('michu', 'tsunami') o vacío si va solo.
+  /// La mascota que lo acompaña ('michu', 'tsunami', 'kody') o vacío si va solo.
   /// Las compradas se guardan en [articulos] como 'pet_michu', 'pet_tsunami'.
   String mascota = '';
   bool tieneMascota(String id) => articulos.contains('pet_$id');
+
+  /// El superpoder que lleva ('invisible', 'tormenta', 'iman', 'regenera', 'salto') o vacío.
+  /// Los comprados se guardan en [articulos] como 'super_invisible', 'super_tormenta'...
+  String superpoder = '';
+  bool tieneSuper(String id) => articulos.contains('super_$id');
 
   /// Mundos completados: abren el siguiente y se pueden volver a jugar.
   final superados = <int>{};
@@ -74,6 +76,8 @@ class Progreso extends ChangeNotifier {
       articulos.addAll(p.getStringList('articulos') ?? const []);
       mascota = p.getString('mascota') ?? '';
       if (!tieneMascota(mascota)) mascota = '';
+      superpoder = p.getString('superpoder') ?? '';
+      if (!tieneSuper(superpoder)) superpoder = '';
       // Antes el apagón era el mundo 1 y la inundación el 2; ahora la cueva va de primera.
       final corre = (p.getInt('orden') ?? 1) < 2 ? 1 : 0;
       superados.addAll((p.getStringList('superados') ?? const []).map((s) => int.parse(s) + corre));
@@ -162,15 +166,37 @@ class Progreso extends ChangeNotifier {
     return true;
   }
 
-  /// Compra el artículo si hace falta y se lo pone. false = no alcanzan los mangos.
-  bool adquirir(Articulo a, {bool gratis = false}) {
+  /// Lo que tiene en [m].
+  int saldo(Moneda m) => switch (m) {
+    Moneda.mangos => mangos,
+    Moneda.xp => xp,
+    Moneda.creditos => bombillos,
+  };
+
+  /// Cobra [precio] en [m]. false = no alcanza.
+  bool _pagar(int precio, Moneda m) {
+    if (saldo(m) < precio) return false;
+    switch (m) {
+      case Moneda.mangos:
+        mangos -= precio;
+      case Moneda.xp:
+        xp -= precio;
+      case Moneda.creditos:
+        bombillos -= precio;
+    }
+    return true;
+  }
+
+  /// Cuánto le falta para pagar [precio] en [m] (0 = le alcanza).
+  int falta(int precio, Moneda m) => (precio - saldo(m)).clamp(0, precio);
+
+  /// Compra el artículo si hace falta (con mangos, con XP si es especial o con créditos) y se
+  /// lo pone. false = no alcanza.
+  bool adquirir(Articulo a) {
     // El niño no usa cosas de niña, ni la niña de niño.
     if (!a.para(nina)) return false;
     if (!tiene(a)) {
-      if (!gratis) {
-        if (mangos < a.precio) return false;
-        mangos -= a.precio;
-      }
+      if (!_pagar(a.precio, a.moneda)) return false;
       articulos.add(a.id);
     }
     puesto = ponerse(puesto, a);
@@ -178,18 +204,32 @@ class Progreso extends ChangeNotifier {
     return true;
   }
 
-  /// Compra la mascota si hace falta y la lleva de compañera. false = no alcanzan los mangos.
-  bool adquirirMascota(Mascota m, {bool gratis = false}) {
+  /// Compra la mascota (con XP) si hace falta y la lleva de compañera. false = no alcanza la XP.
+  bool adquirirMascota(Mascota m) {
     if (!tieneMascota(m.id)) {
-      if (!gratis) {
-        if (mangos < m.precio) return false;
-        mangos -= m.precio;
-      }
+      if (!_pagar(m.precio, Moneda.xp)) return false;
       articulos.add('pet_${m.id}');
     }
     mascota = m.id;
     _guardar();
     return true;
+  }
+
+  /// Compra el superpoder (con créditos) si hace falta y lo lleva. false = no alcanzan.
+  bool adquirirSuper(Superpoder s) {
+    if (!tieneSuper(s.id)) {
+      if (!_pagar(s.precio, Moneda.creditos)) return false;
+      articulos.add('super_${s.id}');
+    }
+    superpoder = s.id;
+    _guardar();
+    return true;
+  }
+
+  /// Deja de llevar el superpoder (sigue siendo suyo).
+  void dejarSuper() {
+    superpoder = '';
+    _guardar();
   }
 
   /// La mascota se queda en casa.
@@ -228,6 +268,7 @@ class Progreso extends ChangeNotifier {
       await _p?.setStringList('compras', [...compras]);
       await _p?.setStringList('articulos', [...articulos]);
       await _p?.setString('mascota', mascota);
+      await _p?.setString('superpoder', superpoder);
       await _p?.setStringList('puesto', [...puesto.values]);
       await _p?.setStringList('superados', [for (final s in superados) '$s']);
       await _p?.setStringList('records', [for (final MapEntry(key: m, value: r) in records.entries) '$m:${r.estrellas}:${r.tiempo}']);

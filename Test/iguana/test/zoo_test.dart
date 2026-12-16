@@ -161,3 +161,48 @@ void main() {
     });
   });
 }
+
+final _metaZoo = Expando<double>(), _rZoo = Random(7);
+
+/// Jugador automático del mundo 8: duerme a los animales, cierra las jaulas y pelea con el mandril.
+void jugarZoo(Mundo m, double t) {
+  final r = _rZoo;
+  final e = m.entrada;
+  if (m.vidas < 3) m.vidas = 3;
+  if (m.enJefe || m.x >= m.nivel.inicioJefe) {
+    final j = m.jefe!;
+    e
+      ..luz = r.nextDouble() < .7
+      ..izq = j.x < m.x - 380 || r.nextDouble() < .15
+      ..der = j.x > m.x + 380 || m.x < m.nivel.inicioJefe + 120 || r.nextDouble() < .15
+      ..salto = r.nextDouble() < .04
+      ..abajo = false
+      ..escudo = false;
+    e.angulo = atan2(j.y - j.alto * .5 - (m.y - 60), j.x - m.x) + (r.nextDouble() - .5) * .3;
+    return;
+  }
+  final k = m.postes.indexWhere((p) => !p.listo);
+  final cerca = m.iguanas.where((a) => a.viva && a.tipo != Tipo.jefe && (a.x - m.x).abs() < 650).toList()
+    ..sort((a, b) => (a.x - m.x).abs().compareTo((b.x - m.x).abs()));
+  final a = cerca.firstOrNull;
+  final (tx, ty) = a != null ? (a.x, a.y - a.alto * .5) : k >= 0 && m.postes[k].x < m.x + 700 ? (m.postes[k].x, -150.0) : (m.x + 500, -60.0);
+  final borde = m.suelo && m.huecoEn(m.x + 30) != null;
+  if (borde) {
+    final h = m.huecoEn(m.x + 30)!;
+    _metaZoo[m] = ([
+      for (final p in m.nivel.plataformas)
+        if (p.x > m.x + 40 && p.x < h.b) p.x + p.w / 2,
+      h.b + 60,
+    ]..sort()).first;
+  }
+  if (m.suelo && !borde) _metaZoo[m] = null;
+  final meta = _metaZoo[m];
+  e
+    ..luz = r.nextDouble() < .75
+    ..salto = r.nextDouble() < .03 || borde || (!m.suelo && m.vy < 0)
+    ..der = meta != null ? m.x < meta - 8 : tx > m.x + (a == null ? 20 : 260)
+    ..izq = meta != null ? m.x > meta + 8 : tx < m.x - (a == null ? 20 : 260)
+    ..abajo = false
+    ..escudo = false;
+  e.angulo = atan2(ty - (m.y - 60), tx - m.x) + (r.nextDouble() - .5) * .2;
+}

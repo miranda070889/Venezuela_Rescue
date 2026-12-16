@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iguana/catalogo.dart';
 import 'package:iguana/main.dart';
+import 'package:iguana/mascotas.dart';
 import 'package:iguana/mundo.dart';
 import 'package:iguana/pantalla_menu.dart';
 import 'package:iguana/pantalla_perfil.dart';
@@ -189,6 +190,15 @@ void main() {
     await espera(3);
     expect(j.jugando, isTrue);
 
+    // Pausa y reinicia: la misma misión desde el principio.
+    await espera(2);
+    j.pausar();
+    await espera(1);
+    final antes = j.mundo;
+    await t.tap(find.text('Reiniciar misión'));
+    await espera(2);
+    expect((j.jugando, j.nivel, identical(j.mundo, antes), j.overlays.isActive('pausa')), (true, nivel9, false, false));
+
     // Pausa con los dedos puestos, sale al menú y recién ahí los suelta.
     (palanca, poder) = await dedos();
     j.pausar();
@@ -212,7 +222,7 @@ void main() {
     j.progreso
       ..mangos = 137
       ..xp = 560
-      ..creditosTotales = 42;
+      ..bombillos = 42;
     await montar(t, PantallaMenu(j));
     expect(find.text('42 créditos'), findsOneWidget);
     expect(find.text('137'), findsOneWidget);
@@ -269,22 +279,28 @@ void main() {
 
   testWidgets('la tienda vende, pone y quita', (t) async {
     final j = JuegoIguanas();
-    final p = j.progreso..mangos = 50;
+    final p = j.progreso
+      ..mangos = 350
+      ..xp = 1000;
     await montar(t, PantallaTienda(j));
+    // Todas las secciones se leen sin correr la fila.
+    for (final n in ['Ropa', 'Rostro', 'Accesorios', 'Armas', 'Power', 'Mascotas', 'Super']) {
+      expect(t.getRect(find.text(n)).right, lessThanOrEqualTo(t.view.physicalSize.width / t.view.devicePixelRatio), reason: n);
+    }
     await tocar(t, 'policia');
     await t.pump(const Duration(milliseconds: 300));
     await foto(t, 'm3_tienda_ropa');
     await t.tap(confirmar);
     await t.pump();
-    expect(p.mangos, 5);
+    expect(p.mangos, 140);
     expect(p.puesto[Ranura.traje], 'policia');
-    // Sin mangos no se lo lleva.
+    // Lo premium se paga con XP: sin la XP que cuesta no se lo lleva, y no gasta mangos.
     await tocar(t, 'sam_rojo');
     await t.tap(confirmar);
     await t.pump();
     expect(p.puesto[Ranura.traje], 'policia');
-    expect(p.mangos, 5);
-    expect(find.textContaining('Te faltan 155'), findsOneWidget);
+    expect((p.mangos, p.xp), (140, 1000));
+    expect(find.textContaining('Te faltan 1800 XP'), findsOneWidget);
     await foto(t, 'm3_tienda_faltan');
     await tocar(t, 'original');
     await t.tap(confirmar);
@@ -309,9 +325,10 @@ void main() {
 
   testWidgets('las mascotas se compran y se escogen en la tienda', (t) async {
     final j = JuegoIguanas();
-    final p = j.progreso..mangos = 130;
+    final p = j.progreso
+      ..mangos = 9000
+      ..xp = 3500;
     await montar(t, PantallaTienda(j));
-    await t.ensureVisible(find.text('Mascotas'));
     await t.tap(find.text('Mascotas'), warnIfMissed: false);
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
@@ -321,7 +338,7 @@ void main() {
     await t.tap(confirmar);
     await t.pump();
     expect(p.mascota, 'michu');
-    expect(p.mangos, 10);
+    expect((p.xp, p.mangos), (1400, 9000), reason: 'las mascotas se pagan con XP');
     await foto(t, 'm3_tienda_michu');
     // Sin mangos, Tsunami no se viene; Michu sigue de compañero.
     await t.tap(find.byKey(const Key('pet_tsunami')));
@@ -338,6 +355,64 @@ void main() {
     await t.pump();
     expect(p.mascota, '');
     expect(p.tieneMascota('michu'), isTrue);
+    await t.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('el rostro se personaliza en la tienda: peinado, ojos, nariz y boca', (t) async {
+    final j = JuegoIguanas();
+    final p = j.progreso..mangos = 300;
+    await montar(t, PantallaTienda(j));
+    await t.tap(find.text('Rostro'), warnIfMissed: false);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    await foto(t, 'm3_tienda_rostro');
+    for (final id in ['peinado_rizos', 'ojos_grandes_m', 'ojocol_verde_m', 'boca_riendo_m']) {
+      await tocar(t, id);
+      await t.tap(confirmar);
+      await t.pump();
+    }
+    final a = vestir(p.puesto);
+    expect((a.peinado, a.ojos, a.ojoColor, a.boca), ('rizos', 'grandes', 0x3f9a4a, 'riendo'));
+    expect(p.mangos, 300 - 40 - 35 - 30 - 35);
+    await foto(t, 'm3_tienda_rostro_listo');
+    // La niña tiene sus propios peinados.
+    expect(catalogo.where((a) => a.ranura == Ranura.peinado && a.para(true)).map((a) => a.id), containsAll(['peinado_cola', 'peinado_trenza']));
+    expect(catalogo.where((a) => a.ranura == Ranura.peinado && a.para(false)).map((a) => a.id), isNot(contains('peinado_cola')));
+    await t.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('los superpoderes se compran y se escogen en la tienda', (t) async {
+    final j = JuegoIguanas();
+    final p = j.progreso
+      ..mangos = 9000
+      ..xp = 4500
+      ..bombillos = 50;
+    await montar(t, PantallaTienda(j));
+    await t.tap(find.text('Super'), warnIfMissed: false);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    await foto(t, 'm3_tienda_super');
+    await t.tap(find.byKey(const Key('super_invisible')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(confirmar);
+    await t.pump();
+    expect(p.superpoder, 'invisible');
+    expect((p.bombillos, p.xp, p.mangos), (0, 4500, 9000), reason: 'los superpoderes se pagan con créditos');
+    // Sin créditos, la tormenta no se compra; sigue llevando Invisible.
+    await t.tap(find.byKey(const Key('super_tormenta')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(confirmar);
+    await t.pump();
+    expect(p.superpoder, 'invisible');
+    expect(p.tieneSuper('tormenta'), isFalse);
+    expect(find.textContaining('Te faltan 60 créditos'), findsOneWidget);
+    // Se deja de llevar, y sigue siendo del jugador.
+    await t.tap(find.byKey(const Key('super_invisible')));
+    await t.pump();
+    await t.tap(confirmar);
+    await t.pump();
+    expect(p.superpoder, '');
+    expect(p.tieneSuper('invisible'), isTrue);
     await t.pump(const Duration(seconds: 4));
   });
 
@@ -381,7 +456,9 @@ void main() {
 
   testWidgets('la niña solo ve y usa cosas de niña, y el niño solo de niño', (t) async {
     final j = JuegoIguanas();
-    final p = j.progreso..mangos = 500;
+    final p = j.progreso
+      ..mangos = 500
+      ..xp = 2000;
     expect(p.guardarPerfil('Ana', 'f'), isTrue);
     expect(p.adquirir(articulo('policia')!), isFalse, reason: 'el uniforme de niño no es para ella');
     expect(p.adquirir(articulo('ves_amarillo')!), isTrue);
@@ -415,26 +492,50 @@ void main() {
     expect(catalogo.where((a) => a.sexo == 'f' && a.seccion == Seccion.accesorios).length, greaterThan(15));
   });
 
-  testWidgets('truco: 5 segundos presionando Confirmar lo da gratis', (t) async {
+  testWidgets('no hay truco: dejar presionado Confirmar no regala nada', (t) async {
     final j = JuegoIguanas();
     final p = j.progreso;
     await montar(t, PantallaTienda(j));
     await tocar(t, 'sam_rojo');
-    var g = await t.startGesture(t.getCenter(confirmar));
-    await t.pump(const Duration(milliseconds: 4500));
+    final g = await t.startGesture(t.getCenter(confirmar));
+    await t.pump(const Duration(seconds: 8));
     await g.up();
     await t.pump();
-    expect(p.puesto, isEmpty, reason: 'a los 4,5 segundos todavía no');
-    g = await t.startGesture(t.getCenter(confirmar));
-    await t.pump(const Duration(milliseconds: 5100));
-    expect(p.puesto[Ranura.traje], 'sam_rojo');
-    await g.up();
-    await t.pump();
-    expect(p.puesto[Ranura.traje], 'sam_rojo', reason: 'al soltar no se lo quita');
-    expect(p.mangos, 0);
-    await t.tap(confirmar);
-    await t.pump();
-    expect(p.puesto, isEmpty, reason: 'el siguiente toque sí lo quita');
+    expect(p.puesto, isEmpty);
+    expect(p.tiene(articulo('sam_rojo')!), isFalse);
+    await t.pump(const Duration(seconds: 4));
+  });
+
+  test('lo especial se paga con XP, los superpoderes y la Supernova con créditos, y cuesta varias misiones', () {
+    final p = Progreso()
+      ..mangos = 100000
+      ..xp = 0
+      ..bombillos = 0;
+    expect(articulo('fuego3')!.moneda, Moneda.creditos);
+    expect(articulo('fuego3')!.precio, 150);
+    for (final a in catalogo.where((a) => a.precio > 0)) {
+      expect(a.conXp, !a.conCreditos && (a.premium || a.seccion == Seccion.power), reason: a.id);
+      // Una misión da entre 80 y 160 mangos, unos 400 a 700 de XP y hasta unos 10 créditos.
+      switch (a.moneda) {
+        case Moneda.xp:
+          expect(a.precio, greaterThanOrEqualTo(1000), reason: a.id);
+          expect(p.adquirir(a), isFalse, reason: 'sin XP no se compra ${a.id}, aunque sobren mangos');
+        case Moneda.creditos:
+          expect(p.adquirir(a), isFalse, reason: 'sin créditos no se compra ${a.id}');
+        case Moneda.mangos:
+          expect(a.precio, inInclusiveRange(15, 700), reason: a.id);
+      }
+    }
+    expect(p.adquirirMascota(mascotas.first), isFalse);
+    expect(p.adquirirSuper(superpoderes.first), isFalse);
+    expect(p.mangos, 100000);
+    for (final m in mascotas) {
+      expect(m.precio, greaterThanOrEqualTo(2000));
+    }
+    expect({for (final s in superpoderes) s.id: s.precio}, {'invisible': 50, 'tormenta': 60, 'iman': 10, 'regenera': 30, 'salto': 40});
+    p.bombillos = 10;
+    expect(p.adquirirSuper(superpoderes.firstWhere((s) => s.id == 'iman')), isTrue);
+    expect(p.bombillos, 0);
   });
 
   test('traje y camisa se reemplazan; los accesorios se combinan', () {
@@ -452,10 +553,11 @@ void main() {
     expect(ponerse(m, articulo('rayo1')!).containsKey(Ranura.poder), isFalse);
   });
 
-  test('los artículos no se repiten, tienen precio y los premium cuestan más', () {
+  test('los artículos no se repiten, tienen precio y los premium cuestan más (en la misma moneda)', () {
     expect({for (final a in catalogo) a.id}, hasLength(catalogo.length));
     for (final r in Ranura.values) {
-      final l = catalogo.where((a) => a.ranura == r && a.precio > 0);
+      // La Supernova va con créditos: no se compara con los precios en XP.
+      final l = catalogo.where((a) => a.ranura == r && a.precio > 0 && !a.conCreditos);
       final normal = [
             for (final a in l)
               if (!a.premium) a.precio,
@@ -493,15 +595,16 @@ void main() {
     await a.cargar();
     expect(a.bombillos, 8);
     a
-      ..sumarMangos(100)
-      ..superar(1, 250)
+      ..sumarMangos(400)
+      ..superar(1, 1800)
       ..adquirir(articulo('policia')!)
       ..adquirir(articulo('rayo2')!);
     expect(a.canjearXp(), isTrue);
     await Future<void>.delayed(const Duration(milliseconds: 50));
     final b = JuegoIguanas().progreso;
     await b.cargar();
-    expect((b.mangos, b.xp, b.bombillos), (100 - 45 - 40 + 10, 150, 8));
+    // El uniforme se paga con mangos y el poder con XP.
+    expect((b.mangos, b.xp, b.bombillos), (400 - 210 + 10, 1800 - 1050 - 100, 8));
     expect(b.puesto, {Ranura.traje: 'policia', Ranura.poder: 'rayo2'});
     expect(b.abierto(2), isTrue);
     expect(b.compras, {'iman'});

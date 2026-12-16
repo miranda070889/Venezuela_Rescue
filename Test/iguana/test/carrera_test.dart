@@ -355,3 +355,41 @@ void main() {
     expect(k.petLado.abs(), lessThanOrEqualTo(medioVia + anchoAcera), reason: 'no se sale de la acera');
   });
 }
+
+/// Jugador automático del mundo 9: esquiva lo que viene, asfalta cada zona y dispara a los zamuros.
+void manejar(Mundo m, double t) {
+  final k = m.carrera!, e = m.entrada;
+  final cerca = <(double, double)>[
+    for (final o in k.rocas)
+      if (o.rota < 0 && o.z - m.x < 5000 && o.z > m.x - 200) (o.lado, 360),
+    for (final o in k.buses)
+      if (o.z - m.x < 4000 && o.z + largoBus > m.x - 200) (o.b.lado, medioBus + medioCamion + 60),
+    for (final c in k.carros)
+      if (c.z - m.x < 6000 && c.z + largoCarro > m.x - 200) (c.lado, medioCarro + medioCamion + 60),
+    if (k.deportivo.estado != 'espera' && k.deportivo.z - m.x < 3000 && k.deportivo.z > m.x - 1300) (k.deportivo.lado, 2 * medioCamion + 80),
+    for (var i = 0; i < m.postes.length; i++)
+      if (k.zAsfaltadora(i) - m.x < 4000 && k.zAsfaltadora(i) + largoAsfaltadora > m.x - 200) (ladoAsfaltadora, medioAsfaltadora + medioCamion + 60),
+    for (final h in k.hoyos)
+      if (!h.tapado && h.z - m.x < 2500 && h.z > m.x - 100) (h.lado, 250),
+  ];
+  var meta = m.y, mejor = -1e9;
+  for (var l = -ladoMax; l <= ladoMax; l += 20) {
+    var d = 9999.0;
+    for (final (lado, ancho) in cerca) {
+      d = min(d, (lado - l).abs() - ancho);
+    }
+    final v = min(d, 300.0) - (l - m.y).abs() * .05;
+    if (v > mejor) {
+      mejor = v;
+      meta = l;
+    }
+  }
+  e
+    ..izq = m.y > meta + 40
+    ..der = m.y < meta - 40
+    ..abajo = k.montanaEn(m.x + 3000) && m.vx > veloCamion * .8 && k.curvaEn(m.x + 2000).abs() > .02
+    ..luz = true
+    ..angulo = -pi / 2
+    // El ✔ en cada zona de asfaltado (soltar y volver a pulsar).
+    ..salto = m.postes.any((p) => !p.listo && m.x > p.x - antesCheck && m.x < p.x + despuesCheck) && !e.salto;
+}

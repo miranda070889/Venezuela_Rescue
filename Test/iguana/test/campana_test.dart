@@ -1,4 +1,5 @@
-// Campaña en línea: los mismos dos jugadores, misión tras misión, sumando la XP.
+// Campaña en línea: los mismos dos jugadores, ronda tras ronda (en la misión que escojan),
+// sumando la XP y arrastrando las vidas.
 import 'dart:math';
 
 import 'package:flame/game.dart';
@@ -26,11 +27,11 @@ void main() {
     expect(limpiarCodigo(' k7q-4m2 '), 'K7Q4M2');
   });
 
-  test('las misiones de la campaña son las abiertas en línea, en orden', () {
-    expect(misionesCampana, [1, 2, 3, 4, 5, 6, 7]);
+  test('las misiones de la campaña son las abiertas en línea; después de la última se propone la primera', () {
+    expect(misionesCampana, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(siguienteMision(1), 2);
-    expect(siguienteMision(5), 6);
-    expect(siguienteMision(7), 0);
+    expect(siguienteMision(7), 8);
+    expect(siguienteMision(10), 1);
   });
 
   test('unirse: el segundo entra, el que ya estaba vuelve a entrar, un tercero no', () {
@@ -43,29 +44,61 @@ void main() {
     expect(unirseACampana(conBeto, caro), isNull, reason: 'ya son dos');
   });
 
-  test('anotar: cada uno una sola vez; el primero que termina pasa a la siguiente misión', () {
+  test('anotar: cada uno una vez por ronda; el primero que termina pasa a la siguiente ronda', () {
     var v = unirseACampana(nuevaCampana(ana), beto)!;
-    v = anotarEnCampana(v, 'a', 1, 120);
     var c = Campana.deMapa('X', v)!;
-    expect((c.mision, c.puntos('a', 1), c.puntos('b', 1)), (2, 120, null));
-    // Beto termina después: se anota en la misión 1 y la campaña sigue en la 2.
-    v = anotarEnCampana(v, 'b', 1, 80);
-    v = anotarEnCampana(v, 'b', 1, 999);
+    expect((c.ronda, c.mision, c.vidasDe('a'), c.vidasDe('b')), (1, 1, vidasCampana, vidasCampana));
+    v = anotarEnCampana(v, 'a', 1, 1, 120, 2);
     c = Campana.deMapa('X', v)!;
-    expect((c.mision, c.puntos('b', 1), c.total('b')), (2, 80, 80));
-    v = anotarEnCampana(v, 'b', 2, 50);
-    v = anotarEnCampana(v, 'a', 2, 30);
-    v = anotarEnCampana(v, 'a', 3, 10);
+    expect((c.ronda, c.mision, c.puntos('a', 1), c.puntos('b', 1), c.vidasDe('a')), (2, 2, 120, null, 2));
+    // Beto termina después: se anota en la ronda 1 (una sola vez) y la campaña sigue en la 2.
+    v = anotarEnCampana(v, 'b', 1, 1, 80, 3);
+    v = anotarEnCampana(v, 'b', 1, 1, 999, 5);
     c = Campana.deMapa('X', v)!;
-    expect((c.terminada, c.mision), (false, 4));
-    v = anotarEnCampana(v, 'a', 4, 20);
-    v = anotarEnCampana(v, 'b', 5, 40);
-    v = anotarEnCampana(v, 'a', 6, 5);
+    expect((c.ronda, c.puntos('b', 1), c.total('b'), c.vidasDe('b')), (2, 80, 80, 3));
+  });
+
+  test('elegir: cualquier misión, también una ya jugada; al cambiarla, los dos vuelven a decir listo', () {
+    var v = unirseACampana(nuevaCampana(ana), beto)!;
+    v = anotarEnCampana(v, 'a', 1, 1, 50, 3);
+    v = anotarEnCampana(v, 'b', 1, 1, 30, 3);
+    v = {...v, 'listos': {'a': 2, 'b': 2}};
+    expect(Campana.deMapa('X', v)!.arrancan, isTrue);
+    v = elegirEnCampana(v, 2, 1);
+    var c = Campana.deMapa('X', v)!;
+    expect((c.ronda, c.mision, c.arrancan, c.listos.isEmpty), (2, 1, false, true));
+    expect(Campana.deMapa('X', elegirEnCampana(v, 1, 7))!.mision, 1, reason: 'una ronda que ya pasó no cambia');
+    expect(Campana.deMapa('X', elegirEnCampana(v, 2, 99))!.mision, 1, reason: 'una misión que no existe');
+    // Juegan otra vez la misión 1: los puntos de esa misión se suman.
+    v = anotarEnCampana(v, 'a', 2, 1, 20, 1);
+    v = anotarEnCampana(v, 'b', 2, 1, 10, 3);
     c = Campana.deMapa('X', v)!;
-    expect((c.terminada, c.mision), (false, 7));
-    v = anotarEnCampana(v, 'b', 7, 15);
+    expect((c.puntos('a', 1), c.vecesJugada(1), c.total('a'), c.ronda, c.mision), (70, 2, 70, 3, 2));
+  });
+
+  test('el que se queda sin vidas pierde la campaña', () {
+    var v = unirseACampana(nuevaCampana(ana), beto)!;
+    v = anotarEnCampana(v, 'a', 1, 1, 500, 0);
+    var c = Campana.deMapa('X', v)!;
+    expect((c.terminada, c.ganador?.uid, c.arrancan), (true, 'b', false), reason: 'aunque Ana sumó más XP');
+    v = anotarEnCampana(v, 'b', 1, 1, 20, 0);
     c = Campana.deMapa('X', v)!;
-    expect((c.terminada, c.total('a'), c.total('b')), (true, 185, 185));
+    expect(c.ganador?.uid, 'a', reason: 'los dos sin vidas: gana el que sumó más XP');
+  });
+
+  test('una campaña de antes (misión tras misión) sigue: la ronda N fue la misión N', () {
+    final v = {
+      ...unirseACampana(nuevaCampana(ana), beto)!,
+      'mision': 3,
+      'xp': {
+        'a': {'m1': 10, 'm2': 20},
+        'b': {'m1': 5},
+      },
+    }..remove('ronda');
+    final c = Campana.deMapa('X', v)!;
+    expect((c.ronda, c.mision, c.total('a'), c.puntos('a', 2), c.rondas[2]), (3, 3, 30, 20, 2));
+    final n = Campana.deMapa('X', anotarEnCampana(v, 'b', 2, 2, 7, 2))!;
+    expect((n.ronda, n.puntos('b', 2), n.total('a')), (3, 7, 30));
   });
 
   test('por la red: crear, unirse con el código, listos y empieza', () async {
@@ -81,12 +114,14 @@ void main() {
     expect(vistas.last.arrancan, isFalse);
     await rb.listoCampana(codigo, 'b', 1);
     expect((vistas.last.b?.nombre, vistas.last.arrancan), ('Beto', true));
-    await ra.anotarCampana(codigo, 'a', 1, 40);
-    expect((vistas.last.mision, vistas.last.arrancan), (2, false));
+    await ra.anotarCampana(codigo, 'a', 1, 1, 40, 2);
+    expect((vistas.last.ronda, vistas.last.mision, vistas.last.arrancan, vistas.last.vidasDe('a')), (2, 2, false, 2));
+    await rb.elegirMisionCampana(codigo, 2, 9);
+    expect(vistas.last.mision, 9);
     await sub.cancel();
   });
 
-  testWidgets('campaña: ventana grande, el rival entra con el código y siguen de misión en misión sumando XP', (t) async {
+  testWidgets('campaña: ventana grande, el rival entra con el código y eligen la misión, suman XP y arrastran las vidas', (t) async {
     SharedPreferences.setMockInitialValues({'nombre': 'Ana', 'sexo': 'f', 'puesto': ['policia']});
     t.view
       ..physicalSize = const Size(1600, 720)
@@ -145,59 +180,85 @@ void main() {
     await espera(2);
     expect(find.text('Misión 1: esperando a que Beto esté listo…'), findsOneWidget);
 
-    var puntosBeto = 0;
-    for (final mision in misionesCampana) {
-      await t.runAsync(() => rb.listoCampana(codigo, 'b', mision));
+    // Juega una ronda: Beto toma un mango y termina; Ana cumple dos objetivos y termina con
+    // [vidas] (0: se quedó sin vidas).
+    Future<void> ronda(int r, int mision, {required int vidasAntes, required int vidas}) async {
+      await t.runAsync(() => rb.listoCampana(codigo, 'b', r));
       await espera(70);
-      expect(j.jugando, isTrue, reason: 'misión $mision');
-      expect((j.nivel.numero, j.enCampana, j.duelo?.rival.nombre), (mision, true, 'Beto'));
-      expect(j.mundo.jefe!.vida, j.mundo.nivel.vidaJefe * 2, reason: 'en línea el jefe tiene el doble de vida');
-
-      // Beto juega su duelo en la misma sala: toma un mango y termina.
-      final b = Duelo(partida: rb.partida(salaCampana(codigo, mision), 'a'), yo: beto, rival: ana);
+      expect(j.jugando, isTrue, reason: 'ronda $r');
+      expect((j.nivel.numero, j.enCampana, j.duelo?.rival.nombre, j.rondaCampana), (mision, true, 'Beto', r));
+      expect(j.mundo.vidas, vidasAntes, reason: 'empieza con las vidas de la ronda anterior');
+      if (j.mundo.jefe != null) expect(j.mundo.jefe!.vida, j.mundo.nivel.vidaJefe * 2, reason: 'en línea el jefe tiene el doble de vida');
+      final b = Duelo(partida: rb.partida(salaCampana(codigo, r), 'a'), yo: beto, rival: ana);
       final mb = Mundo(nivel: niveles[mision - 1])..enLinea = true;
       b.cuadro(mb, pasoPose);
-      final k = mb.mangos.indexWhere((g) => !g.dorado);
-      mb.reclamos.add('m$k');
+      mb.reclamos.add('m${mb.mangos.indexWhere((g) => !g.dorado)}');
       b.cuadro(mb, 0);
       await espera(2);
-      // Ana cumple dos objetivos y se queda sin vidas; Beto termina.
       j.mundo.reclamos.addAll(['c0', 'c1']);
       await espera(1);
-      j.mundo.perdio = true;
+      if (vidas == 0) {
+        j.mundo.perdio = true;
+      } else {
+        j.mundo
+          ..vidas = vidas
+          ..gano = true
+          ..ganoT = 10;
+      }
       await espera(3);
       b.terminar(gano: true);
       await espera(2);
-      expect(find.text('¡Ganaste el duelo!'), findsOneWidget);
       expect(find.byType(ResumenFinCampana), findsOneWidget);
-      expect(find.widgetWithText(TarjetaPuntos, '${2 * xpDueloObjetivo * mision} XP'), findsOneWidget, reason: 'el total de la campaña, con esta misión');
-      await t.runAsync(() => rb.anotarCampana(codigo, 'b', mision, b.misPuntos));
-      puntosBeto += b.misPuntos;
+      await t.runAsync(() => rb.anotarCampana(codigo, 'b', r, mision, b.misPuntos, 3));
       await t.runAsync(b.cerrar);
-      final boton = mision < 7 ? 'Continuar a la Misión ${mision + 1}' : 'Ver la campaña';
-      if (mision < 7) {
-        // Beto ya pidió seguir: se le avisa a Ana.
-        await t.runAsync(() => rb.listoCampana(codigo, 'b', mision + 1));
-        await espera(2);
-        expect(find.text('¡Beto ya quiere jugar la Misión ${mision + 1}!'), findsOneWidget);
-        await t.runAsync(() => rb.listoCampana(codigo, 'b', 0));
-      }
-      await t.ensureVisible(find.text(boton));
-      await t.pump();
-      await t.tap(find.text(boton));
-      await espera(4);
-      expect(j.duelo, isNull);
-      expect(find.byType(VentanaModo), findsNothing, reason: 'vuelve directo a su campaña');
-      expect(find.text('Tú ${2 * xpDueloObjetivo}  ·  Beto $xpDueloMango'), findsNWidgets(mision), reason: 'los puntos en las tarjetas de las misiones jugadas');
-      if (mision < 7) {
-        expect(find.text('Misión ${mision + 1}: esperando a que Beto esté listo…'), findsOneWidget, reason: 'ya dijo listo solo');
-      }
+      await espera(2);
     }
+
+    // Ronda 1, Misión 1: Ana termina con 2 vidas.
+    await ronda(1, 1, vidasAntes: vidasCampana, vidas: 2);
+    expect(find.text('¡Ganaste el duelo!'), findsOneWidget);
+    expect(find.widgetWithText(TarjetaPuntos, '${2 * xpDueloObjetivo} XP'), findsOneWidget);
+    expect(find.widgetWithText(TarjetaPuntos, '2'), findsOneWidget, reason: 'las vidas que se lleva');
+    // Beto ya escogió la Misión 5 y está listo: se le avisa a Ana.
+    await t.runAsync(() => rb.elegirMisionCampana(codigo, 2, 5));
+    await t.runAsync(() => rb.listoCampana(codigo, 'b', 2));
+    await espera(2);
+    expect(find.text('¡Beto ya quiere jugar la Misión 5!'), findsOneWidget);
+    await t.ensureVisible(find.text('Elegir la próxima misión'));
+    await t.pump();
+    await t.tap(find.text('Elegir la próxima misión'));
+    await espera(4);
+    expect(j.duelo, isNull);
+    expect(find.byType(VentanaModo), findsNothing, reason: 'vuelve directo a su campaña');
+    expect(find.text('Misión 5 · ¡ahora!'), findsOneWidget);
+    expect(find.text('Tú ${2 * xpDueloObjetivo}  ·  Beto $xpDueloMango'), findsOneWidget, reason: 'los puntos en la tarjeta de la misión jugada');
+    expect(find.widgetWithText(TarjetaPuntos, '2'), findsOneWidget);
+
+    // Al azar: otra misión (y Beto tiene que volver a decir listo).
+    await t.tap(find.text('Al azar'));
+    await espera(2);
+    final azar = Campana.deMapa(codigo, s.campanas[codigo])!;
+    expect((azar.ronda, azar.mision == 5, azar.listos['b']), (2, false, null));
+
+    // Ana prefiere repetir la Misión 1: toca su tarjeta y luego juega.
+    await t.tap(find.text('Misión 1'));
+    await espera(2);
+    expect(find.text('Misión 1 · ¡ahora!'), findsOneWidget);
+    await t.tap(find.text('Jugar Misión 1'));
+    await espera(2);
+
+    // Ronda 2, otra vez la Misión 1: empieza con 2 vidas y se queda sin ninguna.
+    await ronda(2, 1, vidasAntes: 2, vidas: 0);
+    expect(find.text('Ganó Beto la campaña'), findsOneWidget);
+    await t.ensureVisible(find.text('Ver la campaña'));
+    await t.pump();
+    await t.tap(find.text('Ver la campaña'));
+    await espera(4);
     final c = Campana.deMapa(codigo, s.campanas[codigo])!;
-    expect((c.terminada, c.total('a'), c.total('b')), (true, 14 * xpDueloObjetivo, puntosBeto));
-    expect(find.widgetWithText(TarjetaPuntos, '${14 * xpDueloObjetivo} XP'), findsOneWidget);
-    expect(find.widgetWithText(TarjetaPuntos, '$puntosBeto XP'), findsOneWidget);
-    expect(find.text('¡Ganaste la campaña!'), findsOneWidget);
+    expect((c.terminada, c.ganador?.uid, c.total('a'), c.vecesJugada(1)), (true, 'b', 4 * xpDueloObjetivo, 2));
+    expect(find.text('Ganó Beto'), findsOneWidget);
+    expect(find.text('Te quedaste sin vidas.'), findsOneWidget);
+    expect(find.text('×2  Tú ${4 * xpDueloObjetivo}  ·  Beto ${2 * xpDueloMango}'), findsOneWidget);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 30));

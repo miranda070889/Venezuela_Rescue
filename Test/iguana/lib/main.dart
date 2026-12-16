@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'arte_atuendo.dart' show coloresElemento;
+import 'arte_cascos.dart' show cargarCascos;
 import 'catalogo.dart';
 import 'duelo.dart';
 import 'fantasma.dart';
@@ -62,9 +63,11 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   /// mientras sus puntos llegan a la campaña.
   final campanaJugadas = <String>{};
 
-  /// Al terminar una misión de la campaña escogió seguir: en las salas dice "listo" solo.
-  bool continuarCampana = false;
   String? _campanaDuelo;
+
+  /// La ronda de la campaña que se está jugando.
+  int _rondaCampana = 0;
+  int get rondaCampana => _rondaCampana;
 
   /// El código de la campaña del duelo en curso (null: es PVP).
   String? get campanaDuelo => _campanaDuelo;
@@ -78,6 +81,9 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
 
   /// Carga del escudo para el botón táctil (negativo = está activo).
   final escudo = ValueNotifier<double>(1);
+
+  /// Estado del superpoder para su botón (ver [Mundo.cargaSuper]).
+  final superCarga = ValueNotifier<double>(1);
   final foco = FocusNode();
   int _cobrados = 0, _mangosCobrados = 0;
   bool _premiado = false;
@@ -92,6 +98,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     await progreso.cargar();
     sonido.ponerMusica(progreso.musica);
     unawaited(sonido.cargar());
+    // El menú ya muestra al personaje: se vuelve a pintar cuando lleguen los cascos.
+    unawaited(cargarCascos());
     // Aventura en la selva mientras se escoge qué hacer.
     sonido.musica(musicaMenu);
     overlays.add('menu');
@@ -108,14 +116,17 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   }
 
   /// Contra otro jugador en línea: la misma misión para los dos, sin récord ni fantasma.
-  /// [campana]: el código, si el duelo es una misión de una campaña.
-  void empezarDuelo(Nivel n, {required String sala, required Jugador yo, required Jugador rival, String? campana}) {
+  /// [campana]: el código, si el duelo es una ronda ([ronda]) de una campaña; ahí empieza con
+  /// las [vidas] con que terminó la ronda anterior.
+  void empezarDuelo(Nivel n, {required String sala, required Jugador yo, required Jugador rival, String? campana, int ronda = 0, int? vidas}) {
     _dejarDuelo();
     _campanaDuelo = campana;
+    _rondaCampana = ronda;
     _campanaAnotada = false;
     nivel = n;
     _crearMundo();
     mundo.enLinea = true;
+    if (campana != null && vidas != null) mundo.vidas = vidas.clamp(1, maxVidas);
     final d = duelo = Duelo(partida: red.partida(sala, rival.uid), yo: yo, rival: rival);
     _xpDueloCobrada = false;
     d.addListener(_avisosDuelo);
@@ -142,7 +153,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     mundo
       ..aviso = switch (d.estadoRival) {
         EstadoRival.seFue => '${d.rival.nombre} salió del duelo',
-        EstadoRival.perdio => '${d.rival.nombre} se quedó sin vidas',
+        EstadoRival.perdio => enCampana ? '${d.rival.nombre} se quedó sin vidas: ¡ganaste la campaña!' : '${d.rival.nombre} se quedó sin vidas',
         EstadoRival.gano => '${d.rival.nombre} terminó la misión',
         EstadoRival.jugando => '',
       }
@@ -163,7 +174,9 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     final d = duelo, c = _campanaDuelo;
     if (d == null || c == null || _campanaAnotada) return;
     _campanaAnotada = true;
-    unawaited(red.anotarCampana(c, d.yo.uid, nivel.numero, d.misPuntos).catchError((Object e) => debugPrint('Campaña: $e')));
+    // Las vidas pasan a la próxima ronda: si se quedó sin ninguna, pierde la campaña.
+    final vidas = mundo.perdio ? 0 : mundo.vidas;
+    unawaited(red.anotarCampana(c, d.yo.uid, _rondaCampana, nivel.numero, d.misPuntos, vidas).catchError((Object e) => debugPrint('Campaña: $e')));
   }
 
   void _dejarDuelo() {
@@ -186,6 +199,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       poder: poderDe(progreso.puesto[Ranura.poder]),
       mangosPrevios: progreso.mangos,
       mascota: progreso.mascota.isEmpty ? null : progreso.mascota,
+      superpoder: progreso.superpoder.isEmpty ? null : progreso.superpoder,
     );
     pintor.atuendo = vestir(progreso.puesto, nina: progreso.nina);
     unawaited(pintor.prepararNivel(nivel));
@@ -283,6 +297,13 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       ..add('menu');
   }
 
+  /// Desde la pausa: la misma misión otra vez, desde el principio (no en línea).
+  void reiniciar() {
+    if (duelo != null) return;
+    sonido.pausa(false);
+    empezar();
+  }
+
   void pausar() {
     if (!jugando && !overlays.isActive('pausa')) return;
     jugando = !jugando;
@@ -337,6 +358,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
       _revisarRecord();
     }
     escudo.value = mundo.escudo ? -mundo.cargaEscudo : mundo.cargaEscudo;
+    if (mundo.superpoder != null) superCarga.value = mundo.cargaSuper;
     mundo.sonidos
       ..forEach(sonido.efecto)
       ..clear();
@@ -427,6 +449,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     if (abajo && event.logicalKey == LogicalKeyboardKey.enter && overlays.isActive('menu')) abrir('mundos');
     if (abajo && event.logicalKey == LogicalKeyboardKey.enter && overlays.isActive('fin')) empezar();
     if (abajo && event.logicalKey == LogicalKeyboardKey.keyM) alternarMusica();
+    // V: el superpoder.
+    if (abajo && event.logicalKey == LogicalKeyboardKey.keyV) mundo.entrada.superpoder = true;
     mundo.entrada
       ..izq = k([LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.keyA])
       ..der = k([LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.keyD])
@@ -481,6 +505,8 @@ class _AplicacionState extends State<Aplicacion> {
                 extra: Wrap(
                   alignment: WrapAlignment.center,
                   children: [
+                    // En línea no se puede reiniciar: el rival sigue jugando.
+                    if (j.duelo == null) TextButton.icon(onPressed: j.reiniciar, icon: const Icon(Icons.restart_alt), label: const Text('Reiniciar misión')),
                     TextButton.icon(onPressed: j.irAlMenu, icon: const Icon(Icons.home), label: const Text('Salir al menú')),
                     TextButton.icon(
                       onPressed: () => pinta(j.alternarMusica),
@@ -619,7 +645,9 @@ class _FinDuelo extends StatelessWidget {
     return ListenableBuilder(
       listenable: d,
       builder: (_, _) {
-        final yo = d.misPuntos, el = d.puntosRival, nombre = d.rival.nombre, siguiente = siguienteMision(j.nivel.numero);
+        final yo = d.misPuntos, el = d.puntosRival, nombre = d.rival.nombre;
+        // En la campaña, el que se queda sin vidas la pierde.
+        final sinVidas = j.enCampana && (j.mundo.perdio || d.estadoRival == EstadoRival.perdio);
         final estado = switch (d.estadoRival) {
           EstadoRival.jugando => '$nombre sigue jugando…',
           EstadoRival.gano => '$nombre terminó la misión',
@@ -631,7 +659,9 @@ class _FinDuelo extends StatelessWidget {
             j.mundo.gano ? '¡Misión cumplida!' : 'Te quedaste sin vidas',
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xffa8ecff)),
           ),
-          titulo: !d.decidido
+          titulo: sinVidas
+              ? (j.mundo.perdio ? 'Ganó $nombre la campaña' : '¡Ganaste la campaña!')
+              : !d.decidido
               ? 'Esperando a $nombre'
               : yo > el
               ? '¡Ganaste el duelo!'
@@ -646,11 +676,10 @@ class _FinDuelo extends StatelessWidget {
           medio: j.enCampana ? ResumenFinCampana(j, d) : null,
           boton: !j.enCampana
               ? 'Buscar otro rival'
-              : siguiente == 0
+              : sinVidas
               ? 'Ver la campaña'
-              : 'Continuar a la Misión $siguiente',
+              : 'Elegir la próxima misión',
           accion: () {
-            j.continuarCampana = j.enCampana && siguiente != 0;
             j.irAlMenu();
             j.abrir('salas');
           },
@@ -850,6 +879,8 @@ class _Cruz extends StatelessWidget {
           en(0, -1, camion ? _BotonMantener(Icons.speed, const Color(0xffff8a1a), (v) => e.turbo = v) : _BotonSalto(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, j)),
           // El ✔ del carro: asfalta al pasar por la zona (no frena; fuera de la zona no hace nada).
           if (camion) en(-1, 0, _BotonMantener(Icons.check_rounded, const Color(0xff2fd16a), (v) => e.salto = v)),
+          // El superpoder, si lleva uno (en el camión no hay).
+          if (!camion && j.mundo.superpoder != null) en(-1, 0, BotonSuper(j.superCarga, j.mundo.superpoder!, () => e.superpoder = true, r: r)),
           en(1, 0, BotonEscudo(j.escudo, () => e.escudo = true, r: r)),
           en(0, 1, _Rayo(j)),
         ],
@@ -1000,6 +1031,73 @@ class BotonEscudo extends StatelessWidget {
     ),
   );
 }
+
+/// Botón del superpoder: con su ícono y color. Se usa una vez por partida: después queda gris.
+/// Mientras dura el efecto brilla y el aro muestra lo que le queda.
+class BotonSuper extends StatelessWidget {
+  const BotonSuper(this.carga, this.sp, this.alTocar, {super.key, this.r = 36});
+  final double r;
+
+  /// 1 = listo; 0 = ya se usó; de 0 a 1 = no se puede aquí; negativo = activo.
+  final ValueListenable<double> carga;
+  final Superpoder sp;
+  final VoidCallback alTocar;
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: (_) {
+      HapticFeedback.lightImpact();
+      alTocar();
+    },
+    child: Padding(
+      padding: const EdgeInsets.all(4),
+      child: ValueListenableBuilder(
+        valueListenable: carga,
+        builder: (_, v, _) => Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            Boton3D(
+              r: r,
+              color: Color(sp.color),
+              apagado: v >= 0 && v < 1,
+              pulsado: v < 0,
+              child: Icon(iconoSuper(sp.id), size: r, color: v == 0 ? Colors.white38 : null),
+            ),
+            // No se puede usar aquí (por ejemplo, la tormenta contra un jefe): un candado.
+            if (v > 0 && v < 1)
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: const BoxDecoration(color: Colors.black87, shape: BoxShape.circle),
+                  child: Icon(Icons.lock, size: r * .45, color: Colors.white),
+                ),
+              ),
+            if (v < 0)
+              Transform.translate(
+                offset: const Offset(0, Boton3D.canto - 5),
+                child: SizedBox(
+                  width: r * 2 + 6,
+                  height: r * 2 + 6,
+                  child: CircularProgressIndicator(value: -v, strokeWidth: 6, color: Colors.white),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Ícono de cada superpoder.
+IconData iconoSuper(String id) => switch (id) {
+  'invisible' => Icons.visibility_off,
+  'tormenta' => Icons.thunderstorm,
+  'iman' => Icons.auto_awesome,
+  'regenera' => Icons.favorite,
+  _ => Icons.keyboard_double_arrow_up,
+};
 
 /// Botón redondo con volumen: cara con brillo de caramelo, canto más oscuro debajo y sombra.
 /// Al pulsarlo la cara baja hasta el canto, como un botón de verdad.

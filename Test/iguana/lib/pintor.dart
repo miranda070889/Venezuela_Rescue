@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_cascos.dart' show cargarCascos;
 import 'arte_bici.dart';
 import 'arte_camion.dart';
 import 'arte_carupano.dart';
@@ -14,6 +15,7 @@ import 'arte_ciudad.dart';
 import 'arte_costa.dart' show cruzRosada;
 import 'arte_cueva.dart' show bocaCentro, bocaInicio, caminoBoca;
 import 'arte_fauna.dart';
+import 'arte_kody.dart';
 import 'arte_lago.dart';
 import 'arte_malibu.dart';
 import 'arte_margarita.dart';
@@ -27,6 +29,7 @@ import 'arte_personajes.dart';
 import 'catalogo.dart' show articulo, vestir;
 import 'duelo.dart' show Duelo;
 import 'fantasma.dart';
+import 'mascotas.dart' show duraSanado;
 import 'mundo.dart';
 
 part 'pintor_carrera.dart';
@@ -39,6 +42,7 @@ part 'pintor_fantasia.dart';
 part 'pintor_lago.dart';
 part 'pintor_maracaibo.dart';
 part 'pintor_mar.dart';
+part 'pintor_super.dart';
 part 'pintor_vuelo.dart';
 part 'pintor_zoo.dart';
 
@@ -216,6 +220,7 @@ class Pintor {
   /// Carga todos los lugares de todos los mundos (para las capturas y pruebas).
   Future<void> cargar() async {
     await Future.wait([
+      cargarCascos(),
       for (final n in [...piezas.keys, 'lejos'])
         for (final o in [false, true]) _leer(_archivo(n, o)),
     ]);
@@ -274,7 +279,7 @@ class Pintor {
       _calle?.soltar();
       _calle = null;
     }
-    await Future.wait(usadas.map(_leer));
+    await Future.wait([cargarCascos(), ...usadas.map(_leer)]);
     listo = true;
   }
 
@@ -849,7 +854,7 @@ class Pintor {
     _fantasma(m);
     _rival(m);
     _mascota(m);
-    if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _heroe(m);
+    if (!(m.invul > 0 && m.muerto < 0 && (_t * 12).floor().isEven)) _conSuper(m, () => _heroe(m));
     if (m.inundado) _agua(m, x0, x1);
     if (m.dentro) _aguaPozos(m, x0, x1);
     if (m.dentro) _avisoCornetas(m);
@@ -1195,6 +1200,7 @@ class Pintor {
   /// 8 de espera): no pesa casi nada. En la avioneta va en el puesto de atrás.
   void _mascota(Mundo m) {
     final id = m.mascota;
+    if (id == 'kody') return _kody(m);
     if (id == null || m.entrando >= 0 || m.vuelo || m.lago) return;
     final agua = m.buceo || m.nada;
     final e = id == 'tsunami' ? .86 : .8;
@@ -1208,6 +1214,49 @@ class Pintor {
     _c.restore();
     // Tsunami listo para cubrirte: un brillo dorado sobre él.
     if (m.guardia) _brillo(m.petX, m.petY - 96 * e - (agua ? 16 : 0), 20 + sin(_t * 5) * 4, const Color(0xaaffe050));
+  }
+
+  /// Kody volando sobre el jugador: cuadros de aleteo y de pico ya hechos; al sanar se dibuja en vivo.
+  void _kody(Mundo m) {
+    if (m.mascota != 'kody' || m.entrando >= 0) return;
+    _c.save();
+    _c.translate(m.petX, m.petY);
+    _c.scale(m.petDir * 1.0, 1.0);
+    if (m.petAccion > 0) {
+      _brillo(0, -30, 60 * m.petAccion, Color.fromRGBO(255, 120, 140, .5 * m.petAccion));
+      dibujarKody(Pincel(_c, max(.72, m.luzEn(m.petX))), aleteo: _t * 2.2 % 1, accion: m.petAccion, pico: picoKody(_t));
+    } else {
+      // 12 cuadros de aleteo y 3 aperturas del pico.
+      final q = (_t * 26.4).floor() % 12, k0 = (picoKody(_t) * 2).round();
+      const b = Rect.fromLTRB(-62, -90, 44, 6);
+      final im = _sprite('pet/kody/$q/$k0', b, 1.3, (c) => dibujarKody(Pincel(c, 1), aleteo: q / 12, pico: k0 / 2));
+      final k = .4 + .6 * max(.72, m.luzEn(m.petX));
+      _pegar(im, b, k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate)));
+    }
+    _c.restore();
+  }
+
+  /// Kody acaba de sanar: un corazón rojo con un "+" en el centro de la pantalla.
+  void _corazonSanado(Mundo m) {
+    final u = 1 - m.sanado / duraSanado, alfa = (m.sanado * 2).clamp(0.0, 1.0);
+    // Aparece de golpe, rebota un poco y se va desvaneciendo.
+    final e = u < .15 ? Curva.suave(u / .15) * 1.15 : 1.15 - .15 * Curva.suave(((u - .15) / .2).clamp(0, 1));
+    final o = Offset(_w / 2, altoVista / 2 - 10);
+    _brillo(o.dx, o.dy, 130 * e, Color.fromRGBO(255, 90, 110, .45 * alfa));
+    dibujarCorazon(_c, o, 62 * e, alfa: alfa);
+    // El "+" en una bolita blanca.
+    final mas = o + Offset(48 * e, -46 * e);
+    _c.drawCircle(mas, 20 * e, Paint()..color = Color.fromRGBO(255, 255, 255, alfa));
+    _c.drawCircle(mas, 20 * e, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = Color.fromRGBO(200, 30, 50, alfa));
+    final barra = Paint()
+      ..strokeWidth = 6 * e
+      ..strokeCap = StrokeCap.round
+      ..color = Color.fromRGBO(220, 30, 50, alfa);
+    _c.drawLine(mas - Offset(10 * e, 0), mas + Offset(10 * e, 0), barra);
+    _c.drawLine(mas - Offset(0, 10 * e), mas + Offset(0, 10 * e), barra);
   }
 
   void _estampaMascota(String id, double luz, double fase, double corre, double accion) {
@@ -1348,7 +1397,7 @@ class Pintor {
             }
           }
         } else {
-          dibujarDisparo(_c, e, p.t);
+          dibujarDisparo(_c, e, p.t, bomba: (p.poder?.abanico ?? 0) > 0);
         }
         _c.restore();
         _brillo(p.x, p.y, p.poder?.id == 'michu' ? 96 : 64, coloresElemento[e]!.$3);
@@ -1687,6 +1736,8 @@ class Pintor {
       );
       texto(_c, m.nivel.jefe, Offset(_w / 2, 62), 20, al: TextAlign.center, color: const Color(0xffffd8a0));
     }
+    _hudSuper(m);
+    if (m.sanado > 0) _corazonSanado(m);
     if (m.avisoT > 0) {
       final a = min(1.0, m.avisoT * 2);
       texto(_c, m.aviso, Offset(_w / 2, 150), 34, al: TextAlign.center, color: const Color(0xffffe6a0).withValues(alpha: a));

@@ -38,16 +38,19 @@ extension PintorFantasma on Pintor {
     if (p == null || p.oculto || p.x < camX - 200 || p.x > camX + _w + 200) return;
     final f = _figura(p, _ropaRival!, (n, b, fn) => _rivales[n] ??= Pintor._crearSprite(b, 1, fn));
     if (f == null) return;
-    if (p.suelo && p.y > -260) _sombra(p.x, 62, (1 + p.y / 260).clamp(0, 1));
+    // En el mundo 10 el piso baja con la montaña.
+    final dy = m.huida != null ? _d(p.x) : 0.0;
+    final pisa = p.modo == Modo.pie || p.modo == Modo.bici;
+    if (pisa && p.suelo && p.y > -260 && m.huida == null) _sombra(p.x, 62, (1 + p.y / 260).clamp(0, 1));
     _c.save();
-    _c.translate(p.x, p.y + 2 + f.centro);
+    _c.translate(p.x, p.y + dy + 2 + f.centro);
     if (p.izq) _c.scale(-1, 1);
     // La misma luz que tiene el jugador en ese punto.
     final k = max(.72, m.luzEn(p.x));
     _pegar(f.im, f.b, k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate)));
     _c.restore();
-    if (d.escudoRival) _burbuja(Offset(p.x + 2, p.y + 2 - altoDePie / 2 - 8), (altoDePie + 66) / 2, const Color(0xff58c8ff), 1);
-    texto(_c, d.rival.nombre, Offset(p.x, p.y - f.altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xffffb347));
+    if (d.escudoRival) _burbuja(Offset(p.x + 2, p.y + dy + 2 - altoDePie / 2 - 8), (altoDePie + 66) / 2, const Color(0xff58c8ff), 1);
+    texto(_c, d.rival.nombre, Offset(p.x, p.y + dy - f.altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xffffb347));
   }
 
   /// La imagen de una pose (a pie, en bici, nadando, en avioneta o en moto), hecha con [hacer].

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'arte_base.dart';
+import 'arte_kody.dart';
 import 'arte_personajes.dart' show miembro;
 
 /// Las mascotas que acompañan al jugador: Michu el gato y Tsunami el perro rescatista.
@@ -10,10 +11,12 @@ import 'arte_personajes.dart' show miembro;
 /// [fase] avanza con lo que caminan, [correr] va de 0 (quieta) a 1 (a toda carrera) y
 /// [accion] de 0 a 1 cuando usan su habilidad (el zarpazo de Michu, el ladrido de Tsunami).
 void dibujarMascota(String id, Pincel p, {required double t, double fase = 0, double correr = 0, double accion = 0}) =>
-    id == 'tsunami' ? dibujarTsunami(p, t: t, fase: fase, correr: correr, accion: accion) : dibujarMichu(p, t: t, fase: fase, correr: correr, accion: accion);
+    id == 'kody'
+    ? dibujarKody(p, aleteo: t * 1.8 % 1, accion: accion, pico: picoKody(t))
+    : id == 'tsunami' ? dibujarTsunami(p, t: t, fase: fase, correr: correr, accion: accion) : dibujarMichu(p, t: t, fase: fase, correr: correr, accion: accion);
 
 /// Cuánto mide cada una (para la sombra y el encuadre): ancho y alto.
-(double, double) medidaMascota(String id) => id == 'tsunami' ? (104, 92) : (78, 74);
+(double, double) medidaMascota(String id) => switch (id) { 'tsunami' => (104, 92), 'kody' => (96, 70), _ => (78, 74) };
 
 /// Pata que va y viene: [x] donde nace, [largo] hasta el piso, [u] de -1 a 1.
 void _pata(Pincel p, double x, double arriba, double u, double sube, int col, int punta, {double g = 5.5, int? manga}) {
