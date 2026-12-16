@@ -1193,7 +1193,8 @@ extension PintorCarrera on Pintor {
         });
       }
     }
-    // El rival del duelo: su Malibú, con su chofer vestido como él.
+    // El rival del duelo: su Malibú verde (para no confundirlo con el propio), con su chofer
+    // vestido como él.
     final d = duelo, ropa = _ropaRival;
     final r = d?.poseRival();
     if (d != null && ropa != null && r != null && !r.oculto && r.modo == Modo.camion && r.x < lejos && r.x > m.x - _distCam + 300) {
@@ -1204,7 +1205,7 @@ extension PintorCarrera on Pintor {
         if (b.width * f < 2) return;
         _sombra(x, y + 4, 380 * f);
         final cuadro = ((r.x / 120) % 1 * 4).floor();
-        final im = _rivales['malibu$cuadro'] ??= Pintor._crearSprite(b, 1.2, (c) => dibujarMalibu(Pincel(c, 1), rueda: cuadro / 4, chofer: (cc) => dibujarChofer(cc, ropa)));
+        final im = _rivales['malibu$cuadro'] ??= Pintor._crearSprite(b, 1.2, (c) => dibujarMalibu(Pincel(c, 1), rueda: cuadro / 4, chofer: (cc) => dibujarChofer(cc, ropa), carroceria: verdeMalibu));
         _pegarRapido(im, Rect.fromLTWH(x + b.left * f, y + b.top * f, b.width * f, b.height * f));
         if (d.escudoRival) {
           final o = Rect.fromCenter(center: Offset(x, y - 110 * f), width: 430 * f, height: 270 * f);

@@ -4,7 +4,9 @@ import 'dart:ui';
 import 'arte_base.dart';
 import 'arte_explorador.dart';
 import 'arte_nina.dart';
+import 'arte_objetos.dart';
 import 'arte_personajes.dart';
+import 'objetos_datos.dart';
 import 'poderes.dart';
 
 /// Cómo va vestido el héroe. Sin cambios es su ropa de siempre; cada artículo de la
@@ -150,9 +152,10 @@ void _manchas(Pincel p, int col, List<(double, double)> donde, [double r = 6]) {
 // ---------------------------------------------------------------- Espalda
 
 /// Lo que va detrás del cuerpo: capa, morral y bufanda.
-void dibujarEspalda(Pincel p, Atuendo a, {required double correr, required double t}) {
+/// [soloBolso]: solo el bolso (o alas, espadas...), para la pasada que va encima del torso.
+void dibujarEspalda(Pincel p, Atuendo a, {required double correr, required double t, bool soloBolso = false}) {
   final c = p.c, viento = .35 + .65 * correr, onda = sin(t * 9) * 5 * viento;
-  if (a.capa != null) {
+  if (a.capa != null && !soloBolso) {
     p.camino(
       Path()
         ..moveTo(2, -93)
@@ -165,15 +168,34 @@ void dibujarEspalda(Pincel p, Atuendo a, {required double correr, required doubl
       z: .6,
     );
   }
+  if (a.bolso == 'angel') _alasAngel(p, correr: correr, t: t, halo: !soloBolso);
+  if (a.bolso == 'espadas') _espadas(p, t);
+  if (a.bolso == 'pergamino') _pergamino(p, t, halo: !soloBolso);
   if (a.bolso == 'alas') dibujarAlas(p, a, correr: correr, t: t);
   if (a.bolso == 'tecno') dibujarMochilaTecno(p, a, t: t);
-  if (a.bolso == 'morral') {
+  if (a.bolso == 'morral' && dibujarObjeto(p, nombreBolso(a), en: espaldaBolso, escala: escalaBolso)) {
+    // Listo: el morral en 3D.
+  } else if (a.bolso == 'morral') {
     p.caja(-38, -92, 28, 42, a.bolsoCol, rad: 9);
     p.caja(-41, -72, 17, 20, Pincelito.oscuro(a.bolsoCol, .78), rad: 5);
     p.linea(const Offset(-39, -70), const Offset(-27, -70), 1.6, p.tono(aclarar(a.bolsoCol, .5)));
     p.linea(const Offset(-26, -92), const Offset(-22, -97), 3, p.tono(a.bolsoCol, .6));
   }
-  if (a.bolso == 'cohete') {
+  if (a.bolso == 'cohete' && hayObjeto(nombreBolso(a))) {
+    // Las llamas salen de las toberas de los cohetes en 3D.
+    for (final (x, y) in [toberaLejos, toberaCerca]) {
+      final o = espaldaBolso + Offset(x, -y) * escalaBolso, l = (12 + 8 * sin(t * 30 + x).abs()) * (1 + correr * .6);
+      c.drawPath(
+        Path()
+          ..moveTo(o.dx - 4.5, o.dy)
+          ..quadraticBezierTo(o.dx - 3, o.dy + l, o.dx, o.dy + l * 1.5)
+          ..quadraticBezierTo(o.dx + 3, o.dy + l, o.dx + 4.5, o.dy)
+          ..close(),
+        Paint()..shader = Gradient.linear(o, o + const Offset(0, 22), const [Color(0xfffff2a0), Color(0x00ff5a10)]),
+      );
+    }
+    dibujarObjeto(p, nombreBolso(a), en: espaldaBolso, escala: escalaBolso);
+  } else if (a.bolso == 'cohete') {
     for (final (x, f) in const [(-34.0, .8), (-21.0, 1.0)]) {
       final l = (12 + 8 * sin(t * 30 + x).abs()) * (1 + correr * .6);
       c.drawPath(
@@ -189,7 +211,7 @@ void dibujarEspalda(Pincel p, Atuendo a, {required double correr, required doubl
       p.caja(x - 7, -58, 15, 7, 0x40444e, rad: 2);
     }
   }
-  if (a.bufanda == null) return;
+  if (a.bufanda == null || soloBolso) return;
   for (final (dy, col) in [(7.0, a.bufanda2), (0.0, a.bufanda!)]) {
     p.camino(
       Path()
@@ -204,6 +226,81 @@ void dibujarEspalda(Pincel p, Atuendo a, {required double correr, required doubl
       z: .8,
     );
   }
+}
+
+/// El héroe va semi de lado: lo que lleva en la espalda tapa el borde de la espalda. Se
+/// dibuja detrás del cuerpo y otra vez encima, solo en esta franja.
+const franjaEspalda = Rect.fromLTRB(-60, -140, -7, -30);
+
+void dibujarEspaldaEncima(Pincel p, Atuendo a, {required double correr, required double t}) {
+  if (a.bolso.isEmpty || a.bolso == 'tejido' || dibujaAlFrente(a)) return;
+  p.c
+    ..save()
+    ..clipRect(franjaEspalda);
+  dibujarEspalda(p, a, correr: correr, t: t, soloBolso: true);
+  p.c.restore();
+}
+
+/// Las carteras cuelgan al frente: no van en la espalda.
+bool dibujaAlFrente(Atuendo a) => const {'cartera', 'dorada', 'corazon'}.contains(a.bolso);
+
+/// Dónde va el centro de los bolsos de la espalda (el origen de sus modelos 3D).
+const espaldaBolso = Offset(-22, -77);
+
+/// Los bolsos de la espalda se ven un poco más grandes que su modelo: así asoman bien.
+const escalaBolso = 1.25;
+
+/// Alas de ángel: el aleteo son [cuadrosAngel] cuadros 3D; baten más rápido al correr. Un
+/// resplandor suave detrás.
+void _alasAngel(Pincel p, {required double correr, required double t, bool halo = true}) {
+  const raiz = Offset(-9, -90);
+  if (halo) p.resplandor(raiz.dx - 30, raiz.dy - 20, 80, const Color(0x22fff8e0));
+  // La fase avanza con el tiempo; correr la apura un poco (sin saltos: solo cambia la frecuencia).
+  final fase = t * 1.25 + sin(t * .7) * .1;
+  dibujarObjeto(p, cuadroAngel((fase % 1 * cuadrosAngel).floor()), en: raiz, escala: 1.5, neutro: true) ||
+      dibujarAlas(p, Atuendo(), correr: correr, t: t, sinTanque: true);
+}
+
+/// Espadas cruzadas: de vez en cuando un destello recorre el filo de cada una.
+void _espadas(Pincel p, double t) {
+  const o = Offset(-23, -80), e = 1.25;
+  if (!dibujarObjeto(p, 'espadas_0', en: o, escala: e)) return;
+  for (final (i, (a, b)) in [(filo0, punta0), (filo1, punta1)].indexed) {
+    final u = (t * .42 + i * .5) % 1;
+    if (u > .3) continue;
+    final k = u / .3, q = o + Offset.lerp(Offset(a.$1, -a.$2), Offset(b.$1, -b.$2), k)! * e;
+    final brilla = sin(k * pi);
+    p.c.drawCircle(q, 4.5 * brilla, Paint()
+      ..blendMode = BlendMode.plus
+      ..color = Color.fromRGBO(255, 250, 230, .35 * brilla));
+    p.c.drawCircle(q, 1.5 * brilla, Paint()..color = Color.fromRGBO(255, 255, 255, .85 * brilla));
+  }
+}
+
+/// Cuánto alumbra la sustancia del pergamino: respira, chisporrotea y a ratos se apaga.
+double brilloReactivo(double t) {
+  final respira = .5 + .5 * sin(t * 2.3);
+  final chispa = .82 + .18 * sin(t * 17.3) * sin(t * 6.1);
+  var v = (.3 + .7 * respira) * chispa;
+  final ciclo = t % 3.9;
+  if (ciclo > 3.25 && ciclo < 3.5) v *= .08;
+  if (ciclo > 1.55 && ciclo < 1.63) v *= .2;
+  return v.clamp(0.0, 1.0);
+}
+
+/// Pergamino reactivo: el rollo con runas y una sustancia verde fluorescente que se enciende
+/// y se apaga (su capa de luz va encima, sumando luz).
+void _pergamino(Pincel p, double t, {bool halo = true}) {
+  const o = Offset(-16, -80), e = 1.3;
+  if (!dibujarObjeto(p, 'pergamino_0', en: o, escala: e)) return;
+  final v = brilloReactivo(t);
+  if (halo) {
+    p.c.drawCircle(o + const Offset(-4, 0), 34, Paint()
+      ..blendMode = BlendMode.plus
+      ..shader = Gradient.radial(o + const Offset(-4, 0), 34, [Color.fromRGBO(57, 255, 106, .32 * v), const Color(0x0039ff6a)]));
+  }
+  dibujarObjeto(p, 'pergamino_1', en: o, escala: e, alfa: v, modo: BlendMode.plus, propia: true);
+  dibujarObjeto(p, 'pergamino_1', en: o, escala: e, alfa: v * .5, propia: true);
 }
 
 // ---------------------------------------------------------------- Torso
@@ -431,10 +528,23 @@ void dibujarFalda(Pincel p, Atuendo a, {required double fase, required double co
   }
 }
 
+/// Dónde cuelgan el bolso tejido y las carteras (el origen de sus modelos 3D).
+const bolsoLado = Offset(-13, -50);
+
 /// Correas y bolso tejido, sobre el torso.
 void dibujarCorreas(Pincel p, Atuendo a) {
   if (a.bolso.isEmpty || dibujarCartera(p, a)) return;
   final c = p.c;
+  // Lo de la espalda va apoyado: su sombra cae sobre el borde de la espalda.
+  if (a.bolso != 'tejido' && a.bolso != 'angel') {
+    c.save();
+    c.clipPath(_silueta);
+    c.drawRect(
+      const Rect.fromLTRB(-8, -96, 4, -48),
+      Paint()..shader = Gradient.linear(const Offset(-7, 0), const Offset(2, 0), const [Color(0x55000000), Color(0x00000000)]),
+    );
+    c.restore();
+  }
   if (a.bolso != 'tejido') {
     c.drawPath(
       Path()
@@ -445,6 +555,7 @@ void dibujarCorreas(Pincel p, Atuendo a) {
     return;
   }
   p.linea(const Offset(11, -90), const Offset(-10, -54), 4, p.tono(0xf2a03c));
+  if (dibujarObjeto(p, nombreBolso(a), en: bolsoLado)) return;
   p.caja(-25, -60, 24, 22, a.bolsoCol, rad: 8);
   for (final (y, k) in const [(-53.0, 0xffd24a), (-46.0, 0x30b8a8)]) {
     c.drawPath(

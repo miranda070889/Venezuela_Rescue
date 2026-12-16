@@ -10,6 +10,7 @@ import 'dart:ui';
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
 import 'arte_personajes.dart';
+import 'arte_rostro.dart' show peinadosLargos;
 
 int _osc(int k, double f) => Pincelito.oscuro(k, f);
 
@@ -398,13 +399,13 @@ void dibujarDeEspaldas(Pincel p, Atuendo a, {double ataca = 0, double t = 0, dou
         ..strokeWidth = 1.6
         ..color = p.tono(_osc(pelo, .6)));
     }
-  } else if (a.peinado == 'melena' || a.peinado == 'largo') {
+  } else if (a.peinado == 'melena' || a.peinado == 'largo' || peinadosLargos.contains(a.peinado)) {
     // Pelo largo suelto por la espalda.
     p.camino(
       Path()
         ..moveTo(-18, -134)
-        ..quadraticBezierTo(-22 + balanceo * 2, -104, -16 + balanceo * 3, a.peinado == 'largo' ? -104 : -88)
-        ..lineTo(16 + balanceo * 3, a.peinado == 'largo' ? -104 : -88)
+        ..quadraticBezierTo(-22 + balanceo * 2, -104, -16 + balanceo * 3, a.peinado == 'largo' ? -104 : a.peinado == 'melena' ? -88 : -74)
+        ..lineTo(16 + balanceo * 3, a.peinado == 'largo' ? -104 : a.peinado == 'melena' ? -88 : -74)
         ..quadraticBezierTo(22 + balanceo * 2, -104, 18, -134)
         ..close(),
       pelo,

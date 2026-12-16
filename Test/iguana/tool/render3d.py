@@ -145,9 +145,11 @@ def nubes(p, e=1.0):
 class Mat:
     """color: entero o función(p, n) -> rgb lineal. bulto: función(p) -> relieve fino."""
 
-    def __init__(self, color, brillo=.25, dureza=24, metal=0., bulto=None, luz=0., borde=.25):
+    def __init__(self, color, brillo=.25, dureza=24, metal=0., bulto=None, luz=0., borde=.25, hueco=False):
         self.color, self.brillo, self.dureza, self.metal = color, brillo, dureza, metal
         self.bulto, self.luz, self.borde = bulto, luz, borde
+        # Hueco: tapa y da sombra, pero no se ve (deja ver lo que el juego pinta debajo).
+        self.hueco = hueco
 
 
 def entorno(r):
@@ -385,6 +387,11 @@ def render(partes, giro=GIRO, alto=ALTO, atras=ATRAS, ladeo=LADEO, caja_=(-60, -
     c = np.clip(c / (1 + np.maximum(c - .72, 0) * .75), 0, 1)
     rgb[ob] = c
     alfa[ob] = 1
+    for j, (_, m) in enumerate(partes):
+        if m.hueco:
+            h = ob[ids == j]
+            alfa[h] = 0
+            parte[h] = -1
 
     rgb = np.clip(rgb, 0, 1) ** (1 / 2.2)
     R, A = rgb.reshape(H, W, 3), alfa.reshape(H, W)
@@ -396,7 +403,8 @@ def render(partes, giro=GIRO, alto=ALTO, atras=ATRAS, ladeo=LADEO, caja_=(-60, -
     for dy, dx in ((g, 0), (-g, 0), (0, g), (0, -g)):
         Z2, L2 = np.roll(Z, (dy, dx), (0, 1)), np.roll(lleno, (dy, dx), (0, 1))
         esc_ = np.maximum(esc_, np.where(lleno & L2, np.clip((Z - Z2 - 1.2) / 2.5, 0, 1), 0))
-    R = R * (1 - .55 * (esc_ * lleno)[..., None])
+    if contorno is not None:
+        R = R * (1 - .55 * (esc_ * lleno)[..., None])
     # Contorno oscuro y fino por fuera, como el resto del dibujo.
     g = k * .62
     n_ = int(np.ceil(g))
@@ -408,10 +416,11 @@ def render(partes, giro=GIRO, alto=ALTO, atras=ATRAS, ladeo=LADEO, caja_=(-60, -
             if r <= g:
                 dil = np.maximum(dil, np.roll(fuera, (dy, dx), (0, 1)))
     Rp, Ap = R * A[..., None], A.copy()
-    b = (dil > 0) & ~lleno
-    kc = np.array(contorno, F)
-    Rp[b] = kc * .86 + Rp[b] * .14
-    Ap[b] = .86 + Ap[b] * .14
+    if contorno is not None:
+        b = (dil > 0) & ~lleno
+        kc = np.array(contorno, F)
+        Rp[b] = kc * .86 + Rp[b] * .14
+        Ap[b] = .86 + Ap[b] * .14
     # Reduce a la mitad (o lo que sea ss) para suavizar los bordes.
     Rp = Rp.reshape(H // ss, ss, W // ss, ss, 3).mean((1, 3))
     Ap = Ap.reshape(H // ss, ss, W // ss, ss).mean((1, 3))

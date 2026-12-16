@@ -3,7 +3,9 @@ import 'dart:ui';
 
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_objetos.dart';
 import 'arte_personajes.dart' show miembro;
+import 'objetos_datos.dart';
 import 'poderes.dart';
 
 /// Las armas con las que el héroe lanza sus poderes. Se venden en la sección Armas de la
@@ -221,6 +223,24 @@ Offset _bumeran(Pincel p, double t) {
 /// Guante magnético: guantelete naranja con radar en el antebrazo y rayos en el puño.
 Offset _guante(Pincel p, double t) {
   final c = p.c;
+  // En 3D: encima, el barrido del radar, el núcleo que late y los rayos del puño.
+  if (dibujarObjeto(p, 'guantelete_0')) {
+    final rad = Offset(radarGuante.$1, -radarGuante.$2), ag = t * 4;
+    c.drawLine(rad, rad + Offset(cos(ag), sin(ag)) * 2.6, _trazo(const Color(0xff9affb0), .8));
+    c.drawCircle(rad + Offset(cos(ag - .5), sin(ag - .5)) * 1.8, .7, Paint()..color = const Color(0xaa9affb0));
+    final nu = Offset(nucleoGuante.$1, -nucleoGuante.$2);
+    p.resplandor(nu.dx, nu.dy, 4.5 + 1.5 * sin(t * 9), const Color(0x88ffe860));
+    final r = Random((t * 12).floor());
+    for (var i = 0; i < 3; i++) {
+      final a0 = r.nextDouble() * 2 * pi, o = const Offset(6, -2.6);
+      final m = o + Offset(cos(a0), sin(a0)) * 11, f = o + Offset(cos(a0 + .4), sin(a0 + .4)) * 16;
+      c.drawPath(Path()
+        ..moveTo(o.dx + cos(a0) * 7, o.dy + sin(a0) * 7)
+        ..lineTo(m.dx + 2, m.dy - 2)
+        ..lineTo(f.dx, f.dy), _trazo(const Color(0xffffe860), 1.3));
+    }
+    return const Offset(14, -2.5);
+  }
   // Antebrazo.
   _pieza(p, _rr(-18, -10, 20, 15, 5), 0xe07a2a);
   p.linea(const Offset(-10, -10), const Offset(-10, 5), 1.2, p.tono(0x6a3010));

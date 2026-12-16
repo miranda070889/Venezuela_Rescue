@@ -8,6 +8,8 @@ import 'arte_cascos.dart';
 import 'arte_bici.dart' show pedalEn;
 import 'arte_explorador.dart';
 import 'arte_nina.dart';
+import 'arte_objetos.dart';
+import 'objetos_datos.dart' show luzBota;
 import 'arte_rostro.dart';
 
 /// Miembro redondeado (brazo, pierna): no es un tubo recto sino que se ensancha un poco
@@ -126,6 +128,14 @@ void dibujarHeroe(Pincel p,
     }
     final an = muslo + rod;
     Offset q(double x, double y) => pie + Offset(cos(an) * x + sin(an) * y, -sin(an) * x + cos(an) * y);
+    // El zapato (o la bota con su caña) modelado en 3D, girado con la pierna.
+    if (!buceo && dibujarObjeto(p, nombreZapato(a), en: pie, giro: -an, f: tono < 1 ? .72 : 1)) {
+      if (a.bota && a.botaLuz && (a.corte == 'explorador' || a.corte == 'parches')) {
+        final o = q(luzBota.$1, -luzBota.$2);
+        p.resplandor(o.dx, o.dy, 11, const Color(0x5a5ff0ff));
+      }
+      return;
+    }
     if (a.bota && !buceo) {
       miembro(p, ro + d * 9, pie, 9.2, 8.6, sombra(a.zapato));
       // Doblez de arriba.
@@ -179,7 +189,7 @@ void dibujarHeroe(Pincel p,
   if (a.nina && !a.mangaLarga) p.bola(hombro.dx, hombro.dy + 3, 7.6, 7, Pincelito.oscuro(manga, .7));
   miembro(p, codoA, manoA, 5 + funda + gorda, 4.6 + funda + gorda, a.mangaLarga ? Pincelito.oscuro(manga, .7) : 0xeab89a);
   dibujarPunos(p, a, codoA, manoA, 4.6 + funda + gorda);
-  dibujarMano(p, manoA, 6, 6, 0xeab89a, a.guante == null ? null : Pincelito.oscuro(a.guante!, .8));
+  dibujarMano(p, manoA, 6, 6, 0xeab89a, a.guante == null ? null : Pincelito.oscuro(a.guante!, .8), modelo: nombreGuante(a), giro: atan2(manoA.dy - codoA.dy, manoA.dx - codoA.dx), sombra: .8);
 
   c.restore();
   pierna(fase + pi, .7);
@@ -191,6 +201,7 @@ void dibujarHeroe(Pincel p,
   dibujarTorso(p, a);
   // Con vestido o blusa, la falda va por encima: la blusa queda metida en la falda.
   if (faldaEncima(a)) dibujarFaldaNina(p, a, fase: fase, correr: correr, agache: agache);
+  dibujarEspaldaEncima(p, a, correr: correr, t: t);
   dibujarCorreas(p, a);
   dibujarCollar(p, a);
   // Nudo de la bufanda.
@@ -226,7 +237,7 @@ void dibujarHeroe(Pincel p,
     dibujarArma(p, a.arma, a.elemento, t, fogonazo: fogonazo, mano: const Offset(31, 18), encima: true);
   } else {
     dibujarArma(p, a.arma, a.elemento, t, fogonazo: fogonazo, mano: const Offset(31, 18));
-    dibujarMano(p, const Offset(31, 18), 5.5, 5, piel, a.guante);
+    dibujarMano(p, const Offset(31, 18), 5.5, 5, piel, a.guante, modelo: nombreGuante(a), giro: .21);
   }
   c.restore();
   c.restore();

@@ -3,7 +3,9 @@ import 'dart:ui';
 
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_objetos.dart';
 import 'arte_personajes.dart';
+import 'objetos_datos.dart';
 
 /// Los exploradores: la ropa de siempre del niño (casco de aviador, gafas, mono azul con
 /// paneles mostaza y alas de cristal) y de la niña (moños rojos, gafas, chaleco, parches y
@@ -25,7 +27,10 @@ Paint _metal(Pincel p, Offset o, double r, int col) =>
 // ---------------------------------------------------------------- Manos y brazos
 
 /// Mano con guante sin dedos (o sin guante): la punta de los dedos queda al aire.
-void dibujarMano(Pincel p, Offset o, double rx, double ry, int piel, int? guante) {
+/// Con [modelo], el guante es el modelo 3D girado [giro] (la dirección del antebrazo) y
+/// oscurecido [sombra].
+void dibujarMano(Pincel p, Offset o, double rx, double ry, int piel, int? guante, {String? modelo, double giro = 0, double sombra = 1}) {
+  if (guante != null && dibujarObjeto(p, modelo, en: o, giro: giro, f: sombra)) return;
   if (guante == null) {
     p.bola(o.dx, o.dy, rx, ry, piel);
     return;
@@ -52,7 +57,8 @@ void dibujarPunos(Pincel p, Atuendo at, Offset a, Offset b, double r) {
 
 /// Mochila con alas de cristal: un tanque de metal con bandas de latón y dos alas que
 /// brillan y aletean un poco más al correr.
-void dibujarAlas(Pincel p, Atuendo a, {required double correr, required double t}) {
+/// [sinTanque]: solo las alas (respaldo de las alas de ángel). Devuelve true.
+bool dibujarAlas(Pincel p, Atuendo a, {required double correr, required double t, bool sinTanque = false}) {
   final c = p.c, aleteo = sin(t * 6) * (2 + 4 * correr);
   for (final (raiz, punta, borde, fin, f) in [
     (const Offset(-22, -92), Offset(-70, -122 + aleteo), Offset(-66, -100 + aleteo), const Offset(-30, -80), 1.0),
@@ -80,7 +86,13 @@ void dibujarAlas(Pincel p, Atuendo a, {required double correr, required double t
     }
     c.drawPath(ala, _trazo(p.tono(Pincelito.oscuro(_laton, f)), 2));
   }
-  // El tanque.
+  if (sinTanque) return true;
+  // El tanque, en 3D; su mirilla late.
+  if (dibujarObjeto(p, 'tanque_0', en: espaldaBolso, escala: escalaBolso)) {
+    final o = espaldaBolso + Offset(mirillaTanque.$1, -mirillaTanque.$2) * escalaBolso;
+    p.resplandor(o.dx, o.dy, 8 + 2.5 * sin(t * 4), _cian.withValues(alpha: .45));
+    return true;
+  }
   p.caja(-33, -98, 21, 42, 0x56606e, rad: 8);
   for (final y in [-92.0, -68.0]) {
     p.caja(-34, y, 23, 5, _laton, vert: true, a: 1.4, rad: 2);
@@ -92,12 +104,19 @@ void dibujarAlas(Pincel p, Atuendo a, {required double correr, required double t
   for (final x in [-29.0, -19.0]) {
     p.caja(x - 3.5, -58, 7, 6, 0x3a404a, rad: 2);
   }
+  return true;
 }
 
 /// Mochila de inventora de la niña: de cuero, con su bolsillo, una antena con luz y una
 /// llave inglesa asomada.
 void dibujarMochilaTecno(Pincel p, Atuendo a, {required double t}) {
   final c = p.c, k = a.bolsoCol;
+  // En 3D: solo falta el foco de la antena, que parpadea.
+  if (dibujarObjeto(p, nombreBolso(a), en: espaldaBolso, escala: escalaBolso)) {
+    final o = espaldaBolso + Offset(focoTecno.$1, -focoTecno.$2) * escalaBolso;
+    p.resplandor(o.dx, o.dy, 7 + 3 * sin(t * 6), const Color(0x77ff5a5a));
+    return;
+  }
   // Antena.
   p.linea(const Offset(-30, -94), const Offset(-34, -126), 2, p.tono(0x9aa4b0));
   p.resplandor(-34, -127, 8 + 2 * sin(t * 6), const Color(0x66ff5a5a));

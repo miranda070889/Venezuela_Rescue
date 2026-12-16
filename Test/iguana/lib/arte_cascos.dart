@@ -7,6 +7,7 @@ import 'dart:ui';
 
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_objetos.dart' show cargarObjetos;
 import 'arte_rostro.dart' show ejeX, centroY;
 import 'cascos_datos.dart';
 
@@ -30,11 +31,13 @@ String _hex(int k) => (k & 0xffffff).toRadixString(16).padLeft(6, '0');
 /// Carga los cascos que falten. Se puede llamar las veces que sea: lo ya cargado no se repite,
 /// y una carga que se quedó a medias (por ejemplo, en el reloj falso de una prueba) no
 /// bloquea a la siguiente. Si alguno falla, el personaje sale sin él.
+/// Carga también los objetos del cuerpo (arte_objetos.dart).
 Future<void> cargarCascos() async {
   if (cascosListos.value) return;
   await Future.wait([
     for (final n in datosCascos.keys)
       if (!_img.containsKey(n)) _leer(n),
+    cargarObjetos(),
   ]);
   cascosListos.value = true;
 }
@@ -57,9 +60,11 @@ Future<void> _leer(String n) async {
 }
 
 /// La misma luz que [Pincel.tono], para una imagen entera: de noche se tiñe de azul.
-ColorFilter _luz(Pincel p) {
+/// [f] la oscurece (lo que queda del otro lado del cuerpo, en sombra). [neutro]: de día no
+/// la entibia (para lo blanco, como las plumas).
+ColorFilter filtroLuz(Pincel p, [double f = 1, bool neutro = false]) {
   final l = p.l, b = (1 - l * .6) * 255;
-  double m(double noche, double dia) => noche + (dia - noche) * l;
+  double m(double noche, double dia) => (noche + ((neutro ? 1 : dia) - noche) * l) * f;
   return ColorFilter.matrix(<double>[
     m(.30, 1), 0, 0, 0, b * .02, //
     0, m(.36, .90), 0, 0, b * .03,
@@ -83,7 +88,7 @@ void dibujarSombrero(Pincel p, Atuendo a, double t) {
     Rect.fromLTWH(ejeX + x, centroY - y, w, h),
     Paint()
       ..filterQuality = FilterQuality.medium
-      ..colorFilter = _luz(p),
+      ..colorFilter = filtroLuz(p),
   );
   if (a.cabeza == 'aviador') {
     // La luz de la orejera late.

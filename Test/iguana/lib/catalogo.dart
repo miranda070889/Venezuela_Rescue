@@ -112,12 +112,13 @@ Articulo _pantalon(String id, String n, int precio, int col, String corte) => Ar
 Articulo _gorro(String id, String n, String grupo, int precio, String tipo, int k1, [int k2 = 0xffd24a, bool premium = false]) =>
     Articulo(id, n, grupo, Ranura.cabeza, precio, (a) => _cabeza(a, tipo, k1, k2), premium: premium);
 
-Articulo _bolso(String id, String n, int precio, String tipo, int col, {bool premium = false}) => Articulo(
+Articulo _bolso(String id, String n, int precio, String tipo, int col, {bool premium = false, String sexo = 'm'}) => Articulo(
   id, n, 'Bolsos', Ranura.bolso, precio,
   (a) => a
     ..bolso = tipo
     ..bolsoCol = col,
   premium: premium,
+  sexo: sexo,
 );
 
 Articulo _calzado(String id, String n, int precio, int col, bool bota, {bool premium = false}) => Articulo(
@@ -335,7 +336,11 @@ final catalogo = <Articulo>[
   _gorro('tur_real', 'Turbante real', 'Cascos y turbantes', 1550, 'turbante', 0x6a2cb0, 0x30e0c0, true),
   _bolso('bol_morral', 'Morral verde', 80, 'morral', 0x3c9c50),
   _bolso('bol_tejido', 'Bolso tejido', 100, 'tejido', 0xc8285a),
-  _bolso('bol_cohete', 'Mochila cohete', 2450, 'cohete', 0xe23a34, premium: true),
+  _bolso('bol_cohete', 'Mochila cohete', 735, 'cohete', 0xe23a34, premium: true),
+  // Lo mejor de la espalda, para el niño y la niña.
+  _bolso('bol_angel', 'Alas de ángel', 1470, 'angel', 0xffffff, premium: true, sexo: ''),
+  _bolso('bol_espadas', 'Espadas cruzadas', 1260, 'espadas', 0xe8b830, premium: true, sexo: ''),
+  _bolso('bol_pergamino', 'Pergamino reactivo', 1350, 'pergamino', 0x39ff6a, premium: true, sexo: ''),
   _calzado('zap_azul', 'Zapatos azules', 40, 0x2c6ce0, false),
   _calzado('zap_verde', 'Zapatos verdes', 40, 0x38b048, false),
   _calzado('bot_negra', 'Botas negras', 70, 0x2a2c34, true),
@@ -439,9 +444,10 @@ List<Articulo> _rostro() {
     const nombres = {
       'explorador': 'Explorador', 'corto': 'Corto', 'copete': 'Copete', 'rizos': 'Rizos', 'largo': 'Largo', //
       'cola': 'Cola de caballo', 'melena': 'Melena suelta', 'trenza': 'Trenza', 'bob': 'Melenita', 'monos': 'Dos moños',
+      'lacio': 'Lacio largo', 'ondas': 'Ondas largas', 'rizado': 'Rizos largos',
     };
     for (final (i, pe) in (nina ? peinadosNina : peinadosNino).indexed) {
-      opcion('peinado_$pe', nombres[pe]!, 'Peinado', Ranura.peinado, i == 0 ? 0 : 40, (a) => a.peinado = pe);
+      opcion('peinado_$pe', nombres[pe]!, 'Peinado', Ranura.peinado, i == 0 ? 0 : peinadosLargos.contains(pe) ? 60 : 40, (a) => a.peinado = pe);
     }
     for (final (id, nombre, col) in coloresRostro) {
       final propio = id == (nina ? 'rojo' : 'castano');

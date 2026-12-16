@@ -20,7 +20,10 @@ import 'arte_personajes.dart';
 
 /// Peinados de cada uno.
 const peinadosNino = ['explorador', 'corto', 'copete', 'rizos', 'largo'];
-const peinadosNina = ['cola', 'melena', 'trenza', 'bob', 'monos'];
+const peinadosNina = ['cola', 'melena', 'trenza', 'bob', 'monos', 'lacio', 'ondas', 'rizado'];
+
+/// Las melenas largas hasta la cintura (de la niña).
+const peinadosLargos = {'lacio', 'ondas', 'rizado'};
 
 /// Colores para el pelo y para los ojos: la misma paleta para los dos.
 const coloresRostro = <(String, String, int)>[
@@ -468,8 +471,171 @@ void dibujarPeinadoAtras(Pincel p, Atuendo a, {required double correr, required 
           ..close(),
         k,
       );
+    case 'lacio' || 'ondas' || 'rizado':
+      _melenaLarga(p, k, a.peinado, v: v, t: t);
   }
 }
+
+// ---------------------------------------------------------------- Melenas largas
+
+/// Las ondas de cada melena: amplitud y largo de la onda (lacio: casi nada).
+(double, double) _ondas(String estilo) => switch (estilo) {
+  'ondas' => (2.8, 17.0),
+  'rizado' => (3.4, 9.0),
+  _ => (.4, 30.0),
+};
+
+/// Melena larga que cae por la espalda hasta la cintura: una capa de abajo más oscura, la
+/// melena con su degradé y sombra hacia la nuca, mechones finos claros y oscuros, el brillo
+/// que la recorre y unas puntas sueltas. Ondea con el viento al correr ([v]).
+void _melenaLarga(Pincel p, int k, String estilo, {required double v, required double t}) {
+  final c = p.c;
+  final (amp, lam) = _ondas(estilo);
+  final rizado = estilo == 'rizado';
+  const arriba = -128.0;
+  final abajo = rizado ? -64.0 : -56.0, vuelo = rizado ? 9.0 : estilo == 'ondas' ? 6.0 : 3.0;
+  // Hacia atrás con el viento, y una onda que baja por el pelo.
+  Offset viento(double u, double y) => Offset(-(8 * v) * pow(u, 1.5) - sin(t * 6.5 - u * 4) * 2.2 * v * u, 0);
+  double u(double y) => ((arriba - y) / (arriba - abajo)).clamp(0.0, 1.0);
+  double onda(double y, double fase) => amp * (.35 + .65 * u(y)) * sin((y - arriba) / lam * 2 * pi + fase);
+  // Bordes: el de afuera (nuca y espalda) y el de adentro (detrás del cuello, lo tapa el cuerpo).
+  Offset fuera(double y) => Offset(-30 - vuelo * u(y) + onda(y, 0), y) + viento(u(y), y);
+  Offset dentro(double y) => Offset(6 + vuelo * .3 * u(y) + onda(y, .8) * .6, y) + viento(u(y), y);
+  Offset entre(double f, double y, [double fase = 0]) {
+    final a = fuera(y), b = dentro(y);
+    return Offset.lerp(a, b, f)! + Offset(onda(y, f * 3 + fase) * .5, 0);
+  }
+
+  final f = Path()..moveTo(-3, -150);
+  f.cubicTo(-18, -150, -28, -142, fuera(arriba).dx, arriba);
+  for (var y = arriba; y >= abajo; y -= 3) {
+    final o = fuera(y);
+    f.lineTo(o.dx, o.dy);
+  }
+  // Las puntas: en V las lacias, redondas las onduladas, en bucles los rizos.
+  final n = rizado ? 7 : 6;
+  for (var i = 0; i <= n; i++) {
+    final g = i / n, o = Offset.lerp(fuera(abajo), dentro(abajo), g)!;
+    final largo = switch (estilo) { 'lacio' => 7 * sin(g * pi) + (i.isOdd ? 3.5 : 0), 'ondas' => 4 * sin(g * pi) + (i.isOdd ? 4 : 0), _ => 3 + (i.isOdd ? 4.5 : 0) };
+    f.lineTo(o.dx, o.dy + largo);
+  }
+  for (var y = abajo; y <= -110; y += 3) {
+    final o = dentro(y);
+    f.lineTo(o.dx, o.dy);
+  }
+  f
+    ..cubicTo(10, -134, 10, -146, -3, -150)
+    ..close();
+
+  // Capa de abajo, más oscura: da fondo y grosor.
+  c.save();
+  c.translate(4, 3);
+  c.drawPath(f, Paint()..color = p.tono(Pincelito.oscuro(k, .5)));
+  c.restore();
+  final b = f.getBounds();
+  c.drawPath(f, Paint()..shader = Gradient.linear(b.topCenter, b.bottomCenter, [p.tono(aclarar(k, .25), 1.05), p.tono(k), p.tono(Pincelito.oscuro(k, .78))], const [0, .4, 1]));
+  c.save();
+  c.clipPath(f);
+  // Redondez: sombra hacia la nuca (adentro) y luz en el borde de afuera.
+  c.drawRect(b, Paint()..shader = Gradient.linear(Offset(b.left, 0), Offset(b.right, 0), [const Color(0x00000000), const Color(0x00000000), const Color(0x55000000)], const [0, .55, 1]));
+  // Mechones: oscuros finos y claros más anchos, siguiendo las ondas.
+  for (var i = 0; i < 15; i++) {
+    final g = .04 + i / 15 * .9, fase = i * 1.7;
+    final h = Path();
+    for (var y = -146.0; y <= abajo + 6; y += 4) {
+      final o = y < arriba ? Offset.lerp(const Offset(-3, -150), entre(g, arriba, fase), (y + 150) / (150 + arriba))! : entre(g, y, fase);
+      y == -146 ? h.moveTo(o.dx, o.dy) : h.lineTo(o.dx, o.dy);
+    }
+    final claro = i % 3 == 1;
+    c.drawPath(h, _trazo(claro ? Color.fromRGBO(255, 255, 255, .16) : p.tono(Pincelito.oscuro(k, .55)).withValues(alpha: .42), claro ? 2.2 : .9));
+  }
+  // El brillo que recorre la melena, como una cinta de luz.
+  for (final (g, y0, y1, ancho) in [(.28, -122.0, -96.0, 3.4), (.36, -88.0, -74.0, 2.4)]) {
+    final h = Path();
+    for (var y = y0; y <= y1; y += 2) {
+      final o = entre(g, y);
+      y == y0 ? h.moveTo(o.dx, o.dy) : h.lineTo(o.dx, o.dy);
+    }
+    c.drawPath(h, _trazo(const Color(0x40ffffff), ancho)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2));
+  }
+  if (rizado) {
+    // Rizos: bucles pequeños por toda la melena.
+    for (var i = 0; i < 26; i++) {
+      final g = .08 + (i * .37) % .8, y = arriba + 6 + (i * 13.7) % (abajo - arriba - 8);
+      final o = entre(g, y.clamp(arriba, abajo));
+      c.drawArc(Rect.fromCircle(center: o, radius: 2.6), i * 1.3, 3.6, false, _trazo(p.tono(Pincelito.oscuro(k, .55)).withValues(alpha: .55), 1));
+      c.drawArc(Rect.fromCircle(center: o + const Offset(-.6, -.6), radius: 1.8), i * 1.3 + 3.4, 2, false, _trazo(const Color(0x30ffffff), 1.2));
+    }
+  }
+  c.restore();
+  c.drawPath(f, _trazo(p.tono(Pincelito.oscuro(k, .42)).withValues(alpha: .8), 1.1));
+  if (rizado) {
+    // Tirabuzones que cuelgan por fuera.
+    for (final (g, l) in const [(.1, 16.0), (.45, 13.0), (.8, 15.0)]) {
+      _tirabuzon(p, k, entre(g, abajo + 4), l, t + g * 3, v);
+    }
+  }
+  // Pelitos sueltos en las puntas.
+  for (final (g, l) in const [(.15, 7.0), (.5, 5.0), (.75, 6.0)]) {
+    final o = entre(g, abajo + 2);
+    c.drawPath(
+      Path()
+        ..moveTo(o.dx, o.dy)
+        ..quadraticBezierTo(o.dx - 2 - 3 * v, o.dy + l * .6, o.dx - 1 - 6 * v + sin(t * 5 + g * 9) * 1.5, o.dy + l),
+      _trazo(p.tono(Pincelito.oscuro(k, .8)).withValues(alpha: .7), .8),
+    );
+  }
+}
+
+/// Un tirabuzón: bucles que se enroscan hacia abajo.
+void _tirabuzon(Pincel p, int k, Offset o, double largo, double t, double v) {
+  final n = (largo / 3.4).round();
+  for (var i = 0; i < n; i++) {
+    final u = i / n, q = o + Offset(sin(i * 1.9) * 1.6 - u * u * 4 * v + sin(t * 6) * u * 1.2, i * 3.4);
+    final r = 3.4 - u * 1.4;
+    p.c.drawOval(Rect.fromCenter(center: q, width: r * 2.2, height: r * 1.5), Paint()..shader = Gradient.radial(q + Offset(-r * .4, -r * .4), r * 1.6, [p.tono(aclarar(k, .3)), p.tono(k), p.tono(Pincelito.oscuro(k, .6))], const [0, .5, 1]));
+    p.c.drawArc(Rect.fromCenter(center: q, width: r * 2.2, height: r * 1.5), .3, 2.6, false, _trazo(p.tono(Pincelito.oscuro(k, .45)).withValues(alpha: .8), .9));
+  }
+}
+
+/// El mechón largo de este lado: nace en la sien, tapa la oreja y cae por delante del hombro
+/// hasta el pecho, con sus ondas.
+void _mechonLargo(Pincel p, int k, String estilo, double t) {
+  final (amp, lam) = _ondas(estilo);
+  const y0 = -131.0, largo = 52.0;
+  Offset borde(double u, double lado) {
+    final y = y0 + u * largo, ancho = (7.6 - 3.4 * u * u) * (u < .08 ? u / .08 * .6 + .4 : 1);
+    final x = -2.6 + 4.5 * u * u + amp * .8 * u * sin(u * largo / lam * 2 * pi + lado * .5) + sin(t * 2.2) * .5 * u;
+    return Offset(x + lado * ancho * .5, y);
+  }
+
+  final f = Path()..moveTo(7.6, -135.4);
+  f.quadraticBezierTo(2, -136, borde(0, -1).dx, y0);
+  for (var i = 1; i <= 20; i++) {
+    final o = borde(i / 20, -1);
+    f.lineTo(o.dx, o.dy);
+  }
+  final pt = borde(1, 0) + Offset(0, estilo == 'lacio' ? 4 : 3);
+  f.lineTo(pt.dx, pt.dy);
+  for (var i = 20; i >= 0; i--) {
+    final o = borde(i / 20, 1);
+    f.lineTo(o.dx, o.dy);
+  }
+  f
+    ..quadraticBezierTo(4, -133, 7.6, -135.4)
+    ..close();
+  _mechon(p, f, k);
+  for (final (lado, luz) in const [(-.4, false), (0.0, true), (.45, false)]) {
+    final h = Path();
+    for (var i = 0; i <= 18; i++) {
+      final o = Offset.lerp(borde(i / 18, -1), borde(i / 18, 1), .5 + lado * .8)!;
+      i == 0 ? h.moveTo(o.dx, o.dy) : h.lineTo(o.dx, o.dy);
+    }
+    p.c.drawPath(h, _trazo(luz ? const Color(0x3cffffff) : p.tono(Pincelito.oscuro(k, .55)).withValues(alpha: .5), luz ? 1.8 : .9));
+  }
+  if (estilo == 'rizado') _tirabuzon(p, k, borde(1, 0) + const Offset(0, 1), 9, t, 0);
+}
+
 
 /// La coronilla, los mechones de los lados y el flequillo (debajo del sombrero, si lleva).
 void dibujarPeinadoArriba(Pincel p, Atuendo a, double t) {
@@ -487,6 +653,8 @@ void dibujarPeinadoArriba(Pincel p, Atuendo a, double t) {
       _ladoBob(p, k);
     case 'largo':
       _lado(p, k, 27, 6.4);
+    case 'lacio' || 'ondas' || 'rizado':
+      _mechonLargo(p, k, peinado, t);
     case 'monos':
       _lado(p, k, 16, 4.2);
     default:
@@ -501,9 +669,9 @@ void dibujarPeinadoArriba(Pincel p, Atuendo a, double t) {
       tapada ? _flequilloBarrido(p, k) : _copete(p, k);
     case 'rizos':
       _rizos(p, k, tapada);
-    case 'largo' || 'melena':
+    case 'largo' || 'melena' || 'ondas':
       _flequilloRaya(p, k);
-    case 'bob':
+    case 'bob' || 'lacio':
       _flequilloRecto(p, k);
     default:
       _flequilloBarrido(p, k);
@@ -574,6 +742,7 @@ void _mechonLejano(Pincel p, Atuendo a) {
     'bob' => (31.0, 5.6),
     'largo' => (26.0, 4.4),
     'monos' => (15.0, 2.6),
+    'lacio' || 'ondas' || 'rizado' => (40.0, 6.4),
     _ => (0.0, 0.0),
   };
   if (largo == 0) return;

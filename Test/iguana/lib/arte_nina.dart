@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_objetos.dart';
 import 'arte_personajes.dart';
 
 /// La niña: su cabello, falda y sus accesorios. Mismas medidas que el niño.
@@ -112,6 +113,14 @@ bool dibujarCartera(Pincel p, Atuendo a) {
           ..quadraticBezierTo(-2, -76, -14, -62),
         _trazo(p.tono(Pincelito.oscuro(k, .7)), 2.6),
       );
+      if (dibujarObjeto(p, nombreBolso(a), en: bolsoLado)) {
+        if (a.bolso == 'dorada') {
+          for (final (x, y) in const [(-21.0, -46.0), (-7.0, -50.0)]) {
+            p.resplandor(x, y, 4.5, const Color(0xccfffbe0));
+          }
+        }
+        return true;
+      }
       p.camino(
         Path()
           ..moveTo(-26, -62)
@@ -141,6 +150,7 @@ bool dibujarCartera(Pincel p, Atuendo a) {
       }
     case 'corazon':
       p.linea(const Offset(10, -92), const Offset(-12, -60), 2.4, p.tono(Pincelito.oscuro(k, .7)));
+      if (dibujarObjeto(p, nombreBolso(a), en: bolsoLado)) return true;
       final h = Path()
         ..moveTo(-14, -38)
         ..cubicTo(-34, -50, -28, -68, -14, -58)
