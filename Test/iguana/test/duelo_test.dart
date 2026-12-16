@@ -444,7 +444,8 @@ void main() {
     await espera(2);
     expect(find.text('¿Cómo quieres jugar?'), findsNothing);
     expect(find.text('Modo PVP'), findsOneWidget);
-    expect(find.text('Misión 8 · pronto'), findsOneWidget);
+    expect(find.textContaining('· pronto'), findsNothing, reason: 'todas las misiones se juegan en línea');
+    expect(find.text('Misión 10'), findsOneWidget);
     await t.tap(find.text('Buscar rival'));
     await espera(2);
     expect(find.text('¡Rival: Beto!'), findsOneWidget);
