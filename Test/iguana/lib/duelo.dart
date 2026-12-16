@@ -40,7 +40,7 @@ part 'campana.dart';
 
 /// Misiones que se pueden jugar en línea. Se van abriendo de a una: cada una necesita que su
 /// forma de moverse, sus enemigos y su jefe viajen bien por la red.
-const misionesEnLinea = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+const misionesEnLinea = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
 
 /// La base de datos en tiempo real está en otro proyecto de Firebase (tutoria-a7fe5), donde la
 /// app está registrada. Allí el juego entra como usuario anónimo; Google sigue siendo del
@@ -77,6 +77,7 @@ const estadosEnemigo = [
   'canto', 'grito', 'hechizo', 'huye', 'vuelve', 'descarga', // La Sirena, sus sardinas y las medusas (mundo 6).
   'barriles', 'emboscada', 'acecha', // Barrilón y los tiburones (mundo 7).
   'agazapa', 'brinca', 'camina', 'concha', 'grazna', 'jadea', 'muerde', 'ronda', // El zoológico (mundo 8).
+  'oculto', 'hunde', // El escorpión y las serpientes de la arena (mundo 11).
 ];
 
 class Jugador {

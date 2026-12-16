@@ -149,12 +149,12 @@ extension MundoZoo on Mundo {
 
   /// ¿Hace daño al tocarlo ahora? Fuera del zoológico, siempre.
   bool _muerdeZoo(Iguana i) {
-    if (!zoo) return true;
+    if (!zoo && !medanos) return true;
     return switch (i.tipo) {
       Tipo.guacamaya => i.estado == 'pica',
       Tipo.caiman => i.estado == 'muerde' || i.estado == 'tierra' || i.estado == 'vuelve',
       Tipo.tortuga => i.estado != 'concha',
-      Tipo.jefe => i.estado == 'corre',
+      Tipo.jefe => !zoo || i.estado == 'corre',
       _ => true,
     };
   }

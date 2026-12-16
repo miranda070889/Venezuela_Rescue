@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'nivel_test.dart' show jugarAgua, jugarSolo;
 import 'carrera_test.dart' show manejar;
 import 'huida_test.dart' show bot;
+import 'medanos_test.dart' show jugarMedanos;
 import 'zoo_test.dart' show jugarZoo;
 
 const ana = Jugador(uid: 'a', nombre: 'Ana', sexo: 'f', puesto: ['policia']);
@@ -396,6 +397,17 @@ void main() {
     });
 
     test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel10, (m, _) => bot(m), conJefe: false));
+  });
+
+  group('mundo 11', () {
+    test('el letrero que clava el rival queda clavado aquí', () {
+      final m = Mundo(nivel: nivel11)..enLinea = true;
+      m.tomadoPorRival('c0');
+      expect(m.postes[0].listo, isTrue);
+      expect(m.reparados, 0, reason: 'el punto es del rival');
+    });
+
+    test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel11, jugarMedanos));
   });
 
   test('en línea los jefes tienen el doble de vida', () {

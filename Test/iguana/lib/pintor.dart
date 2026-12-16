@@ -19,6 +19,7 @@ import 'arte_kody.dart';
 import 'arte_lago.dart';
 import 'arte_malibu.dart';
 import 'arte_margarita.dart';
+import 'arte_medanos.dart';
 import 'arte_merida.dart';
 import 'arte_mascotas.dart';
 import 'arte_maturin.dart' show ejeBalancin;
@@ -42,6 +43,7 @@ part 'pintor_fantasia.dart';
 part 'pintor_lago.dart';
 part 'pintor_maracaibo.dart';
 part 'pintor_mar.dart';
+part 'pintor_medanos.dart';
 part 'pintor_super.dart';
 part 'pintor_vuelo.dart';
 part 'pintor_zoo.dart';
@@ -134,6 +136,9 @@ class Pintor {
   // o abajo de lo normal queda el jugador en la pantalla (para apuntar con el dedo).
   double? _camYHuida;
   double _desvioY = 0;
+
+  // Mundo 11: cuánto baja la cámara al nadar por un canal bajo la arena.
+  double _bajaMed = 0;
   late Canvas _c;
   late Mundo _m;
   late double _w;
@@ -273,6 +278,7 @@ class Pintor {
     _bytesCache = 0;
     if (nivel.lago) _precalentarLago();
     if (nivel.montana != null) _precalentarHuida(nivel);
+    if (nivel.medanos) _precalentarMedanos(nivel);
     if (nivel.ruta != null) {
       await _prepararCarrera(nivel.ruta!);
     } else {
@@ -516,6 +522,11 @@ class Pintor {
       _c.translate(sin(_t * 71) * f, cos(_t * 63) * f);
     }
     _c.save();
+    if (m.medanos) {
+      _bajaMed += ((m.nada ? 110.0 : 0.0) - _bajaMed) * min(1, dt * 4);
+      _desvioY = -_bajaMed;
+      _c.translate(0, -_bajaMed);
+    }
     if (m.entrando >= 0) _acercar(m);
     if (m.dentro) {
       _pared();
@@ -563,6 +574,7 @@ class Pintor {
     final r = Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40);
     _c.drawRect(r, Paint()..shader = Gradient.linear(Offset.zero, const Offset(0, ySuelo), k, [0, .55, 1]));
     _arcoiris(m);
+    if (m.medanos) return _cieloMedanos(m);
     if (m.paseo) return _cieloPaseo(m);
     if (m.zoo) return _cieloZoo(m);
     if (m.vuelo) return _cieloVuelo(m);
@@ -623,6 +635,7 @@ class Pintor {
 
   void _capaFondo(Mundo m) {
     if (m.lago) return _fondoLago(m);
+    if (m.medanos) return _fondoMedanos(m);
     final ox = -camX * _paralaje;
     for (final (n, x) in m.nivel.fondo) {
       if (m.margarita && _piezasBajoAgua.contains(n) != m.buceo) continue;
@@ -756,6 +769,7 @@ class Pintor {
     if (m.vuelo) return _capaVuelo(m);
     if (m.lago) return _capaLago(m);
     if (m.margarita) return _capaMar(m);
+    if (m.medanos) return _capaMedanos(m);
     bool ve(double x, double w) => x + w > x0 && x < x1;
     if (m.dentro) _muros(m, x0, x1);
     for (var i = 0; i < 68; i++) {
@@ -1147,6 +1161,7 @@ class Pintor {
   void _iguana(Mundo m, Iguana i) {
     final jefe = i.tipo == Tipo.jefe;
     if (m.zoo && _animalZoo(m, i)) return;
+    if (m.medanos && _animalMedanos(m, i)) return;
     if (i.tipo == Tipo.medusa) return m.lago ? _medusaLago(m, i) : _medusa(i);
     if (i.tipo == Tipo.tiburon) return _tiburonLago(m, i);
     if (jefe && m.lago) return _barrilon(m, i);
@@ -1499,6 +1514,8 @@ class Pintor {
         _c.restore();
       case TipoProy.rama:
         _ramaCae(p);
+      case TipoProy.veneno:
+        _venenoCae(p);
     }
   }
 
@@ -1533,6 +1550,7 @@ class Pintor {
     if (m.lago) return _frenteLago(m);
     if (m.paseo) return;
     if (m.zoo) return _frenteZoo(m);
+    if (m.medanos) return _frenteMedanos(m);
     if (m.margarita) return _frenteMar(m);
     if (m.cueva) _rayos(m, paralaje: 1.15, f: .28, cada: 620);
     if (m.sismo) return; // Todo claro y con color.
@@ -1690,6 +1708,10 @@ class Pintor {
       }
       if (m.zoo) {
         _iconoJaula(x, on);
+        continue;
+      }
+      if (m.medanos) {
+        _iconoLetrero(x, on);
         continue;
       }
       if (m.margarita) {

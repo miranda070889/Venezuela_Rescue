@@ -518,7 +518,8 @@ void main() {
       // Una misión da entre 80 y 160 mangos, unos 400 a 700 de XP y hasta unos 10 créditos.
       switch (a.moneda) {
         case Moneda.xp:
-          expect(a.precio, greaterThanOrEqualTo(1000), reason: a.id);
+          // Los objetos de espalda premium bajaron un 70 %: el más barato (el cohete) cuesta 735.
+          expect(a.precio, greaterThanOrEqualTo(700), reason: a.id);
           expect(p.adquirir(a), isFalse, reason: 'sin XP no se compra ${a.id}, aunque sobren mangos');
         case Moneda.creditos:
           expect(p.adquirir(a), isFalse, reason: 'sin créditos no se compra ${a.id}');

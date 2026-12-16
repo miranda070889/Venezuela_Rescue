@@ -403,6 +403,73 @@ def huida():
     guarda('huida', o, .62)
 
 
+# ---------------------------------------------------------------- Los Médanos de Coro (mundo 11)
+def medanos():
+    """El desierto mágico al atardecer: tambores de golpe que van y vienen como el viento en las
+    dunas, cuatro rasgueado, flauta que flota y campanitas de estrellas. Re menor, 116 bpm."""
+    R = np.random.default_rng(111)
+    bpm, tono = 116, 62
+    s16 = 60 / bpm / 4
+    prog = [(0, 1), (10, 0), (8, 0), (7, 0), (0, 1), (5, 1), (10, 0), (7, 0)] * 2
+    o = np.zeros(int(F * s16 * 16 * len(prog)))
+    def en(c, s): return (c * 16 + s) * s16
+    for c, (semi, menor) in enumerate(prog):
+        raiz = tono + semi
+        ac = [raiz, raiz + (3 if menor else 4), raiz + 7]
+        for s, f0, v in ((0, 70, 1), (3, 110, .5), (6, 70, .8), (8, 90, .7), (10, 110, .55), (11, 70, .6), (14, 130, .6)):
+            pon(o, en(c, s), tambor(f0), .5 * v)
+        for s in range(16): pon(o, en(c, s), maraca(R, 1 if s % 2 else .4), .05)
+        for s, d, k in ((0, 4, 0), (6, 2, 7), (8, 4, 0), (12, 2, 10), (14, 2, 7)):
+            pon(o, en(c, s), bajo(raiz - 24 + k, d * s16 + .05), .5)
+        for s in (2, 6, 10, 14):
+            for k, m in enumerate(ac): pon(o, en(c, s) + k * .012, cuerda(m, .4, R, .993), .14)
+        if c % 2 == 0:
+            for k, m in enumerate(sorted(ac) + [ac[0] + 12]):
+                pon(o, en(c, k * 3), campana(m + 24, 1.8), .1)
+    tema = [(0, 14, 4), (4, 12, 2), (6, 10, 2), (8, 9, 6), (14, 7, 2), (16, 5, 4), (20, 7, 2), (22, 9, 2), (24, 10, 8),
+            (32, 14, 4), (36, 15, 2), (38, 17, 2), (40, 19, 6), (46, 17, 2), (48, 15, 4), (52, 14, 4), (56, 12, 8)]
+    for rep in range(4):
+        for s, d_semi, d in tema:
+            m = tono + d_semi
+            pon(o, (rep * 64 + s) * s16, flauta(m, d * s16 * .92, R), .36)
+            if rep % 2: pon(o, (rep * 64 + s) * s16, marimba(m + 12, max(.5, d * s16 + .3)), .14)
+    viento = np.convolve(R.standard_normal(len(o)), np.ones(600) / 600, 'same')
+    o = o / np.abs(o).max() + .1 * viento / np.abs(viento).max()
+    guarda('medanos', o, .62)
+
+
+def jefe_escorpion():
+    """Pelea con el Escorpión Fantasma: tensa y escurridiza. Congas nerviosas, bajo que se
+    arrastra por la arena, cuerdas punteadas y metales que pican. Mi menor, 146 bpm."""
+    R = np.random.default_rng(112)
+    bpm, tono = 146, 64
+    s16 = 60 / bpm / 4
+    prog = [(0, 1), (0, 1), (1, 0), (0, 1), (8, 0), (7, 0), (1, 0), (0, 1)] * 2
+    o = np.zeros(int(F * s16 * 16 * len(prog)))
+    def en(c, s): return (c * 16 + s) * s16
+    for c, (semi, menor) in enumerate(prog):
+        raiz = tono + semi
+        ac = [raiz, raiz + (3 if menor else 4), raiz + 7]
+        for s in (0, 7, 10): pon(o, en(c, s), bombo(), .8)
+        for s in (4, 12): pon(o, en(c, s), palmas(R), .28)
+        for s, f0 in ((1, 420), (2, 330), (5, 250), (6, 420), (9, 330), (13, 420), (14, 250), (15, 330)):
+            pon(o, en(c, s), conga(f0), .32)
+        for s in range(16): pon(o, en(c, s), maraca(R, 1 if s % 2 else .5), .06)
+        for s in range(0, 16, 2): pon(o, en(c, s), bajo(raiz - 24 + (1 if s % 8 == 6 else 0), 2 * s16 + .03), .52)
+        for s in (0, 3, 6, 11):
+            for k, m in enumerate(ac): pon(o, en(c, s) + k * .008, cuerda(m, .2, R, .985), .14)
+    tema = [(0, 12, 2), (2, 13, 1), (3, 12, 1), (4, 15, 2), (6, 12, 2), (8, 19, 3), (11, 18, 1), (12, 16, 4),
+            (16, 12, 2), (18, 13, 2), (20, 16, 2), (22, 15, 2), (24, 13, 4), (28, 12, 4),
+            (32, 19, 2), (34, 20, 2), (36, 19, 2), (38, 16, 2), (40, 15, 4), (44, 13, 4),
+            (48, 12, 2), (50, 15, 2), (52, 13, 2), (54, 12, 2), (56, 11, 4), (60, 12, 4)]
+    for rep in range(4):
+        for s, d_semi, d in tema:
+            m = tono + d_semi
+            pon(o, (rep * 64 + s) * s16, metal(m, d * s16 * .9), .28)
+            pon(o, (rep * 64 + s) * s16, marimba(m + 12, max(.5, d * s16 + .3)), .14)
+    guarda('jefe_escorpion', o, .62)
+
+
 if __name__ == '__main__':
     aventura()
     alegre('bosque', 118, 55, 'marimba', 1, pajaros=.25)           # Mundo 1: la selva junto a la cueva.
@@ -417,3 +484,5 @@ if __name__ == '__main__':
     alegre('zoo', 122, 55, 'marimba', 9, pajaros=.35)               # Mundo 8: el zoológico La Guaricha.
     jefe_mandril()
     huida()                                                          # Mundo 10: la huida del cóndor.
+    medanos()                                                        # Mundo 11: los Médanos de Coro.
+    jefe_escorpion()

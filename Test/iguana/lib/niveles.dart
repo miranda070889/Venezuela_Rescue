@@ -126,6 +126,12 @@ class Nivel {
     this.leones = const [],
     this.ruta,
     this.montana,
+    this.medanos = false,
+    this.vias = const [],
+    this.cactus = const [],
+    this.culebras = const [],
+    this.anochecer = (1e9, 1e9),
+    this.canales = const [],
     this.avisoInicio,
     this.avisoObjetivo = '¡Objetivo completado! +1 crédito',
     this.avisoTodos = '¡Todos los objetivos completados! +5 créditos',
@@ -175,7 +181,7 @@ class Nivel {
 
   /// La ciudad se inunda: llueve, el agua sube y hay que abrir desagües.
   final bool inundado;
-  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo && ruta == null;
+  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo && !medanos && ruta == null;
 
   /// Se juega volando en la avioneta: los objetivos son incendios que se apagan con agua.
   final bool vuelo;
@@ -253,6 +259,19 @@ class Nivel {
   /// Mundo 10: se huye del cóndor montaña abajo, sin poder frenar (ver montana.dart).
   /// Los objetivos ([postes]) son los aros.
   final Montana? montana;
+
+  /// Mundo 11: los Médanos de Coro. Se brinca entre dunas al atardecer y de noche, con luna
+  /// llena. [vias]: carreteras que cruzan el desierto hacia el fondo (pasan carros);
+  /// [cactus]: cardones y tunas del adorno; [culebras]: serpientes que salen de la arena;
+  /// [anochecer]: entre qué x se hace de noche. Los objetivos ([postes]) son los letreros de
+  /// zona protegida. [zonas]: el paisaje hasta cada x ('dunas', 'peces', 'hondonada', 'salinas').
+  final bool medanos;
+  final List<double> vias, cactus, culebras;
+  final (double, double) anochecer;
+
+  /// Mundo 11: canales de agua bajo la arena. Se entra por un pozo (un [Hueco] de agua dentro
+  /// del canal), se nada por debajo del camino y se sale por otro pozo más adelante.
+  final List<Hueco> canales;
 
   /// Lo que se dice al empezar, con cada objetivo, con el último y al terminar.
   final String? avisoInicio;
@@ -782,7 +801,7 @@ const nivel5 = Nivel(
   ],
 );
 
-const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9, nivel10];
+const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9, nivel10, nivel11];
 
 /// Mundo 6: las playas de Margarita. Primero a pie por la playa, entre castillos con cañones;
 /// después se entra al mar y se bucea entre arrecifes para liberar a los peces atrapados.
@@ -1120,4 +1139,116 @@ const nivel10 = Nivel(
   objetivos: 'Aros superados',
   exito: '¡Escapaste del cóndor!',
   reto: 'Escapé del gran cóndor de Mérida',
+);
+
+/// Mundo 11: el Parque Nacional Médanos de Coro, en Falcón. Del atardecer a la noche de luna
+/// llena: dunas para brincar, cardones, árboles secos, carreteras que cruzan el desierto, dos
+/// oasis, las esculturas de peces de mosaico y las salinas rosadas a lado y lado del terraplén.
+/// En cada letrero clavado florecen las dunas de alrededor. Al final, el Escorpión Fantasma.
+const nivel11 = Nivel(
+  numero: 11,
+  nombre: 'Los médanos',
+  jefe: 'ESCORPIÓN FANTASMA',
+  mision:
+      'Los Médanos de Coro están en peligro: basura, fogatas y vehículos rústicos que aplastan las dunas. '
+      'Clava los letreros de zona protegida para que el desierto vuelva a florecer, cruza las dunas antes de '
+      'que caiga la noche y atrapa al Escorpión Fantasma, que se esconde bajo la arena.',
+  largo: 25300,
+  inicioJefe: 23750,
+  finArena: 25150,
+  tiempoMeta: 300,
+  musica: 'medanos',
+  musicaJefe: 'jefe_escorpion',
+  medanos: true,
+  puntoJefe: (90, 0),
+  vidaJefe: 90,
+  vidaFuria: 35,
+  anochecer: (8800, 11400),
+  avisoInicio: '¡Los Médanos de Coro! Clava los letreros de zona protegida',
+  avisoObjetivo: '¡Zona protegida! El desierto florece. +1 crédito',
+  avisoTodos: '¡Todos los médanos protegidos! +5 créditos',
+  objetivos: 'Letreros clavados',
+  exito: '¡Los médanos están protegidos!',
+  reto: 'Protegí los Médanos de Coro',
+  postes: [2350, 4750, 7350, 9950, 12500, 14850, 16900, 19800, 22850],
+  vias: [3400, 8550, 14250],
+  huecos: [
+    // Los dos oasis: se cruzan por las piedras del medio (los lagartos nadan adentro).
+    Hueco(5520, 5920, agua: true),
+    Hueco(13020, 13540, agua: true),
+    // Las salinas: el terraplén está roto en tres partes.
+    Hueco(15350, 15560, agua: true),
+    Hueco(16150, 16450, agua: true),
+    Hueco(17550, 17760, agua: true),
+    // Los pozos: se brincan por arriba o se zambulle uno y sale por otro.
+    Hueco(18250, 18430, agua: true),
+    Hueco(19470, 19650, agua: true),
+    Hueco(19950, 20130, agua: true),
+    Hueco(20680, 20840, agua: true),
+    Hueco(21270, 21450, agua: true),
+  ],
+  canales: [Hueco(18250, 19650, agua: true), Hueco(19950, 21450, agua: true)],
+  plataformas: [
+    Plataforma('duna', 700, -95, 240),
+    Plataforma('piedra', 1300, -62, 70, solida: true),
+    Plataforma('duna', 1650, -120, 260),
+    Plataforma('duna', 2000, -210, 200),
+    Plataforma('tronco', 2750, -44, 150),
+    Plataforma('duna', 3950, -110, 280),
+    Plataforma('duna', 4300, -200, 220),
+    Plataforma('piedra', 5150, -62, 70, solida: true),
+    Plataforma('islote', 5665, -18, 110),
+    Plataforma('duna', 6150, -100, 260),
+    Plataforma('duna', 6500, -190, 240),
+    Plataforma('duna', 6850, -110, 220),
+    Plataforma('piedra', 7800, -62, 70, solida: true),
+    Plataforma('piedra', 7870, -124, 70, solida: true),
+    Plataforma('piedra', 7940, -62, 70, solida: true),
+    // Las esculturas de peces: se brinca de lomo en lomo.
+    Plataforma('pez', 9150, -150, 190),
+    Plataforma('pez', 9500, -235, 190),
+    Plataforma('pez', 10250, -170, 190),
+    Plataforma('pez', 10600, -250, 190),
+    Plataforma('pez', 10950, -150, 190),
+    // La hondonada oscura, entre dunas altas.
+    Plataforma('duna', 11350, -110, 240),
+    Plataforma('duna', 11700, -210, 220),
+    Plataforma('tronco', 12150, -44, 150),
+    Plataforma('duna', 12850, -120, 140),
+    Plataforma('islote', 13160, -18, 100),
+    Plataforma('islote', 13360, -18, 100),
+    Plataforma('duna', 13800, -130, 260),
+    // Las salinas.
+    Plataforma('islote', 16255, -18, 90),
+    // Los pozos: dunas entre uno y otro, por el camino de arriba.
+    Plataforma('duna', 18750, -110, 240),
+    Plataforma('duna', 19100, -200, 180),
+    Plataforma('duna', 20300, -140, 220),
+    Plataforma('duna', 21700, -100, 260),
+    Plataforma('duna', 22050, -200, 230),
+    Plataforma('piedra', 23300, -62, 70, solida: true),
+  ],
+  escalones: [],
+  arboles: [1100, 3900, 6700, 11600, 21600],
+  serpientes: [3900, 6700, 11600, 21600],
+  culebras: [2900, 5150, 7700, 12200, 15950, 17200, 22450],
+  cactus: [480, 1450, 2550, 3050, 4550, 5050, 6050, 7150, 7650, 8250, 12000, 12700, 13900, 14650, 18600, 21000, 22300, 23100, 23550],
+  enPiso: [1500, 2950, 4250, 6400, 8000, 10450, 11950, 14650, 15850, 18950, 20450, 22050, 23250],
+  guacamayas: [(1900, -300), (3700, -330), (5200, -290), (6950, -320), (8200, -300), (9600, -340)],
+  caimanes: [5720, 13180, 13420],
+  murcielagos: [
+    (11300, -270), (11800, -310), (12300, -250), (12800, -300), (14000, -280), //
+    (15500, -300), (16300, -260), (17100, -310), (17900, -270), (19000, -290), (20900, -300), (22500, -300),
+  ],
+  dorados: [(2050, -330), (6550, -320), (10650, -380), (13260, -260), (16300, -240), (20400, 170)],
+  zonas: [(8900, 'dunas'), (11150, 'peces'), (12950, 'hondonada'), (14900, 'dunas'), (17950, 'salinas'), (18000, 'dunas'), (21600, 'pozos'), (1e9, 'dunas')],
+  fondo: [],
+  cielo: [
+    (0, 0x4a2a8a, 0xe0508a, 0xffb04a),
+    (5000, 0x3a2280, 0xc8407a, 0xff8a48),
+    (8800, 0x281a6a, 0x8a3070, 0xf06a50),
+    (11400, 0x0a1038, 0x1a2a68, 0x3a4a8a),
+    (25300, 0x080c30, 0x162660, 0x34468a),
+  ],
+  suelos: [(1e9, 'arena')],
 );

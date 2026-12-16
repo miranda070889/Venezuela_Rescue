@@ -15,6 +15,7 @@ part 'mundo_lago.dart';
 part 'mundo_zoo.dart';
 part 'mundo_carrera.dart';
 part 'mundo_huida.dart';
+part 'mundo_medanos.dart';
 
 /// Reglas del juego, sin nada gráfico. Suelo en y = 0; hacia arriba es negativo.
 const vidaJefe = 60, vidaFuria = 28;
@@ -157,7 +158,7 @@ class Entrada {
 
 enum Tipo { piso, cable, arbol, planea, jefe, sardina, serpiente, mono, murcielago, zamuro, raton, medusa, tiburon, felino, caiman, guacamaya, tortuga }
 
-enum TipoProy { luz, chispa, piedra, rodante, roca, lanzada, onda, gota, ola, sonido, ladrillo, agua, llama, tornado, bala, nota, barril, rayo, aceite, fruta, rama }
+enum TipoProy { luz, chispa, piedra, rodante, roca, lanzada, onda, gota, ola, sonido, ladrillo, agua, llama, tornado, bala, nota, barril, rayo, aceite, fruta, rama, veneno }
 
 class Poste {
   Poste(this.x);
@@ -296,7 +297,7 @@ class Iguana {
   double get alto => switch (tipo) {
     Tipo.jefe => altoJefe,
     Tipo.sardina => 30,
-    Tipo.serpiente => 50,
+    Tipo.serpiente => especie == 'arena' ? 80 : 50,
     Tipo.mono => 78,
     Tipo.murcielago => 46,
     Tipo.zamuro => 44,
@@ -356,6 +357,7 @@ class Proyectil {
     TipoProy.aceite => 18,
     TipoProy.fruta => 20,
     TipoProy.rama => 40,
+    TipoProy.veneno => 18,
   };
 }
 
@@ -594,6 +596,9 @@ class Mundo {
 
   // El zoológico (mundo 8).
   bool get zoo => nivel.zoo;
+
+  // Los Médanos de Coro (mundo 11).
+  bool get medanos => nivel.medanos;
 
   // El camión de asfalto (mundo 9): la carretera y todo lo que pasa en ella.
   late final Carrera? carrera = nivel.ruta == null ? null : Carrera(nivel.ruta!, rnd);
@@ -859,6 +864,14 @@ class Mundo {
         sonar('ruge');
       case Tipo.guacamaya when ahora == 'grazna':
         sonar('graznido');
+      case Tipo.jefe when medanos:
+        // El Escorpión: sale de la arena sin aviso (solo se oye) y se vuelve a meter.
+        if (ahora == 'asoma' || ahora == 'hunde') {
+          sonar('tierra');
+          _chispas(i.x, -8, 16, 0xffe8b070, 280);
+        }
+        if (ahora == 'carga') sonar('chillido');
+        if (antes == 'escupe') sonar('lanza');
       case Tipo.jefe when zoo:
         // El Mandril.
         if (ahora == 'brinca') sonar('chillido');
@@ -1113,6 +1126,7 @@ class Mundo {
     }
     if (nivel.lago) _crearLago();
     if (zoo) _crearZoo();
+    if (medanos) _crearMedanos();
   }
 
   /// Altura de la guaya (cuelga entre poste y poste).
@@ -1195,7 +1209,7 @@ class Mundo {
     if (buceo) buceoT += dt;
     if ((margarita && !buceo) || lago) _canones(dt);
     for (final p in postes) {
-      if ((vuelo || margarita || lago) && p.listo) p.apagado += dt;
+      if ((vuelo || margarita || lago || medanos) && p.listo) p.apagado += dt;
     }
     for (final g in guacharos) {
       if (g.corneta.listo) g.sueno = min(1, g.sueno + dt * .6);
@@ -1240,6 +1254,8 @@ class Mundo {
       _zambullir(dt);
     } else if (buceo) {
       _nadar(dt);
+    } else if (enPozo) {
+      _pozo(dt);
     } else {
       _heroe(dt);
     }
@@ -1700,6 +1716,10 @@ class Mundo {
       }
     }
     if (margarita || paseo) _banderas();
+    if (medanos) {
+      _carreteras();
+      _avisosMedanos();
+    }
     if (sismo && !enJefe) {
       for (final (k, p) in postes.indexed) {
         if (!p.listo && x > p.x + 380 && _avisado.add('falta$k')) _avisar('¡Te faltó un centro de acopio! Está atrás');
@@ -1760,7 +1780,8 @@ class Mundo {
     if (enLinea) reclamos.add('c${postes.indexOf(p)}');
     puntoX = p.x;
     puntoY = vuelo ? -260 : margarita ? yPoste(p) + 40 : lago ? 0 : yPoste(p);
-    sonar(carrera != null || huida != null ? 'libre' : cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita || lago ? 'libre' : zoo ? 'jaula' : 'poste');
+    sonar(carrera != null || huida != null ? 'libre' : cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita || lago || medanos ? 'libre' : zoo ? 'jaula' : 'poste');
+    if (medanos) sonar('tierra');
     if (inundado) {
       _drena += aguaBaja;
       sonar('desague');
@@ -1770,7 +1791,7 @@ class Mundo {
     final todos = listos == postes.length;
     bombillos += todos ? 5 : 1; // El último trae 4 de premio.
     temblor = .15;
-    _chispas(p.x, cueva ? yPoste(p) - 90 : sismo ? -150 : vuelo ? -200 : margarita ? yPoste(p) : lago ? -40 : zoo ? -180 : -330, 40, cueva ? 0xff8fb8ff : sismo ? 0xffff80b8 : vuelo ? 0xffa8e4ff : margarita ? 0xffc8f4ff : lago ? 0xff7fe0ff : zoo ? 0xffb8ff9a : 0xffffe08a, 420);
+    _chispas(p.x, cueva ? yPoste(p) - 90 : sismo ? -150 : vuelo ? -200 : margarita ? yPoste(p) : lago ? -40 : zoo ? -180 : medanos ? -120 : -330, 40, cueva ? 0xff8fb8ff : sismo ? 0xffff80b8 : vuelo ? 0xffa8e4ff : margarita ? 0xffc8f4ff : lago ? 0xff7fe0ff : zoo ? 0xffb8ff9a : medanos ? 0xffff8ad8 : 0xffffe08a, 420);
     _avisar(todos ? nivel.avisoTodos : nivel.avisoObjetivo);
   }
 
@@ -1916,7 +1937,7 @@ class Mundo {
         ..y = cueva ? -150 : vuelo ? -300 : margarita ? -260 : lago ? hondoJefe : zoo ? yRamaDer : 0
         ..vx = 0
         ..vy = 0
-        ..estado = 'espera'
+        ..estado = medanos ? 'oculto' : 'espera'
         ..reloj = 1.5;
     }
   }
@@ -2039,7 +2060,9 @@ class Mundo {
         _tiburon(i, dt, dx, activo);
       case Tipo.jefe:
         if (enJefe || rivalEnJefe) {
-          zoo
+          medanos
+              ? _escorpion(i, dt, dx, activo)
+              : zoo
               ? _mandril(i, dt, dx, activo)
               : vuelo
               ? _aguila(i, dt, dx, activo)
@@ -2056,7 +2079,7 @@ class Mundo {
               : _jefe(i, dt, dx, activo);
         }
       case Tipo.serpiente:
-        _serpiente(i, dt, dx, activo);
+        i.especie == 'arena' ? _culebra(i, dt, dx, activo) : _serpiente(i, dt, dx, activo);
       case Tipo.murcielago:
         _murcielago(i, dt, dx, activo);
       case Tipo.zamuro:
@@ -2110,9 +2133,18 @@ class Mundo {
     }
     if (i.tipo == Tipo.tiburon && i.estado != 'asoma') return;
     if (!_muerdeZoo(i)) return;
+    if (_bajoArena(i)) return;
+    // El escorpión solo hace daño cuando embiste; después de morder se esconde.
+    if (i.tipo == Tipo.jefe && medanos && i.estado != 'carga') return;
     if ((i.x - x).abs() < i.largo * .40 + (vuelo ? largoAvion * .75 : lago ? largoMoto * .6 : buceo || nada ? 44 : 12) && y > i.y - i.alto && y - alto < i.y) {
       if (i.tipo == Tipo.medusa) _corrientazo();
       _danar(buceo && i.tipo == Tipo.sardina ? .5 : i.tipo == Tipo.sardina ? maxCorazones / 2 : i.tipo == Tipo.raton || (zoo && _leve(i)) ? .5 : 1);
+      if (i.tipo == Tipo.jefe && medanos && !enemigosRemotos) {
+        i
+          ..estado = 'hunde'
+          ..reloj = .28;
+        _chispas(i.x, -6, 16, 0xffe8b070, 260);
+      }
     }
   }
 
@@ -2533,7 +2565,7 @@ class Mundo {
         _vuela(i, i.x0 + sin(i.t * .9) * 150, i.y0 + sin(i.t * 2.1) * 34, 190, dt);
         final atacan = iguanas.where((o) => o.tipo == Tipo.murcielago && o.viva && o.estado != 'espera' && o.estado != 'sube').length;
         // Volando, ataca uno a la vez.
-        if (activo && (dentro || vuelo) && !enRio && i.reloj <= 0 && dx.abs() < 540 && atacan < (vuelo ? 1 : 2)) {
+        if (activo && (dentro || vuelo || medanos) && !enRio && i.reloj <= 0 && dx.abs() < 540 && atacan < (vuelo ? 1 : 2)) {
           i
             ..estado = 'mira'
             ..alta = rnd.nextBool()
@@ -2936,7 +2968,7 @@ class Mundo {
   }
 
   bool _alcanza(Proyectil p, Iguana i) =>
-      i.viva && (i.tipo != Tipo.jefe || enJefe) && (p.x - i.x).abs() < i.largo * .5 + 14 && p.y > i.y - i.alto - (i.tipo == Tipo.raton ? 44 : 16) && p.y < i.y + 16;
+      i.viva && (i.tipo != Tipo.jefe || enJefe) && !_bajoArena(i) && (p.x - i.x).abs() < i.largo * .5 + 14 && p.y > i.y - i.alto - (i.tipo == Tipo.raton ? 44 : 16) && p.y < i.y + 16;
 
   void _proyectiles(double dt) {
     for (final p in proyectiles.toList()) {
@@ -2949,7 +2981,7 @@ class Mundo {
         }
         continue;
       }
-      if (p.tipo == TipoProy.piedra || p.tipo == TipoProy.fruta) p.vy += 1100 * dt;
+      if (p.tipo == TipoProy.piedra || p.tipo == TipoProy.fruta || p.tipo == TipoProy.veneno) p.vy += 1100 * dt;
       if (p.tipo == TipoProy.roca) p.vy += 1500 * dt;
       if (p.tipo == TipoProy.rama) p.vy += 1700 * dt;
       if (p.tipo == TipoProy.ladrillo) p.vy += 900 * dt;
@@ -3007,10 +3039,10 @@ class Mundo {
         }
         continue;
       }
-      final cae = p.tipo == TipoProy.piedra || p.tipo == TipoProy.roca || p.tipo == TipoProy.ladrillo || p.tipo == TipoProy.fruta || p.tipo == TipoProy.rama;
+      final cae = p.tipo == TipoProy.piedra || p.tipo == TipoProy.roca || p.tipo == TipoProy.ladrillo || p.tipo == TipoProy.fruta || p.tipo == TipoProy.rama || p.tipo == TipoProy.veneno;
       if (cae && p.y > -p.radio * (p.tipo == TipoProy.rama ? .3 : 1) - agua && huecoEn(p.x) == null) {
         p.muerto = true;
-        _chispas(p.x, -8 - agua, p.tipo == TipoProy.roca ? 26 : 10, p.tipo == TipoProy.rama ? 0xff4a8a2a : inundado ? 0xffc8ecff : 0xff9a8f80);
+        _chispas(p.x, -8 - agua, p.tipo == TipoProy.roca ? 26 : 10, p.tipo == TipoProy.veneno ? 0xff9aff3a : p.tipo == TipoProy.rama ? 0xff4a8a2a : inundado ? 0xffc8ecff : 0xff9a8f80);
         if (p.tipo == TipoProy.rama) sonar('piedra');
         if (p.tipo == TipoProy.roca) {
           temblor = max(temblor, .25);
@@ -3071,6 +3103,8 @@ class Mundo {
   void _golpear(Iguana i, double vxLuz, [int fuerza = 1, _Quien quien = _Quien.yo]) {
     if (!i.viva) return;
     if (zoo && _resiste(i)) return;
+    // Cada golpe espanta al escorpión: se esconde.
+    if (medanos && i.tipo == Tipo.jefe) i.segunda = true;
     // El del rival ya viene con el doble si lo vio mareado.
     final dano = quien == _Quien.yo && i.tipo == Tipo.jefe && i.estado == 'mareada' ? 2 * fuerza : fuerza;
     i.vida -= dano;
