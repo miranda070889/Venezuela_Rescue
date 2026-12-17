@@ -414,7 +414,7 @@ class Mundo {
   final Poder poder;
   final int mangosPrevios;
 
-  /// La mascota que acompaña ('michu', 'tsunami' o 'kody'); null = va solo. Nadie la puede herir.
+  /// La mascota que acompaña ('michu', 'tsunami', 'kody' o 'drago'); null = va solo. Nadie la puede herir.
   final String? mascota;
   double petX = 0, petY = 0, petFase = 0, petVelo = 0;
   int petDir = 1;
@@ -1304,6 +1304,7 @@ class Mundo {
   /// No choca con nada ni nadie la toca: solo acompaña y ayuda.
   void _mascota(double dt) {
     if (mascota == 'kody') return _kody(dt);
+    if (mascota == 'drago') return _drago(dt);
     final tx = vuelo || lago ? x - dir * 46 : x - dir * (sismo ? 118 : 82), ty = y;
     if ((tx - petX).abs() > 700 || (ty - petY).abs() > 700 || vuelo || lago) {
       // Entró a la cueva, revivió lejos o va sentada en la avioneta o en la moto.
@@ -1368,6 +1369,71 @@ class Mundo {
     sonar('vida');
     _chispas(x, y - alto / 2, 14, 0xffff5a6a, 220);
     _avisar('Kody te ha sanado');
+  }
+
+  /// Ráfagas de Drago que faltan por soltar, cuánto falta para la próxima y hacia dónde.
+  int _dragoRafagas = 0;
+  double _dragoT = 0, _dragoAng = 0;
+
+  /// Drago vuela detrás del jugador, a la altura de su cabeza (no estorba). Cada [cadaDrago]
+  /// segundos, si ve un enemigo a distancia media, le echa dos ráfagas de gas radiactivo en
+  /// tres líneas diagonales.
+  void _drago(double dt) {
+    final tx = x - dir * (vuelo ? 70 : lago ? 80 : 74), ty = y - (vuelo ? 30 : lago ? 70 : alto - 6) + sin(tiempo * 2.6) * 6;
+    if ((tx - petX).abs() > 700 || (ty - petY).abs() > 700) {
+      petX = tx;
+      petY = ty;
+    } else {
+      petX += (tx - petX) * min(1, dt * 5);
+      petY += (ty - petY) * min(1, dt * 5);
+    }
+    petAccion = max(0, petAccion - dt * .9);
+    petEspera = max(0, petEspera - dt);
+    if (petAccion <= 0) petDir = dir;
+    if (muerto >= 0 || gano || entrando >= 0 || despegue >= 0) {
+      _dragoRafagas = 0;
+      return;
+    }
+    if (_dragoRafagas > 0) {
+      if ((_dragoT -= dt) <= 0) {
+        _dragoRafagas--;
+        _dragoT = pausaRafagaDrago;
+        _gasDrago();
+      }
+      return;
+    }
+    if (petEspera > 0) return;
+    // El enemigo más cercano a su alcance.
+    Iguana? cerca;
+    var mejor = vistaDrago;
+    final oy = petY - 50;
+    for (final i in iguanas) {
+      if (!i.viva || (i.tipo == Tipo.jefe && !enJefe)) continue;
+      final d = sqrt(pow(i.x - petX, 2) + pow(i.y - i.alto * .5 - oy, 2));
+      if (d < mejor) {
+        mejor = d;
+        cerca = i;
+      }
+    }
+    if (cerca == null) return;
+    petDir = cerca.x >= petX ? 1 : -1;
+    _dragoAng = atan2(cerca.y - cerca.alto * .5 - oy, (cerca.x - petX).abs());
+    _dragoRafagas = rafagasDrago;
+    _dragoT = .25; // Primero toma aire: se ve la boca abierta y el brillo.
+    petAccion = 1;
+    petEspera = cadaDrago;
+  }
+
+  /// Una ráfaga de Drago: tres bocanadas en abanico desde su boca.
+  void _gasDrago() {
+    const e = .9;
+    final bx = petX + petDir * 47 * e, by = petY - 60 * e;
+    final v = gasDrago.velocidad;
+    for (var k = 0; k < gasDrago.lineas; k++) {
+      final a = _dragoAng + (k - 1) * gasDrago.abanico;
+      proyectiles.add(Proyectil(TipoProy.luz, bx, by, petDir * cos(a) * v, sin(a) * v, poder: gasDrago));
+    }
+    sonar('fuego');
   }
 
   /// ¿Hay una barrera colgante justo encima?
@@ -3055,7 +3121,7 @@ class Mundo {
       if (p.t > (p.poder == null ? (p.tipo == TipoProy.sonido && margarita ? 4.2 : p.tipo == TipoProy.sonido || p.tipo == TipoProy.nota ? 3.5 : 7) : p.poder!.alcance / p.poder!.velocidad)) {
         p.muerto = true;
         // Se apaga donde termina su alcance.
-        if (p.poder != null) _chispas(p.x, p.y, 7, const [0xffffd850, 0xffff8030, 0xff70c8ff, 0xffb08858][p.poder!.elemento.index], 130);
+        if (p.poder != null) _chispas(p.x, p.y, 7, p.poder!.id == 'drago' ? 0xff8aff4a : const [0xffffd850, 0xffff8030, 0xff70c8ff, 0xffb08858][p.poder!.elemento.index], 130);
       }
       if (p.ajeno) {
         // Del rival: choca y echa chispas, pero el golpe lo cuenta él.

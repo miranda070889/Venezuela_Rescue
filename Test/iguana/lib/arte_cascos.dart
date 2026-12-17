@@ -8,6 +8,7 @@ import 'dart:ui';
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
 import 'arte_objetos.dart' show cargarObjetos;
+import 'arte_peinados.dart' show cargarPeinados;
 import 'arte_rostro.dart' show ejeX, centroY;
 import 'cascos_datos.dart';
 
@@ -20,7 +21,7 @@ final _img = <String, Image>{};
 /// Cambia cuando los cascos terminan de cargar, para volver a pintar al personaje.
 final cascosListos = ValueNotifier(false);
 
-/// Sin casco: el pelo lo pone el peinado (arte_rostro.dart).
+/// Sin casco: el pelo lo pone el peinado (arte_peinados.dart).
 const _sinCasco = {'', 'pelo', 'melena', 'monos'};
 
 /// Nombre del modelo de lo que lleva en la cabeza, o null si no lleva nada.
@@ -31,13 +32,14 @@ String _hex(int k) => (k & 0xffffff).toRadixString(16).padLeft(6, '0');
 /// Carga los cascos que falten. Se puede llamar las veces que sea: lo ya cargado no se repite,
 /// y una carga que se quedó a medias (por ejemplo, en el reloj falso de una prueba) no
 /// bloquea a la siguiente. Si alguno falla, el personaje sale sin él.
-/// Carga también los objetos del cuerpo (arte_objetos.dart).
+/// Carga también los objetos del cuerpo (arte_objetos.dart) y los peinados (arte_peinados.dart).
 Future<void> cargarCascos() async {
   if (cascosListos.value) return;
   await Future.wait([
     for (final n in datosCascos.keys)
       if (!_img.containsKey(n)) _leer(n),
     cargarObjetos(),
+    cargarPeinados(),
   ]);
   cascosListos.value = true;
 }

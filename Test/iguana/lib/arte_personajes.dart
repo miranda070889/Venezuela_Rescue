@@ -10,6 +10,7 @@ import 'arte_explorador.dart';
 import 'arte_nina.dart';
 import 'arte_objetos.dart';
 import 'objetos_datos.dart' show luzBota;
+import 'arte_peinados.dart';
 import 'arte_rostro.dart';
 
 /// Miembro redondeado (brazo, pierna): no es un tubo recto sino que se ensancha un poco

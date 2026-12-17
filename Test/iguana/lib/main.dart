@@ -855,7 +855,8 @@ class _Controles extends StatelessWidget {
         children: [
           if (_esMovil) ...[
             Positioned(left: 0, bottom: 0, top: 90, width: MediaQuery.sizeOf(context).width * .42, child: _Palanca(j)),
-            Positioned(right: 4, bottom: 2, child: _Cruz(j)),
+            // Algo despegada del borde: el pulgar descansa más arriba que la orilla de la pantalla.
+            Positioned(right: 6, bottom: 14, child: _Cruz(j)),
           ],
           if (j.duelo != null) Positioned(top: 50, left: 0, right: 0, child: Center(child: _Marcador(j.duelo!))),
           Align(
@@ -890,17 +891,29 @@ class _Cruz extends StatelessWidget {
   static const r = 37.0, dx = 76.0, dy = 50.0;
   static const celda = r * 2 + 8, alto = r * 2 + Boton3D.canto + 8;
 
+  /// Margen de más que responde al dedo encima del botón de arriba (saltar): al apurarse se
+  /// suele tocar un poco por encima del botón, y ese toque no se pierde.
+  static const sobra = 30.0, sobraLado = 10.0;
+  static const _margenArriba = EdgeInsets.fromLTRB(4 + sobraLado, 4 + sobra, 4 + sobraLado, 4);
+
   @override
   Widget build(BuildContext context) {
     final camion = j.mundo.carrera != null, e = j.mundo.entrada;
-    Widget en(double x, double y, Widget b) => Positioned(left: dx + x * dx, top: dy + y * dy, child: b);
+    Widget en(double x, double y, Widget b) => Positioned(left: dx + x * dx, top: sobra + dy + y * dy, child: b);
     return SizedBox(
       width: dx * 2 + celda,
-      height: dy * 2 + alto,
+      height: sobra + dy * 2 + alto,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          en(0, -1, camion ? _BotonMantener(Icons.speed, const Color(0xffff8a1a), (v) => e.turbo = v) : _BotonSalto(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, j)),
+          // El de arriba ocupa también el margen de encima y un poco a los lados.
+          Positioned(
+            left: dx - sobraLado,
+            top: 0,
+            child: camion
+                ? _BotonMantener(Icons.speed, const Color(0xffff8a1a), (v) => e.turbo = v, margen: _margenArriba)
+                : _BotonSalto(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, j, margen: _margenArriba),
+          ),
           // El ✔ del carro: asfalta al pasar por la zona (no frena; fuera de la zona no hace nada).
           if (camion) en(-1, 0, _BotonMantener(Icons.check_rounded, const Color(0xff2fd16a), (v) => e.salto = v)),
           // El superpoder, si lleva uno (en el camión no hay).
@@ -915,8 +928,11 @@ class _Cruz extends StatelessWidget {
 
 /// Botón que actúa mientras se mantiene pulsado (el turbo y el ✔ de asfaltar del carro).
 class _BotonMantener extends StatefulWidget {
-  const _BotonMantener(this.icono, this.color, this.poner);
+  const _BotonMantener(this.icono, this.color, this.poner, {this.margen = const EdgeInsets.all(4)});
   final IconData icono;
+
+  /// Lo que responde al dedo alrededor del botón.
+  final EdgeInsets margen;
   final Color color;
   final void Function(bool) poner;
   @override
@@ -944,7 +960,7 @@ class _BotonMantenerState extends State<_BotonMantener> {
     onPointerUp: _soltar,
     onPointerCancel: _soltar,
     child: Padding(
-      padding: const EdgeInsets.all(4),
+      padding: widget.margen,
       child: Boton3D(r: _Cruz.r, color: widget.color, pulsado: _dedo != null, child: Icon(widget.icono, size: _Cruz.r)),
     ),
   );
@@ -953,8 +969,11 @@ class _BotonMantenerState extends State<_BotonMantener> {
 /// Botón de saltar (o soltar agua en la avioneta): verde, con volumen, se hunde al tocarlo.
 /// Se puede tocar o deslizar hacia arriba: deslizarlo siempre da el salto más alto.
 class _BotonSalto extends StatefulWidget {
-  const _BotonSalto(this.icono, this.j);
+  const _BotonSalto(this.icono, this.j, {this.margen = const EdgeInsets.all(4)});
   final IconData icono;
+
+  /// Lo que responde al dedo alrededor del botón (el borde también cuenta).
+  final EdgeInsets margen;
   final JuegoIguanas j;
   @override
   State<_BotonSalto> createState() => _BotonSaltoState();
@@ -1000,7 +1019,7 @@ class _BotonSaltoState extends State<_BotonSalto> {
     onPointerUp: _soltar,
     onPointerCancel: _soltar,
     child: Padding(
-      padding: const EdgeInsets.all(4), // el borde también responde al dedo
+      padding: widget.margen,
       child: Transform.translate(
         offset: Offset(0, -_sube),
         child: Boton3D(r: _Cruz.r, color: const Color(0xff2fd16a), pulsado: _dedo != null, child: Icon(widget.icono, size: _Cruz.r)),
@@ -1225,7 +1244,7 @@ class _Circulo extends StatelessWidget {
   );
 }
 
-/// Palanca flotante: aparece donde se pone el dedo.
+/// Palanca flotante: aparece donde se pone el dedo y lo sigue si se aleja.
 class _Palanca extends StatefulWidget {
   const _Palanca(this.j);
   final JuegoIguanas j;
@@ -1233,10 +1252,15 @@ class _Palanca extends StatefulWidget {
   State<_Palanca> createState() => _PalancaState();
 }
 
-class _PalancaState extends State<_Palanca> {
+class _PalancaState extends State<_Palanca> with SingleTickerProviderStateMixin {
   static const _radio = 58.0;
   int? _dedo;
   Offset _base = Offset.zero, _d = Offset.zero;
+
+  // Mientras el dedo está puesto, la dirección se vuelve a poner en cada cuadro: con el dedo
+  // quieto no llegan movimientos, y si algo la borró entretanto (una tecla, como las de
+  // volumen, o una partida nueva con su propia entrada) el héroe seguía parado.
+  late final _cuadros = createTicker((_) => _aplicar());
 
   void _aplicar() {
     final d = _d / _radio, vuelo = widget.j.mundo.vuelo || widget.j.mundo.buceo || widget.j.mundo.nada;
@@ -1253,6 +1277,7 @@ class _PalancaState extends State<_Palanca> {
   // control desechado, y en la compilación de depuración el depurador detenía el juego.
   void _soltar(PointerEvent e) {
     if (e.pointer != _dedo || !mounted) return;
+    _cuadros.stop();
     setState(() {
       _dedo = null;
       _d = Offset.zero;
@@ -1262,6 +1287,7 @@ class _PalancaState extends State<_Palanca> {
 
   @override
   void dispose() {
+    _cuadros.dispose();
     _d = Offset.zero;
     _aplicar();
     super.dispose();
@@ -1280,12 +1306,18 @@ class _PalancaState extends State<_Palanca> {
             _base = e.localPosition;
             _d = Offset.zero;
           });
+          if (!_cuadros.isActive) _cuadros.start();
         },
         onPointerMove: (e) {
           if (e.pointer != _dedo || !mounted) return;
           setState(() {
             _d = e.localPosition - _base;
-            if (_d.distance > _radio) _d = _d / _d.distance * _radio;
+            // Si el dedo se va más lejos que el borde, la base lo sigue: así, al devolverse un
+            // poquito, el cambio de dirección responde enseguida.
+            if (_d.distance > _radio) {
+              _base = e.localPosition - _d / _d.distance * _radio;
+              _d = e.localPosition - _base;
+            }
           });
           _aplicar();
         },

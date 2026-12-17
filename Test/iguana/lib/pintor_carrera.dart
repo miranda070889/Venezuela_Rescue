@@ -1163,7 +1163,7 @@ extension PintorCarrera on Pintor {
     }
     // La mascota, corriendo al lado del carro.
     final pet = m.mascota;
-    if (pet != null && pet != 'kody' && m.muerto < 0) {
+    if (pet != null && !mascotaVuela(pet) && m.muerto < 0) {
       meter(k.petZ, () {
         final (x, y, s) = proyectar(k.petZ, k.petLado, 0);
         final f = 2.0 * s;
@@ -1250,6 +1250,15 @@ extension PintorCarrera on Pintor {
       _c.translate(0, cajaMalibu.top - 30 + sin(_t * 3) * 8);
       _c.scale(1.7);
       dibujarKodyEspalda(Pincel(_c, 1), aleteo: _t * 2.2 % 1, accion: m.petAccion);
+      _c.restore();
+    }
+    // Drago vuela detrás del carro, con su aura.
+    if (m.mascota == 'drago') {
+      _c.save();
+      _c.translate(-150, cajaMalibu.top + 10 + sin(_t * 2.6) * 8);
+      _c.scale(1.5);
+      dibujarAuraDrago(_c, _t);
+      dibujarDrago(Pincel(_c, 1), aleteo: _t * 2.4 % 1, t: _t);
       _c.restore();
     }
     // Turbo: llamarada por el tubo de escape.

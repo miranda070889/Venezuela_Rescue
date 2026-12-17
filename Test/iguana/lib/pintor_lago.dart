@@ -688,7 +688,7 @@ extension PintorLago on Pintor {
       correr: 0,
       suelo: true,
       pedal: .6,
-      montura: id == null || id == 'kody'
+      montura: id == null || mascotaVuela(id)
           ? null
           : () {
               _c.save();

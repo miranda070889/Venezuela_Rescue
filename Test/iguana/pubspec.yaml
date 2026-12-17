@@ -31,6 +31,7 @@ flutter:
   assets:
     - assets/arte/
     - assets/cascos/
+    - assets/peinados/
     - assets/objetos/
     - assets/audio/
     - assets/menu/

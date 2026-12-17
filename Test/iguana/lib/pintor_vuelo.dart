@@ -422,7 +422,7 @@ extension PintorVuelo on Pintor {
       t: _t,
       fogonazo: m.fogonazo,
       golpe: m.invul > 1.2 ? 1 : 0,
-      pasajero: m.mascota == null || m.mascota == 'kody'
+      pasajero: m.mascota == null || mascotaVuela(m.mascota)
           ? null
           : () {
               // La mascota va en el puesto de atrás.

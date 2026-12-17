@@ -24,7 +24,8 @@ service cloud.firestore {
         && d.uid == request.auth.uid
         && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 15
         && d.sexo in ['m', 'f']
-        && d.puesto is list && d.puesto.size() <= 8
+        // Una prenda por ranura del catálogo (son 15, con el peinado y la cara): margen de sobra.
+        && d.puesto is list && d.puesto.size() <= 24
         && d.estrellas is int && d.estrellas >= 0 && d.estrellas <= 3
         && d.tiempo is number && d.tiempo >= 30
         && d.datos is bytes && d.datos.size() <= 100000

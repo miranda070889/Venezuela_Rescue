@@ -15,6 +15,7 @@ import 'arte_ciudad.dart';
 import 'arte_costa.dart' show cruzRosada;
 import 'arte_cueva.dart' show bocaCentro, bocaInicio, caminoBoca;
 import 'arte_fauna.dart';
+import 'arte_drago.dart';
 import 'arte_kody.dart';
 import 'arte_lago.dart';
 import 'arte_malibu.dart';
@@ -31,7 +32,7 @@ import 'arte_personajes.dart';
 import 'catalogo.dart' show articulo, vestir;
 import 'duelo.dart' show Duelo;
 import 'fantasma.dart';
-import 'mascotas.dart' show duraSanado;
+import 'mascotas.dart' show duraSanado, mascotaVuela;
 import 'mundo.dart';
 
 part 'pintor_carrera.dart';
@@ -1227,7 +1228,7 @@ class Pintor {
   /// 8 de espera): no pesa casi nada. En la avioneta va en el puesto de atrás.
   void _mascota(Mundo m) {
     final id = m.mascota;
-    if (id == 'kody') return _kody(m);
+    if (mascotaVuela(id)) return _kody(m);
     if (id == null || m.entrando >= 0 || m.vuelo || m.lago) return;
     final agua = m.buceo || m.nada;
     final e = id == 'tsunami' ? .86 : .8;
@@ -1245,6 +1246,7 @@ class Pintor {
 
   /// Kody volando sobre el jugador: cuadros de aleteo y de pico ya hechos; al sanar se dibuja en vivo.
   void _kody(Mundo m) {
+    if (m.mascota == 'drago') return _drago(m);
     if (m.mascota != 'kody' || m.entrando >= 0) return;
     _c.save();
     _c.translate(m.petX, m.petY);
@@ -1259,6 +1261,34 @@ class Pintor {
       final im = _sprite('pet/kody/$q/$k0', b, 1.3, (c) => dibujarKody(Pincel(c, 1), aleteo: q / 12, pico: k0 / 2));
       final k = .4 + .6 * max(.72, m.luzEn(m.petX));
       _pegar(im, b, k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate)));
+    }
+    _c.restore();
+  }
+
+  /// Drago volando detrás del jugador: cuadros de aleteo ya hechos (en alta resolución) y, en
+  /// vivo, su aura radiactiva, las motas que suben y el aliento verde.
+  void _drago(Mundo m) {
+    if (m.entrando >= 0) return;
+    const e = .9;
+    final luz = max(.72, m.luzEn(m.petX));
+    _c.save();
+    _c.translate(m.petX, m.petY);
+    _c.scale(m.petDir * e, e);
+    dibujarAuraDrago(_c, _t, fuerza: 1 + m.petAccion * .8);
+    if (m.petAccion > 0) {
+      dibujarDrago(Pincel(_c, luz), aleteo: _t * 2.4 % 1, accion: m.petAccion, t: _t);
+      // Toma aire (la boca brilla) y suelta el gas.
+      dibujarAlientoDrago(_c, _t, 1 - m.petAccion, fuerte: m.petAccion);
+    } else {
+      // 12 cuadros de aleteo; la cola se mece con ellos.
+      final q = (_t * 2.4 * 12).floor() % 12;
+      const b = Rect.fromLTRB(-112, -126, 84, 4);
+      final im = _sprite('pet/drago/$q', b, 2.0, (c) => dibujarDrago(Pincel(c, 1), aleteo: q / 12, t: q / 12 * 2 * pi / 2.2));
+      final k = .4 + .6 * luz;
+      _pegar(im, b, k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate)));
+      // De vez en cuando se le escapa una bocanadita verde.
+      final u = (_t % 3.2) / 1.1;
+      if (u < 1) dibujarAlientoDrago(_c, _t, u);
     }
     _c.restore();
   }
@@ -1430,11 +1460,13 @@ class Pintor {
               );
             }
           }
+        } else if (p.poder?.id == 'drago') {
+          dibujarGasDrago(_c, p.t);
         } else {
           dibujarDisparo(_c, e, p.t, bomba: (p.poder?.abanico ?? 0) > 0);
         }
         _c.restore();
-        _brillo(p.x, p.y, p.poder?.id == 'michu' ? 96 : 64, coloresElemento[e]!.$3);
+        _brillo(p.x, p.y, p.poder?.id == 'michu' ? 96 : p.poder?.id == 'drago' ? 90 : 64, p.poder?.id == 'drago' ? const Color(0x7766ff44) : coloresElemento[e]!.$3);
       case TipoProy.chispa:
         _brillo(p.x, p.y, 34, const Color(0xaa40c8ff));
         final r = Random((_t * 30).floor());

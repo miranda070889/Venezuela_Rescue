@@ -1085,7 +1085,7 @@ extension CarreraMundo on Mundo {
   /// estacionado o se acaba la acera, se pasa al otro lado por detrás del carro (nunca por debajo).
   /// Si el carro se le echa encima, ella se aparta: nunca la pisa.
   void _mascotaCorre(Carrera k, double dt) {
-    if (mascota == null) return;
+    if (mascota == null || mascotaVuela(mascota)) return;
     final aparte = medioCamion + holguraMascota, borde = medioVia + anchoAcera - 70;
     if ((k.petZ - x).abs() > 4000) {
       // Al empezar o al revivir: aparece a su lado.

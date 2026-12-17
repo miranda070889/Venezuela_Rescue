@@ -36,9 +36,28 @@ const mascotas = [
     'Vuela siempre sobre ti. Cada 20 segundos te recarga todos los corazones (no te da vidas extra).',
     3500, false, sana: true,
   ),
+  Mascota(
+    'drago', 'Drago', 'Bebé dragón radiactivo', 'Ataque: aliento radiactivo',
+    'Vuela siempre detrás de ti y nadie le hace daño. Cada 10 segundos lanza dos ráfagas seguidas de gas de fuego verde radiactivo en 3 líneas diagonales, con alcance medio.',
+    4800, true,
+  ),
 ];
+
+/// Las mascotas que vuelan (no corren por el suelo): van por el aire también en la avioneta,
+/// la moto de agua y el camión.
+bool mascotaVuela(String? id) => id == 'kody' || id == 'drago';
+
+/// Segundos entre un ataque de Drago y el siguiente, y hasta dónde ve a los enemigos.
+const cadaDrago = 10.0, vistaDrago = medio;
+
+/// Las ráfagas de cada ataque y el tiempo entre una y otra.
+const rafagasDrago = 2, pausaRafagaDrago = .2;
 
 Mascota? mascotaDe(String? id) => mascotas.where((m) => m.id == id).firstOrNull;
 
 /// El zarpazo de Michu vuela como un disparo del jugador.
 const zarpazo = Poder('michu', 'Zarpazo', Elemento.rayo, precio: 0, alcance: 640, velocidad: 950, fuerza: 2);
+
+/// El gas radiactivo de Drago: 3 líneas en diagonal (al frente, arriba y abajo), como la
+/// Supernova pero de alcance medio.
+const gasDrago = Poder('drago', 'Aliento radiactivo', Elemento.fuego, precio: 0, alcance: medio, velocidad: 760, lineas: 3, fuerza: 3, abanico: .34);
