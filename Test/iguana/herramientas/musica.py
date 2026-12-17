@@ -470,6 +470,64 @@ def jefe_escorpion():
     guarda('jefe_escorpion', o, .62)
 
 
+# ---------------------------------------------------------------- La pantalla de Venezuela Rescue
+def pad(notas, d):
+    """Colchón de cuerdas: cada nota con tres voces apenas desafinadas, que entra y sale lento."""
+    x = t(d); o = np.zeros(len(x))
+    for m in notas:
+        for k, des in enumerate((-.004, 0, .005)):
+            ph = PI2 * hz(m) * (1 + des) * x + k
+            o += np.sin(ph) + .25 * np.sin(2 * ph) + .08 * np.sin(3 * ph)
+    return o * np.minimum(1, x / 1.2) * np.minimum(1, np.maximum(0, d - x) / 1.0)
+
+
+def conciencia():
+    """Amanecer en el Amazonas: un llamado de atención que termina con esperanza. Empieza en
+    menor (latidos graves y una flauta sola) y se abre a mayor (vi-IV-I-V) con el tema completo,
+    marimba y campanas. La menor / Do mayor, 84 bpm, sobre la selva."""
+    R = np.random.default_rng(1212)
+    bpm, tono = 84, 57
+    s16 = 60 / bpm / 4
+    compas = 16 * s16
+    # Primera mitad, preocupada: i - VI - iv - V. Segunda, con esperanza: VI - VII - III - i... en mayor relativo.
+    prog = [(0, 1), (8, 0), (5, 1), (7, 0)] * 2 + [(8, 0), (10, 0), (3, 0), (10, 0)] * 2
+    o = np.zeros(int(F * compas * len(prog)))
+    def en(c, s): return (c * 16 + s) * s16
+    for c, (semi, menor) in enumerate(prog):
+        raiz = tono + semi
+        ac = [raiz, raiz + (3 if menor else 4), raiz + 7]
+        luz = c >= 8
+        pon(o, en(c, 0), pad([m + 12 for m in ac], compas + 1.2), .05 if luz else .04)
+        # Latidos: dos golpes graves por compás; en la segunda mitad, tambores que avanzan.
+        for s, f0, v in ((0, 55, 1), (3, 60, .55)) + (((8, 70, .7), (12, 90, .45), (14, 70, .5)) if luz else ((8, 55, .8), (11, 60, .45))):
+            pon(o, en(c, s), tambor(f0, .7), .5 * v)
+        for s, d, k in ((0, 8, 0), (8, 8, 7 if luz else 0)):
+            pon(o, en(c, s), bajo(raiz - 24 + k, d * s16), .4)
+        # Arpegio de cuerda pulsada, como gotas.
+        for s in range(0, 16, 2 if luz else 4):
+            m = ac[(s // 2) % 3] + 12 + (12 if (s // 2) % 4 == 3 else 0)
+            pon(o, en(c, s), cuerda(m, .6, R, .996), .12)
+        if luz and c % 2 == 0:
+            for k, m in enumerate(ac + [ac[0] + 12]):
+                pon(o, en(c, k * 4), campana(m + 24, 2.2), .08)
+    # La flauta: una pregunta (menor) y una respuesta que sube (mayor).
+    pregunta = [(0, 12, 6), (6, 15, 2), (8, 14, 8), (16, 12, 4), (20, 10, 4), (24, 7, 8),
+                (32, 8, 6), (38, 12, 2), (40, 10, 6), (46, 8, 2), (48, 7, 12), (60, 5, 4)]
+    respuesta = [(0, 15, 6), (6, 17, 2), (8, 19, 8), (16, 17, 4), (20, 15, 4), (24, 14, 8),
+                 (32, 15, 4), (36, 17, 4), (40, 19, 4), (44, 22, 4), (48, 24, 16)]
+    for rep in range(2):
+        for s, d_semi, d in pregunta:
+            pon(o, (rep * 64 + s) * s16, flauta(tono + d_semi, d * s16 * .94, R), .34)
+    for rep in range(2):
+        for s, d_semi, d in respuesta:
+            m = tono + d_semi
+            a = (128 + rep * 64 + s) * s16
+            pon(o, a, flauta(m, d * s16 * .94, R), .34)
+            pon(o, a, marimba(m + 12, max(.6, d * s16 * .6)), .12)
+    o = o / np.abs(o).max() + .5 * selva(len(o), R)
+    guarda('conciencia', o, .6)
+
+
 if __name__ == '__main__':
     aventura()
     alegre('bosque', 118, 55, 'marimba', 1, pajaros=.25)           # Mundo 1: la selva junto a la cueva.
@@ -486,3 +544,4 @@ if __name__ == '__main__':
     huida()                                                          # Mundo 10: la huida del cóndor.
     medanos()                                                        # Mundo 11: los Médanos de Coro.
     jefe_escorpion()
+    conciencia()                                                     # La pantalla de qué es Venezuela Rescue.

@@ -465,7 +465,7 @@ class _Boton3DState extends State<Boton3D> with SingleTickerProviderStateMixin {
 
 /// ¿Alguna otra pantalla tapa a esta? Entonces su paisaje se queda quieto (no gasta batería).
 bool _tapada(JuegoIguanas j, String yo) {
-  const orden = ['menu', 'mundos', 'tienda', 'perfil'];
+  const orden = ['menu', 'mundos', 'tienda', 'perfil', 'conciencia'];
   final i = orden.indexOf(yo);
   return orden.skip(i + 1).any(j.overlays.isActive) || j.jugando;
 }
@@ -509,7 +509,16 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
       content: SingleChildScrollView(
         child: Text('$ayuda\n\nEn la inundación (Misión 3):\n$ayudaInundacion\n\nEn la avioneta (Misión 5):\n$ayudaVuelo\n\nBajo el agua (Misión 6):\n$ayudaMar', style: const TextStyle(height: 1.5)),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Listo'))],
+      actions: [
+        TextButton(
+          onPressed: () {
+            Navigator.pop(c);
+            j.verIntro();
+          },
+          child: const Text('Ver la introducción'),
+        ),
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Listo')),
+      ],
     ),
   );
 

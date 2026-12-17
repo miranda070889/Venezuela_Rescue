@@ -35,6 +35,9 @@ bool nombreValido(String n) => n.length <= largoNombre && _soloLetras.hasMatch(n
 class Progreso extends ChangeNotifier {
   int bombillos = 0, mangos = 0, xp = 0;
   bool musica = true;
+
+  /// "No volver a mostrar" la introducción al abrir el juego.
+  bool sinIntro = false;
   final compras = <String>{};
 
   /// Perfil: nombre del personaje y si es niño ('m') o niña ('f'); vacío = aún no lo escoge.
@@ -73,6 +76,7 @@ class Progreso extends ChangeNotifier {
       mangos = p.getInt('mangos') ?? 0;
       xp = p.getInt('xp') ?? 0;
       musica = p.getBool('musica') ?? true;
+      sinIntro = p.getBool('sinIntro') ?? false;
       nombre = p.getString('nombre') ?? '';
       sexo = p.getString('sexo') ?? '';
       compras.addAll(p.getStringList('compras') ?? const []);
@@ -254,6 +258,11 @@ class Progreso extends ChangeNotifier {
     return true;
   }
 
+  void guardarSinIntro(bool v) {
+    sinIntro = v;
+    _guardar();
+  }
+
   void guardarMusica(bool v) {
     musica = v;
     _guardar();
@@ -266,6 +275,7 @@ class Progreso extends ChangeNotifier {
       await _p?.setInt('mangos', mangos);
       await _p?.setInt('xp', xp);
       await _p?.setBool('musica', musica);
+      await _p?.setBool('sinIntro', sinIntro);
       await _p?.setString('nombre', nombre);
       await _p?.setString('sexo', sexo);
       await _p?.setStringList('compras', [...compras]);

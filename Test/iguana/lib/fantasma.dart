@@ -22,7 +22,7 @@ const maxMuestras = 12000;
 
 /// Cómo se mueve el jugador en ese momento.
 /// [camion]: el mundo 9; ahí x es lo que avanzó por la carretera e y, dónde va de lado a lado.
-enum Modo { pie, bici, nado, avion, moto, camion }
+enum Modo { pie, bici, nado, avion, moto, camion, vagon }
 
 /// Cómo se mueve el jugador ahora (para dibujar al fantasma o al rival del duelo).
 Modo modoDe(Mundo m) => m.carrera != null
@@ -35,6 +35,8 @@ Modo modoDe(Mundo m) => m.carrera != null
     ? Modo.nado
     : m.sismo
     ? Modo.bici
+    : m.enVagon
+    ? Modo.vagon
     : Modo.pie;
 
 /// Gana quien tenga más estrellas y, con las mismas, el menor tiempo.

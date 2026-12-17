@@ -17,6 +17,7 @@ import 'nivel_test.dart' show jugarAgua, jugarSolo;
 import 'carrera_test.dart' show manejar;
 import 'huida_test.dart' show bot;
 import 'medanos_test.dart' show jugarMedanos;
+import 'minas_test.dart' show jugarMinas;
 import 'zoo_test.dart' show jugarZoo;
 
 const ana = Jugador(uid: 'a', nombre: 'Ana', sexo: 'f', puesto: ['policia']);
@@ -300,7 +301,7 @@ void main() {
   });
 
   group('mundo 2', () {
-    test('está abierto en línea', () => expect(misionesEnLinea, containsAll([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])));
+    test('está abierto en línea', () => expect(misionesEnLinea, containsAll([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])));
 
     test('los ataques de la Iguanota viajan en la foto', () {
       for (final e in ['espera', 'roca', 'lanza', 'salto', 'aire', 'embiste', 'escupe', 'rueda', 'pisoteo', 'mareada', 'vuela']) {
@@ -410,6 +411,54 @@ void main() {
     test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel11, jugarMedanos));
   });
 
+  group('mundo 12', () {
+    test('la pepita que saca el rival queda sacada aquí', () {
+      final m = Mundo(nivel: nivel12)..enLinea = true;
+      m.tomadoPorRival('c0');
+      expect(m.postes[0].listo, isTrue);
+      expect(m.reparados, 0, reason: 'el punto es del rival');
+    });
+
+    test('los dos Ratazos: en línea los dos con el doble de vida', () {
+      final m = Mundo(nivel: nivel12)..enLinea = true;
+      final js = m.iguanas.where((i) => i.tipo == Tipo.jefe).toList();
+      expect([for (final j in js) j.vida], [nivel12.vidaJefe * 2, nivel12.vidaJefe * 2]);
+    });
+
+    test('el primer Ratazo que cae no termina la misión; el último sí, para los dos', () async {
+      final s = ServidorLocal();
+      final ma = Mundo(nivel: nivel12)..enLinea = true, mb = Mundo(nivel: nivel12)..enLinea = true;
+      final da = Duelo(partida: RedLocal(s, 'a').partida('x', 'b'), yo: ana, rival: beto);
+      final db = Duelo(partida: RedLocal(s, 'b').partida('x', 'a'), yo: beto, rival: ana);
+      final (anf, inv, dAnf, dInv) = da.anfitrion ? (ma, mb, da, db) : (mb, ma, db, da);
+      dAnf.cuadro(anf, 0);
+      dInv.cuadro(inv, 0);
+      final ja = anf.iguanas.where((i) => i.tipo == Tipo.jefe).toList(), jb = inv.iguanas.where((i) => i.tipo == Tipo.jefe).toList();
+      Future<void> red() async {
+        for (var k = 0; k < 3; k++) {
+          dAnf.cuadro(anf, 0);
+          dInv.cuadro(inv, 0);
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      }
+
+      // El anfitrión vence al primero.
+      ja.first.vida = 1;
+      anf.golpeDelRival(ja.first.id, 1);
+      await red();
+      expect((ja.first.viva, anf.gano), (false, false));
+      expect((jb.first.viva, jb.last.viva, inv.gano), (false, true, false), reason: 'falta el otro');
+      // Y luego al segundo.
+      ja.last.vida = 1;
+      anf.golpeDelRival(ja.last.id, 1);
+      await red();
+      expect((anf.gano, inv.gano), (true, true));
+      expect(dAnf.mios.union(dAnf.suyos).contains('jefe'), isTrue);
+    });
+
+    test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel12, jugarMinas));
+  });
+
   test('en línea los jefes tienen el doble de vida', () {
     for (final n in niveles) {
       final m = Mundo(nivel: n);
@@ -421,7 +470,7 @@ void main() {
   });
 
   testWidgets('salas: busca rival, cuenta 3, juegan y al final suma la XP del duelo', (t) async {
-    SharedPreferences.setMockInitialValues({'nombre': 'Ana', 'sexo': 'f', 'puesto': ['policia']});
+    SharedPreferences.setMockInitialValues({'nombre': 'Ana', 'sexo': 'f', 'puesto': ['policia'], 'sinIntro': true});
     t.view
       ..physicalSize = const Size(1600, 720)
       ..devicePixelRatio = 2;

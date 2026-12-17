@@ -18,6 +18,7 @@ import 'nube.dart';
 import 'pantalla_menu.dart';
 import 'pantalla_perfil.dart';
 import 'pantalla_campana.dart';
+import 'pantalla_conciencia.dart';
 import 'pantalla_salas.dart';
 import 'pantalla_tienda.dart';
 import 'pintor.dart';
@@ -105,6 +106,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     overlays.add('menu');
     // La primera vez: crear el personaje (chamo o chama, y su nombre).
     if (!progreso.conPerfil) overlays.add('perfil');
+    // Antes que nada, de qué trata el juego (salvo que pidiera no verlo más).
+    if (!progreso.sinIntro) verIntro();
   }
 
   void empezar([Nivel? n]) {
@@ -277,12 +280,28 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
 
   /// Pantallas que se abren encima de otra: 'mundos' y 'tienda'.
   void abrir(String pantalla) => overlays.add(pantalla);
+
+  /// La introducción (de qué trata Venezuela Rescue), con su música: al abrir el juego, o
+  /// desde "Cómo jugar".
+  void verIntro() {
+    sonido.musica(musicaConciencia);
+    overlays.add('conciencia');
+  }
+
+  /// Fin de la introducción (saltada o terminada): al menú, con su música. Con [noMostrar]
+  /// ya no sale al abrir el juego.
+  void cerrarIntro({bool noMostrar = false}) {
+    if (noMostrar && !progreso.sinIntro) progreso.guardarSinIntro(true);
+    sonido.musica(musicaMenu);
+    cerrar('conciencia');
+  }
+
   void cerrar(String pantalla) {
     overlays.remove(pantalla);
     foco.requestFocus();
   }
 
-  bool get _enMenus => ['menu', 'mundos', 'tienda', 'perfil', 'salas'].any(overlays.isActive);
+  bool get _enMenus => ['menu', 'conciencia', 'mundos', 'tienda', 'perfil', 'salas'].any(overlays.isActive);
 
   /// El duelo en curso es una misión de la campaña.
   bool get enCampana => _campanaDuelo != null;
@@ -440,6 +459,10 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   KeyEventResult onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
     bool k(List<LogicalKeyboardKey> l) => l.any(keysPressed.contains);
     final abajo = event is KeyDownEvent;
+    if (overlays.isActive('conciencia')) {
+      if (abajo && event.logicalKey == LogicalKeyboardKey.escape) cerrarIntro();
+      return KeyEventResult.ignored;
+    }
     for (final p in ['perfil', 'tienda', 'mundos', 'salas']) {
       if (!overlays.isActive(p)) continue;
       if (abajo && event.logicalKey == LogicalKeyboardKey.escape && (p != 'perfil' || progreso.conPerfil)) cerrar(p);
@@ -490,6 +513,7 @@ class _AplicacionState extends State<Aplicacion> {
           loadingBuilder: (_) => const Center(child: Text('Dibujando la ciudad…', style: TextStyle(fontSize: 24))),
           overlayBuilderMap: {
             'menu': (_, j) => PantallaMenu(j),
+            'conciencia': (_, j) => PantallaConciencia(j),
             'mundos': (_, j) => PantallaMundos(j),
             'salas': (_, j) => PantallaSalas(j),
             'finDuelo': (_, j) => _FinDuelo(j),

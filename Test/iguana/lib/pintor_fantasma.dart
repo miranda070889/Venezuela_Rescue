@@ -118,6 +118,17 @@ extension PintorFantasma on Pintor {
         ));
       case Modo.camion:
         return null; // Lo dibuja pintor_carrera.dart.
+      case Modo.vagon:
+        // En el carrito de la mina (mundo 12), de pie adentro.
+        q = (p.x / 60).floor() % 8;
+        b = const Rect.fromLTRB(-90, -220, 90, 20);
+        altoNombre = 196;
+        im = hacer('vagon$q', b, (c) {
+          c.translate(0, -24);
+          heroe(c, apunta: .1);
+          c.translate(0, 24);
+          dibujarCarrito(Pincel(c, 1), rueda: q / 8 * 2 * pi);
+        });
       case Modo.moto:
         b = const Rect.fromLTRB(-130, -200, 150, 30);
         altoNombre = 180;

@@ -209,6 +209,9 @@ class Sonido {
   @visibleForTesting
   String? get sonando => _sonando;
 
+  /// La música que se pidió (aunque el equipo todavía no la esté tocando).
+  String? get pista => _pista;
+
   void musica(String? pista) {
     if (pista == _pista) return;
     _pista = pista;

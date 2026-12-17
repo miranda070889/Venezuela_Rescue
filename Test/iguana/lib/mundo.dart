@@ -16,6 +16,7 @@ part 'mundo_zoo.dart';
 part 'mundo_carrera.dart';
 part 'mundo_huida.dart';
 part 'mundo_medanos.dart';
+part 'mundo_minas.dart';
 
 /// Reglas del juego, sin nada gráfico. Suelo en y = 0; hacia arriba es negativo.
 const vidaJefe = 60, vidaFuria = 28;
@@ -158,7 +159,7 @@ class Entrada {
 
 enum Tipo { piso, cable, arbol, planea, jefe, sardina, serpiente, mono, murcielago, zamuro, raton, medusa, tiburon, felino, caiman, guacamaya, tortuga }
 
-enum TipoProy { luz, chispa, piedra, rodante, roca, lanzada, onda, gota, ola, sonido, ladrillo, agua, llama, tornado, bala, nota, barril, rayo, aceite, fruta, rama, veneno }
+enum TipoProy { luz, chispa, piedra, rodante, roca, lanzada, onda, gota, ola, sonido, ladrillo, agua, llama, tornado, bala, nota, barril, rayo, aceite, fruta, rama, veneno, tiro }
 
 class Poste {
   Poste(this.x);
@@ -292,7 +293,7 @@ class Iguana {
     Tipo.caiman => 170,
     Tipo.guacamaya => 70,
     Tipo.tortuga => 96,
-    _ => 120,
+    _ => especie.startsWith('rata') ? 74 : 120,
   };
   double get alto => switch (tipo) {
     Tipo.jefe => altoJefe,
@@ -308,7 +309,7 @@ class Iguana {
     Tipo.caiman => estado == 'nada' || estado == 'burbujea' ? 56 : 60,
     Tipo.guacamaya => 50,
     Tipo.tortuga => 54,
-    _ => 62,
+    _ => especie.startsWith('rata') ? 98 : 62,
   };
 }
 
@@ -358,6 +359,7 @@ class Proyectil {
     TipoProy.fruta => 20,
     TipoProy.rama => 40,
     TipoProy.veneno => 18,
+    TipoProy.tiro => 9,
   };
 }
 
@@ -600,6 +602,11 @@ class Mundo {
   // Los Médanos de Coro (mundo 11).
   bool get medanos => nivel.medanos;
 
+  // Las minas del sur (mundo 12): las grúas que vienen por la carretera y cuándo sale la próxima.
+  bool get minas => nivel.minas;
+  final gruas = <Grua>[];
+  double gruaT = 0;
+
   // El camión de asfalto (mundo 9): la carretera y todo lo que pasa en ella.
   late final Carrera? carrera = nivel.ruta == null ? null : Carrera(nivel.ruta!, rnd);
 
@@ -620,8 +627,9 @@ class Mundo {
   /// Cruzando el río: ahí los murciélagos no atacan.
   bool get enRio => cueva && huecos.isNotEmpty && x > huecos.first.a - 120 && x < huecos.last.b + 80;
 
-  /// Altura del piso: baja dentro de los charcos.
+  /// Altura del piso: baja dentro de los charcos y sube con las colinas (mundo 12).
   double pisoEn(double x) {
+    if (minas) return -alturaColina(x);
     for (final h in nivel.pozos) {
       if (x > h.a && x < h.b) return hondoPozo * min(1, min(x - h.a, h.b - x) / 60);
     }
@@ -653,6 +661,8 @@ class Mundo {
       ? (listos < postes.length ? 'bulla' : 'cueva')
       : buceo
       ? 'mar'
+      : minas && enMina
+      ? 'cueva'
       : nivel.musica;
 
   // Inundación (mundo 3).
@@ -730,8 +740,10 @@ class Mundo {
     if (v == _enLinea) return;
     _enLinea = v;
     // Entre dos es muy fácil: en línea los jefes tienen el doble de vida.
-    final j = jefe;
-    if (j != null && j.viva) j.vida = v ? j.vida * 2 : (j.vida / 2).ceil();
+    // (Los dos hermanos Ratazo del mundo 12, cada uno.)
+    for (final j in iguanas.where((i) => i.tipo == Tipo.jefe && i.viva)) {
+      j.vida = v ? j.vida * 2 : (j.vida / 2).ceil();
+    }
   }
 
   /// Con la Supernova (el arma más poderosa) el jefe aguanta más y ataca más seguido:
@@ -953,8 +965,16 @@ class Mundo {
         _chispas(m.x, m.y, 5, 0xff9ad8ff, 180);
       case 'e':
         vencidosIds.add(n);
-        for (final i in iguanas) {
-          if (i.id != n || !i.viva || i.tipo == Tipo.jefe) continue;
+        for (final i in iguanas.toList()) {
+          if (i.id != n || !i.viva) continue;
+          if (i.tipo == Tipo.jefe) {
+            // Uno de los hermanos Ratazo (el otro sigue); los demás jefes van por 'jefe'.
+            if (minas) {
+              i.vida = 0;
+              _golpear(i, 0, 0, _Quien.red);
+            }
+            continue;
+          }
           i.caida = 0;
           if (zoo) {
             // En el zoológico no cae: se duerme en su burbuja y vuela a su jaula.
@@ -972,11 +992,13 @@ class Mundo {
         if (inundado && !postes[n].listo) _drena += aguaBaja;
         postes[n].listo = true;
       case 'j':
-        // El jefe cayó (comparten su vida): termina la misión para los dos.
-        final j = jefe;
-        if (j == null || !j.viva) return;
-        j.vida = 0;
-        _golpear(j, 0, 0, _Quien.red);
+        // El jefe cayó (comparten su vida): termina la misión para los dos. En las minas son
+        // dos: caen los que queden.
+        for (final j in [...iguanas.where((i) => i.tipo == Tipo.jefe && i.viva)]) {
+          j.vida = 0;
+          _golpear(j, 0, 0, _Quien.red);
+          if (!minas) break;
+        }
     }
   }
 
@@ -1128,6 +1150,7 @@ class Mundo {
     if (nivel.lago) _crearLago();
     if (zoo) _crearZoo();
     if (medanos) _crearMedanos();
+    if (minas) _crearMinas();
   }
 
   /// Altura de la guaya (cuelga entre poste y poste).
@@ -1210,7 +1233,7 @@ class Mundo {
     if (buceo) buceoT += dt;
     if ((margarita && !buceo) || lago) _canones(dt);
     for (final p in postes) {
-      if ((vuelo || margarita || lago || medanos) && p.listo) p.apagado += dt;
+      if ((vuelo || margarita || lago || medanos || minas) && p.listo) p.apagado += dt;
     }
     for (final g in guacharos) {
       if (g.corneta.listo) g.sueno = min(1, g.sueno + dt * .6);
@@ -1257,9 +1280,12 @@ class Mundo {
       _nadar(dt);
     } else if (enPozo) {
       _pozo(dt);
+    } else if (enVagon) {
+      _vagon(dt);
     } else {
       _heroe(dt);
     }
+    if (minas) _minas(dt);
     if (superpoder != null) _super(dt);
     for (final i in iguanas) {
       _iguana(i, dt);
@@ -1655,6 +1681,7 @@ class Mundo {
     }
     final piso = pisoEn(x);
     if (sueloAntes && !suelo && vy >= 0 && piso > 0 && y > 0 && y < piso) y = piso; // Baja pegado al charco.
+    if (minas && sueloAntes && !suelo && vy >= 0 && y < piso && piso - y < 16 && huecoEn(x) == null) y = piso; // Baja pegado a la colina.
     if (huecoEn(x) == null && grietaEn(x) == null && y >= piso && yAntes <= 24 + piso) {
       if (piso > 12 && vy > 250) {
         _chispas(x, 6, 10, 0xffa8c8d0, 200);
@@ -1704,7 +1731,7 @@ class Mundo {
     }
 
     _tomarMangos();
-    for (var k = 0; k < postes.length; k++) {
+    for (var k = 0; k < postes.length && !minas; k++) {
       final p = postes[k];
       if (p.listo || (p.x - x).abs() > (sismo ? 100 : 70)) continue;
       if ((inundado || cueva || sismo) && (y - yPoste(p)).abs() > 3) continue; // Hay que subirse a la tarima.
@@ -1781,8 +1808,15 @@ class Mundo {
     if (enLinea) reclamos.add('c${postes.indexOf(p)}');
     puntoX = p.x;
     puntoY = vuelo ? -260 : margarita ? yPoste(p) + 40 : lago ? 0 : yPoste(p);
+    if (minas) {
+      // Se revive en la orilla del pozo, no dentro del agua.
+      final c = canalEn(p.x);
+      puntoX = (c?.b ?? p.x) + 90;
+      puntoY = 0;
+    }
     sonar(carrera != null || huida != null ? 'libre' : cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita || lago || medanos ? 'libre' : zoo ? 'jaula' : 'poste');
     if (medanos) sonar('tierra');
+    if (minas) sonar('mango');
     if (inundado) {
       _drena += aguaBaja;
       sonar('desague');
@@ -1792,7 +1826,7 @@ class Mundo {
     final todos = listos == postes.length;
     bombillos += todos ? 5 : 1; // El último trae 4 de premio.
     temblor = .15;
-    _chispas(p.x, cueva ? yPoste(p) - 90 : sismo ? -150 : vuelo ? -200 : margarita ? yPoste(p) : lago ? -40 : zoo ? -180 : medanos ? -120 : -330, 40, cueva ? 0xff8fb8ff : sismo ? 0xffff80b8 : vuelo ? 0xffa8e4ff : margarita ? 0xffc8f4ff : lago ? 0xff7fe0ff : zoo ? 0xffb8ff9a : medanos ? 0xffff8ad8 : 0xffffe08a, 420);
+    _chispas(p.x, cueva ? yPoste(p) - 90 : sismo ? -150 : vuelo ? -200 : margarita ? yPoste(p) : lago ? -40 : zoo ? -180 : medanos ? -120 : minas ? fondoCanal - 30 : -330, 40, cueva ? 0xff8fb8ff : sismo ? 0xffff80b8 : vuelo ? 0xffa8e4ff : margarita ? 0xffc8f4ff : lago ? 0xff7fe0ff : zoo ? 0xffb8ff9a : medanos ? 0xffff8ad8 : 0xffffe08a, 420);
     _avisar(todos ? nivel.avisoTodos : nivel.avisoObjetivo);
   }
 
@@ -1856,6 +1890,10 @@ class Mundo {
     } else if (huida != null) {
       // Corriendo no se echa para atrás: tropieza y sigue.
       huida!.tropiezo = duraTropiezo;
+    } else if (enVagon) {
+      // En el carrito no se echa para atrás (caería al riel roto): solo da un saltico.
+      vy = min(vy, -300);
+      suelo = false;
     } else {
       vy = -420;
       // El golpe no te tira a un hoyo: si hay uno detrás, solo te levanta.
@@ -1941,6 +1979,7 @@ class Mundo {
         ..estado = medanos ? 'oculto' : 'espera'
         ..reloj = 1.5;
     }
+    if (minas) _revivirMinas();
   }
 
   void _iguana(Iguana i, double dt) {
@@ -2015,6 +2054,7 @@ class Mundo {
   /// Lo que hace cada enemigo; [x], [y] son los del jugador al que ataca.
   void _atacar(Iguana i, double dt, double dx, bool activo) {
     final cerca = dx.abs();
+    if (minas && i.especie.startsWith('rata')) return _rataMinera(i, dt, dx, activo);
     switch (i.tipo) {
       case Tipo.piso:
         _piso(i, dt, dx);
@@ -2061,7 +2101,9 @@ class Mundo {
         _tiburon(i, dt, dx, activo);
       case Tipo.jefe:
         if (enJefe || rivalEnJefe) {
-          medanos
+          minas
+              ? _ratazo(i, dt, dx, activo)
+              : medanos
               ? _escorpion(i, dt, dx, activo)
               : zoo
               ? _mandril(i, dt, dx, activo)
@@ -2114,6 +2156,8 @@ class Mundo {
     if (i.tipo == Tipo.jefe && inundado && i.estado != 'aire') return;
     // Mareado en el piso, el Murcielagón no hace daño: es el momento de atacarlo.
     if (i.tipo == Tipo.jefe && cueva && (!enJefe || i.estado == 'mareada')) return;
+    // Los hermanos Ratazo, mareados tras el brinco, tampoco.
+    if (i.tipo == Tipo.jefe && minas && i.estado == 'mareada') return;
     // La rata cansada tampoco: es cuando más daño recibe.
     if (i.tipo == Tipo.jefe && sismo && i.estado == 'mareada') return;
     // Ni el águila aturdida.
@@ -3006,6 +3050,7 @@ class Mundo {
         continue;
       }
       if (p.tipo == TipoProy.bala && !p.mia && _balaChoca(p)) continue;
+      if (p.tipo == TipoProy.tiro && !p.mia && _tiroChoca(p)) continue;
       if (p.tipo == TipoProy.nota && !p.mia && p.t < 1.2) _persigue(p, dt);
       if (p.t > (p.poder == null ? (p.tipo == TipoProy.sonido && margarita ? 4.2 : p.tipo == TipoProy.sonido || p.tipo == TipoProy.nota ? 3.5 : 7) : p.poder!.alcance / p.poder!.velocidad)) {
         p.muerto = true;
@@ -3094,7 +3139,7 @@ class Mundo {
       // Una piedra quita media vida (dos matan); lo demás, un corazón.
       const piedras = [TipoProy.piedra, TipoProy.roca, TipoProy.rodante];
       // En la avioneta: la piedra de los monos quita un corazón y cada bola de fuego medio.
-      _danar(vuelo ? (p.tipo == TipoProy.llama ? .5 : 1) : p.tipo == TipoProy.nota || p.tipo == TipoProy.aceite || p.tipo == TipoProy.rayo || p.tipo == TipoProy.fruta || p.tipo == TipoProy.rama ? .5 : zoo && p.tipo == TipoProy.piedra ? 1 : piedras.contains(p.tipo) ? maxCorazones / 2 : 1);
+      _danar(vuelo ? (p.tipo == TipoProy.llama ? .5 : 1) : p.tipo == TipoProy.nota || p.tipo == TipoProy.aceite || p.tipo == TipoProy.rayo || p.tipo == TipoProy.fruta || p.tipo == TipoProy.rama || p.tipo == TipoProy.tiro ? .5 : zoo && p.tipo == TipoProy.piedra ? 1 : piedras.contains(p.tipo) ? maxCorazones / 2 : 1);
     }
     proyectiles.removeWhere((p) => p.muerto);
   }
@@ -3119,14 +3164,23 @@ class Mundo {
     if (i.id >= 0) vencidosIds.add(i.id);
     if (fuerza > 0 && quien == _Quien.yo) vencidos++;
     // Quién lo venció lo anota el anfitrión (el invitado solo lo ve caer).
+    // Los hermanos Ratazo: el primero que cae va como un enemigo más; el último, como el jefe.
+    final quedaRatazo = minas && iguanas.any((o) => o.tipo == Tipo.jefe && o.viva);
     if (enLinea && !enemigosRemotos && quien != _Quien.red && i.id >= 0) {
-      (quien == _Quien.rival ? bajasRival : reclamos).add(i.tipo == Tipo.jefe ? 'jefe' : 'e${i.id}');
+      (quien == _Quien.rival ? bajasRival : reclamos).add(i.tipo == Tipo.jefe && !quedaRatazo ? 'jefe' : 'e${i.id}');
     }
     if (zoo) {
       _dormir(i);
       return;
     }
     sonar(i.tipo == Tipo.jefe ? 'victoria' : i.tipo == Tipo.murcielago ? 'chillido' : i.tipo == Tipo.raton ? 'raton' : i.tipo == Tipo.zamuro ? 'graznido' : i.tipo == Tipo.medusa ? 'chispa' : i.tipo == Tipo.tiburon ? 'zambullida' : i.tipo == Tipo.sardina && buceo ? 'burbujas' : 'iguana');
+    if (i.tipo == Tipo.jefe && quedaRatazo) {
+      // Cayó uno de los hermanos Ratazo: el otro sigue (y ya está furioso).
+      temblor = .6;
+      _chispas(i.x, i.y - 80, 40, 0xffffd060, 460);
+      _avisar('¡Cayó un Ratazo! Falta el otro');
+      return;
+    }
     if (i.tipo == Tipo.jefe) {
       gano = true;
       temblor = 1;

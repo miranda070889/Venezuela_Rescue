@@ -10,7 +10,7 @@ import 'package:iguana/pintor.dart';
 
 void main() {
   test('el mundo 11 está en la lista, se juega en línea y tiene sus animales', () {
-    expect(niveles.last, nivel11);
+    expect(niveles, contains(nivel11));
     expect(misionesEnLinea, contains(11));
     final m = Mundo(nivel: nivel11);
     expect(m.medanos, isTrue);

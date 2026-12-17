@@ -28,11 +28,12 @@ void main() {
   });
 
   test('las misiones de la campaña son las abiertas en línea; después de la última se propone la primera', () {
-    expect(misionesCampana, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(misionesCampana, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(siguienteMision(1), 2);
     expect(siguienteMision(7), 8);
     expect(siguienteMision(10), 11);
-    expect(siguienteMision(11), 1);
+    expect(siguienteMision(11), 12);
+    expect(siguienteMision(12), 1);
   });
 
   test('unirse: el segundo entra, el que ya estaba vuelve a entrar, un tercero no', () {
@@ -123,7 +124,7 @@ void main() {
   });
 
   testWidgets('campaña: ventana grande, el rival entra con el código y eligen la misión, suman XP y arrastran las vidas', (t) async {
-    SharedPreferences.setMockInitialValues({'nombre': 'Ana', 'sexo': 'f', 'puesto': ['policia']});
+    SharedPreferences.setMockInitialValues({'nombre': 'Ana', 'sexo': 'f', 'puesto': ['policia'], 'sinIntro': true});
     t.view
       ..physicalSize = const Size(1600, 720)
       ..devicePixelRatio = 2;

@@ -81,7 +81,7 @@ extension MundoMedanos on Mundo {
   }
 
   /// Está nadando en un canal bajo la arena.
-  bool get enPozo => medanos && muerto < 0 && y > 14 && canalEn(x) != null;
+  bool get enPozo => (medanos || minas) && muerto < 0 && y > 14 && canalEn(x) != null;
 
   /// Nadando por el canal: se mueve hacia los lados, sube y baja; en la boca de un pozo, con el
   /// salto, brinca afuera. Bajo la costra de arena no se puede subir más.
@@ -90,7 +90,7 @@ extension MundoMedanos on Mundo {
     if (!nada) {
       sonar('agua');
       _chispas(x, 10, 16, 0xffc8f4ff, 260);
-      if (_avisado.add('pozo')) _avisar('¡Bajo el agua! Nada hasta otro pozo y salta para salir');
+      if (_avisado.add('pozo')) _avisar(minas ? '¡Al pozo dorado! Bucea hasta el fondo por la pepita' : '¡Bajo el agua! Nada hasta otro pozo y salta para salir');
     }
     nada = true;
     agachado = false;
@@ -141,6 +141,7 @@ extension MundoMedanos on Mundo {
     apunta += (ang - apunta) * min(1, dt * 24);
     _disparos(ang, dt);
     _tomarMangos();
+    if (minas) _pepitas();
   }
 
   /// Bajo la arena: ni se le puede pegar ni hace daño.

@@ -11,6 +11,7 @@ import 'package:iguana/catalogo.dart';
 import 'package:iguana/main.dart';
 import 'package:iguana/mascotas.dart';
 import 'package:iguana/mundo.dart';
+import 'package:iguana/pantalla_conciencia.dart';
 import 'package:iguana/pantalla_menu.dart';
 import 'package:iguana/pantalla_perfil.dart';
 import 'package:iguana/pantalla_tienda.dart';
@@ -85,6 +86,7 @@ void main() {
       'records': ['2:2:251.0', '3:3:305.4'],
       'creditosTotales': 42,
       'puesto': ['policia', 'fuego1'],
+      'sinIntro': true,
     });
     t.view
       ..physicalSize = const Size(1600, 720)
@@ -112,6 +114,7 @@ void main() {
     expect(find.byType(PantallaTienda), findsNothing);
     await t.tap(find.text('Misiones'));
     await espera(2);
+    expect(find.byType(PantallaConciencia), findsNothing, reason: 'la introducción es solo al abrir el juego');
     await t.tap(find.text('Aceptar misión'));
     await espera(3);
     expect(j.jugando, isTrue);
@@ -145,7 +148,7 @@ void main() {
   testWidgets('perder o salir con los dedos en la palanca y en el poder no detiene el juego', (t) async {
     // Al soltar el dedo sobre un control que ya se quitó, antes había un setState sobre un
     // control desechado: en la compilación de depuración el depurador detenía todo el juego.
-    SharedPreferences.setMockInitialValues({'nombre': 'Pepe', 'sexo': 'm'});
+    SharedPreferences.setMockInitialValues({'nombre': 'Pepe', 'sexo': 'm', 'sinIntro': true});
     t.view
       ..physicalSize = const Size(1600, 720)
       ..devicePixelRatio = 2;
@@ -579,6 +582,60 @@ void main() {
         }
       }
     }
+  });
+
+  testWidgets('al abrir el juego: la introducción en dos páginas, y "No volver a mostrar"', (t) async {
+    SharedPreferences.setMockInitialValues({'nombre': 'Pepe', 'sexo': 'm'});
+    t.view
+      ..physicalSize = const Size(1600, 720)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('xyz.luan/audioplayers.global/events'), (_) async => null);
+    Future<void> espera(int cuadros) async {
+      for (var i = 0; i < cuadros; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await t.pumpWidget(const Aplicacion());
+    for (var i = 0; i < 60 && find.byType(PantallaConciencia).evaluate().isEmpty; i++) {
+      await espera(5);
+    }
+    final j = t.widget<GameWidget<JuegoIguanas>>(find.byType(GameWidget<JuegoIguanas>)).game!;
+    expect(find.byType(PantallaConciencia), findsOneWidget);
+    expect(j.sonido.pista, musicaConciencia);
+    // Página 1: los problemas, sin deslizar (no hay nada que se desplace).
+    expect(find.text('Minería ilegal'), findsOneWidget);
+    expect(find.text('Mares contaminados'), findsOneWidget);
+    final vertical = find.descendant(
+      of: find.byType(PantallaConciencia),
+      matching: find.byWidgetPredicate((w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical),
+    );
+    expect(vertical, findsNothing);
+    await t.tap(find.text('Siguiente'));
+    await espera(15);
+    // Página 2: el llamado; "¡Entendido!" va al menú.
+    expect(find.text('Sé parte de la solución'), findsOneWidget);
+    await t.tap(find.text('No volver a mostrar'));
+    await espera(2);
+    await t.tap(find.text('¡Entendido!'));
+    await espera(4);
+    expect(find.byType(PantallaConciencia), findsNothing);
+    expect(j.overlays.isActive('menu'), isTrue);
+    expect(j.sonido.pista, musicaMenu);
+    expect(j.progreso.sinIntro, isTrue);
+    expect((await SharedPreferences.getInstance()).getBool('sinIntro'), isTrue);
+    // Sigue a mano desde "Cómo jugar"; y "Saltar intro" vuelve directo al menú.
+    j.verIntro();
+    await espera(4);
+    expect(find.byType(PantallaConciencia), findsOneWidget);
+    await t.tap(find.text('Saltar intro'));
+    await espera(4);
+    expect(find.byType(PantallaConciencia), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    // Que terminen los temporizadores que quedaron (sonidos, la nube).
+    await t.pump(const Duration(seconds: 30));
   });
 
   test('lo que ya se había superado se corre un puesto, una sola vez', () async {

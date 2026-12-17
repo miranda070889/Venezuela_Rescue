@@ -21,6 +21,7 @@ import 'arte_malibu.dart';
 import 'arte_margarita.dart';
 import 'arte_medanos.dart';
 import 'arte_merida.dart';
+import 'arte_minas.dart';
 import 'arte_mascotas.dart';
 import 'arte_maturin.dart' show ejeBalancin;
 import 'arte_peces.dart';
@@ -44,6 +45,7 @@ part 'pintor_lago.dart';
 part 'pintor_maracaibo.dart';
 part 'pintor_mar.dart';
 part 'pintor_medanos.dart';
+part 'pintor_minas.dart';
 part 'pintor_super.dart';
 part 'pintor_vuelo.dart';
 part 'pintor_zoo.dart';
@@ -139,6 +141,9 @@ class Pintor {
 
   // Mundo 11: cuánto baja la cámara al nadar por un canal bajo la arena.
   double _bajaMed = 0;
+
+  /// Mundo 12: cuánto se baja la vista porque el jugador subió una colina (o sube si bucea).
+  double _subeMin = 0;
   late Canvas _c;
   late Mundo _m;
   late double _w;
@@ -286,6 +291,8 @@ class Pintor {
       _calle = null;
     }
     await Future.wait([cargarCascos(), ...usadas.map(_leer)]);
+    // Las minas se precalientan con los árboles ya cargados (si no, quedan pedidos a medias).
+    if (nivel.minas) _precalentarMinas(nivel);
     listo = true;
   }
 
@@ -527,6 +534,7 @@ class Pintor {
       _desvioY = -_bajaMed;
       _c.translate(0, -_bajaMed);
     }
+    if (m.minas) _camaraMinas(m, dt);
     if (m.entrando >= 0) _acercar(m);
     if (m.dentro) {
       _pared();
@@ -553,6 +561,7 @@ class Pintor {
 
   void _cielo(Mundo m) {
     if (m.lago) return _cieloLago(m);
+    if (m.minas) return _cieloMinas(m);
     final hora = m.nivel.cielo;
     Color k3(int v) => Color(0xff000000 | v);
     var i = 0;
@@ -636,6 +645,7 @@ class Pintor {
   void _capaFondo(Mundo m) {
     if (m.lago) return _fondoLago(m);
     if (m.medanos) return _fondoMedanos(m);
+    if (m.minas) return _fondoMinas(m);
     final ox = -camX * _paralaje;
     for (final (n, x) in m.nivel.fondo) {
       if (m.margarita && _piezasBajoAgua.contains(n) != m.buceo) continue;
@@ -770,6 +780,7 @@ class Pintor {
     if (m.lago) return _capaLago(m);
     if (m.margarita) return _capaMar(m);
     if (m.medanos) return _capaMedanos(m);
+    if (m.minas) return _capaMinas(m);
     bool ve(double x, double w) => x + w > x0 && x < x1;
     if (m.dentro) _muros(m, x0, x1);
     for (var i = 0; i < 68; i++) {
@@ -1152,7 +1163,7 @@ class Pintor {
     final k = _m.huida;
     if (k != null && (k.colgado || k.final_ >= 0 || k.brechaEn(x) != null || x < 150)) return;
     _mancha(
-      Rect.fromCenter(center: Offset(x, 5), width: w * 1.5, height: 26),
+      Rect.fromCenter(center: Offset(x, 5 + (_m.minas ? _m.pisoEn(x) : 0)), width: w * 1.5, height: 26),
       Color.fromRGBO(0, 0, 0, .8 * f),
       mezcla: BlendMode.srcOver,
     );
@@ -1162,6 +1173,7 @@ class Pintor {
     final jefe = i.tipo == Tipo.jefe;
     if (m.zoo && _animalZoo(m, i)) return;
     if (m.medanos && _animalMedanos(m, i)) return;
+    if (m.minas && _animalMinas(m, i)) return;
     if (i.tipo == Tipo.medusa) return m.lago ? _medusaLago(m, i) : _medusa(i);
     if (i.tipo == Tipo.tiburon) return _tiburonLago(m, i);
     if (jefe && m.lago) return _barrilon(m, i);
@@ -1336,10 +1348,13 @@ class Pintor {
       _c.translate(0, -altoSillin);
     }
     final pedal = m.sismo ? m.x / 60 * m.dir : null;
+    // En la mina va de pie dentro del carrito.
+    final carrito = m.minas && m.dentroMina(m.x) && !m.gano && !entra;
+    if (carrito) _c.translate(0, -24);
     dibujarHeroe(
       Pincel(_c, max(.72, m.luzEn(m.x))),
       fase: m.fase,
-      correr: entra || m.zambullida >= 0 ? 1 : m.sismo ? 0 : (m.vx.abs() / 330).clamp(0, 1),
+      correr: entra || m.zambullida >= 0 ? 1 : m.sismo || carrito ? 0 : (m.vx.abs() / 330).clamp(0, 1),
       suelo: m.suelo || m.sismo,
       pedal: pedal,
       montura: pedal == null ? null : () => dibujarBici(Pincel(_c, 1), rueda: m.x / 23.5 * m.dir, pedal: pedal, carga: 1 - m.listos / m.postes.length),
@@ -1351,6 +1366,10 @@ class Pintor {
       atuendo: atuendo,
       buceo: m.margarita,
     );
+    if (carrito) {
+      _c.translate(0, 24);
+      dibujarCarrito(Pincel(_c, 1), rueda: m.x / 11);
+    }
     if (m.escudo || m.burbuja > 0) _escudo(m);
     if (entra) _c.restore();
     _c.restore();
@@ -1516,6 +1535,8 @@ class Pintor {
         _ramaCae(p);
       case TipoProy.veneno:
         _venenoCae(p);
+      case TipoProy.tiro:
+        _tiroMina(p);
     }
   }
 
@@ -1551,6 +1572,7 @@ class Pintor {
     if (m.paseo) return;
     if (m.zoo) return _frenteZoo(m);
     if (m.medanos) return _frenteMedanos(m);
+    if (m.minas) return _frenteMinas(m);
     if (m.margarita) return _frenteMar(m);
     if (m.cueva) _rayos(m, paralaje: 1.15, f: .28, cada: 620);
     if (m.sismo) return; // Todo claro y con color.
@@ -1749,7 +1771,9 @@ class Pintor {
     }
     if (m.carrera != null) _hudCarrera(m);
     final j = m.jefe;
-    if (m.enJefe && j != null && j.viva) {
+    if (m.minas) {
+      _hudRatazos(m);
+    } else if (m.enJefe && j != null && j.viva) {
       final b = Rect.fromLTWH(_w / 2 - 230, 78, 460, 18);
       _c.drawRRect(RRect.fromRectAndRadius(b.inflate(3), const Radius.circular(12)), Paint()..color = const Color(0xbb000000));
       _c.drawRRect(

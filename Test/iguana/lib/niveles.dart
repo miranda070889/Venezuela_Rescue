@@ -132,6 +132,15 @@ class Nivel {
     this.culebras = const [],
     this.anochecer = (1e9, 1e9),
     this.canales = const [],
+    this.minas = false,
+    this.colinas = const [],
+    this.mina,
+    this.gruas = const [],
+    this.rocasMina = const [],
+    this.ratas = const [],
+    this.ratasArbol = const [],
+    this.ratasMina = const [],
+    this.campamentos = const [],
     this.avisoInicio,
     this.avisoObjetivo = '¡Objetivo completado! +1 crédito',
     this.avisoTodos = '¡Todos los objetivos completados! +5 créditos',
@@ -181,7 +190,7 @@ class Nivel {
 
   /// La ciudad se inunda: llueve, el agua sube y hay que abrir desagües.
   final bool inundado;
-  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo && !medanos && ruta == null;
+  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo && !medanos && !minas && ruta == null;
 
   /// Se juega volando en la avioneta: los objetivos son incendios que se apagan con agua.
   final bool vuelo;
@@ -272,6 +281,20 @@ class Nivel {
   /// Mundo 11: canales de agua bajo la arena. Se entra por un pozo (un [Hueco] de agua dentro
   /// del canal), se nada por debajo del camino y se sale por otro pozo más adelante.
   final List<Hueco> canales;
+
+  /// Mundo 12: la minería ilegal en el sur de Bolívar. Se sube y se baja por [colinas] (inicio,
+  /// fin y altura de cada una; el piso de las reglas sube con ellas), se bucea en los pozos de
+  /// agua dorada ([huecos] de agua con su [canales] igual) a sacar la pepita de oro del fondo
+  /// (los objetivos, [postes]), se cruzan las carreteras de [gruas] (vienen de frente: hay que
+  /// saltarlas) y se recorre la [mina] (de la bocamina a la salida) montado en un carrito sobre
+  /// el riel, brincando los derrumbes ([rocasMina]) y los tramos de riel roto ([huecos] sin agua).
+  /// Las ratas armadas caminan por la carretera ([ratas]), esperan en los árboles
+  /// ([ratasArbol]) y en los túneles ([ratasMina]). Al final, dos ratas gigantes.
+  final bool minas;
+  final List<(double, double, double)> colinas;
+  final (double, double)? mina;
+  final List<(double, double)> gruas;
+  final List<double> rocasMina, ratas, ratasArbol, ratasMina, campamentos;
 
   /// Lo que se dice al empezar, con cada objetivo, con el último y al terminar.
   final String? avisoInicio;
@@ -801,7 +824,7 @@ const nivel5 = Nivel(
   ],
 );
 
-const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9, nivel10, nivel11];
+const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9, nivel10, nivel11, nivel12];
 
 /// Mundo 6: las playas de Margarita. Primero a pie por la playa, entre castillos con cañones;
 /// después se entra al mar y se bucea entre arrecifes para liberar a los peces atrapados.
@@ -1251,4 +1274,81 @@ const nivel11 = Nivel(
     (25300, 0x080c30, 0x162660, 0x34468a),
   ],
   suelos: [(1e9, 'arena')],
+);
+
+/// Mundo 12: la mina, en el sur de Bolívar. Campamentos de lona, colinas de tierra
+/// roja, pozos de agua dorada, grúas que bajan por la carretera, la mina con sus túneles (en
+/// carrito, a oscuras, con los faroles de las paredes) y las ratas armadas que cuidan el oro
+/// robado. Al final, los dos hermanos Ratazo, que corren, brincan y trepan por las paredes.
+const nivel12 = Nivel(
+  numero: 12,
+  nombre: 'La mina',
+  jefe: 'LOS HERMANOS RATAZO',
+  mision:
+      'En Bolívar, un grupo armado liderado por los hermanos Ratazo se ha apoderado ilegalmente del oro '
+      'de la ciudad. Recoge el oro de los ríos buceando en los pozos dorados, ponlo a salvo y acaba con las '
+      'ratas que atemorizan al pueblo: salta las grúas, cruza la mina en carrito y vence a los dos Ratazo.',
+  largo: 24900,
+  inicioJefe: 23580,
+  finArena: 24730,
+  tiempoMeta: 330,
+  musica: 'musica2',
+  musicaJefe: 'jefe_sismo',
+  minas: true,
+  puntoJefe: (120, 0),
+  vidaJefe: 64,
+  vidaFuria: 26,
+  avisoInicio: '¡Las minas del sur! Bucea en los pozos dorados y saca el oro del fondo',
+  avisoObjetivo: '¡Pepita de oro rescatada! +1 crédito',
+  avisoTodos: '¡Todo el oro rescatado! +5 créditos',
+  objetivos: 'Pepitas de oro',
+  exito: '¡La selva está a salvo!',
+  reto: 'Rescaté el oro de las minas del sur',
+  postes: [2800, 6660, 8805, 18360, 21060, 22260],
+  huecos: [
+    // Los pozos de agua dorada: se bucea hasta el fondo a buscar la pepita.
+    Hueco(2650, 2950, agua: true),
+    Hueco(6500, 6820, agua: true),
+    Hueco(8650, 8960, agua: true),
+    // El riel roto dentro de la mina: se brinca con el carrito.
+    Hueco(11900, 12050),
+    Hueco(13650, 13800),
+    Hueco(15350, 15520),
+    Hueco(18200, 18520, agua: true),
+    Hueco(20900, 21220, agua: true),
+    Hueco(22100, 22420, agua: true),
+  ],
+  canales: [
+    Hueco(2650, 2950, agua: true),
+    Hueco(6500, 6820, agua: true),
+    Hueco(8650, 8960, agua: true),
+    Hueco(18200, 18520, agua: true),
+    Hueco(20900, 21220, agua: true),
+    Hueco(22100, 22420, agua: true),
+  ],
+  colinas: [(800, 2200, 150), (4950, 6250, 200), (9100, 10250, 140), (17200, 17950, 110), (21350, 21950, 120), (22560, 23100, 80)],
+  mina: (10500, 17000),
+  gruas: [(3150, 4750), (18700, 20600)],
+  rocasMina: [11350, 12600, 13150, 14300, 14900, 16100, 16600],
+  ratas: [650, 1150, 1950, 2500, 3500, 3900, 4300, 4650, 5450, 6150, 7300, 7950, 8400, 9200, 9700, 10200, 17500, 17900, 18900, 19200, 19700, 20150, 20500, 21550, 21800, 22800, 23150],
+  ratasArbol: [1450, 5300, 5900, 9500, 21650],
+  ratasMina: [11700, 12350, 13400, 14050, 14650, 15850, 16350],
+  campamentos: [300, 2350, 7650, 17700, 22850],
+  plataformas: [
+    // Los bancos de la mina a cielo abierto: escalones de tierra.
+    Plataforma('banco', 7100, -110, 260),
+    Plataforma('banco', 7480, -205, 240),
+    Plataforma('banco', 7850, -115, 260),
+    Plataforma('banco', 8250, -190, 200),
+    Plataforma('tabla', 3700, -150, 160),
+    Plataforma('tabla', 19650, -160, 170),
+  ],
+  escalones: [],
+  arboles: [480, 1450, 3000, 5300, 5900, 9500, 17700, 21650, 23000],
+  monos: [3000, 17700],
+  guacamayas: [(1300, -380), (4200, -400), (6000, -420), (8000, -380), (19300, -400), (21800, -390)],
+  dorados: [(1500, -470), (5600, -500), (7500, -330), (13700, -260), (19700, -330), (22270, 200)],
+  fondo: [],
+  cielo: [(0, 0x2a78d8, 0x78c0f0, 0xffe0a0), (1e9, 0x2a78d8, 0x78c0f0, 0xffe0a0)],
+  suelos: [(1e9, 'tierra')],
 );
