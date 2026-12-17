@@ -5,6 +5,9 @@ import 'catalogo.dart';
 import 'mascotas.dart';
 import 'superpoderes.dart';
 
+/// Truco de pruebas: dejar presionado Confirmar en la tienda 5 s regala lo que se está viendo.
+const modoPruebas = true;
+
 /// Cambio de XP por mangos en la tienda.
 const xpCanje = 100, mangosCanje = 10;
 
@@ -192,11 +195,11 @@ class Progreso extends ChangeNotifier {
 
   /// Compra el artículo si hace falta (con mangos, con XP si es especial o con créditos) y se
   /// lo pone. false = no alcanza.
-  bool adquirir(Articulo a) {
+  bool adquirir(Articulo a, {bool gratis = false}) {
     // El niño no usa cosas de niña, ni la niña de niño.
     if (!a.para(nina)) return false;
     if (!tiene(a)) {
-      if (!_pagar(a.precio, a.moneda)) return false;
+      if (!gratis && !_pagar(a.precio, a.moneda)) return false;
       articulos.add(a.id);
     }
     puesto = ponerse(puesto, a);
@@ -205,9 +208,9 @@ class Progreso extends ChangeNotifier {
   }
 
   /// Compra la mascota (con XP) si hace falta y la lleva de compañera. false = no alcanza la XP.
-  bool adquirirMascota(Mascota m) {
+  bool adquirirMascota(Mascota m, {bool gratis = false}) {
     if (!tieneMascota(m.id)) {
-      if (!_pagar(m.precio, Moneda.xp)) return false;
+      if (!gratis && !_pagar(m.precio, Moneda.xp)) return false;
       articulos.add('pet_${m.id}');
     }
     mascota = m.id;
@@ -216,9 +219,9 @@ class Progreso extends ChangeNotifier {
   }
 
   /// Compra el superpoder (con créditos) si hace falta y lo lleva. false = no alcanzan.
-  bool adquirirSuper(Superpoder s) {
+  bool adquirirSuper(Superpoder s, {bool gratis = false}) {
     if (!tieneSuper(s.id)) {
-      if (!_pagar(s.precio, Moneda.creditos)) return false;
+      if (!gratis && !_pagar(s.precio, Moneda.creditos)) return false;
       articulos.add('super_${s.id}');
     }
     superpoder = s.id;

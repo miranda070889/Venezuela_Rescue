@@ -55,9 +55,9 @@ const poderes = [
   Poder('agua2', 'Olas gemelas', Elemento.agua, precio: 1400, alcance: medio, velocidad: 900, lineas: 2, espera: .4),
   Poder('tierra1', 'Lanzapiedras', Elemento.tierra, precio: 1550, velocidad: 620, lineas: 2, fuerza: 2, espera: .75),
   Poder('tierra2', 'Terremoto', Elemento.tierra, precio: 3850, premium: true, alcance: largo, velocidad: 820, rafaga: 2, lineas: 2, fuerza: 2, espera: 1.15),
-  // El más poderoso: minibombas de fuego en cinco direcciones (una por línea). Va al final para
+  // El más poderoso: dos andanadas seguidas de minibombas de fuego en cinco direcciones (una por línea). Va al final para
   // no cambiar el número de los otros (el duelo los manda por su posición).
-  Poder('fuego3', 'Supernova', Elemento.fuego, precio: 150, creditos: true, premium: true, alcance: largo, velocidad: 1000, lineas: 5, fuerza: 3, espera: 1.0, abanico: .27),
+  Poder('fuego3', 'Supernova', Elemento.fuego, precio: 150, creditos: true, premium: true, alcance: largo, velocidad: 1000, rafaga: 2, lineas: 5, fuerza: 3, espera: 1.0, abanico: .27),
 ];
 
 Poder poderDe(String? id) => poderes.firstWhere((p) => p.id == id, orElse: () => poderes.first);

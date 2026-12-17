@@ -492,17 +492,23 @@ void main() {
     expect(catalogo.where((a) => a.sexo == 'f' && a.seccion == Seccion.accesorios).length, greaterThan(15));
   });
 
-  testWidgets('no hay truco: dejar presionado Confirmar no regala nada', (t) async {
+  testWidgets('truco de pruebas: dejar presionado Confirmar 5 s lo regala; un toque no', (t) async {
     final j = JuegoIguanas();
-    final p = j.progreso;
+    final p = j.progreso..mangos = 0;
     await montar(t, PantallaTienda(j));
     await tocar(t, 'sam_rojo');
-    final g = await t.startGesture(t.getCenter(confirmar));
-    await t.pump(const Duration(seconds: 8));
+    // Soltar antes de los 5 s: no se regala (y sin mangos no se compra).
+    var g = await t.startGesture(t.getCenter(confirmar));
+    await t.pump(const Duration(seconds: 4));
     await g.up();
     await t.pump();
-    expect(p.puesto, isEmpty);
     expect(p.tiene(articulo('sam_rojo')!), isFalse);
+    g = await t.startGesture(t.getCenter(confirmar));
+    await t.pump(const Duration(seconds: 6));
+    await g.up();
+    await t.pump();
+    expect(p.tiene(articulo('sam_rojo')!), isTrue);
+    expect(p.mangos, 0, reason: 'gratis');
     await t.pump(const Duration(seconds: 4));
   });
 

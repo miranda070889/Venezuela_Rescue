@@ -210,7 +210,7 @@ void dibujarHeroe(Pincel p,
   // La cabeza: cara, peinado y lo que lleve puesto encima.
   cabeza(() {
     dibujarRostro(p, a, t);
-    dibujarPeinadoArriba(p, a, t);
+    dibujarPeinadoArriba(p, a, t, correr: correr);
     dibujarSombrero(p, a, t);
     if (buceo) dibujarCareta(p);
   });

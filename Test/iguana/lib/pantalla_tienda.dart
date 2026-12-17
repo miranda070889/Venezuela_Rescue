@@ -24,6 +24,9 @@ const _anchoVista = 300.0;
 
 const _violeta = Color(0xffc070ff);
 
+/// Cuánto hay que dejar presionado Confirmar para el truco de pruebas.
+const _truco = Duration(seconds: 5);
+
 /// Botón Confirmar compacto: deja más espacio al personaje y a la lista.
 final _estiloConfirmar = estiloDorado.copyWith(
   padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
@@ -264,6 +267,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
   @override
   void dispose() {
     _borra?.cancel();
+    _espera?.cancel();
     _reloj.dispose();
     super.dispose();
   }
@@ -275,6 +279,31 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
     setState(() => _aviso = t);
     _borra?.cancel();
     _borra = Timer(const Duration(seconds: 3), () => setState(() => _aviso = ''));
+  }
+
+  // Truco de pruebas: dejar presionado Confirmar [_truco] regala lo que se está viendo.
+  Timer? _espera;
+  bool _regalado = false;
+  void _presiona(bool Function()? regalo) {
+    _regalado = false;
+    _espera?.cancel();
+    if (!modoPruebas || regalo == null) return;
+    _espera = Timer(_truco, () {
+      if (!mounted || !regalo()) return;
+      _regalado = true;
+      widget.j.sonido.efecto('compra');
+      _decir('¡Es tuyo! (prueba)');
+    });
+  }
+
+  /// Al soltar: si ya se regaló mientras estaba presionado, no hace nada más.
+  void _suelta(VoidCallback alPulsar) {
+    _espera?.cancel();
+    if (_regalado) {
+      _regalado = false;
+      return;
+    }
+    alPulsar();
   }
 
   /// Lo que falta para comprar algo, para el aviso.
@@ -370,22 +399,28 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
   );
 
   /// Confirmar (comprar, ponérselo o quitárselo), con el precio si todavía no es suyo.
-  Widget _boton(String texto, VoidCallback alPulsar, {int? precio, Moneda moneda = Moneda.mangos}) => SizedBox(
+  /// [regalo]: lo entrega gratis dejando presionado (truco de pruebas); solo si no es suyo.
+  Widget _boton(String texto, VoidCallback alPulsar, {int? precio, Moneda moneda = Moneda.mangos, bool Function()? regalo}) => SizedBox(
     width: double.infinity,
-    child: FilledButton(
-      key: const Key('confirmar'),
-      style: _estiloConfirmar,
-      onPressed: alPulsar,
-      child: FittedBox(
-        child: Row(
-          children: [
-            Text(texto),
-            if (precio != null) ...[
-              const SizedBox(width: 8),
-              iconoMoneda(moneda, moneda == Moneda.mangos ? 17 : 15),
-              Text(' $precio'),
+    child: Listener(
+      onPointerDown: (_) => _presiona(precio == null ? null : regalo),
+      onPointerUp: (_) => _espera?.cancel(),
+      onPointerCancel: (_) => _espera?.cancel(),
+      child: FilledButton(
+        key: const Key('confirmar'),
+        style: _estiloConfirmar,
+        onPressed: () => _suelta(alPulsar),
+        child: FittedBox(
+          child: Row(
+            children: [
+              Text(texto),
+              if (precio != null) ...[
+                const SizedBox(width: 8),
+                iconoMoneda(moneda, moneda == Moneda.mangos ? 17 : 15),
+                Text(' $precio'),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     ),
@@ -393,7 +428,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
 
   Widget _botonConfirmar(Articulo a) {
     final puesto = llevaPuesto(_p.puesto, a);
-    return _boton(puesto ? (a.precio > 0 ? 'Quitar' : 'En uso') : 'Confirmar', () => _confirmar(a), precio: _p.tiene(a) ? null : a.precio, moneda: a.moneda);
+    return _boton(puesto ? (a.precio > 0 ? 'Quitar' : 'En uso') : 'Confirmar', () => _confirmar(a), precio: _p.tiene(a) ? null : a.precio, moneda: a.moneda, regalo: () => _p.adquirir(a, gratis: true));
   }
 
   /// Nombre, aviso o detalle y el botón, debajo de la vista previa: letra pequeña.
@@ -591,6 +626,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
             () => _confirmarSuper(s),
             precio: _p.tieneSuper(s.id) ? null : s.precio,
             moneda: Moneda.creditos,
+            regalo: () => _p.adquirirSuper(s, gratis: true),
           ),
       ],
     );
@@ -707,6 +743,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
             () => _confirmarPet(m),
             precio: _p.tieneMascota(m.id) ? null : m.precio,
             moneda: Moneda.xp,
+            regalo: () => _p.adquirirMascota(m, gratis: true),
           ),
       ],
     );

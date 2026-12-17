@@ -78,13 +78,14 @@ void main() {
     expect(n.superT, 0, reason: 'se apaga al llegar al jefe');
   });
 
-  test('con la Supernova el jefe tiene el doble de vida; con otra arma, igual que antes', () {
+  test('con la Supernova el jefe tiene 1.75 veces su vida; con otra arma, igual que antes', () {
     final normal = Mundo(nivel: nivel2), sn = Mundo(nivel: nivel2, poder: poderDe('fuego3'));
+    final vida = (nivel2.vidaJefe * Mundo.vidaSupernova).round();
     expect(normal.jefe!.vida, nivel2.vidaJefe);
-    expect(Mundo.vidaSupernova, 2);
-    expect(sn.jefe!.vida, nivel2.vidaJefe * Mundo.vidaSupernova);
-    expect(sn.vidaMaxJefe, nivel2.vidaJefe * Mundo.vidaSupernova);
-    expect((sn..enLinea = true).jefe!.vida, nivel2.vidaJefe * Mundo.vidaSupernova * 2);
+    expect(Mundo.vidaSupernova, 1.75);
+    expect(sn.jefe!.vida, vida);
+    expect(sn.vidaMaxJefe, vida);
+    expect((sn..enLinea = true).jefe!.vida, vida * 2);
     final f = Mundo(nivel: nivel2, poder: poderDe('fuego2'));
     expect(f.jefe!.vida, nivel2.vidaJefe, reason: 'otra arma: igual que antes');
   });

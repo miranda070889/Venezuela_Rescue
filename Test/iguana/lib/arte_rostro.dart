@@ -85,17 +85,17 @@ bool cabezaTapada(Atuendo a) => !const {'', 'pelo', 'cinta', 'melena', 'gafas', 
 
 // ---------------------------------------------------------------- La cara
 
-/// Contorno de la cara a tres cuartos: frente, la cuenca del ojo de allá, el pómulo, el mentón
-/// adelantado y la mandíbula que sube hasta la oreja.
+/// Contorno de la cara a tres cuartos: frente, apenas la cuenca del ojo de allá, el cachete
+/// lleno, el mentón corto y redondito (de niño) y la mandíbula suave que sube hasta la oreja.
 final contornoCara = Path()
   ..moveTo(8, -141)
-  ..cubicTo(20, -142, 27.6, -135, 27.8, -123)
-  ..cubicTo(27.8, -118.6, 26.2, -116.6, 26.2, -113.4)
-  ..cubicTo(26.2, -110.4, 27.6, -108.6, 27.4, -104.8)
-  ..cubicTo(27.2, -100.6, 25.4, -97.6, 24.4, -94.6)
-  ..cubicTo(23.2, -90.4, 20.6, -87.4, 16.6, -87.4)
-  ..cubicTo(9.6, -87.4, 1, -92.6, -3.6, -99.4)
-  ..cubicTo(-7.4, -104.6, -9.8, -112, -10, -122)
+  ..cubicTo(20, -142, 27.6, -135, 27.9, -123)
+  ..cubicTo(28, -119, 27.1, -117, 27.1, -114.2)
+  ..cubicTo(27.1, -111.2, 29.2, -108.4, 29.1, -103.8)
+  ..cubicTo(29, -98.8, 26.8, -94.8, 23.8, -92.2)
+  ..cubicTo(21, -89.8, 18, -88.8, 15.2, -88.9)
+  ..cubicTo(8.4, -89.2, 1.4, -93.4, -3.2, -99.6)
+  ..cubicTo(-7.4, -105, -9.8, -112, -10, -122)
   ..cubicTo(-10, -134, -3, -141, 8, -141)
   ..close();
 
@@ -107,7 +107,7 @@ void dibujarRostro(Pincel p, Atuendo a, double t) {
   _mechonLejano(p, a);
   // Cuello, con la sombra de la barbilla.
   miembro(p, const Offset(5, -98), const Offset(6, -85), 7, 7, 0xeab094);
-  c.drawOval(Rect.fromCenter(center: const Offset(8.6, -89.4), width: 14, height: 6), Paint()..color = const Color(0x48a05030));
+  c.drawOval(Rect.fromCenter(center: const Offset(9, -90.6), width: 15, height: 6), Paint()..color = const Color(0x48a05030));
   final cara = contornoCara;
   c.drawPath(cara, Paint()..shader = Gradient.radial(const Offset(17, -115), 31, [p.tono(_piel, 1.1), p.tono(_piel, 1.02), p.tono(0xefb090)], const [0, .6, 1]));
   c.save();
@@ -121,8 +121,13 @@ void dibujarRostro(Pincel p, Atuendo a, double t) {
   c.drawPath(
     Path()
       ..moveTo(-5, -101)
-      ..cubicTo(1, -92.6, 9.6, -87.4, 17, -87.4),
+      ..cubicTo(1, -93.6, 9, -89, 16, -89),
     _trazo(const Color(0x30a05030), 5),
+  );
+  // Luz en el cachete redondo: la cara se ve rellenita.
+  c.drawOval(
+    Rect.fromCenter(center: const Offset(23.4, -103.6), width: 11, height: 9),
+    Paint()..shader = Gradient.radial(const Offset(23.4, -104.6), 6, const [Color(0x30fff4ea), Color(0x00fff4ea)]),
   );
   // Cuenca de los ojos: da volumen a la ceja y a la nariz.
   c.drawOval(
@@ -140,13 +145,13 @@ void dibujarRostro(Pincel p, Atuendo a, double t) {
   final enojo = a.boca == 'molesto';
   final (w, h, _) = _medidaOjo(a.ojos);
   // Cachetes y pecas: el de allá se ve más angosto.
-  for (final (s, o, f) in const [(-1.0, Offset(6.4, -101.8), 1.0), (1.0, Offset(23.6, -102.8), .62)]) {
+  for (final (s, o, f) in const [(-1.0, Offset(6.2, -101.4), 1.0), (1.0, Offset(24.2, -101.8), .66)]) {
     c.save();
     c.translate(o.dx, o.dy);
     c.scale(f, 1);
     c.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: 8.4, height: 4.8),
-      Paint()..shader = Gradient.radial(Offset.zero, 4.4, const [Color(0x55ff6a5a), Color(0x00ff6a5a)]),
+      Rect.fromCenter(center: Offset.zero, width: 10.4, height: 6.4),
+      Paint()..shader = Gradient.radial(Offset.zero, 5.4, const [Color(0x60ff6a5a), Color(0x00ff6a5a)]),
     );
     for (final (dx, dy) in const [(-1.8, -.6), (0.4, .4), (2.4, -.8)]) {
       c.drawCircle(Offset(dx * s, dy - 1.4), .55, Paint()..color = const Color(0x70b0643e));
@@ -156,12 +161,12 @@ void dibujarRostro(Pincel p, Atuendo a, double t) {
   // Ojos y cejas: el de allá, más angosto y apenas más arriba.
   for (final (s, o, f) in const [(-1.0, Offset(9.8, -110.6), .96), (1.0, Offset(22.1, -111.5), .70)]) {
     _ojo(p, a, o, s, t, f);
-    _ceja(p, a, Offset(o.dx + s * .4, o.dy - h * .5 - 4.4), s * f, w, enojo);
+    _ceja(p, a, Offset(o.dx + s * .4, o.dy - h * .5 - (a.nina ? 4.8 : 3.4)), s * f, w, enojo);
   }
   _nariz(p, a, const Offset(19.2, -103.4));
   // La boca va en la curva de la cara: se acorta hacia el lado de allá.
   c.save();
-  c.translate(18, -96);
+  c.translate(18, -96.4);
   c.transform(Float64List.fromList([.84, -.05, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
   _boca(p, a, Offset.zero);
   c.restore();
@@ -186,10 +191,10 @@ void _oreja(Pincel p, Offset o, double s) {
 
 /// Ancho, alto y cuánto sube la esquina de afuera de cada tipo de ojo.
 (double, double, double) _medidaOjo(String tipo) => switch (tipo) {
-  'grandes' => (10.6, 11.4, .2),
-  'pequenos' => (7.6, 6.2, .3),
-  'almendra' => (10.4, 6.6, 1.8),
-  _ => (9.2, 8.4, .5),
+  'grandes' => (11.2, 12.0, .2),
+  'pequenos' => (8.2, 6.8, .3),
+  'almendra' => (10.8, 7.2, 1.8),
+  _ => (9.8, 9.2, .5),
 };
 
 /// Un ojo: [s] = -1 el de la izquierda, 1 el de la derecha (la esquina de afuera hacia ese lado).
@@ -213,16 +218,26 @@ void _ojo(Pincel p, Atuendo a, Offset o, double s, double t, double f) {
     c.restore();
     return;
   }
-  final ojo = Path()
-    ..moveTo(izq, .6)
-    ..cubicTo(izq + w * .18, -h * .62, der - w * .26, -h * .7 - alza, der, -h * .14 - alza)
-    ..cubicTo(der - w * .12, h * .46, izq + w * .26, h * .5, izq, .6)
-    ..close();
+  // La niña: ojo almendrado que sube hacia afuera. El niño: párpado de arriba más recto y
+  // tendido, ojo más redondo abajo (mirada decidida de héroe de manga).
+  final nina = a.nina;
+  final ojo = nina
+      ? (Path()
+          ..moveTo(izq, .6)
+          ..cubicTo(izq + w * .18, -h * .62, der - w * .26, -h * .7 - alza, der, -h * .14 - alza)
+          ..cubicTo(der - w * .12, h * .46, izq + w * .26, h * .5, izq, .6)
+          ..close())
+      : (Path()
+          ..moveTo(izq, -h * .02)
+          ..cubicTo(izq + w * .1, -h * .5, der - w * .3, -h * .56 - alza * .4, der, -h * .4 - alza * .4)
+          ..cubicTo(der + w * .02, h * .2, der - w * .2, h * .56, -w * .04, h * .56)
+          ..cubicTo(izq + w * .2, h * .56, izq - w * .02, h * .3, izq, -h * .02)
+          ..close());
   c.drawPath(ojo, Paint()..shader = Gradient.linear(Offset(0, -h / 2), Offset(0, h / 2), const [Color(0xffe4dcdc), Color(0xffffffff)], const [0, .5]));
   c.save();
   c.clipPath(ojo);
   // El iris mira un poquito hacia adelante (a la derecha del mundo).
-  final r = min(h * .5, w * .37), io = Offset(1.1 * s, h * .06);
+  final r = min(h * .5, w * .37) * (nina ? 1 : 1.08), io = Offset(1.1 * s, h * (nina ? .06 : .1));
   c.drawCircle(io, r, Paint()..shader = Gradient.radial(io + Offset(0, r * .4), r * 1.2, [p.tono(aclarar(iris, .55), 1.05), p.tono(iris), p.tono(Pincelito.oscuro(iris, .45))], const [0, .55, 1]));
   c.drawCircle(io, r - .35, _trazo(p.tono(Pincelito.oscuro(iris, .35)), .8));
   c.drawCircle(io + const Offset(0, .2), r * .48, Paint()..color = const Color(0xff120a06));
@@ -232,24 +247,51 @@ void _ojo(Pincel p, Atuendo a, Offset o, double s, double t, double f) {
     Paint()..shader = Gradient.linear(Offset(0, -h * .7), Offset(0, -h * .08), const [Color(0x50301810), Color(0x00301810)]),
   );
   c.restore();
-  // Línea de pestañas: fina en el lagrimal, más gruesa afuera, con una colita.
-  c.drawPath(
-    Path()
-      ..moveTo(izq - .3, 1)
-      ..cubicTo(izq + w * .16, -h * .72, der - w * .26, -h * .8 - alza, der + 1.8, -h * .3 - alza - .8)
-      ..lineTo(der + .1, -h * .1 - alza)
-      ..cubicTo(der - w * .26, -h * .6 - alza, izq + w * .2, -h * .5, izq + .5, 1.3)
-      ..close(),
-    Paint()..color = tinta,
-  );
-  // Párpado de abajo, apenas.
-  c.drawPath(
-    Path()
-      ..moveTo(izq + w * .3, h * .44)
-      ..quadraticBezierTo(der - w * .3, h * .5, der - .6, h * .08),
-    _trazo(p.tono(_sombraPiel).withValues(alpha: .45), .8),
-  );
-  if (a.nina) {
+  if (nina) {
+    // Línea de pestañas: fina en el lagrimal, más gruesa afuera, con una colita.
+    c.drawPath(
+      Path()
+        ..moveTo(izq - .3, 1)
+        ..cubicTo(izq + w * .16, -h * .72, der - w * .26, -h * .8 - alza, der + 1.8, -h * .3 - alza - .8)
+        ..lineTo(der + .1, -h * .1 - alza)
+        ..cubicTo(der - w * .26, -h * .6 - alza, izq + w * .2, -h * .5, izq + .5, 1.3)
+        ..close(),
+      Paint()..color = tinta,
+    );
+    // Párpado de abajo, apenas.
+    c.drawPath(
+      Path()
+        ..moveTo(izq + w * .3, h * .44)
+        ..quadraticBezierTo(der - w * .3, h * .5, der - .6, h * .08),
+      _trazo(p.tono(_sombraPiel).withValues(alpha: .45), .8),
+    );
+  } else {
+    // Párpado de arriba grueso y parejo, sin colita, que baja un poquito en la esquina.
+    c.drawPath(
+      Path()
+        ..moveTo(izq - .4, h * .04)
+        ..cubicTo(izq + w * .1, -h * .58, der - w * .3, -h * .64 - alza * .4, der + .7, -h * .44 - alza * .4)
+        ..lineTo(der + .2, -h * .16 - alza * .3)
+        ..cubicTo(der - w * .3, -h * .42 - alza * .4, izq + w * .14, -h * .36, izq + .4, h * .12)
+        ..close(),
+      Paint()..color = tinta,
+    );
+    // Pliegue del párpado, encima: le da peso a la mirada.
+    c.drawPath(
+      Path()
+        ..moveTo(izq + w * .2, -h * .74)
+        ..quadraticBezierTo(der - w * .3, -h * .86 - alza * .4, der - w * .02, -h * .62 - alza * .4),
+      _trazo(p.tono(_sombraPiel).withValues(alpha: .55), .7),
+    );
+    // Párpado de abajo: marcado afuera, como en los mangas.
+    c.drawPath(
+      Path()
+        ..moveTo(-w * .05, h * .58)
+        ..quadraticBezierTo(der - w * .14, h * .52, der + .2, h * .02),
+      _trazo(tinta.withValues(alpha: .6), .8),
+    );
+  }
+  if (nina) {
     // Pestañas largas en la esquina de afuera.
     for (final (x0, y0, x1, y1) in [(der - .4, -h * .36 - alza, der + 2.6, -h * .62 - alza - 1.6), (der - 1.8, -h * .5 - alza, der + .4, -h * .86 - alza - 2.2)]) {
       c.drawPath(
@@ -262,7 +304,7 @@ void _ojo(Pincel p, Atuendo a, Offset o, double s, double t, double f) {
   }
   c.restore();
   // Brillos (la luz viene siempre de arriba a la izquierda).
-  final ib = o + Offset(1.1 * f, h * .06), rb = min(h * .5, w * .37);
+  final ib = o + Offset(1.1 * f, h * (a.nina ? .06 : .1)), rb = min(h * .5, w * .37) * (a.nina ? 1 : 1.08);
   c.drawCircle(ib + Offset(-rb * .3 * f, -rb * .38), rb * .3 * (.4 + .6 * f), Paint()..color = const Color(0xffffffff));
   c.drawCircle(ib + Offset(rb * .34 * f, rb * .34), rb * .13, Paint()..color = const Color(0xd8ffffff));
 }
@@ -270,20 +312,39 @@ void _ojo(Pincel p, Atuendo a, Offset o, double s, double t, double f) {
 void _ceja(Pincel p, Atuendo a, Offset o, double s, double w, bool enojo) {
   final c = p.c;
   final k = p.tono(Pincelito.oscuro(a.pelo, .55));
-  final g = a.nina ? 1.5 : 2.0, ancho = w * .58 + 1;
+  final ancho = w * .58 + 1;
   c.save();
   c.translate(o.dx, o.dy);
   c.scale(s, 1);
   // Molesto: la punta de adentro baja.
   final dentro = enojo ? 2.6 : 0.0, fuera = enojo ? -.8 : .6;
-  c.drawPath(
-    Path()
-      ..moveTo(-ancho, dentro + .6)
-      ..quadraticBezierTo(-ancho * .1, -2.6 + dentro * .4, ancho, fuera)
-      ..quadraticBezierTo(-ancho * .1, -2.6 + dentro * .4 + g, -ancho, dentro + .6 + g * .8)
-      ..close(),
-    Paint()..color = k,
-  );
+  if (a.nina) {
+    // Fina, alta y arqueada.
+    const g = 1.2;
+    c.drawPath(
+      Path()
+        ..moveTo(-ancho, dentro + .4)
+        ..quadraticBezierTo(-ancho * .15, -3.4 + dentro * .4, ancho + .4, fuera + .4)
+        ..quadraticBezierTo(-ancho * .15, -3.4 + dentro * .4 + g, -ancho, dentro + .4 + g * .9)
+        ..close(),
+      Paint()..color = k,
+    );
+  } else {
+    // Gruesa y recta, más ancha adentro, con la punta de afuera en ángulo y afilada.
+    final y0 = dentro * .9;
+    final f = Path()
+      ..moveTo(-ancho - .4, y0 + 1.6)
+      ..lineTo(-ancho - .2, y0 - .9)
+      ..quadraticBezierTo(-ancho * .2, -2.2 + dentro * .3, ancho * .45, -2.4 + dentro * .1)
+      ..lineTo(ancho + 1.6, fuera - .6)
+      ..quadraticBezierTo(ancho * .4, -.6 + dentro * .1, -ancho * .3, .8 + dentro * .4)
+      ..close();
+    c.drawPath(f, Paint()..color = k);
+    // Pelitos: unos trazos claros en la ceja le dan textura.
+    for (final x in [-.5, 0.0, .5]) {
+      c.drawLine(Offset(ancho * x - .6, -.2 + dentro * .3 * (1 - x)), Offset(ancho * x + .8, -1.6 + dentro * .2 * (1 - x)), _trazo(const Color(0x30ffffff), .5));
+    }
+  }
   c.restore();
 }
 
@@ -292,13 +353,14 @@ void _nariz(Pincel p, Atuendo a, Offset n) {
   final c = p.c, sombra = p.tono(_sombraPiel);
   // Lado de la nariz que queda en sombra.
   final (punta, alza) = switch (a.nariz) {
-    'recta' => (3.6, .2),
-    'respingada' => (3.4, 1.7),
-    _ => (3.0, .7),
+    'recta' => (3.1, .2),
+    'respingada' => (2.9, 1.5),
+    _ => (2.5, .7),
   };
+  n += const Offset(0, .6);
   final perfil = Path()
-    ..moveTo(n.dx - 1.2, n.dy - 8.6)
-    ..cubicTo(n.dx - .2, n.dy - 5.4, n.dx + punta * .7, n.dy - 3.4 - alza * .6, n.dx + punta, n.dy - 1.4 - alza)
+    ..moveTo(n.dx - 1.2, n.dy - 7.4)
+    ..cubicTo(n.dx - .2, n.dy - 4.8, n.dx + punta * .7, n.dy - 3.4 - alza * .6, n.dx + punta, n.dy - 1.4 - alza)
     ..cubicTo(n.dx + punta + .7, n.dy - .2 - alza * .7, n.dx + punta * .6, n.dy + 1.1 - alza * .2, n.dx + .4, n.dy + 1)
     ..quadraticBezierTo(n.dx - 1.6, n.dy + 1.2, n.dx - 2.4, n.dy - .2);
   c.drawPath(
@@ -312,8 +374,8 @@ void _nariz(Pincel p, Atuendo a, Offset n) {
   if (a.nariz == 'recta') {
     c.drawPath(
       Path()
-        ..moveTo(n.dx - 1.2, n.dy - 8.6)
-        ..quadraticBezierTo(n.dx + 1.4, n.dy - 5, n.dx + punta, n.dy - 1.4 - alza),
+        ..moveTo(n.dx - 1.2, n.dy - 7.4)
+        ..quadraticBezierTo(n.dx + 1.4, n.dy - 4.6, n.dx + punta, n.dy - 1.4 - alza),
       _trazo(sombra.withValues(alpha: .55), 1),
     );
   }
@@ -361,8 +423,8 @@ void _boca(Pincel p, Atuendo a, Offset m) {
         _trazo(p.tono(_sombraPiel).withValues(alpha: .5), 1),
       );
     case 'riendo':
-      final b = abierta(6, 1.4, 7.4);
-      rellenar(b, 6, 7.4);
+      final b = abierta(5.6, 1.4, 6.4);
+      rellenar(b, 5.6, 6.4);
     case 'molesto':
       c.drawPath(
         Path()
@@ -371,18 +433,126 @@ void _boca(Pincel p, Atuendo a, Offset m) {
         _trazo(linea, 1.5),
       );
     default:
-      final b = abierta(4.8, .8, 4.8);
-      rellenar(b, 4.8, 4.8);
+      final b = abierta(4.4, .8, 4.4);
+      rellenar(b, 4.4, 4.4);
   }
 }
 
 // ---------------------------------------------------------------- El pelo
 
-/// Un mechón: degradé del pelo (claro arriba, oscuro abajo) y un borde fino.
+/// Un mechón: degradé del pelo (claro arriba, oscuro abajo), los bordes que se oscurecen hacia
+/// adentro (así se ve redondo, con volumen) y un borde fino.
 void _mechon(Pincel p, Path f, int pelo, {double borde = 1.1}) {
   final b = f.getBounds();
   p.c.drawPath(f, Paint()..shader = Gradient.linear(b.topCenter, b.bottomCenter, [p.tono(aclarar(pelo, .28), 1.06), p.tono(pelo), p.tono(Pincelito.oscuro(pelo, .7))], const [0, .45, 1]));
+  _volumen(p, f, pelo);
   p.c.drawPath(f, _trazo(p.tono(Pincelito.oscuro(pelo, .42)).withValues(alpha: .8), borde));
+}
+
+/// Oscurece el borde por dentro de [f]: la sombra de la redondez.
+void _volumen(Pincel p, Path f, int pelo, [double g = 1]) {
+  p.c
+    ..save()
+    ..clipPath(f);
+  p.c.drawPath(f, _trazo(p.tono(Pincelito.oscuro(pelo, .5)).withValues(alpha: .28), 6 * g));
+  p.c.drawPath(f, _trazo(p.tono(Pincelito.oscuro(pelo, .45)).withValues(alpha: .3), 2.4 * g));
+  p.c.restore();
+}
+
+// ---------------------------------------------------------------- Mechones en punta
+
+/// Un mechón en punta, al estilo de los mangas: nace en (x, y) con [ancho], sale en el ángulo
+/// [ang] (0 = a la derecha, -π/2 = hacia arriba, π/2 = hacia abajo) y se curva [curva]
+/// radianes hasta la punta (positivo: hacia adelante si sube, hacia atrás si baja).
+typedef Pua = (double x, double y, double ang, double largo, double ancho, double curva);
+
+/// La luz viene de arriba a la izquierda.
+const _haciaLuz = Offset(-.55, -.83);
+
+/// Forma de la púa y, para sombrearla, su eje y sus dos orillas (la de la luz primero).
+/// [atado]: nace angosto, recogido (la cola de caballo en su lazo).
+(Path, List<Offset>, List<Offset>, List<Offset>) _formaPua(Pua q, {bool atado = false}) {
+  final (x, y, ang, largo, ancho, curva) = q;
+  const n = 10;
+  final eje = <Offset>[Offset(x, y)];
+  for (var i = 0; i < n; i++) {
+    final a = ang + curva * (i + .5) / n;
+    eje.add(eje.last + Offset(cos(a), sin(a)) * (largo / n));
+  }
+  final izq = <Offset>[], der = <Offset>[];
+  for (var i = 0; i <= n; i++) {
+    final u = i / n, a = ang + curva * u, nn = Offset(-sin(a), cos(a));
+    // Se ensancha un poco antes de afinarse hasta la punta.
+    final w = ancho / 2 * pow(1 - u, .8) * (1 + .28 * sin(u * pi)) * (atado && u < .3 ? .4 + 2 * u : 1);
+    izq.add(eje[i] + nn * w);
+    der.add(eje[i] - nn * w);
+  }
+  final f = Path()..moveTo(izq[0].dx, izq[0].dy);
+  void suave(List<Offset> q) {
+    for (var i = 1; i < q.length - 1; i++) {
+      final m = (q[i] + q[i + 1]) / 2;
+      f.quadraticBezierTo(q[i].dx, q[i].dy, m.dx, m.dy);
+    }
+    f.lineTo(q.last.dx, q.last.dy);
+  }
+
+  suave(izq);
+  suave(der.reversed.toList());
+  f.close();
+  final mitad = Offset(-sin(ang + curva / 2), cos(ang + curva / 2));
+  final luzIzq = mitad.dx * _haciaLuz.dx + mitad.dy * _haciaLuz.dy > 0;
+  return (f, eje, luzIzq ? izq : der, luzIzq ? der : izq);
+}
+
+/// Dibuja las púas en orden: la sombra de la mitad sin luz, el brillo a lo largo del lado de
+/// la luz y el borde. [luz] < 1 las oscurece (las de atrás quedan en sombra).
+void _puas(Pincel p, int k, List<Pua> lista, {double luz = 1, bool atado = false}) {
+  final c = p.c;
+  for (final q in lista) {
+    final (f, eje, claro, oscuro) = _formaPua(q, atado: atado);
+    c.drawPath(
+      f,
+      Paint()..shader = Gradient.linear(eje.first, eje.last, [p.tono(Pincelito.oscuro(k, .55), luz), p.tono(k, luz * 1.02), p.tono(aclarar(k, .16), luz * 1.04)], const [0, .42, 1]),
+    );
+    // La mitad del lado sin luz, en sombra (corte limpio, como en el anime).
+    final s = Path()..moveTo(eje.first.dx, eje.first.dy);
+    for (var i = 1; i < eje.length; i++) {
+      final m = Offset.lerp(eje[i], claro[i], .12)!;
+      s.lineTo(m.dx, m.dy);
+    }
+    for (final o in oscuro.reversed) {
+      s.lineTo(o.dx, o.dy);
+    }
+    s.close();
+    c.drawPath(s, Paint()..color = p.tono(Pincelito.oscuro(k, .55), luz).withValues(alpha: .55));
+    // El brillo: una franja fina y clara que corre por el lado de la luz.
+    final b = Path();
+    final n = eje.length - 1, hasta = (n * .78).round();
+    for (var i = 1; i <= hasta; i++) {
+      final o = Offset.lerp(eje[i], claro[i], .3)!;
+      i == 1 ? b.moveTo(o.dx, o.dy) : b.lineTo(o.dx, o.dy);
+    }
+    for (var i = hasta; i >= 1; i--) {
+      final o = Offset.lerp(eje[i], claro[i], .3 + .38 * sin(i / hasta * pi))!;
+      b.lineTo(o.dx, o.dy);
+    }
+    c.drawPath(b, Paint()..color = p.tono(aclarar(k, .6), luz).withValues(alpha: .5));
+    c.drawPath(f, _trazo(p.tono(Pincelito.oscuro(k, .38)).withValues(alpha: .85), .85));
+  }
+}
+
+/// La sombra que dejan sobre la frente los mechones que caen sobre ella.
+void _sombraEnFrente(Pincel p, List<Pua> lista) {
+  final c = p.c;
+  c
+    ..save()
+    ..clipPath(contornoCara)
+    ..translate(1.4, 2.6);
+  final sombra = Paint()..color = const Color(0x3c8a3a1e);
+  for (final q in lista) {
+    c.drawPath(_formaPua(q).$1, sombra);
+  }
+  c.restore();
 }
 
 /// Hebras suaves dentro de un mechón.
@@ -397,25 +567,6 @@ void _hebra(Pincel p, int pelo, Offset a, Offset ctrl, Offset b, {bool luz = fal
 void dibujarPeinadoAtras(Pincel p, Atuendo a, {required double correr, required double t}) {
   final k = a.pelo, v = .3 + .7 * correr, onda = sin(t * 7) * 3 * v;
   switch (a.peinado) {
-    case 'cola':
-      // Con gorra o casco, la cola sale por debajo.
-      final baja = cabezaTapada(a);
-      if (baja) {
-        p.c
-          ..save()
-          ..translate(0, 17);
-      }
-      final f = Path()
-        ..moveTo(-6, -146)
-        ..cubicTo(-18, -147, -28, -140, -30 - 5 * v, -126 + onda * .3)
-        ..cubicTo(-33 - 9 * v, -110 + onda, -30 - 14 * v, -96 + onda, -24 - 17 * v, -86 + onda)
-        ..cubicTo(-25 - 10 * v, -98 + onda * .6, -21 - 6 * v, -110, -19, -119)
-        ..cubicTo(-17, -128, -12, -134, -6, -137)
-        ..close();
-      _mechon(p, f, k);
-      _hebra(p, k, const Offset(-13, -142), Offset(-27 - 4 * v, -128), Offset(-29 - 12 * v, -98 + onda));
-      _hebra(p, k, const Offset(-11, -141), Offset(-23 - 3 * v, -130), Offset(-25 - 8 * v, -108 + onda * .5), luz: true);
-      if (baja) p.c.restore();
     case 'trenza':
       // Trenza de eslabones que cae por la espalda.
       final ini = const Offset(-13, -128), fin = Offset(-22 - 10 * v, -70 + onda);
@@ -461,16 +612,7 @@ void dibujarPeinadoAtras(Pincel p, Atuendo a, {required double correr, required 
         k,
       );
     case 'largo':
-      _mechon(
-        p,
-        Path()
-          ..moveTo(-4, -147)
-          ..cubicTo(-22, -146, -25, -114, -22 - 3 * v, -92 + onda * .5)
-          ..quadraticBezierTo(-12, -86, -2, -92)
-          ..lineTo(2, -130)
-          ..close(),
-        k,
-      );
+      _puas(p, k, _melenaPuas(v, onda), luz: .85);
     case 'lacio' || 'ondas' || 'rizado':
       _melenaLarga(p, k, a.peinado, v: v, t: t);
   }
@@ -637,10 +779,98 @@ void _mechonLargo(Pincel p, int k, String estilo, double t) {
 }
 
 
-/// La coronilla, los mechones de los lados y el flequillo (debajo del sombrero, si lleva).
-void dibujarPeinadoArriba(Pincel p, Atuendo a, double t) {
+/// Peinados del niño hechos de mechones en punta, al estilo de los mangas: los de atrás (en
+/// sombra, detrás de la coronilla), los de arriba (sobre ella) y el flequillo (sobre la
+/// frente, con su sombra). Con algo en la cabeza solo asoman la nuca y el flequillo.
+const _peinadosPuas = <String, (List<Pua>, List<Pua>, List<Pua>)>{
+  // Puntas disparadas hacia atrás y hacia arriba, como si siempre hubiera viento.
+  'explorador': (
+    [(-12, -136, -2.75, 21, 13, -.35), (-15, -123, 3.0, 20, 12, .2), (-13, -111, 2.6, 15, 10, .3), (-4, -146, -2.3, 23, 14, -.35), (8, -150, -1.9, 22, 14, -.45), (19, -148, -1.45, 17, 12, -.7)],
+    [(24, -144, -.95, 15, 12, -.55)],
+    [(9, -143, 1.85, 16, 10, -.15), (15, -144, 1.45, 21, 12, -.3), (21, -141, 1.2, 20, 11, -.35), (26, -137, .95, 15, 9, -.35)],
+  ),
+  // Corto y parado: puntas chiquitas por toda la cabeza.
+  'corto': (
+    [(-13, -130, -2.7, 12, 11, -.3), (-15, -118, 2.95, 10, 10, .2), (-6, -144, -2.25, 13, 12, -.3), (4, -150, -1.85, 13, 12, -.35), (13, -150, -1.5, 12, 11, -.4)],
+    [(19, -147, -1.15, 13, 11, -.35), (25, -141, -.8, 12, 10, -.3)],
+    [(21, -139, 1.1, 9, 8, -.25), (26, -135, .85, 8, 7, -.25)],
+  ),
+  // Copete: una ola alta que sube y se riza hacia adelante.
+  'copete': (
+    [(-13, -128, -2.9, 12, 10, -.2), (-6, -142, -2.4, 13, 11, -.3), (-14, -116, 2.8, 10, 8, .2)],
+    [(2, -149, -2.1, 28, 16, 1.5), (10, -149, -1.95, 36, 19, 1.75), (18, -146, -1.75, 36, 18, 1.85), (25, -140, -1.5, 28, 14, 1.8)],
+    [(27, -135, 1.35, 13, 6, .3)],
+  ),
+  // Melena en punta: la de atrás cae hasta los hombros (ver dibujarPeinadoAtras).
+  'largo': (
+    [(-12, -136, -2.75, 16, 12, -.35), (-4, -146, -2.3, 18, 13, -.35)],
+    [(8, -150, -1.85, 18, 13, -.45), (18, -148, -1.4, 16, 12, -.6)],
+    [(8, -143, 1.85, 22, 10, -.1), (14, -144, 1.5, 25, 12, -.2), (20, -142, 1.25, 23, 11, -.25), (25.5, -138, 1.0, 17, 9, -.3)],
+  ),
+};
+
+/// Con algo en la cabeza: puntas de la nuca que asoman por detrás.
+const _puasNuca = <Pua>[(-12, -122, 2.75, 12, 10, .3), (-11, -112, 2.4, 10, 8, .3)];
+
+/// El flequillo de la niña: mechones en punta, suaves, que caen hacia la cara.
+const _flequilloNina = <Pua>[(7, -142, 2.0, 18, 12, -.25), (15, -145, 1.55, 25, 16, -.35), (23, -142, 1.2, 21, 13, -.35)];
+
+/// La melena en punta del niño (largo), detrás de la espalda: se mece al correr.
+List<Pua> _melenaPuas(double v, double onda) {
+  final m = -.1 * v + onda * .012;
+  return [
+    (-4, -146, 2.75 + m, 36, 14, -.35),
+    (-8, -142, 2.55 + m, 44, 16, -.25),
+    (-12, -134, 2.35 + m, 42, 15, -.2),
+    (-14, -124, 2.15 + m, 34, 13, -.15),
+  ];
+}
+
+/// La cola de caballo de la niña: tres mechones grandes que suben, caen y terminan en punta.
+List<Pua> _colaPuas(double v, double onda) {
+  // Al correr se va más hacia atrás (se curva menos) y se mece.
+  final m = 1 - .35 * v, b = onda * .012;
+  return [
+    (-12, -141, -3.0 - b, 42, 15, -1.35 * m),
+    (-10, -144, -2.85 - b, 58, 19, -1.75 * m),
+    (-11, -142, -2.95 - b, 50, 16, -1.6 * m),
+  ];
+}
+
+/// La coronilla, los mechones de los lados y el flequillo (debajo del sombrero, si lleva). La
+/// cola de caballo va aquí también, por encima de la mochila: así se ve caer entera.
+void dibujarPeinadoArriba(Pincel p, Atuendo a, double t, {double correr = 0}) {
   final k = a.pelo, tapada = cabezaTapada(a);
   final peinado = a.peinado;
+  if (peinado == 'cola') {
+    // Con gorra o casco, la cola sale por debajo.
+    p.c
+      ..save()
+      ..translate(0, tapada ? 17 : 0);
+    final v = .3 + .7 * correr;
+    _puas(p, k, _colaPuas(v, sin(t * 7) * 3 * v), atado: true);
+    p.c.restore();
+  }
+  final puas = a.nina ? null : _peinadosPuas[peinado];
+  if (puas != null) {
+    final (atras, arriba, fleco) = puas;
+    if (tapada) {
+      _nuca(p, k);
+      _puas(p, k, _puasNuca, luz: .86);
+    } else {
+      _puas(p, k, atras, luz: .8);
+      _coronilla(p, k);
+      _puas(p, k, arriba);
+    }
+    if (peinado == 'largo') {
+      _lado(p, k, 27, 6.4);
+    } else {
+      _mechon(p, _patilla, k);
+    }
+    _sombraEnFrente(p, fleco);
+    _puas(p, k, fleco);
+    return;
+  }
   if (!tapada && peinado == 'monos') _mono(p, k, const Offset(21, -149.5), 7.6);
   tapada ? _nuca(p, k) : _coronilla(p, k);
   // El mechón de este lado, delante de la oreja.
@@ -674,7 +904,12 @@ void dibujarPeinadoArriba(Pincel p, Atuendo a, double t) {
     case 'bob' || 'lacio':
       _flequilloRecto(p, k);
     default:
-      _flequilloBarrido(p, k);
+      if (a.nina) {
+        _sombraEnFrente(p, _flequilloNina);
+        _puas(p, k, _flequilloNina);
+      } else {
+        _flequilloBarrido(p, k);
+      }
   }
   if (!tapada && peinado == 'cola') {
     // El lazo de la cola, atrás arriba.
@@ -712,12 +947,21 @@ void _coronilla(Pincel p, int k) {
   _hebra(p, k, const Offset(6, -146), const Offset(-9, -140), const Offset(-11.6, -118));
   _hebra(p, k, const Offset(9, -143), const Offset(-4, -137), const Offset(-6.6, -121));
   _hebra(p, k, const Offset(3, -148), const Offset(-13, -143), const Offset(-14.4, -124));
-  p.c.drawPath(
-    Path()
-      ..moveTo(-9, -137)
-      ..quadraticBezierTo(0, -146.6, 14, -146),
-    _trazo(const Color(0x4cffffff), 2.4),
-  );
+  // El anillo de luz del pelo brillante: una franja que sigue la curva del cráneo, cortada por
+  // los mechones, y la redondez hacia los bordes.
+  p.c
+    ..save()
+    ..clipPath(f);
+  final anillo = Path()
+    ..moveTo(-15, -127)
+    ..quadraticBezierTo(-3, -148, 24, -139);
+  p.c.drawPath(anillo, _trazo(p.tono(aclarar(k, .55)).withValues(alpha: .5), 3.6));
+  p.c.drawPath(anillo, _trazo(const Color(0x48ffffff), 1.2));
+  for (final x in [-8.0, 0.0, 9.0]) {
+    p.c.drawLine(Offset(x, -150), Offset(x - 5, -128), _trazo(p.tono(Pincelito.oscuro(k, .6)).withValues(alpha: .35), 1.1));
+  }
+  _volumen(p, f, k);
+  p.c.restore();
 }
 
 /// Con casco o gorra: solo se ve el pelo de la nuca, detrás de la oreja.
@@ -884,9 +1128,18 @@ void _rizos(Pincel p, int k, bool tapada) {
   ];
   for (final (x, y, r) in bolas) {
     final o = Offset(x, y);
-    p.c.drawCircle(o, r, Paint()..shader = Gradient.radial(o + Offset(-r * .35, -r * .4), r * 1.3, [p.tono(aclarar(k, .35), 1.05), p.tono(k), p.tono(Pincelito.oscuro(k, .62))], const [0, .5, 1]));
+    // Sombra que deja cada rizo sobre los de atrás.
+    p.c.drawCircle(o + Offset(r * .18, r * .22), r * 1.04, Paint()..color = p.tono(Pincelito.oscuro(k, .4)).withValues(alpha: .6));
+    p.c.drawCircle(o, r, Paint()..shader = Gradient.radial(o + Offset(-r * .35, -r * .4), r * 1.3, [p.tono(aclarar(k, .35), 1.05), p.tono(k), p.tono(Pincelito.oscuro(k, .55))], const [0, .5, 1]));
     p.c.drawCircle(o, r, _trazo(p.tono(Pincelito.oscuro(k, .42)).withValues(alpha: .8), 1));
-    p.c.drawArc(Rect.fromCircle(center: o, radius: r * .5), .4, 3.6, false, _trazo(p.tono(Pincelito.oscuro(k, .6)).withValues(alpha: .6), 1));
+    // El bucle: una espiral que se enrosca hacia adentro.
+    final e = Path()..moveTo(o.dx + r * .78, o.dy);
+    for (var i = 1; i <= 14; i++) {
+      final a = i * .5, rr = r * (.78 - i * .045);
+      e.lineTo(o.dx + cos(a) * rr, o.dy + sin(a) * rr);
+    }
+    p.c.drawPath(e, _trazo(p.tono(Pincelito.oscuro(k, .55)).withValues(alpha: .65), .9));
+    p.c.drawArc(Rect.fromCircle(center: o, radius: r * .72), 3.5, 1.5, false, _trazo(p.tono(aclarar(k, .6)).withValues(alpha: .55), 1.4));
   }
 }
 
@@ -894,6 +1147,10 @@ void _rizos(Pincel p, int k, bool tapada) {
 void _mono(Pincel p, int k, Offset o, double r) {
   p.c.drawCircle(o, r, Paint()..shader = Gradient.radial(o + const Offset(-3, -3.4), r * 1.3, [p.tono(aclarar(k, .35), 1.05), p.tono(k), p.tono(Pincelito.oscuro(k, .62))], const [0, .5, 1]));
   p.c.drawCircle(o, r, _trazo(p.tono(Pincelito.oscuro(k, .42)).withValues(alpha: .8), 1.1));
-  p.c.drawArc(Rect.fromCircle(center: o, radius: r * .55), -.6, 4.2, false, _trazo(p.tono(Pincelito.oscuro(k, .6)).withValues(alpha: .6), 1.1));
-  p.c.drawArc(Rect.fromCircle(center: o, radius: r * .8), 3.6, 1.2, false, _trazo(const Color(0x55ffffff), 1.6));
+  // Las vueltas del pelo enrollado y su brillo.
+  for (final (f, a0, l) in const [(.82, -.6, 3.4), (.56, 1.2, 3.8), (.3, 3.0, 3.2)]) {
+    p.c.drawArc(Rect.fromCircle(center: o, radius: r * f), a0, l, false, _trazo(p.tono(Pincelito.oscuro(k, .55)).withValues(alpha: .6), 1));
+  }
+  p.c.drawArc(Rect.fromCircle(center: o, radius: r * .7), 3.5, 1.4, false, _trazo(p.tono(aclarar(k, .6)).withValues(alpha: .6), 1.8));
+  p.c.drawCircle(o + Offset(-r * .4, -r * .45), r * .16, Paint()..color = const Color(0x55ffffff));
 }

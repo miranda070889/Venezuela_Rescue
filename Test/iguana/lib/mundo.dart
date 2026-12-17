@@ -734,15 +734,16 @@ class Mundo {
     if (j != null && j.viva) j.vida = v ? j.vida * 2 : (j.vida / 2).ceil();
   }
 
-  /// Con la Supernova (el arma más poderosa) el jefe aguanta más y ataca más seguido: el
-  /// doble de vida y sus ataques llegan [furiaSupernova] veces más rápido. La Supernova le hace
+  /// Con la Supernova (el arma más poderosa) el jefe aguanta más y ataca más seguido:
+  /// [vidaSupernova] veces su vida y sus ataques llegan [furiaSupernova] veces más rápido. La Supernova le hace
   /// su daño de siempre. Con cualquier otra arma, todo sigue igual.
   bool get conSupernova => poder.id == 'fuego3';
-  static const vidaSupernova = 2, furiaSupernova = 1.6;
+  static const vidaSupernova = 1.75, furiaSupernova = 1.6;
+  int _conVidaSupernova(int v) => conSupernova ? (v * vidaSupernova).round() : v;
 
   /// La vida del jefe (llena) y desde cuánta se enfurece: el doble en línea.
-  int get vidaMaxJefe => nivel.vidaJefe * (enLinea ? 2 : 1) * (conSupernova ? vidaSupernova : 1);
-  int get vidaFuriaJefe => nivel.vidaFuria * (enLinea ? 2 : 1) * (conSupernova ? vidaSupernova : 1);
+  int get vidaMaxJefe => _conVidaSupernova(nivel.vidaJefe) * (enLinea ? 2 : 1);
+  int get vidaFuriaJefe => _conVidaSupernova(nivel.vidaFuria) * (enLinea ? 2 : 1);
   final reclamos = <String>[];
 
   /// Duelo: los disparos de este jugador por enviar, [x, y, vx, vy, poder] (el centro de cada uno).
@@ -1100,7 +1101,7 @@ class Mundo {
       a.par = iguanas.last;
     }
     ig(Tipo.jefe, finArena - 350);
-    jefe!.vida = nivel.vidaJefe * (conSupernova ? vidaSupernova : 1);
+    jefe!.vida = _conVidaSupernova(nivel.vidaJefe);
     if (cueva) {
       jefe!
         ..altoJefe = 150
