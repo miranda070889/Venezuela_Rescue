@@ -223,7 +223,7 @@ extension VueloMundo on Mundo {
   /// Zamuros en el cielo: planean cerca de su sitio y, de vez en cuando, le tiran un ladrillo a la
   /// avioneta o se lanzan en picada. Mucho más calmados que en la costa, y nunca los dos a la vez.
   void _zamuroVuelo(Iguana i, double dt, double dx, bool activo) {
-    final otro = i.par!.viva ? i.par : null;
+    final otro = i.par?.viva ?? false ? i.par : null;
     switch (i.estado) {
       case 'avisa':
         i.dir = dx > 0 ? 1 : -1;

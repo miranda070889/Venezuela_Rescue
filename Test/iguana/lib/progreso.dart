@@ -49,7 +49,7 @@ class Progreso extends ChangeNotifier {
   final articulos = <String>{};
   Map<Ranura, String> puesto = {};
 
-  /// La mascota que lo acompaña ('michu', 'tsunami', 'kody') o vacío si va solo.
+  /// La mascota que lo acompaña ('michu', 'tsunami', 'kody', 'drago', 'fenix') o vacío si va solo.
   /// Las compradas se guardan en [articulos] como 'pet_michu', 'pet_tsunami'.
   String mascota = '';
   bool tieneMascota(String id) => articulos.contains('pet_$id');

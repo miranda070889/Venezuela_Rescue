@@ -7,6 +7,15 @@ extension PintorSuper on Pintor {
   /// del superpoder. Todo en coordenadas del mundo.
   void _conSuper(Mundo m, void Function() dibujar) {
     final sp = m.superpoder;
+    if (m.resucitando) {
+      // El Fénix lo levanta entre llamas.
+      dibujar();
+      _c.save();
+      _c.translate(m.x, m.y - m.alto / 2);
+      dibujarRenacer(_c, _t, m.muerto / duraRenacer);
+      _c.restore();
+      return;
+    }
     if (sp == null || m.superT <= 0) {
       dibujar();
       _relampagos(m);
@@ -56,9 +65,10 @@ extension PintorSuper on Pintor {
   }
 
   /// Los relámpagos de la tormenta: bajan del cielo en zigzag hasta el enemigo o el suelo.
-  void _relampagos(Mundo m) {
-    if (m.relampagos.isEmpty) return;
-    for (final r in m.relampagos) {
+  void _relampagos(Mundo m) => _dibujarRelampagos(m.relampagos);
+
+  void _dibujarRelampagos(List<Relampago> rayos) {
+    for (final r in rayos) {
       final u = r.t / Relampago.dura, a = (1 - u).clamp(0.0, 1.0);
       final arriba = r.y - 1300;
       final rnd = Random((r.x * 7 + r.y).round());
@@ -90,6 +100,12 @@ extension PintorSuper on Pintor {
   /// En el HUD: la pantalla destella con la tormenta, y abajo de los corazones queda el
   /// superpoder que está activo con lo que le falta.
   void _hudSuper(Mundo m) {
+    if (m.mascota == 'fenix') {
+      // Las dos llamas del Fénix: la del recorrido y la del jefe. Se apaga la que ya se usó.
+      for (final (i, queda) in [m.fenixRuta, m.fenixJefe].indexed) {
+        _llamaFenix(Offset(296 + i * 26, 84), queda);
+      }
+    }
     final sp = m.superpoder;
     if (sp == null || m.superT <= 0) return;
     if (m.tormenta) {
@@ -111,5 +127,20 @@ extension PintorSuper on Pintor {
       ..strokeWidth = 2
       ..color = k);
     texto(_c, '${sp.nombre}  ${m.superT.ceil()}s', const Offset(x + 14, y + 8), 17);
+  }
+
+  void _llamaFenix(Offset o, bool queda) {
+    if (queda) _brillo(o.dx, o.dy - 8, 20 + 3 * sin(_t * 6 + o.dx), const Color(0xaaff4020));
+    for (final (e, k) in queda ? const [(1.0, Color(0xffe02818)), (.68, Color(0xffff8a20)), (.36, Color(0xfffff0a0))] : const [(1.0, Color(0x99303850)), (.62, Color(0x99485068))]) {
+      _c.drawPath(
+        Path()
+          ..moveTo(o.dx, o.dy)
+          ..cubicTo(o.dx - 14 * e, o.dy - 2 * e, o.dx - 9 * e, o.dy - 13 * e, o.dx - 2 * e, o.dy - 25 * e)
+          ..cubicTo(o.dx + 1 * e, o.dy - 17 * e, o.dx + 5 * e, o.dy - 17 * e, o.dx + 6 * e, o.dy - 20 * e)
+          ..cubicTo(o.dx + 12 * e, o.dy - 11 * e, o.dx + 12 * e, o.dy - 1 * e, o.dx, o.dy)
+          ..close(),
+        Paint()..color = k,
+      );
+    }
   }
 }

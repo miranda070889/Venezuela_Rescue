@@ -409,7 +409,7 @@ extension PintorBasurero on Pintor {
       if (ve(h.a - 40, h.b - h.a + 80)) _hoyoSF(h);
     }
     // El camión va por el canal de atrás: las cajas y la basura quedan delante.
-    if (ve(m.camion.x - 260, 520)) _camionSF(m);
+    if (ve(m.camion.x - 260, 520)) _camionSF(m.camion);
     for (final p in m.plataformas) {
       if (ve(p.x - 30, p.w + 60)) _cosaSF(m, p);
     }
@@ -578,8 +578,23 @@ extension PintorBasurero on Pintor {
     if (t.cae) _brillo(c - 170, -112, 90, const Color(0xaa60ff50));
   }
 
-  void _camionSF(Mundo m) {
-    final k = m.camion, anda = k.v > 0;
+  /// Duelo: las bolsas que lanzó el rival y, si su camión va por otro lado, su camión (se ve
+  /// transparente: el que sirve aquí es el propio).
+  void _basuraRival(Mundo m, Duelo d) {
+    final cx = m.camionRival;
+    if (cx != null && (cx - m.camion.x).abs() > separaCamiones && cx + 260 > camX && cx - 260 < camX + _w) {
+      _c.saveLayer(Rect.fromLTRB(cx - 320, -340, cx + 320, 40), Paint()..color = const Color(0x80ffffff));
+      _camionSF(CamionAseo(cx));
+      _c.restore();
+      texto(_c, 'Camión de ${d.rival.nombre}', Offset(cx, -212), 16, al: TextAlign.center, ancho: 300, color: const Color(0xffffb347));
+    }
+    for (final b in m.bolsasRival) {
+      _bolsaSF(b.x, b.y + 20, b.forma, b.giro);
+    }
+  }
+
+  void _camionSF(CamionAseo k) {
+    final anda = k.v > 0;
     _c.save();
     _c.translate(k.x, -12);
     _c.drawOval(const Rect.fromLTRB(-236, -8, 240, 12), Paint()..color = const Color(0x66000000));

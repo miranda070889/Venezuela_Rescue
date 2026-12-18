@@ -671,7 +671,7 @@ extension PintorLago on Pintor {
     _c.scale(m.dir.toDouble(), 1);
     if (m.muerto >= 0) {
       _c.translate(0, -40);
-      _c.rotate(-m.muerto * 5);
+      _c.rotate(-m.giroMuerte);
       _c.translate(0, 40);
     } else if (!m.suelo) {
       _c.rotate((m.vy / 1000).clamp(-.8, .8) * .3);

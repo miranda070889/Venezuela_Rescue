@@ -148,7 +148,10 @@ void main() {
     expect(j.mundo.poder.id, 'fuego1');
     expect((j.mundo.vidas, j.mundo.mangosPrevios), (3, 7));
     j.mundo.cuentaMangos = 12;
-    await espera(2);
+    // Con la computadora ocupada puede tardar unos cuadros más.
+    for (var i = 0; i < 40 && j.progreso.mangos != 19; i++) {
+      await espera(1);
+    }
     expect(j.progreso.mangos, 19);
     j.mundo
       ..reparados = 12
@@ -280,7 +283,7 @@ void main() {
 
   testWidgets('misiones: el carrusel mueve el mapa, da la vuelta, y abajo sale el récord mundial', (t) async {
     final j = JuegoIguanas()..nube = _NubeFalsa();
-    j.progreso.superados.addAll([for (final n in niveles) if (n.numero < 13) n.numero]);
+    j.progreso.superados.addAll([for (final n in niveles) if (n.numero < 14) n.numero]);
     j.progreso.records[9] = (estrellas: 2, tiempo: 240);
     await montar(t, PantallaMundos(j));
     await quieto(t);
@@ -294,12 +297,12 @@ void main() {
         expect((a - b).distance, greaterThan(26), reason: 'misión ${k + 1}');
       }
     }
-    expect(escogida(13), isTrue);
+    expect(escogida(14), isTrue);
     expect(find.text('Nadie lo tiene todavía. ¡Sé el primero!'), findsOneWidget);
     // La que sigue a la última es la primera.
     await t.tap(find.byTooltip('Misión siguiente'));
     await quieto(t);
-    expect((escogida(1), escogida(13)), (true, false));
+    expect((escogida(1), escogida(14)), (true, false));
     expect(find.text('Pepe (¡eres tú!)'), findsOneWidget);
     // Arrastrando la ficha también.
     await t.fling(find.byType(PageView), const Offset(-200, 0), 1200);

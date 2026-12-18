@@ -24,6 +24,9 @@ const cadaPosteAseo = 620.0, yGuayaAseo = -330.0;
 /// da chance de lanzar todas las bolsas. Empieza cuando la tolva llega al punto.
 const duraLento = 5.0, antesLento = 230.0;
 
+/// Duelo: si el camión del rival va a más de esto del propio, se dibuja aparte.
+const separaCamiones = 130.0;
+
 class CamionAseo {
   CamionAseo(this.x);
   double x, v = veloAseo;
@@ -34,6 +37,9 @@ class CamionAseo {
   /// De 1 a 0: la tolva está tragando una bolsa.
   double traga = 0;
 }
+
+/// Duelo: una bolsa lanzada viaja como un disparo con este número más su forma.
+const tiroBolsa = 100;
 
 enum DondeBolsa { piso, mano, aire, dentro }
 
@@ -155,6 +161,7 @@ extension MundoBasurero on Mundo {
     }
     c.traga = max(0, c.traga - dt * 1.1);
     _volarBolsas(dt);
+    _volarAjenas(dt);
     final toca = entrada.agarra;
     entrada.agarra = false;
     if (muerto >= 0 || gano) return;
@@ -188,6 +195,7 @@ extension MundoBasurero on Mundo {
       ..y = by
       ..vx = bvx
       ..vy = bvy;
+    if (enLinea) tiros.add([bx.round(), by.round(), bvx.round(), bvy.round(), tiroBolsa + b.forma]);
     sonar('lanza');
   }
 
@@ -233,6 +241,50 @@ extension MundoBasurero on Mundo {
       _caerBolsa(b, b.x, piso);
       if (!enJefe) _avisar('¡Cayó afuera! Lánzala otra vez');
     }
+  }
+
+  /// La bolsa que lanzó el rival: se ve volar hasta su camión (o caer a la calle). No cuenta aquí.
+  void _bolsaAjena(List<int> d, double atraso) {
+    if (!basurero) return;
+    bolsasRival.add(
+      Bolsa(0, d[0].toDouble(), (d[4] - tiroBolsa).clamp(0, 3))
+        ..donde = DondeBolsa.aire
+        ..y = d[1].toDouble()
+        ..vx = d[2].toDouble()
+        ..vy = d[3].toDouble(),
+    );
+    for (var t = atraso; t > 0; t -= 1 / 60) {
+      _volarAjenas(min(t, 1 / 60));
+    }
+  }
+
+  void _volarAjenas(double dt) {
+    final cx = camionRival ?? camion.x;
+    bolsasRival.removeWhere((b) {
+      final ax = b.x, ay = b.y;
+      b
+        ..vy += gravedadBolsa * dt
+        ..x += b.vx * dt
+        ..y += b.vy * dt
+        ..giro += b.vx * dt * .012;
+      if (_entra(ax, ay, b.x, b.y, cx)) {
+        // Si los dos camiones van juntos, se ve tragar al de aquí.
+        if ((cx - camion.x).abs() < separaCamiones) camion.traga = 1;
+        if ((b.x - x).abs() < 1100) sonar('compacta');
+        _chispas(b.x, yTolva, 18, 0xff9af06a, 300);
+        return true;
+      }
+      if (_chocaTecho(ay, b.x, b.y, cx)) {
+        b
+          ..y = techoAseo
+          ..vy = -b.vy.abs() * .35
+          ..vx = -20;
+      }
+      if (b.y < 0) return false;
+      if ((b.x - x).abs() < 1100) sonar('bolsa');
+      _chispas(b.x, -8, 8, 0xffa89c88, 150);
+      return true;
+    });
   }
 
   /// La bolsa queda en la calle: nunca dentro de un hueco ni en la arena del jefe.

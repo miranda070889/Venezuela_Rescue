@@ -414,7 +414,7 @@ extension PintorVuelo on Pintor {
     _c.scale(m.dir.toDouble(), 1);
     // Se inclina al subir o bajar; al caer, da vueltas.
     _c.translate(0, -36);
-    _c.rotate(m.muerto >= 0 ? m.muerto * 5 : (m.vy / veloSube).clamp(-1.0, 1.0) * .2);
+    _c.rotate(m.muerto >= 0 ? m.giroMuerte : (m.vy / veloSube).clamp(-1.0, 1.0) * .2);
     _c.translate(0, 36);
     if (m.muerto >= 0) _brillo(-60, -40, 50, const Color(0x66403020));
     dibujarAvion(

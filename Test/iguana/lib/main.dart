@@ -377,9 +377,9 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     if (!jugando || !pintor.listo) return;
     // El jugador y la cámara se mueven: el ángulo se recalcula en cada cuadro.
     if (_ratonIzq) mundo.entrada.angulo = pintor.anguloHacia(_puntero, Size(size.x, size.y), mundo);
-    mundo.actualizar(dt);
+    _cuidar(() => mundo.actualizar(dt));
     if (d != null) {
-      d.cuadro(mundo, dt);
+      _cuidar(() => d.cuadro(mundo, dt));
     } else if (!mundo.gano) {
       grabacion.tomar(mundo);
     }
@@ -441,6 +441,20 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
   }
 
   double _dt = 0;
+
+  /// Un error en un cuadro no puede dejar el juego congelado: si sale de [update], el reloj del
+  /// juego no vuelve a correr y la pantalla queda pegada. Se anota (una vez) y se sigue.
+  void _cuidar(void Function() f) {
+    try {
+      f();
+    } catch (e, pila) {
+      if ('$e' == _ultimoError) return;
+      _ultimoError = '$e';
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: pila, library: 'Venezuela Rescue'));
+    }
+  }
+
+  String? _ultimoError;
 
   @override
   void render(Canvas canvas) {
@@ -563,7 +577,7 @@ class _AplicacionState extends State<Aplicacion> {
             'pausa': (_, j) => StatefulBuilder(
               builder: (_, pinta) => _Cartel(
                 titulo: 'Pausa',
-                texto: j.mundo.carrera != null ? ayudaCarrera : j.mundo.vuelo ? ayudaVuelo : j.mundo.lago ? ayudaLago : j.mundo.buceo ? ayudaMar : j.mundo.inundado ? '$ayuda\n$ayudaInundacion' : j.mundo.basurero ? ayudaBasurero : ayuda,
+                texto: j.mundo.persecucion != null ? ayudaPersecucion : j.mundo.carrera != null ? ayudaCarrera : j.mundo.vuelo ? ayudaVuelo : j.mundo.lago ? ayudaLago : j.mundo.buceo ? ayudaMar : j.mundo.inundado ? '$ayuda\n$ayudaInundacion' : j.mundo.basurero ? ayudaBasurero : ayuda,
                 boton: 'Seguir',
                 accion: j.pausar,
                 extra: Wrap(
@@ -639,6 +653,16 @@ String get ayudaCarrera => _esMovil
           'Al pasar al lado del camión de asfalto, entre las rayas de cada zona, pulsa espacio: la calle se asfalta sola, sin detenerte.\n'
           'El poder va al animal de la mira roja. Un deportivo te reta: ¡adelántalo! Esquiva huecos, autobuses, carros de frente y las 15 rocas.';
 
+/// Cómo se juega el Mundo 14, persiguiendo a las ratas en la patrulla.
+String get ayudaPersecucion => _esMovil
+    ? 'La patrulla avanza sola. Palanca: ← → la mueve, ↑ turbo, ↓ frenar.   Botón del cohete: turbo.\n'
+          'Para cruzar en una esquina, pégate a ese lado con la palanca al llegar. La flecha verde dice por dónde van las ratas.\n'
+          'Botón de la vuelta en U: media vuelta.   Poder: frena a la rata de la mira roja.   Escudo: un toque te cubre 3 segundos.\n'
+          'Choca tres veces a cada rata. El radar muestra dónde anda cada una.'
+    : 'Mover la patrulla: ← →     Turbo: ↑     Frenar: ↓     Media vuelta: espacio     Poder: X     Escudo: C\n'
+          'Para cruzar en una esquina, mantén ← o → al llegar. La flecha verde dice por dónde van las ratas.\n'
+          'El poder frena a la rata de la mira roja. Choca tres veces a cada una; el radar muestra dónde andan.';
+
 String get ayudaMar => _esMovil
     ? 'Palanca izquierda: nadar hacia cualquier lado.   Flecha: una brazada fuerte hacia arriba.\n'
           'Poder: dispara.   Escudo: un toque te cubre 3 segundos.\n'
@@ -682,7 +706,7 @@ class _Fin extends StatelessWidget {
       texto:
           '${m.gano ? 'Tiempo: ${reloj(m.tiempo)}   ·   ' : ''}Mangos: ${m.cuentaMangos}   ·   '
           '${n.objetivos}: ${m.reparados} de ${m.postes.length}\n'
-          '${m.gano ? 'Mangos del nivel: ${m.cuentaMangos} de ${m.mangosNivel}\n' : ''}'
+          '${!m.gano ? '' : m.persecucion == null ? 'Mangos del nivel: ${m.cuentaMangos} de ${m.mangosNivel}\n' : m.cuentaMangos < m.mangosNivel ? 'Para las 3 estrellas te faltaron ${m.mangosNivel - m.cuentaMangos} mangos (la meta es ${m.mangosNivel})\n' : '¡Meta de ${m.mangosNivel} mangos cumplida!\n'}'
           '${m.gano && !m.ganaXp ? 'Ganaste 0 XP: cumple al menos $minObjetivos objetivos para ganar XP\n' : ''}'
           '${m.ganaXp ? 'Ganaste ${m.xp} XP: misión $xpMundo + objetivos ${m.xpObjetivos} + tiempo ${m.xpTiempo}\n' : ''}'
           'Ganaste ${m.bombillos} ${m.bombillos == 1 ? 'crédito' : 'créditos'} 🪙',
@@ -696,7 +720,7 @@ class _Fin extends StatelessWidget {
           if (m.gano)
             TextButton(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.ruta != null ? '🚚🕳️' : n.vuelo ? '✈️🔥' : n.lago ? '🌊🦈' : n.margarita ? '🐠🧜‍♀️' : n.cueva ? '🦇' : n.sismo ? '🚲' : n.basurero ? '🚛🗑️' : '🦎'}⚡'));
+                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.ciudad != null ? '🚓🐀' : n.ruta != null ? '🚚🕳️' : n.vuelo ? '✈️🔥' : n.lago ? '🌊🦈' : n.margarita ? '🐠🧜‍♀️' : n.cueva ? '🦇' : n.sismo ? '🚲' : n.basurero ? '🚛🗑️' : '🦎'}⚡'));
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reto copiado: pégalo en WhatsApp')));
               },
               child: const Text('Copiar reto para WhatsApp'),
@@ -953,7 +977,7 @@ class _Controles extends StatelessWidget {
 
 /// Los botones de la derecha, en cruz como un control de videojuegos, todos del mismo tamaño:
 /// arriba saltar (el turbo en el camión), abajo el poder, a la derecha el escudo y a la
-/// izquierda el freno del camión (o el de la bolsa de basura en el mundo 13).
+/// izquierda el de asfaltar (la media vuelta en la patrulla, o la bolsa de basura en el mundo 13).
 class _Cruz extends StatelessWidget {
   const _Cruz(this.j);
   final JuegoIguanas j;
@@ -969,7 +993,7 @@ class _Cruz extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final camion = j.mundo.carrera != null, e = j.mundo.entrada, basura = j.mundo.basurero;
+    final camion = j.mundo.alVolante, patrulla = j.mundo.persecucion != null, e = j.mundo.entrada, basura = j.mundo.basurero;
     // Con el botón de la bolsa, el superpoder se corre un puesto más a la izquierda.
     final corre = basura && j.mundo.superpoder != null ? dx : 0.0;
     Widget en(double x, double y, Widget b) => Positioned(left: corre + dx + x * dx, top: sobra + dy + y * dy, child: b);
@@ -988,7 +1012,8 @@ class _Cruz extends StatelessWidget {
                 : _BotonSalto(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, j, margen: _margenArriba),
           ),
           // El camión de asfalto: asfalta al pasar por la zona (no frena; fuera de la zona no hace nada).
-          if (camion) en(-1, 0, _BotonMantener(const IconoAsfaltar(tam: r * 1.5), const Color(0xff2fd16a), (v) => e.salto = v)),
+          // En la patrulla, la media vuelta.
+          if (camion) en(-1, 0, _BotonMantener(patrulla ? const Icon(Icons.u_turn_left, size: r * 1.25) : const IconoAsfaltar(tam: r * 1.5), const Color(0xff2fd16a), (v) => e.salto = v)),
           // El superpoder, si lleva uno (en el camión no hay).
           if (basura) en(-1, 0, BotonBolsa(j.bolsa, () => e.agarra = true, r: r)),
           if (!camion && j.mundo.superpoder != null) en(basura ? -2 : -1, 0, BotonSuper(j.superCarga, j.mundo.superpoder!, () => e.superpoder = true, r: r)),

@@ -18,6 +18,7 @@ part 'mundo_huida.dart';
 part 'mundo_medanos.dart';
 part 'mundo_minas.dart';
 part 'mundo_basurero.dart';
+part 'mundo_persecucion.dart';
 
 /// Reglas del juego, sin nada gráfico. Suelo en y = 0; hacia arriba es negativo.
 const vidaJefe = 60, vidaFuria = 28;
@@ -386,8 +387,8 @@ class Mundo {
   /// (solo se muestran: no cuentan para ganar vidas).
   Mundo({this.mejoras = const {}, this.nivel = nivel1, Poder? poder, this.mangosPrevios = 0, String? mascota, String? superpoder})
     : poder = poder ?? poderes.first,
-      // En el camión (mundo 9) no se usa ningún superpoder.
-      superpoder = nivel.ruta == null ? superDe(superpoder) : null,
+      // En el camión (mundo 9) y en la patrulla (mundo 14) no se usa ningún superpoder.
+      superpoder = nivel.ruta == null && nivel.ciudad == null ? superDe(superpoder) : null,
       // En la huida del cóndor se corre solo.
       mascota = nivel.montana == null ? mascota : null {
     corazones = maxCorazones;
@@ -421,7 +422,7 @@ class Mundo {
   final Poder poder;
   final int mangosPrevios;
 
-  /// La mascota que acompaña ('michu', 'tsunami', 'kody' o 'drago'); null = va solo. Nadie la puede herir.
+  /// La mascota que acompaña ('michu', 'tsunami', 'kody', 'drago' o 'fenix'); null = va solo. Nadie la puede herir.
   final String? mascota;
   double petX = 0, petY = 0, petFase = 0, petVelo = 0;
   int petDir = 1;
@@ -431,6 +432,26 @@ class Mundo {
 
   /// Tsunami está listo para cubrir el próximo golpe.
   bool get guardia => mascota == 'tsunami' && petEspera <= 0;
+
+  /// El Fénix devuelve la vida dos veces por misión: una en el recorrido y otra contra el jefe
+  /// final (en la carrera, en el derrumbe). true = todavía no la ha usado.
+  bool fenixRuta = true, fenixJefe = true;
+
+  /// El Fénix lo está levantando ([muerto] son los segundos que lleva): de dónde y a dónde.
+  bool resucitando = false;
+  double _muereX = 0, _muereY = 0, _renaceX = 0, _renaceY = 0;
+  int _fenixRafagas = 0;
+  double _fenixT = 0;
+
+  /// En la persecución el final es cuando queda un solo motorizado libre.
+  bool get _enFinal => enJefe || (carrera?.enRocas ?? false) || persecucion?.libres == 1;
+
+  /// Va manejando, visto desde atrás (mundos 9 y 14): ahí (x, y) es un punto del piso.
+  bool get alVolante => carrera != null || persecucion != null;
+  bool get fenixListo => mascota == 'fenix' && (_enFinal ? fenixJefe : fenixRuta);
+
+  /// Cuánto va girado el jugador al caer vencido (el Fénix lo levanta derecho).
+  double get giroMuerte => resucitando ? 0 : max(0, muerto) * 5;
 
   /// Segundos que le quedan a la burbuja verde de Tsunami (mientras dure, nada te hace daño).
   double burbuja = 0;
@@ -625,6 +646,9 @@ class Mundo {
   // El camión de asfalto (mundo 9): la carretera y todo lo que pasa en ella.
   late final Carrera? carrera = nivel.ruta == null ? null : Carrera(nivel.ruta!, rnd);
 
+  // La persecución por Barquisimeto (mundo 14): las calles, los motorizados y el tráfico.
+  late final Persecucion? persecucion = nivel.ciudad == null ? null : Persecucion(nivel.ciudad!, rnd);
+
   // La huida del cóndor (mundo 10): la montaña, los obstáculos, las guayas y el cóndor.
   late final Huida? huida = nivel.montana == null ? null : Huida(nivel.montana!, rnd);
 
@@ -773,13 +797,24 @@ class Mundo {
   int get vidaFuriaJefe => _conVidaSupernova(nivel.vidaFuria) * (enLinea ? 2 : 1);
   final reclamos = <String>[];
 
-  /// En la carrera y en la huida (mundos 9 y 10) cada jugador del duelo tiene su propio
-  /// recorrido: sus mangos, sus objetivos y sus enemigos. Si fueran del primero que pasa, el que
-  /// va detrás no sumaría nunca.
+  /// En la carrera y en la huida (mundos 9 y 10) no hay un anfitrión que mueva a los enemigos:
+  /// cada teléfono mueve los suyos. Los mangos y los objetivos sí son del primero que llega, como
+  /// en las demás misiones.
   bool get cadaUno => carrera != null || huida != null;
 
   /// Duelo: los disparos de este jugador por enviar, [x, y, vx, vy, poder] (el centro de cada uno).
   final tiros = <List<int>>[];
+
+  /// Duelo: lo que lanzó la mascota también se le manda al rival. ([vx], [vy]) es la dirección
+  /// del centro; el abanico lo arma el otro teléfono.
+  void _tiroMascota(double px, double py, double vx, double vy, Poder p) {
+    if (enLinea) tiros.add([px.round(), py.round(), vx.round(), vy.round(), poderesEnRed.indexOf(p)]);
+  }
+
+  /// Duelo: las bolsas de basura que lanzó el rival y van por el aire (mundo 13), y por dónde va
+  /// su camión: cada jugador tiene el suyo.
+  final bolsasRival = <Bolsa>[];
+  double? camionRival;
 
   /// Duelo: dónde está el rival, para que los enemigos vayan por el que tengan más cerca
   /// (null = no se le ve: todavía no llega, murió o terminó). [rivalEnJefe]: ya llegó al jefe.
@@ -805,7 +840,9 @@ class Mundo {
   /// que lleva volando.
   void tiroRival(List<int> d, double atraso) {
     if (d.length < 5) return;
-    final pod = poderes[d[4].clamp(0, poderes.length - 1)];
+    if (persecucion != null) return _tiroAjenoCiudad(d);
+    if (d[4] >= tiroBolsa) return _bolsaAjena(d, atraso);
+    final pod = poderesEnRed[d[4].clamp(0, poderesEnRed.length - 1)];
     final vx = d[2].toDouble(), vy = d[3].toDouble(), v = max(1.0, sqrt(vx * vx + vy * vy)), ux = vx / v, uy = vy / v;
     for (var k = 0; k < pod.lineas; k++) {
       final m = k - (pod.lineas - 1) / 2;
@@ -845,6 +882,7 @@ class Mundo {
 
   /// El anfitrión aplica un golpe que el rival le dio a un enemigo (el rival ya lo vio).
   void golpeDelRival(int id, int fuerza) {
+    if (persecucion != null) return _golpeRivalMoto(id, fuerza);
     final i = iguanas.where((i) => i.id == id && i.viva).firstOrNull;
     if (i == null) return;
     _callado = (i.x - x).abs() > 1100;
@@ -985,7 +1023,6 @@ class Mundo {
   /// Lo tomó el rival (o el anfitrión confirmó a quién se le anota): aquí desaparece sin
   /// premio para este jugador. Si ya no estaba, no pasa nada.
   void tomadoPorRival(String clave) {
-    if (cadaUno) return;
     final n = int.tryParse(clave.substring(1)) ?? -1;
     switch (clave[0]) {
       case 'm' when n >= 0 && n < mangos.length:
@@ -993,7 +1030,7 @@ class Mundo {
         if (m.tomado) return;
         m.tomado = true;
         _chispas(m.x, m.y, 5, 0xff9ad8ff, 180);
-      case 'e':
+      case 'e' when carrera == null: // En la carrera cada quien tiene sus animales.
         vencidosIds.add(n);
         for (final i in iguanas.toList()) {
           if (i.id != n || !i.viva) continue;
@@ -1014,10 +1051,18 @@ class Mundo {
           i.vy = -420;
           _chispas(i.x, i.y - i.alto * .6, 6, 0xff9ad8ff);
         }
+      case 'c' when persecucion != null && n >= 0 && n < postes.length:
+        _presoDelRival(n);
+      case 'j' when persecucion != null:
+        // El anfitrión ya terminó: cayeron todos.
+        for (var k = 0; k < postes.length; k++) {
+          _presoDelRival(k);
+        }
       case 'c' when n >= 0 && n < postes.length:
         // El agua es de toda la ciudad: el desagüe que abre el rival también la baja aquí.
         if (inundado && !postes[n].listo) _drena += aguaBaja;
         postes[n].listo = true;
+        carrera?.asfaltada(n);
       case 'j':
         // El jefe cayó (comparten su vida): termina la misión para los dos. En las minas son
         // dos: caen los que queden.
@@ -1030,14 +1075,15 @@ class Mundo {
   }
 
   /// Puntos de experiencia ganados: más objetivos y menos tiempo, más XP.
-  bool get ganaXp => gano && reparados >= minObjetivos;
+  bool get ganaXp => gano && reparados >= (persecucion != null ? 1 : minObjetivos);
   int get xpTiempo => ganaXp ? max(0, nivel.tiempoMeta - tiempo).floor() * xpSegundo : 0;
   int get xpObjetivos => ganaXp ? reparados * xpObjetivo + (reparados == postes.length ? xpTodos : 0) : 0;
   int get xpEnemigos => ganaXp ? vencidos * xpEnemigo : 0;
   int get xp => ganaXp ? xpMundo + xpObjetivos + xpTiempo + xpEnemigos : 0;
 
   /// Mangos del nivel que cuentan para las estrellas (los dorados dan vida, no cuentan).
-  int get mangosNivel => mangos.where((g) => !g.dorado).length;
+  /// En la persecución hay por toda la ciudad: basta con [mangosPersecucion].
+  int get mangosNivel => persecucion != null ? mangosPersecucion : mangos.where((g) => !g.dorado).length;
 
   /// Estrellas ganadas al completar el nivel:
   ///   3 = todos los objetivos (créditos) y todos los mangos;
@@ -1063,6 +1109,7 @@ class Mundo {
   void _crear() {
     if (nivel.ruta != null) return _crearCarrera();
     if (nivel.montana != null) return _crearHuida();
+    if (nivel.ciudad != null) return _crearPersecucion();
     // Mangos sueltos: unos a mano, otros altos, otros colgando de los árboles.
     // Con la ciudad inundada van todos altos, para que el agua no los tape.
     final alturas = inundado
@@ -1277,7 +1324,12 @@ class Mundo {
         ..y += p.vy * dt;
     }
     particulas.removeWhere((p) => p.vida <= 0);
-    if (muerto >= 0 && carrera != null) {
+    if (persecucion != null) {
+      if (resucitando) _renacer(dt);
+      _perseguir(dt);
+    } else if (muerto >= 0 && resucitando) {
+      _renacer(dt);
+    } else if (muerto >= 0 && carrera != null) {
       // El camión se detiene echando humo.
       muerto += dt;
       vx = max(0, vx - frenaCamion * dt);
@@ -1334,6 +1386,7 @@ class Mundo {
   void _mascota(double dt) {
     if (mascota == 'kody') return _kody(dt);
     if (mascota == 'drago') return _drago(dt);
+    if (mascota == 'fenix') return _fenix(dt);
     final tx = vuelo || lago ? x - dir * 46 : x - dir * (sismo ? 118 : 82), ty = y;
     if ((tx - petX).abs() > 700 || (ty - petY).abs() > 700 || vuelo || lago) {
       // Entró a la cueva, revivió lejos o va sentada en la avioneta o en la moto.
@@ -1367,6 +1420,7 @@ class Mundo {
     final ox = petX, oy = petY - (vuelo ? 62 : lago ? 70 : 34);
     final a = atan2(cerca.y - cerca.alto * .5 - oy, cerca.x - ox);
     proyectiles.add(Proyectil(TipoProy.luz, ox + cos(a) * 24, oy + sin(a) * 24, cos(a) * zarpazo.velocidad, sin(a) * zarpazo.velocidad, poder: zarpazo));
+    _tiroMascota(ox + cos(a) * 24, oy + sin(a) * 24, cos(a) * zarpazo.velocidad, sin(a) * zarpazo.velocidad, zarpazo);
     petDir = cerca.x >= petX ? 1 : -1;
     petAccion = 1;
     petEspera = cadaZarpazo;
@@ -1462,7 +1516,113 @@ class Mundo {
       final a = _dragoAng + (k - 1) * gasDrago.abanico;
       proyectiles.add(Proyectil(TipoProy.luz, bx, by, petDir * cos(a) * v, sin(a) * v, poder: gasDrago));
     }
+    _tiroMascota(bx, by, petDir * cos(_dragoAng) * v, sin(_dragoAng) * v, gasDrago);
     sonar('fuego');
+  }
+
+  /// El Fénix vuela detrás del jugador, más alto que Drago. Cuando el jugador cae vencido, baja a
+  /// envolverlo; si fue contra el jefe, después suelta sus ráfagas.
+  void _fenix(double dt) {
+    final (tx, ty) = resucitando
+        ? (x, y + 34)
+        : (x - dir * (vuelo ? 112 : lago ? 118 : 100), y - (vuelo ? 4 : lago ? 34 : buceo || nada ? 0 : 26) + sin(tiempo * 2.1) * 8);
+    if ((tx - petX).abs() > 700 || (ty - petY).abs() > 700) {
+      petX = tx;
+      petY = ty;
+    } else {
+      final k = min(1.0, dt * (resucitando ? 9 : 4.5));
+      petX += (tx - petX) * k;
+      petY += (ty - petY) * k;
+    }
+    petDir = dir;
+    petAccion = resucitando || _fenixRafagas > 0 ? 1 : max(0, petAccion - dt * .9);
+    if (_fenixRafagas == 0) return;
+    if (muerto >= 0 || gano) {
+      _fenixRafagas = 0;
+      return;
+    }
+    if ((_fenixT -= dt) > 0) return;
+    _fenixRafagas--;
+    _fenixT = pausaRafagaFenix;
+    _fuegoFenix();
+  }
+
+  /// Una ráfaga del Fénix: un círculo completo de bolas de fuego; una va derecho al jefe.
+  void _fuegoFenix() {
+    const e = escalaFenix;
+    final ox = petX + petDir * 20 * e, oy = petY - 118 * e, v = fuegoFenix.velocidad;
+    final js = iguanas.where((i) => i.tipo == Tipo.jefe && i.viva).toList()..sort((p, q) => (p.x - ox).abs().compareTo((q.x - ox).abs()));
+    final j = js.firstOrNull;
+    // Las líneas van a los lados del centro: medio paso más allá queda una apuntando al jefe.
+    final centro = (j == null ? 0.0 : atan2(j.y - j.alto * .5 - oy, j.x - ox)) + fuegoFenix.abanico / 2;
+    for (var k = 0; k < fuegoFenix.lineas; k++) {
+      final a = centro + (k - (fuegoFenix.lineas - 1) / 2) * fuegoFenix.abanico;
+      proyectiles.add(Proyectil(TipoProy.luz, ox, oy, cos(a) * v, sin(a) * v, poder: fuegoFenix));
+    }
+    _tiroMascota(ox, oy, cos(centro) * v, sin(centro) * v, fuegoFenix);
+    temblor = max(temblor, .25);
+    sonar('fuego');
+    _chispas(ox, oy, 20, 0xffff6a20, 420);
+  }
+
+  /// Dónde revive: donde cayó. Si fue en un hueco, en su orilla (en el carrito de la mina, del
+  /// otro lado: siempre avanza y no alcanzaría a brincar).
+  (double, double) _dondeRenace({required bool vagon, required bool pozo}) {
+    if (vuelo) return (x, y.clamp(-460.0, -150.0));
+    if (lago || buceo || nada || pozo || alVolante) return (x, lago ? min(0, y) : y);
+    final h = huecoEn(x), g = grietaEn(x);
+    if (h == null && g == null) return (x, min(y, pisoEn(x)));
+    // Estaba parado (o iba a caer) en algo que está sobre el hueco: un peldaño, una tabla…
+    final bajo = [for (final p in plataformas) if (x > p.x - 10 && x < p.x + p.w + 10 && yDe(p) >= y - 2) yDe(p)];
+    if (bajo.isNotEmpty) return (x, bajo.reduce(min));
+    final a = h?.a ?? g!.a, b = h?.b ?? g!.b;
+    final orillas = vagon ? [b + 90, b + 160] : [sueloX <= a ? a - 50 : b + 50, sueloX <= a ? b + 50 : a - 50, sueloX];
+    final rx = orillas.where((o) => huecoEn(o) == null && grietaEn(o) == null).firstOrNull ?? puntoX;
+    // Nunca dentro de una caja: encima.
+    var ry = pisoEn(rx);
+    for (final p in plataformas) {
+      if (p.solida && rx > p.x - 20 && rx < p.x + p.w + 20) ry = min(ry, yDe(p));
+    }
+    return (rx, ry);
+  }
+
+  /// El Fénix levanta al jugador entre llamas y, al final, lo devuelve a la vida.
+  void _renacer(double dt) {
+    muerto += dt;
+    final u = (muerto / duraRenacer).clamp(0.0, 1.0), s = u * u * (3 - 2 * u);
+    vx = vy = 0;
+    x = _muereX + (_renaceX - _muereX) * s;
+    y = _muereY + (_renaceY - _muereY) * s - (!alVolante && !buceo ? 34 * sin(u * pi) : 0);
+    if (!alVolante && rnd.nextDouble() < dt * 50) _chispas(x + (rnd.nextDouble() - .5) * 90, y - rnd.nextDouble() * 90, 1, rnd.nextBool() ? 0xffffb030 : 0xffff4020, 160);
+    if (muerto < duraRenacer) return;
+    muerto = -1;
+    resucitando = false;
+    x = _renaceX;
+    y = _renaceY;
+    suelo = !vuelo && !buceo && !nada;
+    corazones = maxCorazones;
+    invul = invulRenacer;
+    escudoEspera = 0;
+    // Las llamas queman las balas que venían en camino.
+    proyectiles.removeWhere((p) => p.poder == null && !p.mia && p.tipo != TipoProy.agua);
+    temblor = max(temblor, .35);
+    sonar('vida');
+    if (!alVolante) _chispas(x, y - alto / 2, 46, 0xffff8030, 480);
+    if (persecucion != null && _enFinal) {
+      // Sus llamas alcanzan al último motorizado: un rato corre menos.
+      for (final m in persecucion!.motos) {
+        if (m.libre) m.frenado = 4;
+        if (m.libre && enemigosRemotos) golpes.add((m.n, 0));
+      }
+      sonar('fuego');
+      _avisar('¡El Fénix te revivió! ¡Ve por la última!');
+    } else if (_enFinal && carrera == null) {
+      _fenixRafagas = rafagasFenix;
+      _fenixT = .12;
+      _avisar('¡El Fénix te revivió! ¡Fuego contra el jefe!');
+    } else {
+      _avisar('¡El Fénix te devolvió a la vida!');
+    }
   }
 
   /// ¿Hay una barrera colgante justo encima?
@@ -1929,6 +2089,15 @@ class Mundo {
     _avisar(todos ? nivel.avisoTodos : nivel.avisoObjetivo);
   }
 
+  /// Duelo: pasó por un objetivo que ya cumplió el rival. No da puntos ni créditos, pero sí los
+  /// corazones y el punto de control: ir detrás no debe dejarlo sin dónde revivir.
+  void _puntoAjeno(double px) {
+    puntoX = px;
+    puntoY = 0;
+    corazones = maxCorazones;
+    sonar('libre');
+  }
+
   /// Un disparo del poder: una o más líneas paralelas hacia donde se apunta.
   void _disparar(double ang) {
     fogonazo = .1;
@@ -1986,6 +2155,9 @@ class Mundo {
       _morir();
     } else if (carrera != null) {
       carrera!.golpe = .5;
+    } else if (persecucion != null) {
+      persecucion!.golpe = .5;
+      invul = 2.4; // Entre el tráfico, un respiro más largo.
     } else if (huida != null) {
       // Corriendo no se echa para atrás: tropieza y sigue.
       huida!.tropiezo = duraTropiezo;
@@ -2002,6 +2174,7 @@ class Mundo {
 
   void _morir() {
     if (muerto >= 0 || gano) return;
+    final vagon = enVagon, pozo = enPozo, revive = fenixListo;
     muerto = 0;
     if (basurero) _soltarBolsa();
     enTecho = false;
@@ -2012,8 +2185,22 @@ class Mundo {
     sonar('muerte');
     vy = buceo ? -160 : -720;
     vx = 0;
-    vidas--;
     temblor = .3;
+    if (!revive) {
+      vidas--;
+      return;
+    }
+    // El Fénix: esta vez no pierde la vida.
+    _enFinal ? fenixJefe = false : fenixRuta = false;
+    resucitando = true;
+    corazones = 0;
+    _muereX = x;
+    _muereY = y;
+    final (rx, ry) = _dondeRenace(vagon: vagon, pozo: pozo);
+    _renaceX = rx;
+    _renaceY = ry;
+    sonar('aguila');
+    sonar('fuego');
   }
 
   /// Al final del paseo: se sube a la moto de agua que espera en el muelle.
@@ -2064,6 +2251,7 @@ class Mundo {
       rayoT = 3;
     }
     if (carrera != null) _revivirCamion();
+    if (persecucion != null) _revivirPatrulla();
     if (huida != null) _revivirHuida();
     grietas.clear();
     derrumbes.clear();
@@ -2123,23 +2311,27 @@ class Mundo {
       // jugador" (x, y), y luego todo vuelve a ser de este.
       final r = rival, sx = x, sy = y, svx = vx, sDentro = dentro;
       final alRival = r != null && _vaPorRival(i, r, activo);
-      if (alRival) {
-        x = r.x;
-        y = r.y;
-        vx = r.vx;
-        if (cueva) dentro = r.x >= nivel.dentro;
-        _callado = (i.x - sx).abs() > 1100;
+      try {
+        if (alRival) {
+          x = r.x;
+          y = r.y;
+          vx = r.vx;
+          if (cueva) dentro = r.x >= nivel.dentro;
+          _callado = (i.x - sx).abs() > 1100;
+        }
+        final dx = x - i.x;
+        if (dx.abs() <= 1500) {
+          i.reloj -= i.tipo == Tipo.jefe && conSupernova ? dt * furiaSupernova : dt;
+          _atacar(i, dt, dx, alRival || activo);
+        }
+      } finally {
+        // Pase lo que pase, este jugador vuelve a ser él.
+        x = sx;
+        y = sy;
+        vx = svx;
+        dentro = sDentro;
+        _callado = false;
       }
-      final dx = x - i.x;
-      if (dx.abs() <= 1500) {
-        i.reloj -= i.tipo == Tipo.jefe && conSupernova ? dt * furiaSupernova : dt;
-        _atacar(i, dt, dx, alRival || activo);
-      }
-      x = sx;
-      y = sy;
-      vx = svx;
-      dentro = sDentro;
-      _callado = false;
       if ((x - i.x).abs() > 1500) return;
     }
     _morder(i, activo);
@@ -2735,7 +2927,8 @@ class Mundo {
   /// Zamuros en pareja, siempre separados y por turnos:
   ///   el de arriba va y viene y suelta ladrillos; el de abajo avisa y se lanza en picada.
   void _zamuro(Iguana i, double dt, double dx, bool activo) {
-    final otro = i.par!.viva ? i.par : null;
+    // En el duelo, los que llamó el jefe le llegan al invitado sin su pareja.
+    final otro = i.par?.viva ?? false ? i.par : null;
     // Solo, sin su pareja, ataca igual pero con calma.
     void cede() => otro?.reloj = max(otro.reloj, 1.5);
     if (i.alta) {

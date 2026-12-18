@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'arte_base.dart';
 import 'arte_drago.dart';
+import 'arte_fenix.dart';
 import 'arte_kody.dart';
 import 'arte_personajes.dart' show miembro;
 
@@ -12,20 +13,28 @@ import 'arte_personajes.dart' show miembro;
 /// [fase] avanza con lo que caminan, [correr] va de 0 (quieta) a 1 (a toda carrera) y
 /// [accion] de 0 a 1 cuando usan su habilidad (el zarpazo de Michu, el ladrido de Tsunami).
 void dibujarMascota(String id, Pincel p, {required double t, double fase = 0, double correr = 0, double accion = 0}) =>
-    id == 'drago'
+    id == 'fenix'
+    ? _fenixConAura(p, t, accion)
+    : id == 'drago'
     ? _dragoConAura(p, t, accion)
     : id == 'kody'
     ? dibujarKody(p, aleteo: t * 1.8 % 1, accion: accion, pico: picoKody(t))
     : id == 'tsunami' ? dibujarTsunami(p, t: t, fase: fase, correr: correr, accion: accion) : dibujarMichu(p, t: t, fase: fase, correr: correr, accion: accion);
 
 /// Cuánto mide cada una (para la sombra y el encuadre): ancho y alto.
-(double, double) medidaMascota(String id) => switch (id) { 'tsunami' => (104, 92), 'kody' => (96, 70), 'drago' => (180, 130), _ => (78, 74) };
+(double, double) medidaMascota(String id) => switch (id) { 'tsunami' => (104, 92), 'kody' => (96, 70), 'drago' => (180, 130), 'fenix' => (270, 290), _ => (78, 74) };
 
 /// Drago en la tienda: con su aura y, al atacar, su aliento.
 void _dragoConAura(Pincel p, double t, double accion) {
   dibujarAuraDrago(p.c, t, fuerza: 1 + accion * .8);
   dibujarDrago(p, aleteo: t * 2.4 % 1, accion: accion, t: t);
   dibujarAlientoDrago(p.c, t, accion > 0 ? 1 - accion : (t % 3.2) / 1.1, fuerte: accion);
+}
+
+/// El Fénix en la tienda: con su aura y, al mostrar su poder, más encendido.
+void _fenixConAura(Pincel p, double t, double accion) {
+  dibujarAuraFenix(p.c, t, fuerza: 1 + accion * .8);
+  dibujarFenix(p, aleteo: t * 1.25 % 1, accion: accion);
 }
 
 /// Pata que va y viene: [x] donde nace, [largo] hasta el piso, [u] de -1 a 1.

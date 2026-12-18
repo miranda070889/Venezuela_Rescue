@@ -28,13 +28,14 @@ void main() {
   });
 
   test('las misiones de la campaña son las abiertas en línea; después de la última se propone la primera', () {
-    expect(misionesCampana, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(misionesCampana, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     expect(siguienteMision(1), 2);
     expect(siguienteMision(7), 8);
     expect(siguienteMision(10), 11);
     expect(siguienteMision(11), 12);
     expect(siguienteMision(12), 13);
-    expect(siguienteMision(13), 1);
+    expect(siguienteMision(13), 14);
+    expect(siguienteMision(14), 1);
   });
 
   test('unirse: el segundo entra, el que ya estaba vuelve a entrar, un tercero no', () {

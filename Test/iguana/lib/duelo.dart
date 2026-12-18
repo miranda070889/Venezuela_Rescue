@@ -12,15 +12,21 @@
 /// la mano del rival), lo que cada uno tomó primero (mango, corneta: el primero se lo queda) y
 /// el final de cada uno.
 ///
-/// En la carrera y en la huida (mundos 9 y 10) no se pelean por nada: cada uno tiene su propio
-/// recorrido ([Mundo.cadaUno]) y solo viaja dónde va el otro. Sus claves llevan '_a' o '_b'.
+/// En la carrera y en la huida (mundos 9 y 10) cada teléfono mueve a sus enemigos
+/// ([Mundo.cadaUno]), pero los mangos y los objetivos también son del primero que llega. Los
+/// animales de la carrera son de cada quien: sus claves llevan '_a' o '_b'.
+///
+/// Con la pose viaja lo que se le ve al otro: su mascota, el superpoder que tiene encendido, la
+/// bolsa que carga y por dónde va su camión (mundo 13). Lo que lanza su mascota y las bolsas que
+/// arroja van como un disparo más.
 ///
 /// La salida es pareja: cada teléfono avisa cuando terminó de cargar la misión (con la hora del
 /// servidor) y los dos arrancan a la misma hora, [cuentaSalida] después de que cargó el último.
 ///
 /// Realtime Database (en el proyecto tutoria-a7fe5, que ya la tiene; todo bajo venezuela_rescue/):
 ///   salas/m1/{sala}            {estado: 'espera'|'lista', creada, a: jugador, b: jugador}
-///   partidas/{sala}/pos/{uid}  [ms, x, y, banderas, hora en que terminó de cargar (0: aún no)]
+///   partidas/{sala}/pos/{uid}  [ms, x, y, banderas, hora en que terminó de cargar (0: aún no),
+///                                mascota, gracia de la mascota, superpoder, bolsa, camión]
 ///   partidas/{sala}/tiros/{uid}/{push}  [ms, x, y, vx, vy, poder]
 ///   partidas/{sala}/enemigos/{uid}      [ms, (id, tipo, x, y, banderas, vida, boca, reloj)…]  (anfitrión)
 ///   partidas/{sala}/balas/{uid}/{push}  [ms, tipo, x, y, vx, vy, espera]                    (anfitrión)
@@ -40,13 +46,14 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 
 import 'fantasma.dart' show Modo, Pose, modoDe;
+import 'mascotas.dart' show mascotas;
 import 'mundo.dart';
 
 part 'campana.dart';
 
 /// Misiones que se pueden jugar en línea. Se van abriendo de a una: cada una necesita que su
 /// forma de moverse, sus enemigos y su jefe viajen bien por la red.
-const misionesEnLinea = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
+const misionesEnLinea = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
 
 /// La base de datos en tiempo real está en otro proyecto de Firebase (tutoria-a7fe5), donde la
 /// app está registrada. Allí el juego entra como usuario anónimo; Google sigue siendo del
@@ -771,7 +778,7 @@ class Duelo extends ChangeNotifier {
   }
 
   /// Banderas de la pose.
-  static const _izq = 1, _suelo = 2, _agachado = 4, _oculto = 8, _escudo = 16;
+  static const _izq = 1, _suelo = 2, _agachado = 4, _oculto = 8, _escudo = 16, _burbuja = 32, _renace = 64;
 
   /// Dónde dibujar al rival ahora; null = todavía no se sabe o no se ve.
   Pose? poseRival() {
@@ -780,9 +787,11 @@ class Duelo extends ChangeNotifier {
     final (a, b, f) = _tramo(_muestras, t);
     final span = b[0] - a[0];
     var dx = (b[1] - a[1]).toDouble(), dy = (b[2] - a[2]).toDouble();
-    // Reapareció en otro lado: no se desliza por el mapa.
-    if (dx.abs() > 300 || dy.abs() > 300) dx = dy = 0;
-    final k = f < .5 ? a[3] : b[3], dt = span <= 0 ? pasoPose : span / 1000;
+    final k = f < .5 ? a[3] : b[3], modo = Modo.values[((k >> 8) & 15).clamp(0, Modo.values.length - 1)];
+    // Reapareció en otro lado: no se desliza por el mapa. Los carros sí avanzan mucho en cada muestra.
+    final salto = modo == Modo.camion || modo == Modo.patrulla ? 2400 : 300;
+    if (dx.abs() > salto || dy.abs() > salto) dx = dy = 0;
+    final dt = span <= 0 ? pasoPose : span / 1000;
     return (
       x: a[1] + dx * f,
       y: a[2] + dy * f,
@@ -792,11 +801,62 @@ class Duelo extends ChangeNotifier {
       suelo: k & _suelo != 0,
       agachado: k & _agachado != 0,
       oculto: k & _oculto != 0,
-      modo: Modo.values[(k >> 8).clamp(0, Modo.values.length - 1)],
+      modo: modo,
     );
   }
 
   bool get escudoRival => _muestras.isNotEmpty && _muestras.last[3] & _escudo != 0;
+
+  /// La muestra que se está dibujando ahora (la misma de [poseRival]).
+  List<int>? get _ahoraRival {
+    final t = _tRival;
+    if (t == null || _muestras.isEmpty) return null;
+    final (a, b, f) = _tramo(_muestras, t);
+    return f < .5 ? a : b;
+  }
+
+  /// Lo que viene después de la hora de carga: 0 si el otro juega una versión que no lo manda.
+  int _extra(int k) {
+    final m = _ahoraRival;
+    return m != null && m.length > k ? m[k] : 0;
+  }
+
+  static T? _uno<T>(List<T> l, int n) => n > 0 && n <= l.length ? l[n - 1] : null;
+
+  /// La mascota que acompaña al rival, y de 1 a 0 mientras hace su gracia.
+  String? get mascotaRival => _uno(mascotas, _extra(5))?.id;
+  double get graciaRival => (_extra(6) / 100).clamp(0.0, 1.0);
+
+  /// El superpoder que el rival tiene encendido (null: ninguno).
+  Superpoder? get superRival => _uno(superpoderes, _extra(7));
+
+  /// La forma de la bolsa de basura que lleva al hombro (null: ninguna).
+  int? get bolsaRival => _extra(8) > 0 ? _extra(8) - 1 : null;
+
+  /// La burbuja verde de su Tsunami, y si su Fénix lo está levantando.
+  bool get burbujaRival => (_ahoraRival?[3] ?? 0) & _burbuja != 0;
+  bool get renaceRival => (_ahoraRival?[3] ?? 0) & _renace != 0;
+
+  /// Por dónde va su camión del aseo, entre una muestra y otra.
+  double? get camionRival {
+    final t = _tRival;
+    if (t == null || _muestras.isEmpty) return null;
+    final (a, b, f) = _tramo(_muestras, t);
+    if (a.length < 10 || b.length < 10) return null;
+    return (b[9] - a[9]).abs() > 300 ? b[9].toDouble() : a[9] + (b[9] - a[9]) * f;
+  }
+
+  /// Hacia dónde mira su patrulla (en radianes), entre una muestra y otra.
+  double get rumboRival {
+    final t = _tRival;
+    if (t == null || _muestras.isEmpty) return 0;
+    final (a, b, f) = _tramo(_muestras, t);
+    if (a.length < 10 || b.length < 10) return 0;
+    return _entreRumbos(a[9], b[9], f);
+  }
+
+  /// De un rumbo a otro (en grados) por el lado más corto; en radianes.
+  static double _entreRumbos(int a, int b, double f) => (a + ((b - a + 540) % 360 - 180) * f) * pi / 180;
 
   void _nuevaPose(List<int> p) {
     if (_muestras.isNotEmpty && p[0] <= _muestras.last[0]) return; // Llegó tarde o repetida.
@@ -853,8 +913,19 @@ class Duelo extends ChangeNotifier {
   /// Las últimas fotos del anfitrión (el invitado las dibuja como al rival: un poco atrás).
   final _fotos = <List<int>>[];
 
+  /// La foto de los motorizados (mundo 14): número, 0 (para que otra versión la ignore), x, z,
+  /// rumbo en grados, velocidad, vida y estado.
+  static const _estadosMoto = ['robo', 'corre', 'preso'];
+
   /// La foto de los enemigos que están cerca de alguno de los dos.
   List<int> _foto(Mundo m, int ms) {
+    final k = m.persecucion;
+    if (k != null) {
+      return [
+        ms,
+        for (final o in k.motos) ...[o.n, 0, o.x.round(), o.z.round(), (o.rumbo * 180 / pi).round(), o.velo.round(), o.vida, max(0, _estadosMoto.indexOf(o.estado))],
+      ];
+    }
     final r = m.rival, f = [ms];
     for (final i in m.iguanas) {
       if (!i.viva || i.id < 0) continue;
@@ -897,6 +968,14 @@ class Duelo extends ChangeNotifier {
     final (a, b, f) = _tramo(_fotos, _tRival ?? _fotos.last[0].toDouble());
     final dt = b[0] > a[0] ? (b[0] - a[0]) / 1000 : pasoPose;
     final enA = {for (var k = 1; k + _porEnemigo <= a.length; k += _porEnemigo) a[k]: k};
+    if (m.persecucion != null) {
+      for (var k = 1; k + _porEnemigo <= b.length; k += _porEnemigo) {
+        final ka = enA[b[k]], p = ka == null ? b : a, kp = ka ?? k;
+        double entre(int c) => p[kp + c] + (b[k + c] - p[kp + c]) * f;
+        m.motoRemota(b[k], entre(2), entre(3), _entreRumbos(p[kp + 4], b[k + 4], f), entre(5), b[k + 6], _estadosMoto[b[k + 7].clamp(0, 2)]);
+      }
+      return;
+    }
     for (var k = 1; k + _porEnemigo <= b.length; k += _porEnemigo) {
       final tipo = b[k + 1];
       if (tipo < 0 || tipo >= Tipo.values.length) continue;
@@ -946,11 +1025,12 @@ class Duelo extends ChangeNotifier {
     // Si el anfitrión ya no juega, el invitado mueve a los enemigos desde donde quedaron.
     m.enemigosRemotos = !anfitrion && !m.cadaUno && estadoRival == EstadoRival.jugando;
     _ponerRival(m);
+    if (m.basurero) m.camionRival = estadoRival == EstadoRival.jugando ? camionRival : null;
     _soltar(m);
     if (m.enemigosRemotos) _moverEnemigos(m);
-    final propia = !m.cadaUno ? '' : anfitrion ? '_a' : '_b';
+    final propia = anfitrion ? '_a' : '_b';
     for (final r in m.reclamos) {
-      final c = '$r$propia';
+      final c = m.carrera != null && r[0] == 'e' ? '$r$propia' : r;
       if (!suyos.contains(c)) partida.reclamar(c);
     }
     m.reclamos.clear();
@@ -976,8 +1056,17 @@ class Duelo extends ChangeNotifier {
         ms,
         m.x.round(),
         m.y.round(),
-        (m.dir < 0 ? _izq : 0) | (m.suelo ? _suelo : 0) | (m.agachado ? _agachado : 0) | (oculto ? _oculto : 0) | (m.escudo ? _escudo : 0) | modoDe(m).index << 8,
+        (m.dir < 0 ? _izq : 0) | (m.suelo ? _suelo : 0) | (m.agachado ? _agachado : 0) | (oculto ? _oculto : 0) | (m.escudo ? _escudo : 0) | (m.burbuja > 0 ? _burbuja : 0) | (m.resucitando ? _renace : 0) | modoDe(m).index << 8,
         _listoYo ?? 0,
+        mascotas.indexWhere((p) => p.id == m.mascota) + 1,
+        (m.petAccion * 100).round(),
+        m.superT > 0 ? superpoderes.indexWhere((s) => s.id == m.superpoder?.id) + 1 : 0,
+        (m.bolsaEnMano?.forma ?? -1) + 1,
+        m.basurero
+            ? m.camion.x.round()
+            : m.persecucion != null
+            ? (m.persecucion!.yo.rumbo * 180 / pi).round()
+            : 0,
       ]);
       if (anfitrion && !m.perdio && !m.cadaUno) {
         final f = _foto(m, ms);
@@ -1030,6 +1119,10 @@ class Duelo extends ChangeNotifier {
         }
       case FinRival(:final gano):
         estadoRival = gano ? EstadoRival.gano : EstadoRival.perdio;
+        // Si el anfitrión terminó fue porque cayó el jefe, que es el mismo de los dos. Este aviso
+        // llega antes que el de quién lo venció: no hay que quedarse peleando solo mientras tanto.
+        final m = _mundo;
+        if (gano && !anfitrion && m != null && !m.cadaUno && !m.gano) m.tomadoPorRival('jefe');
       case RivalSeFue():
         if (estadoRival == EstadoRival.jugando) estadoRival = EstadoRival.seFue;
     }

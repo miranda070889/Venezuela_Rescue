@@ -19,6 +19,7 @@ import 'huida_test.dart' show bot;
 import 'medanos_test.dart' show jugarMedanos;
 import 'basurero_test.dart' show jugarBasurero;
 import 'minas_test.dart' show jugarMinas;
+import 'persecucion_test.dart' as persecucion;
 import 'zoo_test.dart' show jugarZoo;
 
 const ana = Jugador(uid: 'a', nombre: 'Ana', sexo: 'f', puesto: ['policia']);
@@ -323,7 +324,7 @@ void main() {
   });
 
   group('mundo 2', () {
-    test('está abierto en línea', () => expect(misionesEnLinea, containsAll([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])));
+    test('está abierto en línea', () => expect(misionesEnLinea, containsAll([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])));
 
     test('los ataques de la Iguanota viajan en la foto', () {
       for (final e in ['espera', 'roca', 'lanza', 'salto', 'aire', 'embiste', 'escupe', 'rueda', 'pisoteo', 'mareada', 'vuela']) {
@@ -397,31 +398,43 @@ void main() {
   });
 
   group('mundo 9', () {
-    test('la calle que asfalta el rival queda por asfaltar aquí (cada uno asfalta la suya)', () {
-      final m = Mundo(nivel: nivel9)..enLinea = true;
+    test('la calle que asfalta el rival queda asfaltada aquí: no suma, pero es punto de control', () {
+      final m = Mundo(nivel: nivel9)
+        ..enLinea = true
+        ..invul = 99;
       m.tomadoPorRival('c0');
-      expect(m.postes[0].listo, isFalse);
+      final k = m.carrera!;
+      expect(m.postes[0].listo, isTrue);
+      expect(k.asfaltadoEn(k.zParada(0) + 3000), isTrue);
+      expect(k.hoyos.where((h) => h.parada == 0).every((h) => h.tapado), isTrue);
+      m.x = nivel9.postes[0] - 2000;
+      for (var n = 0; n < 60 * 3; n++) {
+        m.actualizar(1 / 60);
+      }
+      expect((m.reparados, m.puntoX), (0, nivel9.postes[0]));
+      expect(k.pasadas, isEmpty, reason: 'no se le reclama por no asfaltarla');
     });
 
-    test('los mangos y las calles suman para los dos, aunque uno vaya detrás', () => cadaUnoSuma(nivel9));
+    test('los mangos y las calles son del primero que llega', () => primeroSeLoQueda(nivel9, animales: true));
 
     test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel9, manejar, conJefe: false));
   });
 
   group('mundo 10', () {
-    test('el aro que cruzó el rival también lo cruza este jugador (corazón y punto de control)', () {
+    test('el aro que cruzó el rival ya no suma aquí, pero es punto de control', () {
       final m = Mundo(nivel: nivel10)..enLinea = true;
       m.tomadoPorRival('c0');
-      expect(m.postes[0].listo, isFalse);
+      expect(m.postes[0].listo, isTrue);
       for (var k = 0; k < 60 * 60 && m.huida!.aroSig < 1; k++) {
         bot(m);
         m.actualizar(1 / 60);
       }
-      expect(m.postes[0].listo, isTrue);
+      expect((m.reparados, m.reclamos.contains('c0')), (0, false));
       expect(m.huida!.fallados, isEmpty);
+      expect(m.puntoX, m.huida!.montana.aros.first.$1);
     });
 
-    test('los mangos y los aros suman para los dos, aunque uno vaya detrás', () => cadaUnoSuma(nivel10));
+    test('los mangos y los aros son del primero que llega', () => primeroSeLoQueda(nivel10));
 
     test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel10, (m, _) => bot(m), conJefe: false));
   });
@@ -495,7 +508,186 @@ void main() {
       expect(m.reparados, 0, reason: 'el punto es del rival');
     });
 
+    test('el anfitrión termina con los zamuros del jefe en el aire: el invitado no se cuelga', () async {
+      final (ma, mb, da, db) = pareja(nivel13);
+      // El Zamurote llamó a dos zamuros: al invitado le llegan sin saber que van en pareja.
+      for (final m in [ma, mb]) {
+        m
+          ..x = m.inicioJefe + 300
+          ..invul = 99
+          ..actualizar(1 / 60);
+      }
+      final alto = mb.enemigoRed(9001, Tipo.zamuro, mb.x - 340, -360)!..alta = true;
+      final bajo = mb.enemigoRed(9002, Tipo.zamuro, mb.x + 340, -240)!;
+      expect((alto.par, bajo.par), (null, null));
+      // Primero llega que el anfitrión ganó; quién venció al jefe viaja en una transacción, más lenta.
+      da.terminar(gano: true);
+      for (var k = 0; k < 60 * 5; k++) {
+        db.cuadro(mb, 1 / 60);
+        mb.actualizar(1 / 60);
+      }
+      expect(mb.gano, isTrue, reason: 'cayó el jefe de los dos: termina también aquí');
+      // Y aunque le toque moverlos él (el anfitrión se fue), tampoco falla.
+      final (_, mc, dc, dd) = pareja(nivel13);
+      mc
+        ..x = mc.inicioJefe + 300
+        ..invul = 99;
+      mc.enemigoRed(9001, Tipo.zamuro, mc.x - 340, -360)!.alta = true;
+      mc.enemigoRed(9002, Tipo.zamuro, mc.x + 340, -240);
+      await dc.cerrar();
+      for (var k = 0; k < 60 * 12; k++) {
+        dd.cuadro(mc, 1 / 60);
+        mc.actualizar(1 / 60);
+      }
+      expect(mc.enemigosRemotos, isFalse);
+    });
+
+    test('se ve la bolsa que carga el rival, su camión y la bolsa que lanza', () async {
+      final (ma, mb, da, db) = pareja(nivel13);
+      final b = ma.bolsas.first..donde = DondeBolsa.mano;
+      ma
+        ..x = b.x
+        ..camion.x = b.x + 900
+        ..invul = 99;
+      await muestras(ma, mb, da, db);
+      expect(db.bolsaRival, b.forma);
+      expect(mb.camionRival, closeTo(b.x + 900, 2));
+      ma
+        ..entrada.agarra = true
+        ..actualizar(1 / 60);
+      expect(b.donde, DondeBolsa.aire);
+      await muestras(ma, mb, da, db);
+      expect(db.bolsaRival, isNull);
+      expect(mb.bolsasRival.single.forma, b.forma);
+      expect(mb.bolsas.first.donde, DondeBolsa.piso, reason: 'la de aquí no se toca');
+      for (var k = 0; k < 60 * 8; k++) {
+        mb.actualizar(1 / 60);
+      }
+      expect(mb.bolsasRival, isEmpty);
+    });
+
     test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel13, jugarBasurero));
+  });
+
+  group('mundo 14', () {
+    test('las ratas van donde las mueve el anfitrión, y los choques del invitado cuentan', () async {
+      final (a, b, c, d) = pareja(nivel14);
+      final (ma, mb, da, db) = c.anfitrion ? (a, b, c, d) : (b, a, d, c);
+      for (final m in [ma, mb]) {
+        m
+          ..invul = 99
+          ..tiempo = 30;
+      }
+      Future<void> juntos(double s) async {
+        for (var t = 0.0; t < s; t += 1 / 60) {
+          for (final (m, e) in [(ma, da), (mb, db)]) {
+            m.actualizar(1 / 60);
+            m.sonidos.clear();
+            e.cuadro(m, 1 / 60);
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 2));
+        }
+      }
+
+      await juntos(1.5);
+      expect(mb.enemigosRemotos, isTrue);
+      for (final o in ma.persecucion!.motos) {
+        final r = mb.persecucion!.motos[o.n];
+        expect((r.x - o.x).abs() + (r.z - o.z).abs(), lessThan(6000), reason: 'la ${o.tipo.nombre}');
+      }
+      // El invitado choca a la verde las tres veces.
+      final verde = mb.persecucion!.motos[1], real = ma.persecucion!.motos[1];
+      for (var n = 0; n < 3; n++) {
+        mb.golpes.add((1, 1));
+        await juntos(.5);
+        expect(real.vida, 2 - n);
+      }
+      await juntos(3.5);
+      expect((real.libre, verde.libre), (false, false));
+      // Cayó sin que nadie la reclamara: igual cuenta, no se queda la misión sin final.
+      expect((ma.postes[1].listo, mb.postes[1].listo), (true, true));
+      // Al terminar el anfitrión solo no se cuelga el otro, aunque le toque moverlas.
+      await da.cerrar();
+      final roja = mb.persecucion!.motos[0];
+      for (var k = 0; k < 60 * 6; k++) {
+        db.cuadro(mb, 1 / 60);
+        mb.actualizar(1 / 60);
+      }
+      expect(mb.enemigosRemotos, isFalse);
+      final antes = (roja.x, roja.z);
+      for (var k = 0; k < 60; k++) {
+        mb.actualizar(1 / 60);
+      }
+      expect((roja.x, roja.z), isNot(antes), reason: 'sigue huyendo');
+    });
+
+    test('la rata que atrapa uno, atrapada queda para el otro', () {
+      final m = Mundo(nivel: nivel14)..enLinea = true;
+      m.tomadoPorRival('c0');
+      m.actualizar(1 / 60);
+      expect((m.postes[0].listo, m.persecucion!.motos[0].libre, m.reparados), (true, false, 0));
+    });
+
+    test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel14, (m, _) => persecucion.manejar(m), conJefe: false));
+  });
+
+  group('lo que se le ve al rival', () {
+    test('su mascota, lo que ella lanza y la burbuja de Tsunami', () async {
+      final (ma, mb, da, db) = pareja(nivel2, mascota: 'drago');
+      ma.petAccion = 1;
+      await muestras(ma, mb, da, db);
+      expect((db.mascotaRival, db.graciaRival), ('drago', 1.0));
+      expect(da.mascotaRival, isNull, reason: 'Beto va solo');
+      final i = ma.iguanas.firstWhere((i) => i.tipo == Tipo.piso)
+        ..x = ma.x + 300
+        ..y = ma.y
+        ..vida = 999;
+      ma.iguanas.removeWhere((o) => o != i);
+      ma.invul = 99;
+      for (var k = 0; k < 60 * 4; k++) {
+        ma.actualizar(1 / 60);
+      }
+      expect(ma.tiros.length, 2, reason: 'una por ráfaga');
+      await muestras(ma, mb, da, db);
+      expect(mb.proyectiles.where((p) => p.ajeno && p.poder?.id == 'drago').length, 6);
+      ma.burbuja = 2;
+      await muestras(ma, mb, da, db);
+      expect(db.burbujaRival, isTrue);
+    });
+
+    test('el superpoder que enciende', () async {
+      for (final s in superpoderes) {
+        final (ma, mb, da, db) = pareja(nivel2, superpoder: s);
+        ma.superT = 5;
+        await muestras(ma, mb, da, db);
+        expect(db.superRival?.id, s.id);
+        ma.superT = 0;
+        await muestras(ma, mb, da, db);
+        expect(db.superRival, isNull);
+      }
+    });
+
+    test('el Fénix que lo levanta', () async {
+      final (ma, mb, da, db) = pareja(nivel2, mascota: 'fenix');
+      ma
+        ..iguanas.clear()
+        ..corazones = .5
+        ..proyectiles.add(Proyectil(TipoProy.chispa, ma.x, ma.y - 60, 0, 0))
+        ..actualizar(1 / 60);
+      expect(ma.resucitando, isTrue);
+      await muestras(ma, mb, da, db);
+      expect((db.mascotaRival, db.renaceRival, db.poseRival() != null), ('fenix', true, true));
+    });
+
+    test('un rival con la versión anterior (pose de 5 números) no rompe nada', () async {
+      final (_, mb, da, db) = pareja(nivel13);
+      for (var k = 0; k < 4; k++) {
+        da.partida.enviarPose([DateTime.now().millisecondsSinceEpoch, 500 + k, 0, 2, 0]);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      db.cuadro(mb, 0);
+      expect((db.mascotaRival, db.superRival, db.bolsaRival, mb.camionRival), (null, null, null, null));
+    });
   });
 
   test('en línea los jefes tienen el doble de vida', () {
@@ -562,6 +754,10 @@ void main() {
     final mb = Mundo(nivel: nivel1)..enLinea = true;
     // Beto todavía carga: Ana lo espera sin moverse.
     b.cuadro(mb, pasoPose);
+    // Con el equipo ocupado, cargar la misión tarda más.
+    for (var i = 0; i < 100 && j.salida.value == 'Cargando la misión…'; i++) {
+      await espera(5);
+    }
     await espera(3);
     expect(j.salida.value, 'Esperando a Beto…');
     expect(j.mundo.tiempo, 0);
@@ -640,24 +836,94 @@ void main() {
       pintor.pintar(Canvas(rec), const Size(1280, 720), m, .9);
       final im = await rec.endRecording().toImage(1280, 720);
       File('${dir.path}/duelo_rival.png').writeAsBytesSync((await im.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
+
+      // El rival con todo lo suyo: mascota, superpoder, bolsa, camión aparte y carro.
+      for (final (n, nivel, mascota, sup, seg) in [
+        ('duelo_drago', nivel2, 'drago', 'salto', 1.0),
+        ('duelo_fenix', nivel2, 'fenix', 'tormenta', 1.0),
+        ('duelo_tsunami', nivel4, 'tsunami', 'iman', 1.0),
+        ('duelo_aseo', nivel13, 'michu', 'regenera', 1.0),
+        ('duelo_carrera', nivel9, 'fenix', 'iman', 4.0),
+        ('duelo_vuelo', nivel5, 'fenix', 'iman', 6.0),
+      ]) {
+        final (mr, my, dr, dy) = pareja(nivel, mascota: mascota, superpoder: superDe(sup));
+        pintor.ponerRival(dy);
+        await pintor.prepararNivel(nivel);
+        for (final m in [mr, my]) {
+          m.invul = 99;
+          m.entrada.der = nivel != nivel9;
+          for (var k = 0; k < seg * 60; k++) {
+            m.actualizar(1 / 60);
+          }
+          m.avisoT = 0;
+        }
+        mr
+          ..x = my.x + (nivel == nivel9 ? 2600 : 330)
+          ..superT = 9;
+        if (nivel == nivel9) mr.y = my.y - 700;
+        if (nivel == nivel13) {
+          mr.camion.x = my.x + 700;
+          my.camion.x = my.x + 2000;
+          mr.bolsas.first.donde = DondeBolsa.mano;
+          my.bolsasRival.add(Bolsa(0, my.x + 520, 1)
+            ..y = -260
+            ..donde = DondeBolsa.aire);
+        }
+        await muestras(mr, my, dr, dy);
+        pintor.camX = 0;
+        pintor.pintar(Canvas(PictureRecorder()), const Size(1280, 720), my, .9);
+        final rec = PictureRecorder();
+        pintor.pintar(Canvas(rec), const Size(1280, 720), my, .016);
+        final im = await rec.endRecording().toImage(1280, 720);
+        File('${dir.path}/$n.png').writeAsBytesSync((await im.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
+      }
     });
   });
 }
 
-/// En las carreras, lo que toma uno no se lo quita al otro.
-void cadaUnoSuma(Nivel nivel) {
+/// Dos mundos unidos por la red en memoria: Ana (la anfitriona, con [mascota] y [superpoder]) y Beto.
+(Mundo, Mundo, Duelo, Duelo) pareja(Nivel nivel, {String? mascota, Superpoder? superpoder}) {
+  final s = ServidorLocal();
+  final ma = Mundo(nivel: nivel, mascota: mascota, superpoder: superpoder?.id)..enLinea = true, mb = Mundo(nivel: nivel)..enLinea = true;
+  final da = Duelo(partida: RedLocal(s, 'a').partida('x', 'b'), yo: ana, rival: beto);
+  final db = Duelo(partida: RedLocal(s, 'b').partida('x', 'a'), yo: beto, rival: ana);
+  da.cuadro(ma, 0);
+  db.cuadro(mb, 0);
+  return (ma, mb, da, db);
+}
+
+/// Ana manda su pose unas cuantas veces y Beto la dibuja un poco atrás, como en el juego.
+Future<void> muestras(Mundo ma, Mundo mb, Duelo da, Duelo db) async {
+  for (var k = 0; k < 4; k++) {
+    da.cuadro(ma, pasoPose);
+    db.cuadro(mb, pasoPose);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  await Future<void>.delayed(const Duration(milliseconds: 150));
+  db.cuadro(mb, 0);
+}
+
+/// En las carreras cada teléfono mueve a sus enemigos, pero el mango y el objetivo que tomó uno
+/// ya no los puede tomar el otro. Con [animales], los de la carrera son de cada quien.
+void primeroSeLoQueda(Nivel nivel, {bool animales = false}) {
   final s = ServidorLocal();
   final ma = Mundo(nivel: nivel)..enLinea = true, mb = Mundo(nivel: nivel)..enLinea = true;
   final da = Duelo(partida: RedLocal(s, 'a').partida('x', 'b'), yo: ana, rival: beto);
   final db = Duelo(partida: RedLocal(s, 'b').partida('x', 'a'), yo: beto, rival: ana);
   final dorado = ma.mangos.indexWhere((g) => g.dorado);
-  for (final (m, d) in [(ma, da), (mb, db)]) {
-    m.reclamos.addAll(['c0', 'e1', 'm$dorado']);
-    d.cuadro(m, 0);
-  }
-  const todo = xpDueloObjetivo + xpDueloEnemigo + xpDueloDorado;
-  expect((da.misPuntos, da.puntosRival, db.misPuntos, db.puntosRival), (todo, todo, todo, todo));
-  expect((ma.mangos[dorado].tomado, mb.mangos[dorado].tomado, mb.enemigosRemotos), (false, false, false));
+  da.cuadro(ma, 0);
+  db.cuadro(mb, 0);
+  ma.reclamos.addAll(['c0', 'm$dorado', if (animales) 'e1']);
+  da.cuadro(ma, 0);
+  expect((mb.mangos[dorado].tomado, mb.postes[0].listo, mb.reparados), (true, true, 0));
+  // Aunque el otro lo pida también (iban a la par), se lo queda el primero.
+  mb.reclamos.addAll(['c0', 'm$dorado', if (animales) 'e1']);
+  db.cuadro(mb, 0);
+  const uno = xpDueloObjetivo + xpDueloDorado;
+  const animal = xpDueloEnemigo;
+  expect((da.misPuntos, db.puntosRival), (uno + (animales ? animal : 0), uno + (animales ? animal : 0)));
+  expect((db.misPuntos, da.puntosRival), (animales ? animal : 0, animales ? animal : 0));
+  expect(mb.enemigosRemotos, isFalse);
 }
 
 /// Dos jugadores automáticos juegan [nivel] completo, unidos por la red en memoria.
@@ -677,7 +943,9 @@ Future<void> simularDuelo(Nivel nivel, void Function(Mundo, double) jugar, {bool
     var t = 0.0, alRival = 0;
     const paso = 1 / 60;
     while (t < 600 && !(ma.gano && mb.gano)) {
-      for (final (m, d) in [(ma, da), (mb, db)]) {
+      // Se turnan quién va primero: si van a la par, lo que es del primero no es siempre del mismo.
+      final turno = [(ma, da), (mb, db)];
+      for (final (m, d) in (t / paso).round().isEven ? turno : turno.reversed) {
         if (m.gano) continue;
         jugar(m, t);
         m.actualizar(paso);

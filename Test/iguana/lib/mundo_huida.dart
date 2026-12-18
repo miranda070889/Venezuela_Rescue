@@ -500,7 +500,10 @@ extension HuidaMundo on Mundo {
       final (ax, alto) = aros[n];
       if (ax < xAntes) continue;
       final centro = y - this.alto / 2;
-      if ((centro - altoAro[alto]).abs() < radioAro && !postes[n].listo) {
+      if (postes[n].listo) {
+        // Ya lo cruzó el rival del duelo: no suma, pero igual es punto de control.
+        _puntoAjeno(ax);
+      } else if ((centro - altoAro[alto]).abs() < radioAro) {
         _cumplir(postes[n]);
       } else {
         k.fallados.add(n);

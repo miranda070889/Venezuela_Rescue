@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
 import 'arte_cascos.dart' show cargarCascos;
+import 'arte_barquisimeto.dart';
 import 'arte_basurero.dart';
 import 'arte_bici.dart';
 import 'arte_camion.dart';
@@ -17,6 +18,7 @@ import 'arte_costa.dart' show cruzRosada;
 import 'arte_cueva.dart' show bocaCentro, bocaInicio, caminoBoca;
 import 'arte_fauna.dart';
 import 'arte_drago.dart';
+import 'arte_fenix.dart';
 import 'arte_kody.dart';
 import 'arte_lago.dart';
 import 'arte_malibu.dart';
@@ -28,13 +30,15 @@ import 'arte_mascotas.dart';
 import 'arte_maturin.dart' show ejeBalancin;
 import 'arte_peces.dart';
 import 'arte_sanfernando.dart' show rotulo;
+import 'arte_vehiculos.dart';
 import 'arte_vuelo.dart';
 import 'arte_zoo.dart';
 import 'arte_personajes.dart';
 import 'catalogo.dart' show articulo, vestir;
 import 'duelo.dart' show Duelo;
 import 'fantasma.dart';
-import 'mascotas.dart' show duraSanado, mascotaVuela;
+import 'mascotas.dart' show duraRenacer, duraSanado, escalaFenix, mascotaVuela;
+import 'modelo.dart';
 import 'mundo.dart';
 
 part 'pintor_basurero.dart';
@@ -47,6 +51,7 @@ part 'pintor_huida2.dart';
 part 'pintor_fantasia.dart';
 part 'pintor_lago.dart';
 part 'pintor_maracaibo.dart';
+part 'pintor_persecucion.dart';
 part 'pintor_mar.dart';
 part 'pintor_medanos.dart';
 part 'pintor_minas.dart';
@@ -110,11 +115,16 @@ class Pintor {
   Atuendo? _ropaRival;
   final _rivales = <String, Image>{};
 
+  /// Su mascota, que lo sigue con suavidad: dónde va, a qué velocidad, su paso y el último cuadro.
+  double _petRivalX = -1e9, _petRivalY = 0, _petRivalV = 0, _petRivalFase = 0, _petRivalT = 0;
+
   void ponerRival(Duelo? d) {
     for (final im in _rivales.values) {
       im.dispose();
     }
     _rivales.clear();
+    _soltarHoja(_hojaRival);
+    _hojaRival = null;
     duelo = d;
     _ropaRival = d == null ? null : vestir({for (final id in d.rival.puesto) ?articulo(id)?.ranura: id}, nina: d.rival.sexo == 'f');
   }
@@ -137,6 +147,28 @@ class Pintor {
   final _topes = <(int, int, double, double, double)>[];
   double _camLado = 0, _camAlto = 0;
   double? _camSuave;
+
+  // Mundo 14 (pintor_persecucion.dart): la ciudad preparada, la cámara (dónde está y hacia dónde
+  // mira) y los búferes.
+  _PlanoCiudad? _plano;
+
+  // Los búferes de los modelos con volumen: los puntos en la pantalla, su color y dónde quedan.
+  static const _topeModelo = 8000;
+  final _modPos = Float32List(_topeModelo * 2), _modCol = Int32List(_topeModelo);
+  final _modProf = Float64List(_topeModelo), _modLat = Float64List(_topeModelo), _modAlto = Float64List(_topeModelo);
+  final _modUsado = Uint8List(_topeModelo);
+
+  // Las calcomanías de los vehículos: la propia (con la ropa que tenía) y la del rival.
+  (Image, ImageShader)? _hojaVehiculos, _hojaRival;
+  Atuendo? _ropaHoja;
+  static void _soltarHoja((Image, ImageShader)? h) {
+    h?.$2.dispose();
+    h?.$1.dispose();
+  }
+  double? _rumboCam;
+  double _ladoCam = 0, _camCx = 0, _camCz = 0, _camSen = 0, _camCos = 1;
+  late final _mallaPiso = _Malla(60000), _mallaCaras = _Malla(9000, textura: true), _mallaVelo = _Malla(12000);
+  final _lat4 = Float64List(4), _prof4 = Float64List(4);
 
   // Mundo 10 (pintor_huida.dart): la altura de la cámara sobre la montaña, y cuánto más arriba
   // o abajo de lo normal queda el jugador en la pantalla (para apuntar con el dedo).
@@ -263,8 +295,8 @@ class Pintor {
         rec.endRecording().dispose();
       }
 
-      // El camión (mundo 9) no usa los lugares del fondo: su calle se dibuja aparte.
-      if (nivel.ruta == null) recorrer((m) => m.montado = m.x >= (nivel.muelle ?? -1e9), nivel.desde, nivel.largo);
+      // El camión y la patrulla (mundos 9 y 14) no usan los lugares del fondo: su calle se dibuja aparte.
+      if (nivel.ruta == null && nivel.ciudad == null) recorrer((m) => m.montado = m.x >= (nivel.muelle ?? -1e9), nivel.desde, nivel.largo);
       if (nivel.margarita) recorrer((m) => m.buceo = true, nivel.fondoMar, nivel.largo);
       if (nivel.boca != null) recorrer((m) => m.dentro = true, nivel.dentro, nivel.largo);
     } finally {
@@ -304,6 +336,14 @@ class Pintor {
     } else {
       _calle?.soltar();
       _calle = null;
+    }
+    if (nivel.ciudad != null) {
+      await _prepararCiudad(nivel.ciudad!);
+      await _precalentarCiudad(nivel, carga);
+      if (carga != _carga) return;
+    } else {
+      _plano?.soltar();
+      _plano = null;
     }
     await Future.wait([cargarCascos(), ...usadas.map(_leer)]);
     if (carga != _carga) return;
@@ -544,7 +584,7 @@ class Pintor {
       _textos.clear();
     }
     _w = tam.width / esc;
-    if (m.carrera != null || m.huida != null) {
+    if (m.alVolante || m.huida != null) {
       if (_anotar != null) return;
       _c.save();
       _c.clipRect(Offset.zero & tam);
@@ -553,7 +593,11 @@ class Pintor {
         final f = min(m.temblor, .4) * 18;
         _c.translate(sin(_t * 71) * f, cos(_t * 63) * f);
       }
-      m.huida != null ? _pintarHuida(m, dt) : _pintarCarrera(m, dt);
+      m.huida != null
+          ? _pintarHuida(m, dt)
+          : m.persecucion != null
+          ? _pintarPersecucion(m, dt, hud: hud)
+          : _pintarCarrera(m, dt);
       _c.restore();
       if (hud) {
         _c.save();
@@ -1275,71 +1319,80 @@ class Pintor {
     _c.restore();
   }
 
-  /// La mascota, a un paso del jugador. Se dibuja con estampas ya hechas (12 de carrera y
-  /// 8 de espera): no pesa casi nada. En la avioneta va en el puesto de atrás.
+  /// La mascota, a un paso del jugador. En la avioneta y en la moto va en el puesto de atrás.
   void _mascota(Mundo m) {
     final id = m.mascota;
     if (mascotaVuela(id)) return _kody(m);
     if (id == null || m.entrando >= 0 || m.vuelo || m.lago) return;
     final agua = m.buceo || m.nada;
-    final e = id == 'tsunami' ? .86 : .8;
-    final corre = agua ? .8 : (m.petVelo.abs() / 300).clamp(0.0, 1.0);
     if (!agua && m.petY > -260 && m.huecoEn(m.petX) == null && (m.petY - m.y).abs() < 30 && m.suelo) _sombra(m.petX, 46);
-    _c.save();
-    _c.translate(m.petX, m.petY + 2 - (agua ? 16 : 0));
-    _c.scale(m.petDir * e, e);
-    if (agua) _c.rotate(-.16 + sin(_t * 3) * .05);
-    _estampaMascota(id, m.luzEn(m.petX), agua ? _t * 1.6 : m.petFase, corre, m.petAccion);
-    _c.restore();
+    _corredora(id, m.petX, m.petY, m.petDir, agua ? _t * 1.6 : m.petFase, agua ? .8 : (m.petVelo.abs() / 300).clamp(0.0, 1.0), m.petAccion, m.luzEn(m.petX), agua: agua);
     // Tsunami listo para cubrirte: un brillo dorado sobre él.
-    if (m.guardia) _brillo(m.petX, m.petY - 96 * e - (agua ? 16 : 0), 20 + sin(_t * 5) * 4, const Color(0xaaffe050));
+    if (m.guardia) _brillo(m.petX, m.petY - 96 * .86 - (agua ? 16 : 0), 20 + sin(_t * 5) * 4, const Color(0xaaffe050));
   }
 
-  /// Kody volando sobre el jugador: cuadros de aleteo y de pico ya hechos; al sanar se dibuja en vivo.
-  void _kody(Mundo m) {
-    if (m.mascota == 'drago') return _drago(m);
-    if (m.mascota != 'kody' || m.entrando >= 0) return;
+  /// Michu o Tsunami (la propia o la del rival), con estampas ya hechas: 12 de carrera y 8 de espera.
+  void _corredora(String id, double x, double y, int dir, double fase, double corre, double accion, double luz, {bool agua = false}) {
+    final e = id == 'tsunami' ? .86 : .8;
     _c.save();
-    _c.translate(m.petX, m.petY);
-    _c.scale(m.petDir * 1.0, 1.0);
-    if (m.petAccion > 0) {
-      _brillo(0, -30, 60 * m.petAccion, Color.fromRGBO(255, 120, 140, .5 * m.petAccion));
-      dibujarKody(Pincel(_c, max(.72, m.luzEn(m.petX))), aleteo: _t * 2.2 % 1, accion: m.petAccion, pico: picoKody(_t));
-    } else {
-      // 12 cuadros de aleteo y 3 aperturas del pico.
-      final q = (_t * 26.4).floor() % 12, k0 = (picoKody(_t) * 2).round();
-      const b = Rect.fromLTRB(-62, -90, 44, 6);
-      final im = _sprite('pet/kody/$q/$k0', b, 1.3, (c) => dibujarKody(Pincel(c, 1), aleteo: q / 12, pico: k0 / 2));
-      final k = .4 + .6 * max(.72, m.luzEn(m.petX));
-      _pegar(im, b, k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate)));
-    }
+    _c.translate(x, y + 2 - (agua ? 16 : 0));
+    _c.scale(dir * e, e);
+    if (agua) _c.rotate(-.16 + sin(_t * 3) * .05);
+    _estampaMascota(id, luz, fase, corre, accion);
     _c.restore();
   }
 
-  /// Drago volando detrás del jugador: cuadros de aleteo ya hechos (en alta resolución) y, en
-  /// vivo, su aura radiactiva, las motas que suben y el aliento verde.
-  void _drago(Mundo m) {
-    if (m.entrando >= 0) return;
-    const e = .9;
-    final luz = max(.72, m.luzEn(m.petX));
+  /// La mascota que vuela junto al jugador (Kody, Drago o el Fénix).
+  void _kody(Mundo m) {
+    final id = m.mascota;
+    if (id == null || !mascotaVuela(id) || m.entrando >= 0) return;
+    _volador(id, m.petX, m.petY, m.petDir, m.petAccion, m.luzEn(m.petX));
+  }
+
+  /// Una mascota que vuela (la propia o la del rival): cuadros de aleteo ya hechos; mientras hace
+  /// su gracia, y todo lo que brilla, en vivo.
+  void _volador(String id, double x, double y, int dir, double accion, double luzAqui) {
+    final luz = max(.72, luzAqui), k = .4 + .6 * luz;
+    final tinte = k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate));
+    final e = switch (id) { 'drago' => .9, 'fenix' => escalaFenix, _ => 1.0 };
     _c.save();
-    _c.translate(m.petX, m.petY);
-    _c.scale(m.petDir * e, e);
-    dibujarAuraDrago(_c, _t, fuerza: 1 + m.petAccion * .8);
-    if (m.petAccion > 0) {
-      dibujarDrago(Pincel(_c, luz), aleteo: _t * 2.4 % 1, accion: m.petAccion, t: _t);
-      // Toma aire (la boca brilla) y suelta el gas.
-      dibujarAlientoDrago(_c, _t, 1 - m.petAccion, fuerte: m.petAccion);
-    } else {
-      // 12 cuadros de aleteo; la cola se mece con ellos.
-      final q = (_t * 2.4 * 12).floor() % 12;
-      const b = Rect.fromLTRB(-112, -126, 84, 4);
-      final im = _sprite('pet/drago/$q', b, 2.0, (c) => dibujarDrago(Pincel(c, 1), aleteo: q / 12, t: q / 12 * 2 * pi / 2.2));
-      final k = .4 + .6 * luz;
-      _pegar(im, b, k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate)));
-      // De vez en cuando se le escapa una bocanadita verde.
-      final u = (_t % 3.2) / 1.1;
-      if (u < 1) dibujarAlientoDrago(_c, _t, u);
+    _c.translate(x, y);
+    _c.scale(dir * e, e);
+    switch (id) {
+      case 'fenix':
+        dibujarAuraFenix(_c, _t, fuerza: 1 + accion * .8);
+        if (accion > 0) {
+          dibujarFenix(Pincel(_c, 1), aleteo: _t * 1.25 % 1, accion: accion);
+        } else {
+          // Brilla solo: no se oscurece con el apagón. 20 cuadros de aleteo.
+          final q = (_t * 1.25 * 20).floor() % 20;
+          _pegar(_sprite('pet/fenix/$q', cajaFenix, 1.4, (c) => dibujarFenix(Pincel(c, 1), aleteo: q / 20)), cajaFenix);
+        }
+      case 'drago':
+        dibujarAuraDrago(_c, _t, fuerza: 1 + accion * .8);
+        if (accion > 0) {
+          dibujarDrago(Pincel(_c, luz), aleteo: _t * 2.4 % 1, accion: accion, t: _t);
+          // Toma aire (la boca brilla) y suelta el gas.
+          dibujarAlientoDrago(_c, _t, 1 - accion, fuerte: accion);
+        } else {
+          // 12 cuadros de aleteo; la cola se mece con ellos.
+          final q = (_t * 2.4 * 12).floor() % 12;
+          const b = Rect.fromLTRB(-112, -126, 84, 4);
+          _pegar(_sprite('pet/drago/$q', b, 2.0, (c) => dibujarDrago(Pincel(c, 1), aleteo: q / 12, t: q / 12 * 2 * pi / 2.2)), b, tinte);
+          // De vez en cuando se le escapa una bocanadita verde.
+          final u = (_t % 3.2) / 1.1;
+          if (u < 1) dibujarAlientoDrago(_c, _t, u);
+        }
+      default:
+        if (accion > 0) {
+          _brillo(0, -30, 60 * accion, Color.fromRGBO(255, 120, 140, .5 * accion));
+          dibujarKody(Pincel(_c, luz), aleteo: _t * 2.2 % 1, accion: accion, pico: picoKody(_t));
+        } else {
+          // 12 cuadros de aleteo y 3 aperturas del pico.
+          final q = (_t * 26.4).floor() % 12, k0 = (picoKody(_t) * 2).round();
+          const b = Rect.fromLTRB(-62, -90, 44, 6);
+          _pegar(_sprite('pet/kody/$q/$k0', b, 1.3, (c) => dibujarKody(Pincel(c, 1), aleteo: q / 12, pico: k0 / 2)), b, tinte);
+        }
     }
     _c.restore();
   }
@@ -1399,7 +1452,7 @@ class Pintor {
     }
     if (m.muerto >= 0) {
       _c.translate(0, -60);
-      _c.rotate(-m.muerto * 5);
+      _c.rotate(-m.giroMuerte);
       _c.translate(0, 60);
     } else if (!m.sismo && !m.cueva && !m.basurero && !m.margarita && !m.zoo || m.dentro || m.fogonazo > 0) {
       // Haz de luz (de día no se nota).
@@ -1515,11 +1568,13 @@ class Pintor {
           }
         } else if (p.poder?.id == 'drago') {
           dibujarGasDrago(_c, p.t);
+        } else if (p.poder?.id == 'fenix') {
+          dibujarFuegoFenix(_c, p.t);
         } else {
           dibujarDisparo(_c, e, p.t, bomba: (p.poder?.abanico ?? 0) > 0);
         }
         _c.restore();
-        _brillo(p.x, p.y, p.poder?.id == 'michu' ? 96 : p.poder?.id == 'drago' ? 90 : 64, p.poder?.id == 'drago' ? const Color(0x7766ff44) : coloresElemento[e]!.$3);
+        _brillo(p.x, p.y, p.poder?.id == 'michu' ? 96 : p.poder?.id == 'drago' ? 90 : 64, p.poder?.id == 'drago' ? const Color(0x7766ff44) : p.poder?.id == 'fenix' ? const Color(0x88ff3818) : coloresElemento[e]!.$3);
       case TipoProy.chispa:
         _brillo(p.x, p.y, 34, const Color(0xaa40c8ff));
         final r = Random((_t * 30).floor());
@@ -1802,6 +1857,10 @@ class Pintor {
         }
         continue;
       }
+      if (m.persecucion != null) {
+        _iconoLadron(m, i, x, on);
+        continue;
+      }
       if (m.carrera != null) {
         _iconoCalle(x, on);
         continue;
@@ -1860,6 +1919,7 @@ class Pintor {
       }
     }
     if (m.carrera != null) _hudCarrera(m);
+    if (m.persecucion != null) _hudPersecucion(m);
     if (m.basurero) _hudCamion(m);
     final j = m.jefe;
     if (m.minas) {

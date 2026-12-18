@@ -749,8 +749,8 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
     );
   }
 
-  IconData _iconoPet(Mascota m) => m.sana ? Icons.favorite : m.ataca ? Icons.flash_on : Icons.shield;
-  Color _colorPet(Mascota m) => m.sana ? const Color(0xffff6a80) : m.ataca ? const Color(0xffffc030) : const Color(0xff58c8ff);
+  IconData _iconoPet(Mascota m) => m.revive ? Icons.local_fire_department : m.sana ? Icons.favorite : m.ataca ? Icons.flash_on : Icons.shield;
+  Color _colorPet(Mascota m) => m.revive ? const Color(0xffff7a30) : m.sana ? const Color(0xffff6a80) : m.ataca ? const Color(0xffffc030) : const Color(0xff58c8ff);
 
   Widget _tarjetaMascota(Mascota m) {
     final sel = m.id == _petActual?.id, mio = _p.tieneMascota(m.id), conmigo = _p.mascota == m.id;
@@ -780,7 +780,7 @@ class _PantallaTiendaState extends State<PantallaTienda> with SingleTickerProvid
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(_iconoPet(m), size: 15, color: _colorPet(m)),
-                    Text(m.sana ? ' Sana' : m.ataca ? ' Ataca' : ' Defiende', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    Text(m.revive ? ' Revive' : m.sana ? ' Sana' : m.ataca ? ' Ataca' : ' Defiende', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                   ],
                 ),
                 const SizedBox(height: 2),

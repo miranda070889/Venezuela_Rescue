@@ -21,8 +21,8 @@ void correr(Mundo m, double seg, [bool Function()? hasta]) {
 }
 
 void main() {
-  test('el mundo 13 es el último, se juega en línea y tiene sus enemigos', () {
-    expect(niveles.last, nivel13);
+  test('el mundo 13 se juega en línea y tiene sus enemigos', () {
+    expect(niveles[12], nivel13);
     expect(misionesEnLinea, contains(13));
     final m = Mundo(nivel: nivel13);
     expect(m.basurero, isTrue);

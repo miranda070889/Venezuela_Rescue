@@ -272,6 +272,15 @@ class Carrera {
     return rumbo[i] + (rumbo[i + 1] - rumbo[i]) * f;
   }
 
+  /// El rival del duelo asfaltó la zona [i]: aquí también queda nueva de una vez.
+  void asfaltada(int i) {
+    fresco[i] = finDanado(i) - inicioFresco(i);
+    if (asfaltando == i) asfaltando = -1;
+    for (final h in hoyos) {
+      if (h.parada == i) h.tapado = true;
+    }
+  }
+
   /// La calle ya está asfaltada aquí (asfalto nuevo, sin huecos).
   bool asfaltadoEn(double z) {
     for (var i = 0; i < fresco.length; i++) {
@@ -499,7 +508,11 @@ extension CarreraMundo on Mundo {
     if (muerto >= 0 || gano) return;
     for (var i = 0; i < postes.length; i++) {
       final p = postes[i];
-      if (p.listo) continue;
+      if (p.listo) {
+        // La asfaltó el rival: no suma, pero igual es punto de control.
+        if (puntoX < p.x && x >= p.x) _puntoAjeno(p.x);
+        continue;
+      }
       if (x > p.x - antesCheck && x < p.x + despuesCheck) {
         if (pulso) {
           k

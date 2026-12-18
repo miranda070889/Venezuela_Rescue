@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import 'arte_base.dart';
 import 'arte_personajes.dart';
+import 'boxeo/pantalla_boxeo.dart';
+import 'boxeo_conexion.dart';
 import 'main.dart';
 import 'paisaje.dart';
 import 'pantalla_perfil.dart';
@@ -280,6 +282,7 @@ const tintaNaranja = (Color(0xffffd54a), Color(0xffff8a00), Color(0xffb84a00));
 const tintaVerde = (Color(0xff9cff6a), Color(0xff1fbf4c), Color(0xff0a7a2c));
 const tintaAzul = (Color(0xff7ad8ff), Color(0xff2a8cff), Color(0xff1048b0));
 const tintaTurquesa = (Color(0xff8ffff0), Color(0xff12b8b0), Color(0xff0a6e74));
+const tintaRoja = (Color(0xffff8a70), Color(0xffd8262c), Color(0xff8a0e14));
 const tintaGoogle = (Color(0xff8ab8ff), Color(0xff4285f4), Color(0xff1a4fb0));
 const tintaGris = (Color(0xff9aa6b2), Color(0xff5e6a78), Color(0xff38424e));
 
@@ -522,6 +525,20 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
     ),
   );
 
+  /// El boxeo es un juego aparte (lib/boxeo/): mientras está abierto, este descansa.
+  Future<void> _boxeo(BuildContext context) async {
+    final red = ConexionDuelo(j.red, nombre: j.progreso.nombre, sexo: j.progreso.sexo);
+    j
+      ..pauseEngine()
+      ..sonido.musica(null);
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => PantallaBoxeo(conexion: red, sonido: !j.sonido.silencio)),
+    );
+    j
+      ..resumeEngine()
+      ..sonido.musica(musicaMenu);
+  }
+
   @override
   Widget build(BuildContext context) {
     final quieto = pantallaTapada(j, 'menu');
@@ -577,6 +594,8 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
           Boton3D(icono: Icons.storefront, texto: 'Tienda', ancho: 270, alto: 66, tamTexto: 27, tinta: tintaVerde, fase: .33, alPulsar: () => j.abrir('tienda')),
           const SizedBox(height: 12),
           Boton3D(icono: Icons.people, texto: 'Duelo en línea', ancho: 270, alto: 56, tamTexto: 23, tinta: tintaTurquesa, fase: .15, alPulsar: () => j.abrir('salas')),
+          const SizedBox(height: 12),
+          Boton3D(key: const Key('boxeo'), icono: Icons.sports_mma, texto: 'Rivas Boxing', ancho: 270, alto: 56, tamTexto: 23, tinta: tintaRoja, fase: .8, alPulsar: () => _boxeo(context)),
           const SizedBox(height: 12),
           Row(
             mainAxisSize: MainAxisSize.min,

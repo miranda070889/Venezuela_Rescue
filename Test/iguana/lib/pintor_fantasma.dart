@@ -29,28 +29,131 @@ extension PintorFantasma on Pintor {
     texto(_c, g.nombre, Offset(p.x, p.y + dy - f.altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xdda8ecff));
   }
 
-  /// El rival del duelo en línea, con sus colores de verdad, su escudo y su nombre.
+  /// El rival del duelo en línea, con sus colores de verdad, su escudo y su nombre; y con él su
+  /// mascota, su superpoder, la bolsa que carga y su camión.
   /// Sus poses también son imágenes preparadas una sola vez.
   void _rival(Mundo m) {
     final d = duelo;
     if (d == null || _anotar != null) return;
     final p = d.poseRival();
-    if (p == null || p.oculto || p.x < camX - 200 || p.x > camX + _w + 200) return;
-    final f = _figura(p, _ropaRival!, (n, b, fn) => _rivales[n] ??= Pintor._crearSprite(b, 1, fn));
-    if (f == null) return;
+    if (p == null) return;
+    if (m.basurero) _basuraRival(m, d);
+    if (p.x < camX - 300 || p.x > camX + _w + 300) return;
     // En el mundo 10 el piso baja con la montaña.
     final dy = m.huida != null ? _d(p.x) : 0.0;
+    if (p.oculto) {
+      // Su Fénix lo está levantando: se ve la llamarada.
+      if (!d.renaceRival) return;
+      _c.save();
+      _c.translate(p.x, p.y + dy - altoDePie / 2);
+      dibujarRenacer(_c, _t, .6);
+      _c.restore();
+      _mascotaRival(m, d, p, dy);
+      return;
+    }
+    final pet = d.mascotaRival;
+    final f = _figura(p, _ropaRival!, (n, b, fn) => _rivales[n] ??= Pintor._crearSprite(b, 1, fn), mascota: pet);
+    if (f == null) return;
+    final cy = p.y + dy + f.centro - (p.modo == Modo.nado ? 0 : altoDePie / 2), sp = d.superRival;
+    if (sp != null) _superRival(p, cy, sp);
     final pisa = p.modo == Modo.pie || p.modo == Modo.bici;
     if (pisa && p.suelo && p.y > -260 && m.huida == null) _sombra(p.x, 62, (1 + p.y / 260).clamp(0, 1));
+    // Las que vuelan junto a la avioneta o la moto van delante; las demás, detrás de él.
+    final encima = p.modo == Modo.avion || p.modo == Modo.moto;
+    if (!encima) _mascotaRival(m, d, p, dy);
     _c.save();
     _c.translate(p.x, p.y + dy + 2 + f.centro);
     if (p.izq) _c.scale(-1, 1);
     // La misma luz que tiene el jugador en ese punto.
-    final k = max(.72, m.luzEn(p.x));
-    _pegar(f.im, f.b, k > .99 ? null : (Paint()..colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate)));
+    final k = max(.72, m.luzEn(p.x)), pinta = Paint();
+    if (k <= .99) pinta.colorFilter = ColorFilter.mode(Color.from(alpha: 1, red: k, green: k, blue: k), BlendMode.modulate);
+    if (sp?.id == 'invisible') pinta.color = const Color(0x66ffffff);
+    _pegar(f.im, f.b, pinta);
     _c.restore();
-    if (d.escudoRival) _burbuja(Offset(p.x + 2, p.y + dy + 2 - altoDePie / 2 - 8), (altoDePie + 66) / 2, const Color(0xff58c8ff), 1);
+    if (encima) _mascotaRival(m, d, p, dy);
+    final bolsa = d.bolsaRival;
+    if (m.basurero && bolsa != null) {
+      _bolsaSF(p.x - (p.izq ? -4 : 4), p.y - (p.agachado ? 96 : 136) + sin(_t * 9) * (p.vx.abs() > 40 ? 2 : 0), bolsa, p.izq ? .12 : -.12);
+    }
+    final o = Offset(p.x + 2, p.y + dy + 2 - altoDePie / 2 - 8);
+    if (d.escudoRival) _burbuja(o, (altoDePie + 66) / 2, const Color(0xff58c8ff), 1);
+    if (d.burbujaRival) _burbuja(o, (altoDePie + 66) / 2 + 8, const Color(0xff4cff7a), 1);
     texto(_c, d.rival.nombre, Offset(p.x, p.y + dy - f.altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xffffb347));
+    if (sp != null) texto(_c, sp.nombre, Offset(p.x, p.y + dy - f.altoNombre - 20), 14, al: TextAlign.center, ancho: 300, color: Color(sp.color));
+  }
+
+  /// Lo que se ve del superpoder del rival: su aura y lo propio de cada uno.
+  void _superRival(Pose p, double cy, Superpoder sp) {
+    final k = Color(sp.color), pulso = .5 + .5 * sin(_t * 8);
+    _brillo(p.x, cy, 110 + 16 * pulso, k.withValues(alpha: .35));
+    switch (sp.id) {
+      case 'iman':
+        for (var i = 0; i < 3; i++) {
+          final u = (_t * .9 + i / 3) % 1;
+          _c.drawCircle(Offset(p.x, cy), 260 * (1 - u) + 30, Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 5 * (1 - u) + 1
+            ..color = k.withValues(alpha: .55 * u));
+        }
+      case 'regenera':
+        for (var i = 0; i < 4; i++) {
+          final u = (_t * .7 + i / 4) % 1;
+          dibujarCorazon(_c, Offset(p.x + sin(i * 2.1 + _t * 2) * 50, cy + 40 - u * 140), 9, alfa: (1 - u) * .9);
+        }
+      case 'salto':
+        for (final d in [-14.0, 14.0]) {
+          _brillo(p.x + d, cy + altoDePie / 2, 22 + 6 * pulso, k.withValues(alpha: .55));
+        }
+      case 'tormenta':
+        // Uno nuevo cada décima; cada cual sale siempre igual mientras dura.
+        const cada = .1;
+        final n = (_t / cada).floor();
+        _dibujarRelampagos([
+          for (var i = n; i > n - 4; i--)
+            if (_t - i * cada < Relampago.dura)
+              () {
+                final r = Random(i);
+                return Relampago(p.x - 700 + r.nextDouble() * 1400, cy + altoDePie / 2, r.nextDouble() * 2 - 1)..t = _t - i * cada;
+              }(),
+        ]);
+    }
+  }
+
+  /// La mascota del rival lo sigue igual que la propia: un poco atrás y con suavidad.
+  void _mascotaRival(Mundo m, Duelo d, Pose p, double dy) {
+    final id = d.mascotaRival;
+    if (id == null) return;
+    final avion = p.modo == Modo.avion, moto = p.modo == Modo.moto, agua = p.modo == Modo.nado, vuela = mascotaVuela(id);
+    if (!vuela && (avion || moto)) return; // Va sentada: ya está en su imagen.
+    final dir = p.izq ? -1 : 1;
+    final (dx, alza) = switch (id) {
+      'kody' => (28.0, altoDePie + (avion ? 10.0 : moto ? 60.0 : 52.0)),
+      'drago' => (74.0, avion ? 30.0 : moto ? 70.0 : altoDePie - 6),
+      'fenix' => d.renaceRival ? (0.0, -34.0) : (avion ? 112.0 : moto ? 118.0 : 100.0, avion ? 4.0 : moto ? 34.0 : agua ? 0.0 : 26.0),
+      _ => (p.modo == Modo.bici ? 118.0 : 82.0, 0.0),
+    };
+    final tx = p.x - dir * dx, ty = p.y - alza + (vuela ? sin(_t * 2.6) * 6 : 0);
+    final dt = (_t - _petRivalT).clamp(0.0, .1), antes = _petRivalX;
+    _petRivalT = _t;
+    if ((tx - _petRivalX).abs() > 700 || (ty - _petRivalY).abs() > 700) {
+      _petRivalX = tx;
+      _petRivalY = ty;
+    } else {
+      _petRivalX += (tx - _petRivalX) * min(1, dt * 6);
+      _petRivalY += (ty - _petRivalY) * min(1, dt * (vuela ? 6 : 10));
+      _petRivalFase += (_petRivalX - antes).abs() * .012;
+      if (dt > 0) _petRivalV += ((_petRivalX - antes) / dt - _petRivalV) * min(1, dt * 12);
+    }
+    _c.save();
+    _c.translate(0, dy);
+    final luz = m.luzEn(_petRivalX);
+    if (vuela) {
+      _volador(id, _petRivalX, _petRivalY, dir, d.graciaRival, luz);
+    } else {
+      final mira = _petRivalV.abs() > 40 ? (_petRivalV > 0 ? 1 : -1) : dir;
+      _corredora(id, _petRivalX, _petRivalY, mira, agua ? _t * 1.6 : _petRivalFase, agua ? .8 : (_petRivalV.abs() / 300).clamp(0.0, 1.0), d.graciaRival, luz, agua: agua);
+    }
+    _c.restore();
   }
 
   /// Deja listas las poses del rival al cargar la misión: hechas la primera vez que aparece,
@@ -64,6 +167,10 @@ extension PintorFantasma on Pintor {
       for (var q = 0; q < 4; q++) {
         _malibuRival(q, ropa);
       }
+      return;
+    }
+    if (nivel.ciudad != null) {
+      _precalentarPatrullaRival(ropa);
       return;
     }
     final modo = modoDe(Mundo(nivel: nivel));
@@ -83,7 +190,9 @@ extension PintorFantasma on Pintor {
   }
 
   /// La imagen de una pose (a pie, en bici, nadando, en avioneta o en moto), hecha con [hacer].
-  ({Image im, Rect b, double centro, double altoNombre})? _figura(Pose p, Atuendo ropa, Image Function(String, Rect, void Function(Canvas)) hacer) {
+  ({Image im, Rect b, double centro, double altoNombre})? _figura(Pose p, Atuendo ropa, Image Function(String, Rect, void Function(Canvas)) hacer, {String? mascota}) {
+    // La que no vuela va sentada en la avioneta o en la moto.
+    final sentada = mascota == null || mascotaVuela(mascota) ? null : mascota;
     // Cuadro de la carrera o del pedaleo (8 en total), según lo que ha avanzado.
     var q = (p.x.abs() / 140 % 1 * 8).floor();
     final Rect b;
@@ -134,9 +243,18 @@ extension PintorFantasma on Pintor {
       case Modo.avion:
         b = const Rect.fromLTRB(-160, -180, 160, 60);
         altoNombre = 140;
-        im = hacer('avion', b, (c) => dibujarAvion(
+        im = hacer('avion${sentada ?? ''}', b, (c) => dibujarAvion(
           Pincel(c, 1),
           t: 0,
+          pasajero: sentada == null
+              ? null
+              : () {
+                  c.save();
+                  c.translate(-56, sentada == 'tsunami' ? -34 : -40);
+                  c.scale(.62);
+                  dibujarMascota(sentada, Pincel(c, 1), t: 0);
+                  c.restore();
+                },
           piloto: () {
             c.save();
             c.translate(-15.7, -8.6);
@@ -147,6 +265,8 @@ extension PintorFantasma on Pintor {
         ));
       case Modo.camion:
         return null; // Lo dibuja pintor_carrera.dart.
+      case Modo.patrulla:
+        return null; // Lo dibuja pintor_persecucion.dart.
       case Modo.vagon:
         // En el carrito de la mina (mundo 12), de pie adentro.
         q = (p.x / 60).floor() % 8;
@@ -161,10 +281,22 @@ extension PintorFantasma on Pintor {
       case Modo.moto:
         b = const Rect.fromLTRB(-130, -200, 150, 30);
         altoNombre = 180;
-        im = hacer('moto', b, (c) {
+        im = hacer('moto${sentada ?? ''}', b, (c) {
           dibujarMoto(Pincel(c, 1), t: 0);
           c.translate(3, -8);
-          heroe(c, pedal: .6);
+          heroe(
+            c,
+            pedal: .6,
+            montura: sentada == null
+                ? null
+                : () {
+                    c.save();
+                    c.translate(-60, -46);
+                    c.scale(.55);
+                    dibujarMascota(sentada, Pincel(c, 1), t: 0);
+                    c.restore();
+                  },
+          );
         });
     }
     return (im: im, b: b, centro: centro, altoNombre: altoNombre);

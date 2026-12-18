@@ -483,7 +483,7 @@ extension PintorMar on Pintor {
     _c.save();
     _c.translate(m.x, m.y - altoNado / 2);
     _c.scale(m.dir.toDouble(), 1);
-    if (m.muerto >= 0) _c.rotate(-m.muerto * 3);
+    if (m.muerto >= 0) _c.rotate(-m.giroMuerte * .6);
     _c.save();
     _c.rotate(giro);
     _c.translate(0, 62);

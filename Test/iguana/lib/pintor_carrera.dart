@@ -327,14 +327,16 @@ extension PintorCarrera on Pintor {
     'piedra': (const Rect.fromLTWH(-28, -28, 56, 56), 4.5, 1, (p) => dibujarPiedra(p, 20, 0)),
   };
 
+  static _Molde _datosMolde(String n) => (_moldes[n] ?? PintorPersecucion._moldesCiudad[n])!;
+
   Image _molde(String n) {
-    final m = _moldes[n]!;
+    final m = _datosMolde(n);
     return _sprite('c_$n', m.$1, m.$3, (c) => m.$4(Pincel(c, 1)));
   }
 
   /// Pega un sprite con la base en (x, y) y [s] píxeles por unidad del mundo.
   void _pegarMolde(String n, double x, double y, double s, {double esc = 1, bool espejo = false, Paint? q}) {
-    final m = _moldes[n]!, f = m.$2 * s * esc, b = m.$1;
+    final m = _datosMolde(n), f = m.$2 * s * esc, b = m.$1;
     final w = b.width * f;
     if (w < 1.2 || x + b.right * f < -50 || x + b.left * f > _w + 50 || y + b.top * f > altoVista + 50) return;
     final im = _molde(n);
@@ -984,7 +986,7 @@ extension PintorCarrera on Pintor {
       if (o.z < m.x - _distCam - largoBus || o.z > lejos) continue;
       meter(o.z, () {
         final (x, y, s) = proyectar(o.z, o.b.lado, 0);
-        _sombra(x, y, 600 * s);
+        _sombraCalle(x, y, 600 * s);
         _pegarMolde('bus${o.b.blanco}', x, y, s);
       });
     }
@@ -996,7 +998,7 @@ extension PintorCarrera on Pintor {
         final f = 1.75 * s;
         const b = Rect.fromLTWH(-160, -150 * altoDeportivo, 320, 150 * altoDeportivo + 5);
         if (b.width * f < 2) return;
-        _sombra(x, y, 340 * f);
+        _sombraCalle(x, y, 340 * f);
         final frenando = dep.velo < veloCamion * .8;
         final im = _sprite('deportivo$frenando', b, 1.2, (c) => dibujarDeportivoAtras(Pincel(c, 1), freno: frenando));
         _pegarRapido(im, Rect.fromLTWH(x + b.left * f, y + b.top * f, b.width * f, b.height * f));
@@ -1018,7 +1020,7 @@ extension PintorCarrera on Pintor {
               (c) => dibujarZamuroFrente(Pincel(c, 1), ala: const <double>[-1, -.3, .6, 1][ala], pica: pica, muerto: muerto),
             );
             final f = 3.6 * s;
-            _sombra(proyectar(a.z, a.lado, 0).$1, proyectar(a.z, a.lado, 0).$2, 300 * s);
+            _sombraCalle(proyectar(a.z, a.lado, 0).$1, proyectar(a.z, a.lado, 0).$2, 300 * s);
             _c.save();
             _c.translate(x, y);
             if (muerto) _c.rotate(a.reloj * 4);
@@ -1071,7 +1073,7 @@ extension PintorCarrera on Pintor {
       if (c.estado == 'espera' || c.estado == 'fuera' || c.z > lejos || c.z < m.x + 300) continue;
       meter(c.z, () {
         final (x, y, s) = proyectar(c.z, c.lado, 0);
-        _sombra(x, y, 560 * s);
+        _sombraCalle(x, y, 560 * s);
         // Los estacionados del lado derecho miran hacia adelante: se les ve la cola.
         final cola = c.parado && c.lado > 0;
         final f = (cola ? 1.55 : 1.9) * s;
@@ -1097,7 +1099,7 @@ extension PintorCarrera on Pintor {
       meter(p.z, () {
         final (x, y, s) = proyectar(p.z, p.lado, p.h);
         final (sx, sy, _) = proyectar(p.z1, p.l1, 0);
-        _sombra(sx, sy, 260 * s * (.4 + p.u));
+        _sombraCalle(sx, sy, 260 * s * (.4 + p.u));
         _pegarMolde('piedra', x, y + 28 * 4.5 * s, s);
       });
     }
@@ -1107,7 +1109,7 @@ extension PintorCarrera on Pintor {
       meter(o.z, () {
         final (x, y, s) = proyectar(o.z, o.lado, 0);
         final f = 2.2 * tamanoRoca * s;
-        _sombra(x, y, 380 * tamanoRoca * s);
+        _sombraCalle(x, y, 380 * tamanoRoca * s);
         if (o.rota >= 0) {
           // Se parte en pedazos.
           for (var i = 0; i < 7; i++) {
@@ -1149,7 +1151,7 @@ extension PintorCarrera on Pintor {
         final (x, y, s) = proyectar(z, ladoAsfaltadora, 0);
         final f = 1.75 * s;
         if (cajaCamion.width * f < 2) return;
-        _sombra(x, y + 4, 380 * f);
+        _sombraCalle(x, y + 4, 380 * f);
         _c.save();
         _c.translate(x, y);
         _c.scale(f);
@@ -1167,7 +1169,7 @@ extension PintorCarrera on Pintor {
       meter(k.petZ, () {
         final (x, y, s) = proyectar(k.petZ, k.petLado, 0);
         final f = 2.0 * s;
-        _sombra(x, y, 90 * f);
+        _sombraCalle(x, y, 90 * f);
         final corre = m.vx > 60, acc = m.petAccion > .3 || m.burbuja > 0;
         final q = corre ? (k.petPaso * 4).floor() % 4 : 0;
         const b = Rect.fromLTWH(-46, -104, 92, 110);
@@ -1203,13 +1205,22 @@ extension PintorCarrera on Pintor {
         final f = 1.8 * s;
         const b = cajaMalibu;
         if (b.width * f < 2) return;
-        _sombra(x, y + 4, 380 * f);
+        _sombraCalle(x, y + 4, 380 * f);
         final cuadro = ((r.x / 120) % 1 * 4).floor();
         final im = _malibuRival(cuadro, ropa);
         _pegarRapido(im, Rect.fromLTWH(x + b.left * f, y + b.top * f, b.width * f, b.height * f));
         if (d.escudoRival) {
           final o = Rect.fromCenter(center: Offset(x, y - 110 * f), width: 430 * f, height: 270 * f);
           _c.drawOval(o, Paint()..shader = Gradient.radial(o.center, 215 * f, const [Color(0x0d9fe4ff), Color(0x409fe4ff), Color(0x999fe4ff)], const [0, .8, 1]));
+        }
+        final sp = d.superRival, pet = d.mascotaRival;
+        if (sp != null) _brillo(x, y - 110 * f, 260 * f, Color(sp.color).withValues(alpha: .4));
+        if (pet != null) {
+          _c.save();
+          _c.translate(x, y);
+          _c.scale(f);
+          _mascotaEspalda(pet, d.graciaRival, r.x / 260);
+          _c.restore();
         }
         texto(_c, d.rival.nombre, Offset(x, y + b.top * f - 14), 18, al: TextAlign.center, ancho: 300, color: const Color(0xffffb347));
       });
@@ -1219,7 +1230,7 @@ extension PintorCarrera on Pintor {
   Image _malibuRival(int cuadro, Atuendo ropa) =>
       _rivales['malibu$cuadro'] ??= Pintor._crearSprite(cajaMalibu, 1.2, (c) => dibujarMalibu(Pincel(c, 1), rueda: cuadro / 4, chofer: (cc) => dibujarChofer(cc, ropa), carroceria: verdeMalibu));
 
-  void _sombra(double x, double y, double ancho) {
+  void _sombraCalle(double x, double y, double ancho) {
     if (ancho < 2) return;
     _c.drawOval(Rect.fromCenter(center: Offset(x, y), width: ancho, height: ancho * .18), Paint()..color = const Color(0x55000000));
   }
@@ -1233,7 +1244,7 @@ extension PintorCarrera on Pintor {
     final frena = m.entrada.abajo || m.vx < 1 && !m.gano;
     final sacude = k.golpe > 0 ? sin(_t * 70) * k.golpe * 14 : 0.0;
     final bache = m.vx > 100 ? sin(_t * 23) * 1.2 : 0.0;
-    _sombra(x, y + 4, 380 * f);
+    _sombraCalle(x, y + 4, 380 * f);
     _c.save();
     _c.translate(x + sacude, y + bache);
     _c.rotate(k.giro * .025 + (k.golpe > 0 ? sin(_t * 50) * k.golpe * .05 : 0));
@@ -1247,23 +1258,12 @@ extension PintorCarrera on Pintor {
       }),
       cajaMalibu,
     );
-    // Kody vuela sobre el carro, de espaldas como el chofer.
-    if (m.mascota == 'kody') {
+    if (mascotaVuela(m.mascota)) _mascotaEspalda(m.mascota!, m.petAccion, 0);
+    if (m.resucitando) {
       _c.save();
-      _c.translate(0, cajaMalibu.top - 30 + sin(_t * 3) * 8);
+      _c.translate(0, -120);
       _c.scale(1.7);
-      dibujarKodyEspalda(Pincel(_c, 1), aleteo: _t * 2.2 % 1, accion: m.petAccion);
-      _c.restore();
-    }
-    // Drago vuela al lado del carro, de espaldas como el chofer, con su aura.
-    if (m.mascota == 'drago') {
-      _c.save();
-      // A un lado, para no tapar el carril por donde se va.
-      _c.translate(-165, cajaMalibu.top + 24 + sin(_t * 2.6) * 8);
-      _c.scale(1.15);
-      dibujarAuraDrago(_c, _t);
-      final q = (_t * 2.4 * 12).floor() % 12;
-      _pegar(_sprite('pet/dragoE/$q', cajaDragoEspalda, 2, (c) => dibujarDragoEspalda(Pincel(c, 1), aleteo: q / 12)), cajaDragoEspalda);
+      dibujarRenacer(_c, _t, m.muerto / duraRenacer);
       _c.restore();
     }
     // Turbo: llamarada por el tubo de escape.
@@ -1298,9 +1298,41 @@ extension PintorCarrera on Pintor {
     _c.restore();
   }
 
+  /// La mascota junto al carro, de espaldas como el chofer. (0,0) es el pie del carro. Las que
+  /// corren solo se dibujan así con el rival ([paso]): la propia va aparte, esquivando cosas.
+  void _mascotaEspalda(String id, double accion, double paso) {
+    _c.save();
+    switch (id) {
+      case 'kody': // Sobre el carro.
+        _c.translate(0, cajaMalibu.top - 30 + sin(_t * 3) * 8);
+        _c.scale(1.7);
+        dibujarKodyEspalda(Pincel(_c, 1), aleteo: _t * 2.2 % 1, accion: accion);
+      case 'drago': // A un lado, para no tapar el carril por donde se va.
+        _c.translate(-165, cajaMalibu.top + 24 + sin(_t * 2.6) * 8);
+        _c.scale(1.15);
+        dibujarAuraDrago(_c, _t);
+        final q = (_t * 2.4 * 12).floor() % 12;
+        _pegar(_sprite('pet/dragoE/$q', cajaDragoEspalda, 2, (c) => dibujarDragoEspalda(Pincel(c, 1), aleteo: q / 12)), cajaDragoEspalda);
+      case 'fenix':
+        _c.translate(-215, cajaMalibu.top + 70 + sin(_t * 2.1) * 10);
+        dibujarAuraFenix(_c, _t, fuerza: 1 + accion * .8);
+        final q = (_t * 1.25 * 20).floor() % 20;
+        _pegar(_sprite('pet/fenixE/$q', cajaFenixEspalda, 1.4, (c) => dibujarFenixEspalda(Pincel(c, 1), aleteo: q / 20)), cajaFenixEspalda);
+      default: // Corriendo al lado.
+        final q = (paso * 4).floor() % 4, acc = accion > .3;
+        const b = Rect.fromLTWH(-46, -104, 92, 110);
+        _c.translate(260, 0);
+        _c.scale(1.1);
+        _pegar(_sprite('corre$id$q$acc', b, 2.2, (c) {
+          conContorno(c, 2, (p) => id == 'michu' ? dibujarMichuCorre(p, paso: q / 4, accion: acc ? 1 : 0) : dibujarTsunamiCorre(p, paso: q / 4, accion: acc ? 1 : 0));
+        }), b);
+    }
+    _c.restore();
+  }
+
   void _efectosCamion(Mundo m, Carrera k, double x, double y, double s) {
     final f = 1.8 * s;
-    if (m.muerto >= 0) {
+    if (m.muerto >= 0 && !m.resucitando) {
       // Humo del motor.
       for (var i = 0; i < 6; i++) {
         final u = (m.muerto * .8 + i / 6) % 1;

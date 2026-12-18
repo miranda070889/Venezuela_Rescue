@@ -1,0 +1,383 @@
+/// De cómo está un boxeador en la pelea a cómo se ve su cuerpo: guardia, golpes, esquivas,
+/// sacudidas, pasos y caídas.
+library;
+
+import 'dart:math';
+
+import 'combate.dart';
+import 'cuerpo.dart';
+import 'motor3d.dart';
+import 'rostro.dart';
+
+/// Cuánto ha salido el golpe: negativo al tomar impulso, 1 al llegar, y de vuelta a 0.
+double salida(Golpe g, double t) {
+  final i = g.impacto;
+  if (t <= 0) return 0;
+  if (g.volado) {
+    // Carga todo el cuerpo atrás, se ve venir, y suelta de golpe; después la mano sigue de largo.
+    if (t < i * .62) return -sin(pow(t / (i * .62), .8) * pi * .5) * .95;
+    if (t < i) return -.95 + 1.95 * pow((t - i * .62) / (i * .38), 1.6).toDouble();
+    if (t < i + .10) return 1;
+    return 1 - suave(i + .10, g.total, t);
+  }
+  // Carga corta y después sale como un látigo: lo más rápido es justo antes de llegar.
+  if (t < i * .40) return -.30 * sin(t / (i * .40) * pi);
+  if (t < i) return pow((t - i * .40) / (i * .60), 1.9).toDouble();
+  if (t < i + .055) return 1;
+  return 1 - suave(i + .055, g.total, t);
+}
+
+/// La mano en el camino de la guardia al blanco, y hacia dónde va el codo (el puño sigue al antebrazo).
+({V3 mano, V3 codo}) caminoMano(Golpe g, double e, double t, V3 guardia, V3 blanco) {
+  final lado = g.izquierda ? -1.0 : 1.0;
+  final codoG = V3(lado * .5, -1, -.1);
+  if (e < 0) {
+    // Impulso: la mano retrocede un poco (en el uppercut y los ganchos, hacia abajo y afuera).
+    final atras = g.volado ? V3(lado * .26, .04, -.40) : g == Golpe.upper ? const V3(.02, -.34, -.02) : (g.gancho ? V3(lado * .20, -.10, -.06) : const V3(0, .01, -.16));
+    return (mano: guardia + atras * -e, codo: g.volado ? V3.mezcla(codoG, V3(lado, -.1, -.6), -e) : codoG);
+  }
+  final vuelve = t > g.impacto + .055;
+  V3 control, codo;
+  switch (g) {
+    case Golpe.jab || Golpe.recto:
+      control = V3.mezcla(guardia, blanco, .5);
+      codo = V3(lado * .75, -.8, -.1);
+    case Golpe.ganchoIzq || Golpe.ganchoDer:
+      control = V3(lado * .62, blanco.y + .02, blanco.z * .70);
+      codo = V3(lado * 1.0, .10, -.3);
+    case Golpe.upper:
+      control = V3(lado * .14, blanco.y - .60, blanco.z * .72);
+      codo = V3(lado * .35, -1, -.3);
+    case Golpe.voladoDer || Golpe.voladoIzq:
+      // Un arco por arriba y por fuera que baja sobre la cara.
+      control = V3(lado * .58, blanco.y + .30, blanco.z * .45);
+      codo = V3(lado * 1.0, .55, -.4);
+  }
+  if (vuelve && g.volado) {
+    // Pasa de largo, cruzado hacia abajo, antes de volver a la guardia.
+    control = V3(-lado * .34, blanco.y - .42, blanco.z * .62);
+  } else if (vuelve) {
+    control = V3.mezcla(V3.mezcla(guardia, blanco, .5), control, .35);
+  }
+  final a = V3.mezcla(guardia, control, e), b = V3.mezcla(control, blanco, e);
+  final f = vuelve ? suave(.1, .9, e) : suave(0, .45, e);
+  return (mano: V3.mezcla(a, b, e), codo: V3.mezcla(codoG, codo, f));
+}
+
+/// Lo que va pasando de cuadro a cuadro en un cuerpo (los pasos, la guardia que sube y baja).
+class Animador {
+  Animador(this.cuerpo);
+  final CuerpoBoxeador cuerpo;
+  final q = Postura();
+  double _t = Random().nextDouble() * 9, _paso = 0, _anda = 0, _cubre = 0, _cae = 0, _celebra = 0, _busca = 0, _abraza = 0, _sujeto = 0, _vx = 0, _vz = 0;
+  double _parpadeo = 2, _boca = 0, _dolor = 0;
+  bool _rendido = false;
+
+  /// Cuánto sube la guardia al bloquear (0..1).
+  double get cubre => _cubre;
+  double get cae => _cae;
+  double get tiempo => _t;
+
+  /// [otro]: el rival, al que apunta. [festeja]: ganó.
+  void cuadro(Boxeador b, Boxeador otro, double dt, {bool festeja = false}) {
+    final s = cuerpo.s;
+    _t += dt;
+    _parpadeo -= dt;
+    if (_parpadeo < -.12) _parpadeo = 1.6 + (_t * 7.3 % 1) * 3;
+    double hacia(double a, double m, double v) => a + (m - a) * (1 - exp(-v * dt));
+    _cubre = hacia(_cubre, b.accion == Accion.bloqueo ? 1 : 0, 18);
+    if (b.enPie && _cae < .02) _cae = 0;
+    _cae = b.enPie ? hacia(_cae, 0, 3.2) : min(1, _cae + dt * (1.1 + 2.6 * _cae));
+    _celebra = hacia(_celebra, festeja ? 1 : 0, 4);
+
+    final agarrado = otro.agarra && !b.agarra && b.enPie;
+    _busca = hacia(_busca, b.accion == Accion.abrazo ? 1 : 0, 11);
+    _abraza = hacia(_abraza, b.agarra ? 1 : 0, 12);
+    _sujeto = hacia(_sujeto, agarrado ? 1 : 0, 12);
+
+    // Velocidad en sus propios ejes.
+    final sg = sin(b.giro), cg = cos(b.giro);
+    _vx = hacia(_vx, b.vx * cg - b.vz * sg, 12);
+    _vz = hacia(_vz, b.vx * sg + b.vz * cg, 12);
+    final v = sqrt(_vx * _vx + _vz * _vz);
+    _anda = hacia(_anda, v > .12 ? 1 : 0, 10);
+    _paso += dt * (3.6 + v * 4.4);
+
+    final bote = sin(_t * 5.2) * .5 + .5, respira = sin(_t * 2.6);
+    final cansado = 1 - b.energia / 100, jadeo = suave(.5, .95, cansado) * sin(_t * 7.5);
+    var agacha = .055 + .018 * bote + .02 * cansado, corre = .012 * sin(_t * 2.6), frente = .17 + .07 * cansado + .035 * jadeo, lado = .02 * sin(_t * 2.6 + .4);
+    var torsion = .58, cabezaBaja = .12 + b.p.joroba * .25, cabezaGiro = 0.0, cabezaLado = 0.0;
+    // Sin aire se le caen las manos y respira con todo el pecho.
+    final baja = (.11 * cansado * cansado + .018 * jadeo) * (1 - _cubre);
+
+    // Guardia (en metros reales) y guardia cerrada.
+    V3 g3(double x, double y, double z) => V3(x * s, y * s, z * s);
+    cabezaBaja += .10 * suave(.55, 1, cansado);
+    final bob = (bote - .5) * .02 + respira * .006;
+    var gi = V3.mezcla(g3(-.105, 1.405 - baja + bob, .40), g3(-.070, 1.475, .285), _cubre);
+    var gd = V3.mezcla(g3(.115, 1.395 - baja + bob, .285), g3(.078, 1.475, .275), _cubre);
+    var ci = const V3(-.5, -1, -.1), cd = const V3(.5, -1, -.1);
+    cabezaBaja += .16 * _cubre;
+    agacha += .02 * _cubre;
+
+    // Golpeado o sin aire se le ve en la cara, y respira por la boca.
+    final agotado = suave(.45, .90, max(cansado, 1 - b.cabeza / 70));
+    var gesto = _parpadeo < 0 ? Gesto.parpadeo : (_rendido ? Gesto.cansado : Gesto.normal);
+    _rendido = agotado > (_rendido ? .30 : .45);
+    var boca = .05 + .04 * respira + agotado * (.36 + .30 * sin(_t * 7.5)), dolor = .18 * agotado, hundeD = 0.0, hundeI = 0.0;
+
+    // Golpe.
+    final g = b.golpe;
+    var zancada = 0.0;
+    if (g != null) {
+      final e = salida(g, b.tGolpe), k = max(0.0, e);
+      final dx = otro.x - b.x, dz = otro.z - b.z;
+      if (g.volado) zancada = .15 * k - .07 * max(0, -e);
+      final dist = sqrt(dx * dx + dz * dz) - zancada;
+      final alto = b.alCuerpo ? otro.p.estomago : otro.p.ojos - (g == Golpe.upper ? .11 : .05);
+      final sube = (alto - b.p.ojos) * .5;
+      final lejos = min(dist - (g == Golpe.upper ? .05 : .13) - (b.alCuerpo ? 0 : otro.p.joroba * .36), b.p.alcance * 1.02);
+      final blanco = V3(g.gancho ? (g.izquierda ? -.03 : .03) : 0, alto, lejos);
+      // El cuerpo empuja: las rodillas, la cadera y el hombro van detrás de la mano.
+      switch (g) {
+        case Golpe.jab:
+          torsion += .46 * e;
+          frente += .21 * k;
+        case Golpe.recto:
+          torsion -= 1.42 * e;
+          frente += .30 * k;
+        case Golpe.ganchoIzq:
+          torsion += e < 0 ? -1.4 * e : .35 * (1 - k) - 1.10 * k;
+          frente += .13 * k;
+          lado += .10 * k;
+        case Golpe.ganchoDer:
+          torsion -= 1.52 * e;
+          frente += .15 * k;
+          lado -= .08 * k;
+        case Golpe.upper:
+          torsion -= 1.10 * e;
+          agacha += e < 0 ? .5 * -e : -.075 * k;
+          frente += .05 * k;
+        case Golpe.voladoDer || Golpe.voladoIzq:
+          // Se enrosca sobre la pierna de atrás y descarga todo el peso.
+          final l = g.izquierda ? 1.0 : -1.0;
+          torsion += e < 0 ? l * (g.izquierda ? 1.75 : .70) * e : l * (g.izquierda ? .75 : 1.55) * k;
+          agacha += e < 0 ? .13 * -e : .04 * k;
+          frente += e < 0 ? .12 * e : .36 * k;
+          lado += l * (e < 0 ? .16 * e : .20 * k);
+          cabezaBaja += .12 * k;
+      }
+      if (b.alCuerpo) {
+        agacha += .13 * e.abs();
+        frente += .14 * e.abs();
+      }
+      frente = (frente - sube * .25 * k).clamp(-.1, .6);
+      final m = caminoMano(g, e, b.tGolpe, g.izquierda ? gi : gd, blanco);
+      if (g.izquierda) {
+        gi = m.mano;
+        ci = m.codo;
+      } else {
+        gd = m.mano;
+        cd = m.codo;
+      }
+      if (e.abs() > .12) {
+        // Aprieta los dientes y bota el aire al pegar.
+        gesto = Gesto.esfuerzo;
+        boca = .06 + (g.volado ? .42 : .22) * k;
+        dolor = .35 * k;
+      }
+    }
+
+    // Esquiva.
+    if (b.accion == Accion.esquiva) {
+      final k = sin((b.tAccion / durEsquiva).clamp(0.0, 1.0) * pi);
+      final kk = pow(k, .7).toDouble();
+      switch (b.esquiva) {
+        case Esquiva.izquierda || Esquiva.derecha:
+          final l = b.esquiva == Esquiva.izquierda ? -1 : 1;
+          corre += l * .20 * kk;
+          lado += l * .42 * kk;
+          agacha += .11 * kk;
+          frente += .10 * kk;
+        case Esquiva.abajo:
+          agacha += .33 * kk;
+          frente += .28 * kk;
+          cabezaBaja -= .10 * kk;
+        case Esquiva.atras:
+          frente -= .40 * kk;
+          cabezaBaja += .14 * kk;
+      }
+      final m = V3(corre * s * .9 + sin(lado) * .5 * s, -agacha * .85 * s + .05, sin(frente - .17) * .55 * s);
+      gi = gi + m;
+      gd = gd + m;
+    } else if (g == null) {
+      gi = gi + V3(corre, 0, 0);
+      gd = gd + V3(corre, 0, 0);
+    }
+
+    // Sacudida de un golpe recibido.
+    final dura = .45 + .30 * b.fuerzaSacudida + (b.golpeSacudida.volado ? .30 : 0);
+    if (b.tSacudida < dura) {
+      final t = b.tSacudida / dura;
+      final k = (t < .07 ? t / .07 : pow(1 - (t - .07) / .93, 1.7).toDouble()) * b.fuerzaSacudida * 1.18;
+      final h = b.golpeSacudida, l = h.izquierda ? 1.0 : -1.0;
+      if (b.sacudidaCuerpo) {
+        frente += .34 * k;
+        agacha += .08 * k;
+        cabezaBaja += .22 * k;
+      } else if (h == Golpe.upper) {
+        cabezaBaja -= .72 * k;
+        frente -= .26 * k;
+        agacha -= .03 * k;
+      } else if (h.volado) {
+        // La cabeza sale volando y el cuerpo se va detrás.
+        cabezaGiro += l * .95 * k;
+        cabezaBaja -= .40 * k;
+        cabezaLado += l * .34 * k;
+        frente -= .34 * k;
+        lado += l * .22 * k;
+        torsion += l * .30 * k;
+        agacha += .05 * k;
+      } else if (h.gancho) {
+        cabezaGiro += l * .85 * k;
+        cabezaLado += l * .30 * k;
+        lado += l * .16 * k;
+        torsion += l * .22 * k;
+      } else {
+        cabezaBaja -= .42 * k;
+        cabezaGiro += l * .18 * k;
+        frente -= .20 * k;
+      }
+      final duro = b.fuerzaSacudida.clamp(0.0, 1.0);
+      if (k > .22) gesto = Gesto.dolor;
+      dolor = max(dolor, 1.1 * k);
+      // Al cuerpo se le va el aire de golpe; a la cara, la boca se afloja con el impacto.
+      boca = max(boca, b.sacudidaCuerpo ? 1.05 * pow(k, .6) : (h == Golpe.upper ? .25 : .62) * k);
+      if (!b.sacudidaCuerpo) {
+        final p = campana(b.tSacudida - .045, .045) * (.35 + .75 * duro) * (h.gancho ? 1 : .55);
+        h.izquierda ? hundeD = p : hundeI = p;
+      }
+    } else if (b.tSacudida < dura + .9 * b.fuerzaSacudida && b.fuerzaSacudida > .55 && g == null) {
+      // Un golpe duro sigue doliendo un rato.
+      final k = 1 - (b.tSacudida - dura) / (.9 * b.fuerzaSacudida);
+      dolor = max(dolor, .6 * k);
+      boca = max(boca, (b.sacudidaCuerpo ? .60 : .30) * k);
+      if (gesto != Gesto.parpadeo) gesto = Gesto.cansado;
+    }
+
+    // Aturdido: se tambalea con las manos caídas.
+    if (b.accion == Accion.aturdido) {
+      final k = sin((b.tAccion / durAturdido).clamp(0.0, 1.0) * pi);
+      lado += .20 * sin(_t * 5) * k;
+      frente += .12 * sin(_t * 3.7) * k;
+      agacha += .08 * k;
+      cabezaLado += .25 * sin(_t * 4.1) * k;
+      gi = gi + g3(-.05, -.26, -.05) * k;
+      gd = gd + g3(.07, -.30, -.02) * k;
+      if (gesto != Gesto.dolor) gesto = _parpadeo < 0 ? Gesto.parpadeo : Gesto.ido;
+      boca = max(boca, .55 * k + .10 * sin(_t * 5));
+    }
+
+    // El abrazo: abre los brazos, se echa encima y los cierra por detrás del otro, con la cabeza en
+    // su hombro. El abrazado queda con los brazos atrapados, forcejeando.
+    if (_busca > .01) {
+      final dx = otro.x - b.x, dz = otro.z - b.z, lejos = min(sqrt(dx * dx + dz * dz) + .10, b.p.alcance * .80), alto = otro.p.ojos - .34;
+      V3 mano(double l) => V3.mezcla(V3(l * .36 * s, b.p.ojos - .26, .42 * s), V3(l * .13, alto - l * .06, lejos), _abraza);
+      gi = V3.mezcla(gi, mano(-1), _busca);
+      gd = V3.mezcla(gd, mano(1), _busca);
+      ci = V3.mezcla(ci, const V3(-1, -.25, -.1), _busca);
+      cd = V3.mezcla(cd, const V3(1, -.25, -.1), _busca);
+      torsion *= 1 - _busca;
+      frente += .10 * _busca;
+      corre += .07 * _abraza;
+      lado += .10 * _abraza;
+      cabezaLado += .26 * _abraza;
+      cabezaBaja += .12 * _abraza;
+      if (gesto != Gesto.parpadeo) gesto = Gesto.cansado;
+    }
+    if (_sujeto > .01) {
+      final k = _sujeto, forcejea = .035 * sin(_t * 9);
+      gi = V3.mezcla(gi, g3(-.33, 1.12 + forcejea, .16), k);
+      gd = V3.mezcla(gd, g3(.33, 1.12 - forcejea, .16), k);
+      ci = V3.mezcla(ci, const V3(-1, -.3, -.6), k);
+      cd = V3.mezcla(cd, const V3(1, -.3, -.6), k);
+      torsion = torsion * (1 - k) + forcejea * 2;
+      frente -= .06 * k;
+      corre += .07 * k;
+      lado += .08 * k;
+      cabezaLado += .18 * k;
+      if (gesto != Gesto.parpadeo) gesto = Gesto.esfuerzo;
+    }
+
+    // El que ganó levanta los brazos.
+    if (_celebra > .01) {
+      final k = _celebra, ola = .05 * sin(_t * 6);
+      gi = V3.mezcla(gi, g3(-.34, 1.98 + ola, .06), k);
+      gd = V3.mezcla(gd, g3(.34, 1.98 - ola, .06), k);
+      ci = V3.mezcla(ci, const V3(-1, -.1, -.2), k);
+      cd = V3.mezcla(cd, const V3(1, -.1, -.2), k);
+      torsion *= 1 - k;
+      frente *= 1 - k;
+    }
+
+    // En la lona.
+    if (_cae > 0) {
+      final k = suave(0, .8, _cae);
+      gi = V3.mezcla(gi, g3(-.62, 1.10, .10), k);
+      gd = V3.mezcla(gd, g3(.58, 1.02, .12), k);
+      ci = V3.mezcla(ci, const V3(-.3, -.4, -1), k);
+      cd = V3.mezcla(cd, const V3(.3, -.4, -1), k);
+      torsion *= 1 - k;
+      frente *= 1 - k;
+      agacha = agacha * (1 - k) + .05 * k;
+      cabezaGiro += .35 * k;
+      if (_cae > .25) gesto = Gesto.dolor;
+      boca = max(boca, (.55 + .12 * sin(_t * 4)) * k);
+      if (_cae > .25 && (b.accion == Accion.ko || b.levanta < .5)) gesto = k > .9 ? Gesto.parpadeo : Gesto.ido;
+    }
+
+    _boca = hacia(_boca, boca, 26);
+    _dolor = hacia(_dolor, dolor, 22);
+    // La hinchazón aparece cuando ya lleva bastante castigo en el mismo sitio.
+    final w = q.muecas;
+    w[Mueca.boca.index] = _boca.clamp(0.0, 1.1);
+    w[Mueca.dolor.index] = _dolor.clamp(0.0, 1.0);
+    for (final (i, m) in const [(0, Mueca.hinchaD), (1, Mueca.hinchaI), (2, Mueca.hinchaBoca)]) {
+      w[m.index] = suave(.12, 1, b.marcas[i]);
+    }
+    w[Mueca.hundeD.index] = hundeD;
+    w[Mueca.hundeI.index] = hundeI;
+    for (var i = 0; i < 3; i++) {
+      w[Mueca.values.length + i] = suave(.10, 1, b.marcas[3 + i]);
+    }
+
+    // Pies: un paso corto cada vez, sin cruzarse.
+    final amp = (.075 + .028 * v) * _anda * (1 - _cae);
+    final nx = v > .01 ? _vx / v : 0.0, nz = v > .01 ? _vz / v : 0.0;
+    final p1 = sin(_paso), p2 = sin(_paso + pi);
+    q
+      ..pieI = V3(-.12 + nx * amp * p1, .055 * _anda * max(0, cos(_paso)), .20 + nz * amp * p1)
+      ..pieD = V3(.15 + nx * amp * p2, .055 * _anda * max(0, cos(_paso + pi)), -.20 + nz * amp * p2)
+      ..taconD = .22 + .12 * bote;
+    if (g != null && !g.izquierda) q.taconD += .45 * max(0, salida(g, b.tGolpe));
+
+    q
+      ..x = b.x + sg * zancada
+      ..z = b.z + cg * zancada
+      ..giro = b.giro
+      ..agacha = agacha
+      ..corre = corre
+      ..frente = frente
+      ..lado = lado
+      ..torsion = torsion
+      ..cabezaBaja = cabezaBaja
+      ..cabezaGiro = cabezaGiro
+      ..cabezaLado = cabezaLado
+      ..manoI = gi
+      ..manoD = gd
+      ..codoI = ci
+      ..codoD = cd
+      ..caida = suave(0, 1, _cae) * .999
+      ..gesto = gesto;
+  }
+}

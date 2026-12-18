@@ -577,4 +577,5 @@ if __name__ == '__main__':
     jefe_escorpion()
     alegre('basurero', 130, 55, 'steel', 13, prog=[0, 3, 4, 4, 0, 5, 3, 4, 5, 3, 0, 4, 3, 4, 0, 0])  # Mundo 13: San Fernando, detrás del camión.
     jefe_zamurote()
+    alegre('persecucion', 148, 52, 'metal', 14, prog=[5, 5, 3, 4, 5, 5, 3, 4, 3, 4, 5, 5, 3, 4, 5, 5])  # Mundo 14: la persecución por Barquisimeto.
     conciencia()                                                     # La pantalla de qué es Venezuela Rescue.

@@ -320,7 +320,8 @@ void main() {
         final m = Mundo(nivel: n)
           ..gano = true
           ..reparados = hechos;
-        expect(m.xp > 0, gana, reason: '${n.nombre} con $hechos');
+        // En la persecución son tres en total (y en línea se reparten): basta con una.
+        expect(m.xp > 0, gana || n.ciudad != null && hechos > 0, reason: '${n.nombre} con $hechos');
       }
     }
     expect(xp(11, 100, gano: false), 0);

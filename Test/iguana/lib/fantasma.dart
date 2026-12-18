@@ -22,11 +22,14 @@ const maxMuestras = 12000;
 
 /// Cómo se mueve el jugador en ese momento.
 /// [camion]: el mundo 9; ahí x es lo que avanzó por la carretera e y, dónde va de lado a lado.
-enum Modo { pie, bici, nado, avion, moto, camion, vagon }
+/// [patrulla]: el mundo 14; ahí (x, y) es el punto del plano de la ciudad.
+enum Modo { pie, bici, nado, avion, moto, camion, vagon, patrulla }
 
 /// Cómo se mueve el jugador ahora (para dibujar al fantasma o al rival del duelo).
 Modo modoDe(Mundo m) => m.carrera != null
     ? Modo.camion
+    : m.persecucion != null
+    ? Modo.patrulla
     : m.vuelo
     ? Modo.avion
     : m.lago
@@ -102,7 +105,8 @@ class Fantasma {
     var dx = _d.getInt32(b, Endian.little) - ax, dy = _d.getInt16(b + 4, Endian.little) - ay;
     final f = (u - i).clamp(0.0, 1.0), k = _d.getUint8(a + 6);
     // Reapareció en otro lado: no se desliza por el mapa. El camión sí avanza mucho en cada muestra.
-    if (dx.abs() > ((k >> 4) == Modo.camion.index ? 900 : 200) || dy.abs() > 200) dx = dy = 0;
+    final modo = k >> 4;
+    if (dx.abs() > (modo == Modo.camion.index || modo == Modo.patrulla.index ? 900 : 200) || dy.abs() > (modo == Modo.patrulla.index ? 900 : 200)) dx = dy = 0;
     return (
       x: ax + dx * f,
       y: ay + dy * f,

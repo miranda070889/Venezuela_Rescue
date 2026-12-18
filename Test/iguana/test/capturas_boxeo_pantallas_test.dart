@@ -1,0 +1,82 @@
+// Genera build/capturas/bp*.png: las pantallas del boxeo con sus botones, para revisarlas.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show FontLoader;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iguana/boxeo/combate.dart';
+import 'package:iguana/boxeo/pantalla_boxeo.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('pantallas del boxeo', (t) async {
+    await t.runAsync(() async {
+      Future<void> letra(String f, String n) async {
+        if (File(f).existsSync()) await (FontLoader(n)..addFont(File(f).readAsBytes().then((b) => b.buffer.asByteData()))).load();
+      }
+
+      await letra('C:/Windows/Fonts/segoeuib.ttf', 'Segoe UI');
+      final raiz = File(Platform.resolvedExecutable).parent.path;
+      await letra('$raiz/../../../../cache/artifacts/material_fonts/MaterialIcons-Regular.otf', 'MaterialIcons');
+      await letra('$raiz/../../material_fonts/MaterialIcons-Regular.otf', 'MaterialIcons');
+    });
+    t.view
+      ..physicalSize = const Size(1600, 720)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({'boxeo_ganadas': 12, 'boxeo_perdidas': 3, 'boxeo_apodo': 'Manos de acero'});
+    final llave = GlobalKey<PantallaBoxeoState>(), borde = GlobalKey();
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: borde,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(fontFamily: 'Segoe UI'),
+          home: PantallaBoxeo(key: llave, sonido: false),
+        ),
+      ),
+    );
+    Future<void> foto(String n) async {
+      final r = borde.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      await t.runAsync(() async {
+        final im = await r.toImage(pixelRatio: 2);
+        Directory('build/capturas').createSync(recursive: true);
+        File('build/capturas/$n.png').writeAsBytesSync((await im.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+        im.dispose();
+      });
+    }
+
+    Future<void> pasa(double s) async {
+      for (var i = 0.0; i < s; i += .05) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    Future<void> hasta(bool Function() f) async {
+      for (var i = 0; i < 100 && !f(); i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await hasta(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    await pasa(.5);
+    await foto('bp1_escoger');
+    await t.tap(find.byKey(const Key('boxeo_practicar')));
+    await hasta(() => find.byKey(const Key('golpe_jab')).evaluate().isNotEmpty);
+    await pasa(1.6);
+    await foto('bp5_presenta');
+    await pasa(7.2);
+    await foto('bp2_pelea');
+    final c = llave.currentState!.combate!;
+    c.derribar(c.yo);
+    await pasa(2.6);
+    await foto('bp3_caido');
+    c.terminar(Final.gana, 'Nocaut');
+    await pasa(3);
+    await foto('bp4_final');
+    await t.pumpWidget(const SizedBox());
+  }, timeout: const Timeout(Duration(minutes: 2)));
+}

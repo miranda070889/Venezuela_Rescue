@@ -4,9 +4,11 @@ library;
 
 import 'dart:math';
 
+import 'ciudad.dart';
 import 'montana.dart';
 import 'ruta.dart';
 
+export 'ciudad.dart';
 export 'montana.dart';
 export 'ruta.dart';
 
@@ -143,6 +145,7 @@ class Nivel {
     this.campamentos = const [],
     this.bolsas = const [],
     this.iguanasGuaya = const [],
+    this.ciudad,
     this.avisoInicio,
     this.avisoObjetivo = '¡Objetivo completado! +1 crédito',
     this.avisoTodos = '¡Todos los objetivos completados! +5 créditos',
@@ -192,7 +195,7 @@ class Nivel {
 
   /// La ciudad se inunda: llueve, el agua sube y hay que abrir desagües.
   final bool inundado;
-  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo && !medanos && !minas && !basurero && ruta == null;
+  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo && !medanos && !minas && !basurero && ruta == null && ciudad == null;
 
   /// Se juega volando en la avioneta: los objetivos son incendios que se apagan con agua.
   final bool vuelo;
@@ -304,6 +307,9 @@ class Nivel {
   final List<int> bolsas;
   final List<double> iguanasGuaya;
   bool get basurero => bolsas.isNotEmpty;
+
+  /// Mundo 14: las calles por donde se persigue en la patrulla a los motorizados ([postes]).
+  final Ciudad? ciudad;
 
   /// Lo que se dice al empezar, con cada objetivo, con el último y al terminar.
   final String? avisoInicio;
@@ -833,7 +839,7 @@ const nivel5 = Nivel(
   ],
 );
 
-const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9, nivel10, nivel11, nivel12, nivel13];
+const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9, nivel10, nivel11, nivel12, nivel13, nivel14];
 
 /// Mundo 6: las playas de Margarita. Primero a pie por la playa, entre castillos con cañones;
 /// después se entra al mar y se bucea entre arrecifes para liberar a los peces atrapados.
@@ -1445,5 +1451,36 @@ const nivel13 = Nivel(
     (20500, 0x5a80b0, 0xb0b8b8, 0xf4c888),
     (24000, 0x6a6a80, 0xb89a80, 0xf0a860),
   ],
+  suelos: [(1e9, 'calle')],
+);
+
+/// Mundo 14: la persecución, en Barquisimeto. Tres ratas en moto roban una moto y un teléfono:
+/// se las persigue en la patrulla por las calles y hay que chocar a cada una tres veces. No hay jefe.
+const nivel14 = Nivel(
+  numero: 14,
+  nombre: 'La persecución',
+  jefe: 'LAS RATAS MOTORIZADAS',
+  mision:
+      'Tres ratas motorizadas han tomado lo que no es suyo y se han dado a la fuga por la ciudad. '
+      '¡Persíguelas y atrápalas para devolver la paz a Barquisimeto! Choca a cada una tres veces con la patrulla.',
+  largo: 105000,
+  inicioJefe: 1e9,
+  finArena: 1e9,
+  tiempoMeta: 300,
+  musica: 'persecucion',
+  musicaJefe: 'persecucion',
+  avisoInicio: '¡Las ratas se llevan una moto y un teléfono!',
+  avisoObjetivo: '¡Rata capturada! +1 crédito',
+  avisoTodos: '¡Las tres ratas presas! +5 créditos',
+  objetivos: 'Ratas capturadas',
+  exito: '¡Barquisimeto está segura!',
+  reto: 'Atrapé a las tres ratas motorizadas de Barquisimeto',
+  ciudad: barquisimeto,
+  postes: [1, 2, 3],
+  plataformas: [],
+  escalones: [],
+  arboles: [],
+  fondo: [],
+  cielo: [(0, 0x2a86dc, 0x84c4f0, 0xfbe8c4), (1e9, 0x2a86dc, 0x84c4f0, 0xfbe8c4)],
   suelos: [(1e9, 'calle')],
 );
