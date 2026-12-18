@@ -65,7 +65,7 @@ const _distanciaAbrazo = .46;
 const escalaDano = .30;
 
 /// El volado: cuántos se pueden lanzar en toda la pelea, y con qué frecuencia noquea si llega limpio.
-const voladosPorPelea = 6, chanceNocaut = .10;
+const voladosPorPelea = 7, chanceNocaut = .08;
 
 /// Entre un volado y el siguiente. Al jugador solo se le apaga el botón: los tiempos no se muestran.
 const segundosEntreVolados = 5.0;

@@ -113,7 +113,7 @@ void main() {
       expect(c.rival.cuerpo, lessThan(98.5));
     });
 
-    test('el volado: con su mano, solo seis, el que más quita y más cansa', () {
+    test('el volado: con su mano, solo siete, el que más quita y más cansa', () {
       expect((jose.zurdo, yovanny.zurdo, arnaldo.zurdo), (false, true, false));
       expect(pelea().yo.suVolado, Golpe.voladoDer);
       expect(pelea().rival.suVolado.nombre, 'Volado de izquierda');
@@ -133,7 +133,7 @@ void main() {
         expect(v.$1, greaterThan(o.$1 * 1.8));
         expect(v.$2, greaterThan(o.$2 * 1.5));
       }
-      expect((voladosPorPelea, chanceNocaut), (6, .10));
+      expect((voladosPorPelea, chanceNocaut), (7, .08));
       final c = pelea(2);
       for (var i = 0; i < voladosPorPelea; i++) {
         expect(c.yo.volados, voladosPorPelea - i);
@@ -170,7 +170,7 @@ void main() {
       }
     });
 
-    test('el volado limpio noquea cerca del 10 % de las veces; bloqueado, nunca', () {
+    test('el volado limpio noquea cerca del 8 % de las veces; bloqueado, nunca', () {
       var ko = 0;
       const n = 2000;
       for (var i = 0; i < n; i++) {
@@ -188,7 +188,7 @@ void main() {
           expect((c.resultado, c.motivo), (Final.gana, 'Nocaut'));
         }
       }
-      expect(ko / (n - 400), closeTo(chanceNocaut, .03));
+      expect(ko / (n - 400), closeTo(chanceNocaut, .02));
     });
 
     test('bloquear quita casi todo el daño', () {
@@ -509,13 +509,13 @@ void main() {
       await eb.cerrar();
     });
 
-    test('el volado viaja, noquea en los dos teléfonos y no hay más de seis', () async {
+    test('el volado viaja, noquea en los dos teléfonos y no hay más de siete', () async {
       final (a, ea, b, eb) = await dos();
       await juntos(a, ea, b, eb, segundosPresentacion + 1.4);
       b.lanzar(b.yo, b.yo.suVolado);
       await juntos(a, ea, b, eb, .3);
       expect(a.rival.golpe, Golpe.voladoIzq);
-      expect((b.yo.volados, a.rival.volados), (5, 5));
+      expect((b.yo.volados, a.rival.volados), (6, 6));
       // Uno de más, de un teléfono tramposo, no cuenta.
       a.rival
         ..golpe = null
@@ -759,8 +759,12 @@ void main() {
     expect(c.fase, Fase.pelea);
     // La máquina pega cuando quiere: que no interrumpa justo el golpe que se prueba.
     void libre() {
-      c.rival.golpe = null;
+      // Ni un volado con suerte, de cualquiera de los dos, que acabe la pelea antes de tiempo.
+      c.rival
+        ..golpe = null
+        ..intocable = 99;
       c.yo
+        ..intocable = 99
         ..golpe = null
         ..accion = Accion.libre;
     }
@@ -781,14 +785,14 @@ void main() {
     libre();
     await t.tap(find.byKey(const Key('golpe_volado')));
     expect(c.yo.golpe, Golpe.voladoIzq, reason: 'Yovanny es zurdo');
-    expect(c.yo.volados, 5);
+    expect(c.yo.volados, 6);
     await pasa(.2);
-    expect(find.text('VOLADO ×5'), findsOneWidget);
+    expect(find.text('VOLADO ×6'), findsOneWidget);
     // Apagado unos segundos, sin decir cuántos.
     await pasa(1);
     libre();
     await t.tap(find.byKey(const Key('golpe_volado')));
-    expect((c.yo.golpe, c.yo.volados), (null, 5));
+    expect((c.yo.golpe, c.yo.volados), (null, 6));
     await dedo.up();
     await t.tap(find.byKey(const Key('al_cuerpo')));
     await t.tap(find.byKey(const Key('camara')));
