@@ -43,6 +43,9 @@ class Atuendo {
   /// Es la niña: su propio peinado y su propia ropa.
   bool nina = false;
 
+  /// Va limpiando la ciudad (mundo 13): lleva guantes de látex y tapabocas, sea cual sea su ropa.
+  bool aseo = false;
+
   /// Color del pelo.
   int pelo = peloExplorador;
 

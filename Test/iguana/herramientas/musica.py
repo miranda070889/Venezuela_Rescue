@@ -470,6 +470,37 @@ def jefe_escorpion():
     guarda('jefe_escorpion', o, .62)
 
 
+def jefe_zamurote():
+    """Pelea con el Zamurote: un joropo bravo en menor. Arpa en corcheas, bajo a contratiempo,
+    maracas sin parar y metales graves que planean como el zamuro. Re menor, 156 bpm."""
+    R = np.random.default_rng(113)
+    bpm, tono = 156, 62
+    s12 = 60 / bpm / 2
+    prog = [(0, 1), (0, 1), (5, 1), (7, 0), (0, 1), (8, 0), (5, 1), (7, 0)] * 2
+    o = np.zeros(int(F * s12 * 12 * len(prog)))
+    def en(c, s): return (c * 12 + s) * s12
+    for c, (semi, menor) in enumerate(prog):
+        raiz = tono + semi
+        ac = [raiz, raiz + (3 if menor else 4), raiz + 7]
+        # Tres contra dos: lo que hace galopar al joropo.
+        for s in (0, 6): pon(o, en(c, s), bombo(), .85)
+        for s in (4, 10): pon(o, en(c, s), palmas(R), .3)
+        for s in (2, 4, 8, 10): pon(o, en(c, s), bajo(raiz - 24 if s in (2, 8) else raiz - 17, 2 * s12), .5)
+        for s in range(12): pon(o, en(c, s), maraca(R, 1 if s % 3 == 0 else .55), .08)
+        for s in (1, 5, 7, 11): pon(o, en(c, s), conga(300 if s % 2 else 240), .24)
+        arpa = [ac[0], ac[1], ac[2], ac[0] + 12, ac[2], ac[1]]
+        for s in range(12): pon(o, en(c, s), cuerda(arpa[s % 6] + 12, .32, R), .17)
+    tema = [(0, 12, 3), (3, 15, 3), (6, 19, 6), (12, 20, 3), (15, 19, 3), (18, 15, 6), (24, 17, 3), (27, 20, 3), (30, 24, 4), (34, 23, 2),
+            (36, 19, 8), (48, 24, 3), (51, 22, 3), (54, 19, 6), (60, 20, 3), (63, 17, 3), (66, 15, 6), (72, 17, 2), (74, 15, 2), (76, 14, 2),
+            (78, 12, 4), (84, 11, 4), (88, 14, 2), (90, 19, 5)]
+    for rep in range(2):
+        for s, semi, d in tema:
+            m = tono + semi
+            pon(o, (rep * 96 + s) * s12, metal(m - 12, d * s12 * .9), .3)
+            if rep: pon(o, (rep * 96 + s) * s12, marimba(m + 12, max(.5, d * s12 + .2)), .16)
+    guarda('jefe_zamurote', o, .62)
+
+
 # ---------------------------------------------------------------- La pantalla de Venezuela Rescue
 def pad(notas, d):
     """Colchón de cuerdas: cada nota con tres voces apenas desafinadas, que entra y sale lento."""
@@ -544,4 +575,6 @@ if __name__ == '__main__':
     huida()                                                          # Mundo 10: la huida del cóndor.
     medanos()                                                        # Mundo 11: los Médanos de Coro.
     jefe_escorpion()
+    alegre('basurero', 130, 55, 'steel', 13, prog=[0, 3, 4, 4, 0, 5, 3, 4, 5, 3, 0, 4, 3, 4, 0, 0])  # Mundo 13: San Fernando, detrás del camión.
+    jefe_zamurote()
     conciencia()                                                     # La pantalla de qué es Venezuela Rescue.

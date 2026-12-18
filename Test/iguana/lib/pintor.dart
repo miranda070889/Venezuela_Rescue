@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
 import 'arte_cascos.dart' show cargarCascos;
+import 'arte_basurero.dart';
 import 'arte_bici.dart';
 import 'arte_camion.dart';
 import 'arte_carupano.dart';
@@ -26,6 +27,7 @@ import 'arte_minas.dart';
 import 'arte_mascotas.dart';
 import 'arte_maturin.dart' show ejeBalancin;
 import 'arte_peces.dart';
+import 'arte_sanfernando.dart' show rotulo;
 import 'arte_vuelo.dart';
 import 'arte_zoo.dart';
 import 'arte_personajes.dart';
@@ -35,6 +37,7 @@ import 'fantasma.dart';
 import 'mascotas.dart' show duraSanado, mascotaVuela;
 import 'mundo.dart';
 
+part 'pintor_basurero.dart';
 part 'pintor_carrera.dart';
 part 'pintor_costa.dart';
 part 'pintor_cueva.dart';
@@ -306,6 +309,7 @@ class Pintor {
     if (carga != _carga) return;
     // Las minas se precalientan con los árboles ya cargados (si no, quedan pedidos a medias).
     if (nivel.minas) await _precalentarMinas(nivel, carga);
+    if (nivel.basurero) await _precalentarBasurero(nivel, carga);
     if (carga != _carga) return;
     _precalentarRival(nivel);
     listo = true;
@@ -626,6 +630,7 @@ class Pintor {
     }
     final r = Rect.fromLTWH(-20, -20, _w + 40, altoVista + 40);
     _c.drawRect(r, Paint()..shader = Gradient.linear(Offset.zero, const Offset(0, ySuelo), k, [0, .55, 1]));
+    if (m.basurero) return _cieloBasurero(m);
     _arcoiris(m);
     if (m.medanos) return _cieloMedanos(m);
     if (m.paseo) return _cieloPaseo(m);
@@ -690,6 +695,7 @@ class Pintor {
     if (m.lago) return _fondoLago(m);
     if (m.medanos) return _fondoMedanos(m);
     if (m.minas) return _fondoMinas(m);
+    if (m.basurero) return _fondoBasurero(m);
     final ox = -camX * _paralaje;
     for (final (n, x) in m.nivel.fondo) {
       if (m.margarita && _piezasBajoAgua.contains(n) != m.buceo) continue;
@@ -825,6 +831,7 @@ class Pintor {
     if (m.margarita) return _capaMar(m);
     if (m.medanos) return _capaMedanos(m);
     if (m.minas) return _capaMinas(m);
+    if (m.basurero) return _capaBasurero(m);
     bool ve(double x, double w) => x + w > x0 && x < x1;
     if (m.dentro) _muros(m, x0, x1);
     for (var i = 0; i < 68; i++) {
@@ -1227,6 +1234,7 @@ class Pintor {
     if (jefe && m.cueva) return _murcielagon(m, i);
     if (jefe && m.vuelo) return _aguila(m, i);
     if (jefe && m.sismo) return _rata(m, i);
+    if (jefe && m.basurero) return _zamurote(m, i);
     if (i.tipo == Tipo.zamuro) return _zamuro(i);
     if (i.tipo == Tipo.raton) return _raton(i);
     if (i.tipo == Tipo.murcielago) return _murcielago(m, i);
@@ -1249,7 +1257,7 @@ class Pintor {
     // Levanta las patas delanteras antes de pisotear.
     if (jefe && i.estado == 'pisoteo') _c.rotate(-.12 * sin((1 - i.reloj / .85).clamp(0.0, 1.0) * pi * 3).abs());
     final corre = jefe && i.estado == 'embiste' && i.reloj <= 0;
-    final paso = i.tipo == Tipo.cable || i.tipo == Tipo.arbol || i.estado == 'mareada' ? 0.0 : 1.0;
+    final paso = i.tipo == Tipo.cable && i.especie != 'guaya' || i.estado == 'avisa' && i.especie == 'guaya' || i.tipo == Tipo.arbol || i.estado == 'mareada' ? 0.0 : 1.0;
     final mareada = !i.viva || i.estado == 'mareada', planea = i.estado == 'vuela' && !i.bajo;
     final luz = max(.6, m.luzEn(i.x));
     if (jefe) {
@@ -1393,7 +1401,7 @@ class Pintor {
       _c.translate(0, -60);
       _c.rotate(-m.muerto * 5);
       _c.translate(0, 60);
-    } else if (!m.sismo && !m.cueva && !m.margarita && !m.zoo || m.dentro || m.fogonazo > 0) {
+    } else if (!m.sismo && !m.cueva && !m.basurero && !m.margarita && !m.zoo || m.dentro || m.fogonazo > 0) {
       // Haz de luz (de día no se nota).
       final o = Offset(4 + cos(m.apunta) * 56 - sin(m.apunta) * 15, -84 + sin(m.apunta) * 56 + cos(m.apunta) * 15);
       _c.save();
@@ -1420,6 +1428,7 @@ class Pintor {
       if (!m.suelo && m.muerto < 0) _c.rotate((m.vy / 1000).clamp(-.8, .8) * .22);
       _c.translate(0, -altoSillin);
     }
+    atuendo.aseo = m.basurero; // Guantes y tapabocas.
     final pedal = m.sismo ? m.x / 60 * m.dir : null;
     // En la mina va de pie dentro del carrito.
     final carrito = m.minas && m.dentroMina(m.x) && !m.gano && !entra;
@@ -1478,6 +1487,7 @@ class Pintor {
   }
 
   void _proyectil(Mundo m, Proyectil p) {
+    if (m.basurero && _proyectilSF(p)) return;
     final l = Pincel(_c, max(.6, m.luzEn(p.x)));
     switch (p.tipo) {
       case TipoProy.luz:
@@ -1648,6 +1658,7 @@ class Pintor {
     if (m.zoo) return _frenteZoo(m);
     if (m.medanos) return _frenteMedanos(m);
     if (m.minas) return _frenteMinas(m);
+    if (m.basurero) return _frenteBasurero(m);
     if (m.margarita) return _frenteMar(m);
     if (m.cueva) _rayos(m, paralaje: 1.15, f: .28, cada: 620);
     if (m.sismo) return; // Todo claro y con color.
@@ -1811,6 +1822,10 @@ class Pintor {
         _iconoLetrero(x, on);
         continue;
       }
+      if (m.basurero) {
+        _iconoBolsa(x, on);
+        continue;
+      }
       if (m.margarita) {
         _iconoPez(x, on);
         continue;
@@ -1845,6 +1860,7 @@ class Pintor {
       }
     }
     if (m.carrera != null) _hudCarrera(m);
+    if (m.basurero) _hudCamion(m);
     final j = m.jefe;
     if (m.minas) {
       _hudRatazos(m);

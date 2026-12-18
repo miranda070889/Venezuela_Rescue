@@ -37,6 +37,7 @@ const lugares = <int, Lugar>{
   10: Lugar('Pico Bolívar', -71.05, 8.54, -73.9, 7.3),
   11: Lugar('Médanos de Coro', -69.68, 11.43, -71.2, 12.6, Rotulo.izquierda),
   12: Lugar('Minas de Bolívar', -61.83, 7.35, -64.6, 7.4),
+  13: Lugar('San Fernando de Apure', -67.47, 7.89, -69.2, 6.2),
 };
 
 const _rojo = Color(0xffff3b30), _verde = Color(0xff58d06a), _ambar = Color(0xffffc030), _gris = Color(0xff7c8894);

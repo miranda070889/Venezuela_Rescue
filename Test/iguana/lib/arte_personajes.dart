@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'arte_armas.dart';
 import 'arte_atuendo.dart';
 import 'arte_base.dart';
+import 'arte_basurero.dart' show dibujarGuanteLatex, dibujarTapabocas;
 import 'arte_cascos.dart';
 import 'arte_bici.dart' show pedalEn;
 import 'arte_explorador.dart';
@@ -190,7 +191,12 @@ void dibujarHeroe(Pincel p,
   if (a.nina && !a.mangaLarga) p.bola(hombro.dx, hombro.dy + 3, 7.6, 7, Pincelito.oscuro(manga, .7));
   miembro(p, codoA, manoA, 5 + funda + gorda, 4.6 + funda + gorda, a.mangaLarga ? Pincelito.oscuro(manga, .7) : 0xeab89a);
   dibujarPunos(p, a, codoA, manoA, 4.6 + funda + gorda);
-  dibujarMano(p, manoA, 6, 6, 0xeab89a, a.guante == null ? null : Pincelito.oscuro(a.guante!, .8), modelo: nombreGuante(a), giro: atan2(manoA.dy - codoA.dy, manoA.dx - codoA.dx), sombra: .8);
+  final giroA = atan2(manoA.dy - codoA.dy, manoA.dx - codoA.dx);
+  if (a.aseo) {
+    dibujarGuanteLatex(p, manoA, 6, 6, giroA, .8);
+  } else {
+    dibujarMano(p, manoA, 6, 6, 0xeab89a, a.guante == null ? null : Pincelito.oscuro(a.guante!, .8), modelo: nombreGuante(a), giro: giroA, sombra: .8);
+  }
 
   c.restore();
   pierna(fase + pi, .7);
@@ -211,6 +217,7 @@ void dibujarHeroe(Pincel p,
   // La cabeza: cara, peinado y lo que lleve puesto encima.
   cabeza(() {
     dibujarRostro(p, a, t);
+    if (a.aseo) dibujarTapabocas(p);
     dibujarPeinadoArriba(p, a, t, correr: correr);
     dibujarSombrero(p, a, t);
     if (buceo) dibujarCareta(p);
@@ -238,7 +245,11 @@ void dibujarHeroe(Pincel p,
     dibujarArma(p, a.arma, a.elemento, t, fogonazo: fogonazo, mano: const Offset(31, 18), encima: true);
   } else {
     dibujarArma(p, a.arma, a.elemento, t, fogonazo: fogonazo, mano: const Offset(31, 18));
-    dibujarMano(p, const Offset(31, 18), 5.5, 5, piel, a.guante, modelo: nombreGuante(a), giro: .21);
+    if (a.aseo) {
+      dibujarGuanteLatex(p, const Offset(31, 18), 5.8, 5.4, .21, 1);
+    } else {
+      dibujarMano(p, const Offset(31, 18), 5.5, 5, piel, a.guante, modelo: nombreGuante(a), giro: .21);
+    }
   }
   c.restore();
   c.restore();

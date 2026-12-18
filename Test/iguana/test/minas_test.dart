@@ -10,8 +10,7 @@ import 'package:iguana/mundo.dart';
 import 'package:iguana/pintor.dart';
 
 void main() {
-  test('el mundo 12 es el último, se juega en línea y tiene sus ratas y animales', () {
-    expect(niveles.last, nivel12);
+  test('el mundo 12 se juega en línea y tiene sus ratas y animales', () {
     expect(misionesEnLinea, contains(12));
     final m = Mundo(nivel: nivel12);
     expect(m.minas, isTrue);

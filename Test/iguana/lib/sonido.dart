@@ -80,7 +80,7 @@ class Sonido {
     'sismo': .9, 'derrumbe': .9, 'timbre': .8, 'raton': .45, 'graznido': .4, //
     'soltar': .5, 'vapor': .45, 'apagado': .8, 'tornado': .6, 'llamarada': .55, 'aguila': .6,
     'canon': .7, 'canonazo': .95, 'mecha': .35, 'zambullida': .6, 'corrientazo': .5, 'libre': .8, 'canto': .5, 'grito': .55, 'burbujas': .35,
-    'trueno': 1.0, 'retumbo': .6, 'dormir': .6, 'jaula': .8,
+    'trueno': 1.0, 'retumbo': .6, 'dormir': .6, 'jaula': .8, 'bolsa': .55, 'compacta': .8,
   };
 
   /// Reproductores de cada efecto, en modo de baja latencia (SoundPool en Android).

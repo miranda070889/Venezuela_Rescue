@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'arte_atuendo.dart' show coloresElemento;
+import 'arte_base.dart' show Pincel;
+import 'arte_basurero.dart' show dibujarBolsa;
 import 'arte_cascos.dart' show cargarCascos;
 import 'catalogo.dart';
 import 'duelo.dart';
@@ -86,6 +88,9 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
 
   /// Estado del superpoder para su botón (ver [Mundo.cargaSuper]).
   final superCarga = ValueNotifier<double>(1);
+
+  /// El botón de la bolsa (mundo 13): 0 nada, 1 hay una para cargar, 2 lleva una para lanzar.
+  final bolsa = ValueNotifier<int>(0);
   final foco = FocusNode();
   int _cobrados = 0, _mangosCobrados = 0;
   bool _premiado = false;
@@ -410,6 +415,7 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     }
     escudo.value = mundo.escudo ? -mundo.cargaEscudo : mundo.cargaEscudo;
     if (mundo.superpoder != null) superCarga.value = mundo.cargaSuper;
+    if (mundo.basurero) bolsa.value = mundo.accionBolsa;
     mundo.sonidos
       ..forEach(sonido.efecto)
       ..clear();
@@ -506,6 +512,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     if (abajo && event.logicalKey == LogicalKeyboardKey.keyM) alternarMusica();
     // V: el superpoder.
     if (abajo && event.logicalKey == LogicalKeyboardKey.keyV) mundo.entrada.superpoder = true;
+    // E: cargar o lanzar la bolsa (mundo 13).
+    if (abajo && event.logicalKey == LogicalKeyboardKey.keyE) mundo.entrada.agarra = true;
     mundo.entrada
       ..izq = k([LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.keyA])
       ..der = k([LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.keyD])
@@ -555,7 +563,7 @@ class _AplicacionState extends State<Aplicacion> {
             'pausa': (_, j) => StatefulBuilder(
               builder: (_, pinta) => _Cartel(
                 titulo: 'Pausa',
-                texto: j.mundo.carrera != null ? ayudaCarrera : j.mundo.vuelo ? ayudaVuelo : j.mundo.lago ? ayudaLago : j.mundo.buceo ? ayudaMar : j.mundo.inundado ? '$ayuda\n$ayudaInundacion' : ayuda,
+                texto: j.mundo.carrera != null ? ayudaCarrera : j.mundo.vuelo ? ayudaVuelo : j.mundo.lago ? ayudaLago : j.mundo.buceo ? ayudaMar : j.mundo.inundado ? '$ayuda\n$ayudaInundacion' : j.mundo.basurero ? ayudaBasurero : ayuda,
                 boton: 'Seguir',
                 accion: j.pausar,
                 extra: Wrap(
@@ -639,6 +647,16 @@ String get ayudaMar => _esMovil
           'Quédate junto a cada pez atrapado para liberarlo.\n'
           'Cuidado con las sardinas que embisten y con las medusas: dan corrientazo.';
 
+/// Cómo se juega el Mundo 13, botando la basura en el camión del aseo.
+String get ayudaBasurero => _esMovil
+    ? 'Botón de la bolsa: junto a una bolsa la carga; tócalo otra vez para lanzarla a la tolva del camión.\n'
+          'Puntos verdes: cae adentro. Palanca arriba: tiro alto. Abajo: tiro corto. Si cae afuera, cárgala y lánzala otra vez.\n'
+          'Puedes caminar con la bolsa para alcanzar el camión, saltarle por encima o montarte en su techo.\n'
+          'Poder: dispara.   Escudo: un toque te cubre 3 segundos.'
+    : 'Cargar y lanzar la bolsa: E     Caminar: ← →     Saltar: espacio     Poder: X     Escudo: C     Pausa: Esc\n'
+          'Puntos verdes: cae en la tolva. Con ↑ el tiro es alto; con ↓, corto. Si cae afuera, cárgala y lánzala otra vez.\n'
+          'Puedes caminar con la bolsa para alcanzar el camión, saltarle por encima o montarte en su techo.';
+
 class _Fin extends StatelessWidget {
   const _Fin(this.j);
   final JuegoIguanas j;
@@ -678,7 +696,7 @@ class _Fin extends StatelessWidget {
           if (m.gano)
             TextButton(
               onPressed: () {
-                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.ruta != null ? '🚚🕳️' : n.vuelo ? '✈️🔥' : n.lago ? '🌊🦈' : n.margarita ? '🐠🧜‍♀️' : n.cueva ? '🦇' : n.sismo ? '🚲' : '🦎'}⚡'));
+                Clipboard.setData(ClipboardData(text: '¡${n.reto} en ${reloj(m.tiempo)}! ¿Puedes hacerlo más rápido? ${n.ruta != null ? '🚚🕳️' : n.vuelo ? '✈️🔥' : n.lago ? '🌊🦈' : n.margarita ? '🐠🧜‍♀️' : n.cueva ? '🦇' : n.sismo ? '🚲' : n.basurero ? '🚛🗑️' : '🦎'}⚡'));
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reto copiado: pégalo en WhatsApp')));
               },
               child: const Text('Copiar reto para WhatsApp'),
@@ -935,7 +953,7 @@ class _Controles extends StatelessWidget {
 
 /// Los botones de la derecha, en cruz como un control de videojuegos, todos del mismo tamaño:
 /// arriba saltar (el turbo en el camión), abajo el poder, a la derecha el escudo y a la
-/// izquierda el freno del camión.
+/// izquierda el freno del camión (o el de la bolsa de basura en el mundo 13).
 class _Cruz extends StatelessWidget {
   const _Cruz(this.j);
   final JuegoIguanas j;
@@ -951,17 +969,19 @@ class _Cruz extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final camion = j.mundo.carrera != null, e = j.mundo.entrada;
-    Widget en(double x, double y, Widget b) => Positioned(left: dx + x * dx, top: sobra + dy + y * dy, child: b);
+    final camion = j.mundo.carrera != null, e = j.mundo.entrada, basura = j.mundo.basurero;
+    // Con el botón de la bolsa, el superpoder se corre un puesto más a la izquierda.
+    final corre = basura && j.mundo.superpoder != null ? dx : 0.0;
+    Widget en(double x, double y, Widget b) => Positioned(left: corre + dx + x * dx, top: sobra + dy + y * dy, child: b);
     return SizedBox(
-      width: dx * 2 + celda,
+      width: corre + dx * 2 + celda,
       height: sobra + dy * 2 + alto,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           // El de arriba ocupa también el margen de encima y un poco a los lados.
           Positioned(
-            left: dx - sobraLado,
+            left: corre + dx - sobraLado,
             top: 0,
             child: camion
                 ? _BotonMantener(const Icon(Icons.rocket_launch, size: r * 1.15), const Color(0xffff8a1a), (v) => e.turbo = v, margen: _margenArriba)
@@ -970,7 +990,8 @@ class _Cruz extends StatelessWidget {
           // El camión de asfalto: asfalta al pasar por la zona (no frena; fuera de la zona no hace nada).
           if (camion) en(-1, 0, _BotonMantener(const IconoAsfaltar(tam: r * 1.5), const Color(0xff2fd16a), (v) => e.salto = v)),
           // El superpoder, si lleva uno (en el camión no hay).
-          if (!camion && j.mundo.superpoder != null) en(-1, 0, BotonSuper(j.superCarga, j.mundo.superpoder!, () => e.superpoder = true, r: r)),
+          if (basura) en(-1, 0, BotonBolsa(j.bolsa, () => e.agarra = true, r: r)),
+          if (!camion && j.mundo.superpoder != null) en(basura ? -2 : -1, 0, BotonSuper(j.superCarga, j.mundo.superpoder!, () => e.superpoder = true, r: r)),
           en(1, 0, BotonEscudo(j.escudo, () => e.escudo = true, r: r)),
           en(0, 1, _Rayo(j)),
         ],
@@ -1079,6 +1100,61 @@ class _BotonSaltoState extends State<_BotonSalto> {
       ),
     ),
   );
+}
+
+/// El botón de la bolsa de basura (mundo 13): apagado si no hay nada que hacer, amarillo si hay
+/// una bolsa a mano y verde cuando la lleva y la puede lanzar.
+class BotonBolsa extends StatelessWidget {
+  const BotonBolsa(this.estado, this.alTocar, {super.key, this.r = 36});
+  final ValueListenable<int> estado;
+  final VoidCallback alTocar;
+  final double r;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: (_) {
+      HapticFeedback.lightImpact();
+      alTocar();
+    },
+    child: Padding(
+      padding: const EdgeInsets.all(4),
+      child: ValueListenableBuilder(
+        valueListenable: estado,
+        builder: (_, v, _) => Boton3D(
+          r: r,
+          color: const [Color(0xff8a94a8), Color(0xffffb81f), Color(0xff3ad45a)][v],
+          child: CustomPaint(size: Size.square(r * 1.3), painter: PintaBolsa(lanza: v == 2)),
+        ),
+      ),
+    ),
+  );
+}
+
+/// La bolsa del botón, con una flecha hacia arriba cuando toca lanzarla.
+class PintaBolsa extends CustomPainter {
+  const PintaBolsa({this.lanza = false});
+  final bool lanza;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..scale(size.width / 72)
+      ..translate(lanza ? 28 : 36, lanza ? 68 : 64);
+    if (!lanza) canvas.scale(1.08);
+    dibujarBolsa(Pincel(canvas, 1), 0);
+    canvas.restore();
+    if (!lanza) return;
+    final u = size.width / 72;
+    canvas.drawPath(
+      Path()..addPolygon([for (final (x, y) in const [(58.0, 2.0), (72.0, 20.0), (63.0, 20.0), (63.0, 42.0), (53.0, 42.0), (53.0, 20.0), (44.0, 20.0)]) Offset(x * u, y * u)], true),
+      Paint()..color = const Color(0xffffffff),
+    );
+  }
+
+  @override
+  bool shouldRepaint(PintaBolsa o) => o.lanza != lanza;
 }
 
 /// Un toque activa el escudo; el aro muestra cuánto falta para volver a usarlo.

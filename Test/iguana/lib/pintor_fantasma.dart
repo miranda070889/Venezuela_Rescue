@@ -57,6 +57,8 @@ extension PintorFantasma on Pintor {
   /// cada una es un tirón en plena partida.
   void _precalentarRival(Nivel nivel) {
     final ropa = _ropaRival;
+    ropa?.aseo = nivel.basurero;
+    _ropaFantasma?.aseo = nivel.basurero;
     if (ropa == null) return;
     if (nivel.ruta != null) {
       for (var q = 0; q < 4; q++) {

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'arte_base.dart';
+import 'arte_basurero.dart' show dibujarMonton;
 import 'arte_cascada.dart';
 import 'arte_costa.dart';
 import 'arte_cueva.dart';
@@ -11,6 +12,7 @@ import 'arte_margarita.dart';
 import 'arte_maturin.dart';
 import 'arte_mundo2.dart';
 import 'arte_mundo2b.dart';
+import 'arte_sanfernando.dart';
 import 'arte_vuelo.dart';
 import 'arte_zoo.dart';
 
@@ -147,6 +149,28 @@ final piezas = <String, Pieza>{
   'zoo_camino': const Pieza(400, 2, pisoZoo, abajo: 170, fija: true),
   'araguaney': Pieza(520, 450, (p) => _saman(p, 0xf2c418), abajo: 12, fija: true),
   'bucare': Pieza(520, 450, (p) => _saman(p, 0xff7a1e), abajo: 12, fija: true),
+  // Mundo 13: San Fernando de Apure. Fachadas sueltas: el pintor las para en tres dimensiones.
+  'sf_puente': const Pieza(1500, 420, puenteMariaNieves, abajo: 6, fija: true),
+  'sf_ribera': const Pieza(1600, 190, riberaApure, abajo: 4, fija: true),
+  'sf_baranda': const Pieza(400, 66, barandaMalecon, abajo: 2, fija: true),
+  'sf_fuente': const Pieza(1000, 505, fuenteCaimanes, abajo: 46, fija: true),
+  'sf_obelisco': const Pieza(160, 602, obeliscoApure, abajo: 2, fija: true),
+  'sf_federal': const Pieza(900, 350, edificioFederal, abajo: 2, fija: true),
+  'sf_negro': const Pieza(620, 625, negroPrimero, abajo: 4, fija: true),
+  'sf_farol': const Pieza(160, 354, farolRojo, abajo: 4, fija: true),
+  'sf_casona': const Pieza(1200, 450, casonaPlaza, abajo: 2, fija: true),
+  'sf_busto': const Pieza(120, 262, bustoPlaza, abajo: 4, fija: true),
+  'sf_palacio': const Pieza(980, 526, palacioBarbarito, abajo: 2, fija: true),
+  'sf_musica': const Pieza(900, 660, monumentoMusica, abajo: 4, fija: true),
+  'sf_amarilla': const Pieza(900, 350, casaAmarilla, abajo: 2, fija: true),
+  'sf_rosado': const Pieza(700, 420, edificioRosado, abajo: 2, fija: true),
+  'sf_mujer': const Pieza(220, 570, mujerLlanera, abajo: 4, fija: true),
+  'sf_museo': const Pieza(1100, 462, museoColonial, abajo: 2, fija: true),
+  'sf_casas': const Pieza(1300, 372, casasPueblo, abajo: 2, fija: true),
+  'sf_casas_b': Pieza(1300, 372, (p) => casasPueblo(p, 1), abajo: 2, fija: true),
+  'sf_barrio': const Pieza(1300, 540, barrioBloque, abajo: 2, fija: true),
+  'sf_monton': Pieza(1000, 330, (p) => dibujarMonton(p, 1000, 300, 5, tupida: true), abajo: 4, fija: true),
+  for (final t in ['calle', 'acera', 'ladrillo', 'losas', 'grama', 'tierra']) 'sf_p_$t': Pieza(400, 0, (p) => pisoApure(p, t), abajo: 400, fija: true),
 };
 
 /// Dibuja más pequeño, desde el suelo.

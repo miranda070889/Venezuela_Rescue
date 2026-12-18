@@ -141,6 +141,8 @@ class Nivel {
     this.ratasArbol = const [],
     this.ratasMina = const [],
     this.campamentos = const [],
+    this.bolsas = const [],
+    this.iguanasGuaya = const [],
     this.avisoInicio,
     this.avisoObjetivo = '¡Objetivo completado! +1 crédito',
     this.avisoTodos = '¡Todos los objetivos completados! +5 créditos',
@@ -190,7 +192,7 @@ class Nivel {
 
   /// La ciudad se inunda: llueve, el agua sube y hay que abrir desagües.
   final bool inundado;
-  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo && !medanos && !minas && ruta == null;
+  bool get guayas => !inundado && !cueva && !sismo && !vuelo && !margarita && !lago && !zoo && !medanos && !minas && !basurero && ruta == null;
 
   /// Se juega volando en la avioneta: los objetivos son incendios que se apagan con agua.
   final bool vuelo;
@@ -295,6 +297,13 @@ class Nivel {
   final (double, double)? mina;
   final List<(double, double)> gruas;
   final List<double> rocasMina, ratas, ratasArbol, ratasMina, campamentos;
+
+  /// Mundo 13: San Fernando de Apure desbordada de basura. Cuántas bolsas hay en cada punto
+  /// ([postes]): se lanzan al camión del aseo, que va pasando. [iguanasGuaya]: las que caminan
+  /// por las guayas de la calle. [zonas]: el lugar de la ciudad hasta cada x.
+  final List<int> bolsas;
+  final List<double> iguanasGuaya;
+  bool get basurero => bolsas.isNotEmpty;
 
   /// Lo que se dice al empezar, con cada objetivo, con el último y al terminar.
   final String? avisoInicio;
@@ -824,7 +833,7 @@ const nivel5 = Nivel(
   ],
 );
 
-const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9, nivel10, nivel11, nivel12];
+const niveles = [nivel1, nivel2, nivel3, nivel4, nivel5, nivel6, nivel7, nivel8, nivel9, nivel10, nivel11, nivel12, nivel13];
 
 /// Mundo 6: las playas de Margarita. Primero a pie por la playa, entre castillos con cañones;
 /// después se entra al mar y se bucea entre arrecifes para liberar a los peces atrapados.
@@ -1351,4 +1360,90 @@ const nivel12 = Nivel(
   fondo: [],
   cielo: [(0, 0x2a78d8, 0x78c0f0, 0xffe0a0), (1e9, 0x2a78d8, 0x78c0f0, 0xffe0a0)],
   suelos: [(1e9, 'tierra')],
+);
+
+/// Mundo 13: el basurero, en San Fernando de Apure. Se entra junto al puente sobre el río y se
+/// cruza toda la ciudad por la calle, a la par del camión del aseo, botando las bolsas de cada
+/// punto. Zamuros, ratones e iguanas en las guayas estorban. Al final, el basurero y su jefe.
+const nivel13 = Nivel(
+  numero: 13,
+  nombre: 'El basurero',
+  jefe: 'EL ZAMUROTE',
+  mision:
+      '¡San Fernando de Apure está desbordada! Hay basura por todos lados y los zamuros tomaron la ciudad. '
+      'Ponte los guantes y el tapabocas, sigue al camión del aseo, lánzale las bolsas de cada punto '
+      'y vence al Zamurote en el basurero.',
+  largo: 25200,
+  inicioJefe: 23700,
+  finArena: 24950,
+  tiempoMeta: 400,
+  musica: 'basurero',
+  musicaJefe: 'jefe_zamurote',
+  puntoJefe: (120, 0),
+  vidaJefe: 186,
+  vidaFuria: 78,
+  avisoInicio: '¡Viene el camión! Lánzale las bolsas',
+  avisoObjetivo: '¡Punto limpio! +1 crédito',
+  avisoTodos: '¡Toda la ciudad limpia! +5 créditos',
+  objetivos: 'Puntos limpios',
+  exito: '¡San Fernando está limpia!',
+  reto: 'Limpié San Fernando de Apure',
+  postes: [1500, 3400, 5300, 7200, 9100, 11000, 12900, 14800, 16700, 18600, 20500, 22300],
+  bolsas: [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3],
+  huecos: [Hueco(4150, 4300), Hueco(8120, 8280), Hueco(11900, 12060), Hueco(15700, 15870), Hueco(19600, 19770)],
+  plataformas: [
+    Plataforma('cajab', 2050, -62, 62, solida: true),
+    Plataforma('pila', 2500, -56, 130, solida: true),
+    Plataforma('basurero', 3800, -96, 190, solida: true),
+    Plataforma('cajab', 4600, -62, 62, solida: true),
+    Plataforma('cajab', 4662, -124, 62, solida: true),
+    Plataforma('cajab', 4662, -62, 62, solida: true),
+    Plataforma('toldo', 4800, -140, 210),
+    Plataforma('pila', 5900, -56, 130, solida: true),
+    Plataforma('basurero', 6450, -96, 190, solida: true),
+    Plataforma('toldo', 6720, -140, 210),
+    Plataforma('cajab', 7750, -62, 62, solida: true),
+    Plataforma('pila', 8550, -56, 130, solida: true),
+    Plataforma('banca', 9500, -50, 130),
+    Plataforma('cajab', 9950, -62, 62, solida: true),
+    Plataforma('basurero', 10350, -96, 190, solida: true),
+    Plataforma('pila', 11500, -56, 130, solida: true),
+    Plataforma('toldo', 12250, -140, 210),
+    Plataforma('cajab', 13350, -62, 62, solida: true),
+    Plataforma('cajab', 13412, -62, 62, solida: true),
+    Plataforma('cajab', 13412, -124, 62, solida: true),
+    Plataforma('pila', 14050, -56, 130, solida: true),
+    Plataforma('basurero', 15250, -96, 190, solida: true),
+    Plataforma('toldo', 16050, -140, 210),
+    Plataforma('pila', 17200, -56, 130, solida: true),
+    Plataforma('cajab', 17800, -62, 62, solida: true),
+    Plataforma('basurero', 19050, -96, 190, solida: true),
+    Plataforma('pila', 20000, -56, 130, solida: true),
+    Plataforma('cajab', 21000, -62, 62, solida: true),
+    Plataforma('basurero', 21400, -96, 190, solida: true),
+    Plataforma('toldo', 21650, -140, 210),
+    Plataforma('pila', 22800, -56, 130, solida: true),
+  ],
+  escalones: [],
+  arboles: [],
+  ratones: [
+    1000, 1850, 2300, 2420, 2900, 3100, 3650, 4450, 4550, 5150, 5700, 5800, 6250, 6900, 7050, 7550, 7650, 8450, 8800, 9350, //
+    9750, 9850, 10700, 10800, 11300, 11700, 11800, 12700, 12800, 13250, 13800, 13900, 14500, 14600, 15550, 16000, 16450, //
+    17000, 17100, 17600, 18200, 18300, 18900, 19350, 19450, 20250, 20350, 20900, 21250, 21900, 22050, 22600, 22700, 23100, 23250,
+  ],
+  zamuros: [2300, 4700, 6900, 9400, 11400, 14200, 16400, 18900, 21200, 22900],
+  iguanasGuaya: [1900, 3650, 5600, 7900, 8700, 10200, 12450, 13600, 15100, 17400, 18000, 19900, 21700, 22500],
+  dorados: [(6545, -300)],
+  zonas: [
+    (2700, 'puente'), (5000, 'fuente'), (7300, 'camejo'), (9800, 'plaza'), (12300, 'palacio'), (14700, 'musica'), //
+    (17000, 'esquina'), (19000, 'mujer'), (21300, 'museo'), (23300, 'barrio'), (1e9, 'basurero'),
+  ],
+  fondo: [],
+  cielo: [
+    (0, 0x2a7ad8, 0x7cc0f0, 0xffe8b8),
+    (12000, 0x3a84d0, 0x90c4e4, 0xffe0a0),
+    (20500, 0x5a80b0, 0xb0b8b8, 0xf4c888),
+    (24000, 0x6a6a80, 0xb89a80, 0xf0a860),
+  ],
+  suelos: [(1e9, 'calle')],
 );

@@ -17,6 +17,7 @@ part 'mundo_carrera.dart';
 part 'mundo_huida.dart';
 part 'mundo_medanos.dart';
 part 'mundo_minas.dart';
+part 'mundo_basurero.dart';
 
 /// Reglas del juego, sin nada gráfico. Suelo en y = 0; hacia arriba es negativo.
 const vidaJefe = 60, vidaFuria = 28;
@@ -149,6 +150,9 @@ class Entrada {
 
   /// Tocó el botón del superpoder (se atiende una vez y se borra).
   bool superpoder = false;
+
+  /// Tocó el botón de la bolsa (mundo 13): carga o lanza. Se atiende una vez y se borra.
+  bool agarra = false;
 
   /// El botón de turbo (solo en el camión).
   bool turbo = false;
@@ -610,6 +614,14 @@ class Mundo {
   final gruas = <Grua>[];
   double gruaT = 0;
 
+  // San Fernando y el basurero (mundo 13): el camión del aseo y las bolsas.
+  bool get basurero => nivel.basurero;
+  late final camion = CamionAseo(nivel.inicio.$1 - 620);
+  final bolsas = <Bolsa>[];
+
+  /// Va parado en el techo del camión.
+  bool enTecho = false;
+
   // El camión de asfalto (mundo 9): la carretera y todo lo que pasa en ella.
   late final Carrera? carrera = nivel.ruta == null ? null : Carrera(nivel.ruta!, rnd);
 
@@ -931,6 +943,15 @@ class Mundo {
           temblor = .4;
           _chispas(i.x, -10, 30, 0xddf0fff0, 420);
         }
+      case Tipo.jefe when basurero:
+        // El Zamurote.
+        if (antes == 'espera') sonar('graznido');
+        if (antes == 'lanza') sonar('lanza');
+        if (antes == 'cae') {
+          temblor = .45;
+          sonar('piedra');
+          _chispas(i.x, -10, 30, 0xff8a7a58, 420);
+        }
       case Tipo.jefe when sismo:
         // La Rata Terremoto: el pisotón raja el piso de este jugador (cada uno tiene el suyo).
         if (antes == 'espera') sonar('ruge');
@@ -1157,6 +1178,7 @@ class Mundo {
     if (zoo) _crearZoo();
     if (medanos) _crearMedanos();
     if (minas) _crearMinas();
+    if (basurero) _crearBasurero();
   }
 
   /// Altura de la guaya (cuelga entre poste y poste).
@@ -1292,6 +1314,7 @@ class Mundo {
       _heroe(dt);
     }
     if (minas) _minas(dt);
+    if (basurero) _basurero(dt);
     if (superpoder != null) _super(dt);
     for (final i in iguanas) {
       _iguana(i, dt);
@@ -1601,7 +1624,7 @@ class Mundo {
     agachado = !nada && (encima != null || (suelo && e.abajo));
     agache += ((agachado ? 1 : 0) - agache) * min(1, dt * 18);
     // Con el agua por las rodillas se camina más lento.
-    final vado = inundado && y + agua > 14 || y > 12 ? .72 : 1.0;
+    final vado = inundado && y + agua > 14 || y > 12 ? .72 : basurero && bolsaEnMano != null ? .86 : 1.0;
     final meta = quiere * (agachado ? veloAgachado : veloCamina) * vado;
     if (nada) {
       vx += (quiere * veloNado * .9 - vx).clamp(-900 * dt, 900 * dt);
@@ -1638,7 +1661,7 @@ class Mundo {
         }
       }
     } else if (_buffer > 0 && _coyote > 0 && encima == null) {
-      final via = plataformas.any((p) => !p.solida && p.tipo != 'tabla' && y == yDe(p) && x > p.x - 16 && x < p.x + p.w + 16);
+      final via = plataformas.any((p) => !p.solida && p.tipo != 'tabla' && y == yDe(p) && x > p.x - 16 && x < p.x + p.w + 16) || enTecho;
       if (e.abajo && suelo && via) {
         // Abajo + salto: bajarse de la tarima.
         y += 8;
@@ -1678,7 +1701,7 @@ class Mundo {
     // Lo que flota sube y baja con el agua, y el jugador con ello.
     if (suelo && (_sobre?.flota ?? false)) y = yDe(_sobre!);
     final yAntes = y, sueloAntes = suelo;
-    x += vx * dt;
+    x += (vx + (enTecho ? camion.v : 0)) * dt;
     x = x.clamp(enJefe ? inicioJefe - 60 : dentro ? nivel.dentro - 120 : paseo ? nivel.desde + 120 : 40, cueva && !dentro ? nivel.boca! : margarita ? nivel.orilla! : paseo ? nivel.muelle! : finArena);
     if (paseo && x >= nivel.muelle! - 2) {
       // Llegó al muelle: salta a la moto de agua y sigue por el lago.
@@ -1751,6 +1774,8 @@ class Mundo {
         if (escalonT[k] < 0) escalonT[k] = 0;
       }
     }
+    enTecho = basurero && !suelo && _pisaCamion(yAntes);
+    if (enTecho) suelo = true;
     final piso = pisoEn(x);
     if (sueloAntes && !suelo && vy >= 0 && piso > 0 && y > 0 && y < piso) y = piso; // Baja pegado al charco.
     if (minas && sueloAntes && !suelo && vy >= 0 && y < piso && piso - y < 16 && huecoEn(x) == null) y = piso; // Baja pegado a la colina.
@@ -1803,7 +1828,7 @@ class Mundo {
     }
 
     _tomarMangos();
-    for (var k = 0; k < postes.length && !minas; k++) {
+    for (var k = 0; k < postes.length && !minas && !basurero; k++) {
       final p = postes[k];
       if (p.listo || (p.x - x).abs() > (sismo ? 100 : 70)) continue;
       if ((inundado || cueva || sismo) && (y - yPoste(p)).abs() > 3) continue; // Hay que subirse a la tarima.
@@ -1878,6 +1903,7 @@ class Mundo {
   void _cumplir(Poste p) {
     p.listo = true;
     if (enLinea) reclamos.add('c${postes.indexOf(p)}');
+    final antesX = puntoX;
     puntoX = p.x;
     puntoY = vuelo ? -260 : margarita ? yPoste(p) + 40 : lago ? 0 : yPoste(p);
     if (minas) {
@@ -1889,6 +1915,7 @@ class Mundo {
     sonar(carrera != null || huida != null ? 'libre' : cueva ? 'corneta' : sismo ? 'timbre' : vuelo ? 'apagado' : margarita || lago || medanos ? 'libre' : zoo ? 'jaula' : 'poste');
     if (medanos) sonar('tierra');
     if (minas) sonar('mango');
+    if (basurero) puntoX = max(antesX, p.x);
     if (inundado) {
       _drena += aguaBaja;
       sonar('desague');
@@ -1898,7 +1925,7 @@ class Mundo {
     final todos = listos == postes.length;
     bombillos += todos ? 5 : 1; // El último trae 4 de premio.
     temblor = .15;
-    _chispas(p.x, cueva ? yPoste(p) - 90 : sismo ? -150 : vuelo ? -200 : margarita ? yPoste(p) : lago ? -40 : zoo ? -180 : medanos ? -120 : minas ? fondoCanal - 30 : -330, 40, cueva ? 0xff8fb8ff : sismo ? 0xffff80b8 : vuelo ? 0xffa8e4ff : margarita ? 0xffc8f4ff : lago ? 0xff7fe0ff : zoo ? 0xffb8ff9a : medanos ? 0xffff8ad8 : 0xffffe08a, 420);
+    _chispas(p.x, cueva ? yPoste(p) - 90 : sismo ? -150 : vuelo ? -200 : margarita ? yPoste(p) : lago ? -40 : zoo ? -180 : medanos ? -120 : minas ? fondoCanal - 30 : basurero ? -60 : -330, 40, cueva ? 0xff8fb8ff : sismo ? 0xffff80b8 : vuelo ? 0xffa8e4ff : margarita ? 0xffc8f4ff : lago ? 0xff7fe0ff : zoo ? 0xffb8ff9a : medanos ? 0xffff8ad8 : basurero ? 0xff8af06a : 0xffffe08a, 420);
     _avisar(todos ? nivel.avisoTodos : nivel.avisoObjetivo);
   }
 
@@ -1976,6 +2003,8 @@ class Mundo {
   void _morir() {
     if (muerto >= 0 || gano) return;
     muerto = 0;
+    if (basurero) _soltarBolsa();
+    enTecho = false;
     _rafaga = 0;
     escudoT = 0;
     burbuja = 0;
@@ -2045,13 +2074,14 @@ class Mundo {
     if (enJefe && j != null) {
       j
         ..x = finArena - 350
-        ..y = cueva ? -150 : vuelo ? -300 : margarita ? -260 : lago ? hondoJefe : zoo ? yRamaDer : 0
+        ..y = cueva ? -150 : vuelo ? -300 : margarita ? -260 : lago ? hondoJefe : zoo ? yRamaDer : basurero ? -300 : 0
         ..vx = 0
         ..vy = 0
         ..estado = medanos ? 'oculto' : 'espera'
         ..reloj = 1.5;
     }
     if (minas) _revivirMinas();
+    if (basurero) _revivirBasurero();
   }
 
   void _iguana(Iguana i, double dt) {
@@ -2127,6 +2157,7 @@ class Mundo {
   void _atacar(Iguana i, double dt, double dx, bool activo) {
     final cerca = dx.abs();
     if (minas && i.especie.startsWith('rata')) return _rataMinera(i, dt, dx, activo);
+    if (i.especie == 'guaya') return _iguanaGuaya(i, dt, dx, activo);
     switch (i.tipo) {
       case Tipo.piso:
         _piso(i, dt, dx);
@@ -2173,7 +2204,9 @@ class Mundo {
         _tiburon(i, dt, dx, activo);
       case Tipo.jefe:
         if (enJefe || rivalEnJefe) {
-          minas
+          basurero
+              ? _zamurote(i, dt, dx, activo)
+              : minas
               ? _ratazo(i, dt, dx, activo)
               : medanos
               ? _escorpion(i, dt, dx, activo)
@@ -2230,6 +2263,8 @@ class Mundo {
     if (i.tipo == Tipo.jefe && cueva && (!enJefe || i.estado == 'mareada')) return;
     // Los hermanos Ratazo, mareados tras el brinco, tampoco.
     if (i.tipo == Tipo.jefe && minas && i.estado == 'mareada') return;
+    // Ni el Zamurote, mareado en el piso.
+    if (i.tipo == Tipo.jefe && basurero && i.estado == 'mareada') return;
     // La rata cansada tampoco: es cuando más daño recibe.
     if (i.tipo == Tipo.jefe && sismo && i.estado == 'mareada') return;
     // Ni el águila aturdida.

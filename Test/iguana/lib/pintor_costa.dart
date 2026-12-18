@@ -249,10 +249,12 @@ extension PintorCosta on Pintor {
       _c.rotate(atan2(i.vy, i.vx.abs() + 1) * .8);
     }
     // 12 cuadros de aleteo por pose, preparados una sola vez.
-    final pica = i.estado == 'pica', ladrillo = i.alta && i.reloj < 1.3, muerto = !i.viva;
+    final pica = i.estado == 'pica', lleva = i.alta && i.reloj < 1.3, ladrillo = lleva && !_m.basurero, muerto = !i.viva;
     const ciclo = 2 * pi / 7, b = Rect.fromLTRB(-92, -62, 82, 64);
     final q = pica || muerto ? 0 : ((i.t + i.x0 % 3) % ciclo / ciclo * 12).floor() % 12;
     _pegar(_sprite('zamuro/$q/$pica/$ladrillo/$muerto', b, 1.2, (c) => dibujarZamuro(Pincel(c, 1), t: q / 12 * ciclo, pica: pica, ladrillo: ladrillo, muerto: muerto)), b);
+    // En el basurero lo que trae en las patas es una bolsa.
+    if (_m.basurero && lleva && !muerto) _bolsaSF(0, 66, i.id.abs() % 4, 0);
     if (i.golpe > 0) _brillo(0, 0, 70, const Color(0xaafff6d0));
     _c.restore();
   }

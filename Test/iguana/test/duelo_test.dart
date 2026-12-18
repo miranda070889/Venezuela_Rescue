@@ -17,6 +17,7 @@ import 'nivel_test.dart' show jugarAgua, jugarSolo;
 import 'carrera_test.dart' show manejar;
 import 'huida_test.dart' show bot;
 import 'medanos_test.dart' show jugarMedanos;
+import 'basurero_test.dart' show jugarBasurero;
 import 'minas_test.dart' show jugarMinas;
 import 'zoo_test.dart' show jugarZoo;
 
@@ -482,6 +483,19 @@ void main() {
     });
 
     test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel12, jugarMinas));
+  });
+
+  group('mundo 13', () {
+    test('el punto que limpia el rival queda limpio aquí y sus bolsas desaparecen', () {
+      final m = Mundo(nivel: nivel13)..enLinea = true;
+      m.tomadoPorRival('c0');
+      m.actualizar(1 / 60);
+      expect(m.postes[0].listo, isTrue);
+      expect(m.bolsas.where((b) => b.punto == 0 && b.donde != DondeBolsa.dentro), isEmpty);
+      expect(m.reparados, 0, reason: 'el punto es del rival');
+    });
+
+    test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel13, jugarBasurero));
   });
 
   test('en línea los jefes tienen el doble de vida', () {
