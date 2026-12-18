@@ -251,22 +251,30 @@ void main() {
     expect(m.vidas, 2);
   });
 
-  test('cada 20 mangos dan una vida, hasta 5; los acumulados no cuentan', () {
-    final m = Mundo(nivel: nivel2, mangosPrevios: 19);
+  test('cada 40 mangos dan una vida, hasta 5; los acumulados no cuentan', () {
+    final m = Mundo(nivel: nivel2, mangosPrevios: 39);
     m.iguanas.clear();
     m.mangos
       ..clear()
-      ..addAll([for (var i = 0; i < 19; i++) Mango(m.x, m.y - 40)]);
+      ..addAll([for (var i = 0; i < 39; i++) Mango(m.x, m.y - 40)]);
     expect(m.vidas, 3);
     pasos(m, 1);
     expect(m.vidas, 3);
     m.mangos.add(Mango(m.x, m.y - 40));
     pasos(m, 1);
     expect(m.vidas, 4);
-    m.mangos.addAll([for (var i = 0; i < 60; i++) Mango(m.x, m.y - 40), Mango(m.x, m.y - 40, dorado: true)]);
+    m.mangos.addAll([for (var i = 0; i < 120; i++) Mango(m.x, m.y - 40), Mango(m.x, m.y - 40, dorado: true)]);
     pasos(m, 1);
     expect(m.vidas, 5, reason: 'nunca más de 5');
-    expect(m.cuentaMangos, 80, reason: 'pero los mangos se siguen acumulando');
+    expect(m.cuentaMangos, 160, reason: 'pero los mangos se siguen acumulando');
+  });
+
+  test('cada mundo tiene un solo mango dorado, y se puede ver', () {
+    for (final n in niveles) {
+      final d = Mundo(nivel: n).mangos.where((g) => g.dorado).toList();
+      expect(d, hasLength(1), reason: n.nombre);
+      expect(d.single.x, inInclusiveRange(n.inicio.$1, n.largo), reason: n.nombre);
+    }
   });
 
   test('cada poder dispara lo que dice: ráfaga, líneas y alcance', () {

@@ -206,6 +206,9 @@ class Carrera {
   final disparos = <Disparo>[];
   final deportivo = Deportivo();
 
+  /// Animales que tumbó este jugador (el punto de cada uno en el duelo).
+  int tumbados = 0;
+
   /// La mascota corriendo al lado del carro: dónde va (z, lado) y cuánto ha corrido (para el
   /// paso de sus patas).
   double petZ = -1e9, petLado = 0, petPaso = 0; // -1e9: aún no ha aparecido a su lado.
@@ -347,20 +350,23 @@ class Carrera {
       if (!enParada(t) && !enParada(t - 60)) {
         final monte = r.zona(t).index >= Zona.salida.index;
         final lado = monte && rnd.nextBool() ? -820.0 : carrilContrario + (rnd.nextDouble() - .5) * 80;
-        // Uno de cada tres viene a toda velocidad.
-        final rapido = rnd.nextDouble() < .34;
+        // Uno de cada cinco viene a toda velocidad.
+        final rapido = rnd.nextDouble() < .2;
         carros.add(Carro(t * largoTramo, lado, colores[rnd.nextInt(colores.length)], veloCarro * (rapido ? 1.75 + rnd.nextDouble() * .35 : .85 + rnd.nextDouble() * .3)));
       }
-      t += 90 + rnd.nextInt(60);
+      t += 190 + rnd.nextInt(80);
     }
-    // Carros estacionados en la ciudad, pegados al brocal (no dentro de las casas), lejos de las
-    // zonas de asfaltado, las bocacalles y los autobuses estacionados.
+    // Pocos carros estacionados en la ciudad, pegados al brocal (no dentro de las casas), lejos de
+    // las zonas de asfaltado, las bocacalles y los autobuses: la vía queda despejada.
+    var orilla = 1.0, libre = 0;
     for (var t = 11; t < r.inicioRocas; t += 23) {
+      if (t < libre) continue;
       final z = r.zona(t);
       if (z != Zona.colonial && z != Zona.comercial && z != Zona.barrio) continue;
       if (enParada(t) || enParada(t - 30) || [for (var d = -3; d <= 4; d++) t + d].any(r.cruce)) continue;
-      final l = (t % 46 < 23 ? -1.0 : 1.0);
-      if (r.buses.any((b) => b.velo == 0 && (b.tramo - t).abs() < 10)) continue;
+      if (r.buses.any((b) => b.velo == 0 && (b.tramo - t).abs() < 20)) continue;
+      final l = orilla = -orilla;
+      libre = t + 80;
       final c = Carro(t * largoTramo, l * ladoEstacionado, colores[rnd.nextInt(colores.length)], 0);
       carros.add(c);
       // Ningún hueco escondido debajo del carro.
@@ -505,11 +511,11 @@ extension CarreraMundo on Mundo {
           _avisar('¡Asfaltando la calle!');
           return;
         }
-        if (k.avisados.add('check$i')) _avisar('¡Toca el botón verde para asfaltar!');
+        if (k.avisados.add('check$i')) _avisar('¡Toca el botón del camión para asfaltar!');
       } else if (x >= p.x + despuesCheck && x < p.x + despuesCheck + 4000 && k.pasadas.add(i)) {
         _avisar('¡Te pasaste la zona de asfaltado!');
       } else if (x > p.x - 16000 && x < p.x - antesCheck && k.avisados.add('parada$i')) {
-        _avisar('¡Zona de asfaltado adelante! Al pasar el camión, toca el botón verde');
+        _avisar('¡Zona de asfaltado adelante! Al llegar, toca el botón del camión');
       }
     }
   }
@@ -627,9 +633,10 @@ extension CarreraMundo on Mundo {
 
   void _mangosCamion() {
     final iman = mejoras.contains('iman') ? 160 : 0;
-    for (final m in mangos) {
+    for (final (n, m) in mangos.indexed) {
       if (m.tomado || m.x < x || m.x > x + 800 || (m.y - y).abs() > 400 + iman) continue;
       m.tomado = true;
+      if (enLinea) reclamos.add('m$n');
       sonar(m.dorado ? 'vida' : 'mango');
       if (m.dorado) {
         _avisar(_sumarVida() ? '¡Mango dorado! +1 vida' : '¡Ya tienes $maxVidas vidas!');
@@ -1017,6 +1024,8 @@ extension CarreraMundo on Mundo {
             b
               ..estado = 'cae'
               ..reloj = 0;
+            // Los animales de la carretera no llevan número: van por orden de caída.
+            if (enLinea) reclamos.add('e${k.tumbados++}');
           }
           continue;
         }

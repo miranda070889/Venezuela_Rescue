@@ -12,9 +12,15 @@
 /// la mano del rival), lo que cada uno tomó primero (mango, corneta: el primero se lo queda) y
 /// el final de cada uno.
 ///
+/// En la carrera y en la huida (mundos 9 y 10) no se pelean por nada: cada uno tiene su propio
+/// recorrido ([Mundo.cadaUno]) y solo viaja dónde va el otro. Sus claves llevan '_a' o '_b'.
+///
+/// La salida es pareja: cada teléfono avisa cuando terminó de cargar la misión (con la hora del
+/// servidor) y los dos arrancan a la misma hora, [cuentaSalida] después de que cargó el último.
+///
 /// Realtime Database (en el proyecto tutoria-a7fe5, que ya la tiene; todo bajo venezuela_rescue/):
 ///   salas/m1/{sala}            {estado: 'espera'|'lista', creada, a: jugador, b: jugador}
-///   partidas/{sala}/pos/{uid}  [ms, x, y, banderas]
+///   partidas/{sala}/pos/{uid}  [ms, x, y, banderas, hora en que terminó de cargar (0: aún no)]
 ///   partidas/{sala}/tiros/{uid}/{push}  [ms, x, y, vx, vy, poder]
 ///   partidas/{sala}/enemigos/{uid}      [ms, (id, tipo, x, y, banderas, vida, boca, reloj)…]  (anfitrión)
 ///   partidas/{sala}/balas/{uid}/{push}  [ms, tipo, x, y, vx, vy, espera]                    (anfitrión)
@@ -62,6 +68,10 @@ const xpDueloObjetivo = 20, xpDueloEnemigo = 5, xpDueloMango = 1, xpDueloDorado 
 /// Cada cuánto se manda la posición (segundos) y cuánto atrás se dibuja al rival para que
 /// siempre haya dos muestras entre las que moverlo suave.
 const pasoPose = .1, retrasoRival = .15;
+
+/// La cuenta antes de arrancar, desde que cargó el último (en ms): alcanza para que el aviso
+/// llegue al otro teléfono. Y cuánto se espera (en segundos) a un rival que no termina de cargar.
+const cuentaSalida = 3000, esperaRival = 90.0;
 
 /// Estados de los enemigos tal como viajan en la foto (por su número). Uno que no esté aquí
 /// llega como 'espera'. Solo se agregan al final: el número de cada uno no cambia.
@@ -157,6 +167,9 @@ abstract class Red {
   /// Entra a la red del duelo y devuelve el identificador de este jugador allí.
   Future<String> conectar();
 
+  /// La hora del servidor (ms), la misma para los dos teléfonos; null: todavía no se sabe.
+  int? get hora;
+
   /// Se une a una sala que esté esperando (devuelve el rival) o crea una nueva (rival null).
   Future<({String sala, Jugador? rival})> buscarSala(int mision, Jugador yo);
 
@@ -231,10 +244,25 @@ class RedFirebase implements Red {
   bool get disponible => Firebase.apps.isNotEmpty;
 
   @override
+  int? get hora {
+    final d = _desfaseHora;
+    return d == null ? null : DateTime.now().millisecondsSinceEpoch + d;
+  }
+
+  /// Cuánto se diferencia el reloj de este teléfono del reloj del servidor (ms).
+  int? _desfaseHora;
+  StreamSubscription<DatabaseEvent>? _subHora;
+
+  @override
   Future<String> conectar() async {
     final app = _app ??= Firebase.apps.where((a) => a.name == 'duelo').firstOrNull ?? await Firebase.initializeApp(name: 'duelo', options: opcionesDuelo);
     final auth = FirebaseAuth.instanceFor(app: app);
-    return _uid = auth.currentUser?.uid ?? (await auth.signInAnonymously()).user!.uid;
+    final uid = _uid = auth.currentUser?.uid ?? (await auth.signInAnonymously()).user!.uid;
+    _subHora ??= _db.ref('.info/serverTimeOffset').onValue.listen((e) {
+      final v = e.snapshot.value;
+      if (v is num) _desfaseHora = v.round();
+    }, onError: (Object e) => debugPrint('Duelo: $e'));
+    return uid;
   }
 
   DatabaseReference _salas(int mision) => _db.ref('$raizDuelo/salas/m$mision');
@@ -362,11 +390,12 @@ class _PartidaFirebase implements Partida {
         final u = e.snapshot.value;
         if (u is String && e.snapshot.key != null) _salida.add(Tomado(e.snapshot.key!, u));
       }),
-      _ref.child('tiros/$_rival').onChildAdded.listen((e) {
+      // Solo los últimos: en una misión larga son miles, y el teléfono los guardaba todos.
+      _ref.child('tiros/$_rival').limitToLast(30).onChildAdded.listen((e) {
         final d = _enteros(e.snapshot.value, 6);
         if (d != null) _salida.add(TiroRival(d));
       }),
-      _ref.child('balas/$_rival').onChildAdded.listen((e) {
+      _ref.child('balas/$_rival').limitToLast(60).onChildAdded.listen((e) {
         final d = _enteros(e.snapshot.value, 7);
         if (d != null) _salida.add(BalaRival(d));
       }),
@@ -471,6 +500,9 @@ class RedLocal implements Red {
 
   @override
   Future<String> conectar() async => uid;
+
+  @override
+  int? get hora => DateTime.now().millisecondsSinceEpoch;
 
   @override
   Future<({String sala, Jugador? rival})> buscarSala(int mision, Jugador yo) async {
@@ -629,12 +661,53 @@ class _PartidaLocal implements Partida {
 enum EstadoRival { jugando, gano, perdio, seFue }
 
 class Duelo extends ChangeNotifier {
-  Duelo({required this.partida, required this.yo, required this.rival}) : _reloj = Stopwatch()..start() {
+  Duelo({required this.partida, required this.yo, required this.rival, this.hora}) : _reloj = Stopwatch()..start() {
     _sub = partida.eventos.listen(_recibir);
   }
 
   final Partida partida;
   final Jugador yo, rival;
+
+  // --- La salida ---------------------------------------------------------------------------------
+
+  /// La hora del servidor (ver [Red.hora]).
+  final int? Function()? hora;
+
+  /// Cuándo terminó de cargar cada uno (hora del servidor) y a qué hora de [_reloj] arrancan.
+  int? _listoYo, _listoRival;
+  double? _arranque, _desdeListo;
+
+  /// El rival ya está jugando: usa una versión del juego que no espera.
+  bool _rivalNoEspera = false;
+
+  /// Este teléfono terminó de cargar la misión. Se puede llamar en cada cuadro.
+  void preparado() {
+    _desdeListo ??= _ahora;
+    if (_listoYo != null) return;
+    // La hora del servidor llega al conectarse; si no llega, sirve la del teléfono.
+    final h = hora?.call();
+    if (h == null && hora != null && _ahora - _desdeListo! < 4) return;
+    _listoYo = h ?? DateTime.now().millisecondsSinceEpoch;
+    _paraPose = 0; // Que el rival se entere ya.
+  }
+
+  /// Segundos que faltan para arrancar (0 o menos: ya); null: falta que cargue alguno de los dos.
+  double? get falta {
+    final a = _arranque;
+    if (a != null) return a - _ahora;
+    final y = _listoYo, r = _listoRival;
+    if (y == null) return null;
+    if (_rivalNoEspera || estadoRival != EstadoRival.jugando || _ahora - _desdeListo! > esperaRival) {
+      _arranque = _ahora;
+    } else if (r != null) {
+      // Los dos hacen la misma cuenta, así que arrancan a la vez. Con tope, por si un reloj anda mal.
+      final h = hora?.call() ?? DateTime.now().millisecondsSinceEpoch;
+      _arranque = _ahora + ((max(y, r) + cuentaSalida - h) / 1000).clamp(0.0, cuentaSalida / 1000 + 1);
+    } else {
+      return null;
+    }
+    return _arranque! - _ahora;
+  }
   late final StreamSubscription<Evento> _sub;
   Mundo? _mundo;
 
@@ -664,7 +737,7 @@ class Duelo extends ChangeNotifier {
   }
 
   bool _dorado(String c) {
-    final m = _mundo, k = int.tryParse(c.substring(1)) ?? -1;
+    final m = _mundo, k = int.tryParse(c.substring(1).split('_').first) ?? -1;
     return m != null && k >= 0 && k < m.mangos.length && m.mangos[k].dorado;
   }
 
@@ -737,7 +810,7 @@ class Duelo extends ChangeNotifier {
   /// se dibuja, para que no apunten tan atrás).
   void _ponerRival(Mundo m) {
     final b = _muestras.lastOrNull;
-    if (b == null || estadoRival != EstadoRival.jugando || b[3] & _oculto != 0) {
+    if (b == null || m.cadaUno || estadoRival != EstadoRival.jugando || b[3] & _oculto != 0) {
       m.rival = null;
       return;
     }
@@ -862,6 +935,7 @@ class Duelo extends ChangeNotifier {
   // --- Cada cuadro -------------------------------------------------------------------------------
 
   double _paraPose = 0;
+  bool _fotoVacia = false;
 
   /// Envía lo que pasó en este cuadro y pone lo del rival. Casi siempre no hay nada que enviar:
   /// solo la pose (y, del anfitrión, la foto de los enemigos) cada 0,1 s.
@@ -869,11 +943,13 @@ class Duelo extends ChangeNotifier {
     _mundo = m;
     if (cerrado) return;
     // Si el anfitrión ya no juega, el invitado mueve a los enemigos desde donde quedaron.
-    m.enemigosRemotos = !anfitrion && estadoRival == EstadoRival.jugando;
+    m.enemigosRemotos = !anfitrion && !m.cadaUno && estadoRival == EstadoRival.jugando;
     _ponerRival(m);
     _soltar(m);
     if (m.enemigosRemotos) _moverEnemigos(m);
-    for (final c in m.reclamos) {
+    final propia = !m.cadaUno ? '' : anfitrion ? '_a' : '_b';
+    for (final r in m.reclamos) {
+      final c = '$r$propia';
       if (!suyos.contains(c)) partida.reclamar(c);
     }
     m.reclamos.clear();
@@ -890,7 +966,7 @@ class Duelo extends ChangeNotifier {
       partida.enviarTiro([ms, ...t]);
     }
     m.tiros.clear();
-    if (anfitrion) _enviarBalas(m, ms);
+    if (anfitrion && !m.cadaUno) _enviarBalas(m, ms);
     _paraPose -= dt;
     if (_paraPose <= 0) {
       _paraPose = pasoPose;
@@ -900,8 +976,14 @@ class Duelo extends ChangeNotifier {
         m.x.round(),
         m.y.round(),
         (m.dir < 0 ? _izq : 0) | (m.suelo ? _suelo : 0) | (m.agachado ? _agachado : 0) | (oculto ? _oculto : 0) | (m.escudo ? _escudo : 0) | modoDe(m).index << 8,
+        _listoYo ?? 0,
       ]);
-      if (anfitrion && !m.perdio) partida.enviarEnemigos(_foto(m, ms));
+      if (anfitrion && !m.perdio && !m.cadaUno) {
+        final f = _foto(m, ms);
+        // Sin enemigos cerca no hay nada que contar: la foto vacía se manda una sola vez.
+        if (f.length > 1 || !_fotoVacia) partida.enviarEnemigos(f);
+        _fotoVacia = f.length == 1;
+      }
     }
   }
 
@@ -917,6 +999,11 @@ class Duelo extends ChangeNotifier {
     if (cerrado) return;
     switch (e) {
       case PoseRival(:final datos):
+        if (datos.length < 5) {
+          _rivalNoEspera = true;
+        } else if (datos[4] > 0) {
+          _listoRival = datos[4];
+        }
         _nuevaPose(datos);
         return; // No cambia el marcador.
       case TiroRival(:final datos):

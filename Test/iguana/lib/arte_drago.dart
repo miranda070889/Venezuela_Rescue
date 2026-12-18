@@ -269,6 +269,97 @@ void dibujarDrago(Pincel p, {double aleteo = 0, double accion = 0, double t = 0}
   c.restore();
 }
 
+/// Lo que ocupa Drago de espaldas.
+const cajaDragoEspalda = Rect.fromLTRB(-100, -160, 100, 30);
+
+/// Drago de espaldas, volando sobre el carro (en el mundo de la carrera): las dos alas abiertas,
+/// la nuca con los cuernitos, la fila de crestas y la cola que cuelga hacia quien mira.
+void dibujarDragoEspalda(Pincel p, {double aleteo = 0}) {
+  final c = p.c, fase = aleteo * 2 * pi;
+  c.save();
+  c.translate(0, -sin(fase) * 2.2);
+  void aLosLados(void Function() f) {
+    for (final lado in [-1.0, 1.0]) {
+      c.save();
+      c.scale(lado, 1);
+      f();
+      c.restore();
+    }
+  }
+
+  // ---- La cabeza, vista por detrás: va más allá que el cuerpo.
+  aLosLados(() {
+    // Aletas de oreja.
+    for (final (y, g) in const [(-76.0, .18), (-68.0, 0.0)]) {
+      _bulto(
+        p,
+        Path()
+          ..moveTo(-16, y - 4)
+          ..quadraticBezierTo(-28, y - 15, -38, y - 11)
+          ..quadraticBezierTo(-31, y - 5, -35, y + 2)
+          ..quadraticBezierTo(-26, y + 2, -16, y + 5)
+          ..close(),
+        _som(_claro, g),
+      );
+    }
+    // Cuernitos.
+    final cuerno = Path()
+      ..moveTo(-14, -87)
+      ..quadraticBezierTo(-17, -98, -14, -106)
+      ..quadraticBezierTo(-7, -99, -5, -90)
+      ..close();
+    c.drawPath(cuerno, Paint()..shader = Gradient.linear(const Offset(-12, -106), const Offset(-9, -88), [p.tono(0xfff4dc), p.tono(_hueso), p.tono(0xa08050)], const [0, .5, 1]));
+    c.drawPath(cuerno, _borde(1.1));
+  });
+  final cabeza = Path()..addOval(Rect.fromCenter(center: const Offset(0, -73), width: 46, height: 42));
+  _bulto(p, cabeza, _verde, luz: const Offset(-8, -85), radio: .9);
+  _escamas(p, cabeza, const Rect.fromLTRB(-24, -95, 24, -52), tam: 4.6, alfa: .8);
+
+  // ---- Patas que cuelgan a los lados.
+  aLosLados(() => _pata(p, const Offset(-15, -30), const Offset(-18, -12), _som(_verde, .1), 0, 0));
+
+  // ---- Cuerpo regordete.
+  final cuerpo = Path()..addOval(Rect.fromCenter(center: const Offset(0, -41), width: 48, height: 44));
+  _bulto(p, cuerpo, _verde, luz: const Offset(-10, -54));
+  _escamas(p, cuerpo, const Rect.fromLTRB(-25, -64, 25, -18), tam: 5);
+
+  // ---- Las alas nacen de la espalda y se abren a los dos lados.
+  aLosLados(() {
+    c.translate(-9, -54);
+    c.rotate(-.5);
+    _ala(p, fase);
+  });
+
+  // ---- La cola: gruesa en la espalda, baja y se mece; termina en su aleta.
+  final mece = sin(fase) * 4, punta = Offset(12 + mece, 10);
+  final aleta = Path()
+    ..moveTo(punta.dx - 3, punta.dy - 6)
+    ..cubicTo(punta.dx - 16, punta.dy - 2, punta.dx - 13, punta.dy + 10, punta.dx - 5, punta.dy + 12)
+    ..quadraticBezierTo(punta.dx, punta.dy + 10, punta.dx + 3, punta.dy + 16)
+    ..quadraticBezierTo(punta.dx + 7, punta.dy + 9, punta.dx + 13, punta.dy + 8)
+    ..cubicTo(punta.dx + 17, punta.dy, punta.dx + 12, punta.dy - 7, punta.dx + 3, punta.dy - 6)
+    ..close();
+  _bulto(p, aleta, _claro, luz: punta + const Offset(-4, -2));
+  for (final dx in const [-7.0, 2.0, 9.0]) {
+    c.drawLine(punta + const Offset(0, -4), punta + Offset(dx, 7), _trazo(p.tono(_oscuro).withValues(alpha: .6), 1));
+  }
+  final cola = Path()
+    ..moveTo(-12, -38)
+    ..cubicTo(-14, -18, -9 + mece * .4, -6, punta.dx - 3, punta.dy - 2)
+    ..quadraticBezierTo(punta.dx, punta.dy + 1, punta.dx + 3, punta.dy - 3)
+    ..cubicTo(8 + mece * .4, -12, 14, -22, 12, -38)
+    ..quadraticBezierTo(0, -46, -12, -38)
+    ..close();
+  _bulto(p, cola, _verde, luz: const Offset(-4, -34));
+  _escamas(p, cola, const Rect.fromLTRB(-16, -44, 26, 14), tam: 4.4);
+
+  // ---- La fila de crestas, de la nuca a la cola.
+  for (final (x, y, tam) in [(0.0, -86.0, 6.0), (0.0, -72.0, 6.5), (0.0, -54.0, 7.5), (0.0, -42.0, 7.0), (0.0, -30.0, 6.0), (1.5 + mece * .2, -18.0, 5.0), (5 + mece * .5, -7.0, 4.0)]) {
+    _cresta(p, Offset(x, y), tam, 0);
+  }
+  c.restore();
+}
+
 /// Una cresta (espina blanda) de la espalda o de la cola, con su punta que brilla un poco.
 void _cresta(Pincel p, Offset o, double tam, double giro) {
   final c = p.c;

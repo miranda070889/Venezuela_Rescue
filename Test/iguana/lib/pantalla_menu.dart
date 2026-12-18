@@ -6,10 +6,10 @@ import 'package:flutter/services.dart';
 import 'arte_base.dart';
 import 'arte_personajes.dart';
 import 'main.dart';
-import 'mundo.dart';
 import 'paisaje.dart';
 import 'pantalla_perfil.dart';
-import 'pintor.dart' show reloj;
+
+export 'pantalla_mundos.dart' show PantallaMundos;
 
 const dorado = Color(0xffffc030), crema = Color(0xffffe08a);
 
@@ -464,7 +464,7 @@ class _Boton3DState extends State<Boton3D> with SingleTickerProviderStateMixin {
 }
 
 /// ¿Alguna otra pantalla tapa a esta? Entonces su paisaje se queda quieto (no gasta batería).
-bool _tapada(JuegoIguanas j, String yo) {
+bool pantallaTapada(JuegoIguanas j, String yo) {
   const orden = ['menu', 'mundos', 'tienda', 'perfil', 'conciencia'];
   final i = orden.indexOf(yo);
   return orden.skip(i + 1).any(j.overlays.isActive) || j.jugando;
@@ -524,7 +524,7 @@ class _PantallaMenuState extends State<PantallaMenu> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    final quieto = _tapada(j, 'menu');
+    final quieto = pantallaTapada(j, 'menu');
     if (quieto && _flota.isAnimating) _flota.stop();
     if (!quieto && !_flota.isAnimating) _flota.repeat();
     return Material(
@@ -688,198 +688,4 @@ class Encabezado extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// Escoger la misión: una cuadrícula de 4 columnas con todas las misiones y, al lado
-/// (o debajo, con el teléfono parado), la descripción de la escogida.
-class PantallaMundos extends StatefulWidget {
-  const PantallaMundos(this.j, {super.key});
-  final JuegoIguanas j;
-  @override
-  State<PantallaMundos> createState() => _PantallaMundosState();
-}
-
-class _PantallaMundosState extends State<PantallaMundos> {
-  Nivel _sel = niveles.first;
-
-  /// Una misión en la cuadrícula: su imagen, el número y el récord.
-  Widget _tarjeta(Nivel n) {
-    final p = widget.j.progreso, abierto = p.abierto(n.numero), sel = n == _sel, record = p.records[n.numero];
-    return GestureDetector(
-      onTap: () => setState(() => _sel = n),
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: sel ? const Color(0xffffd23a) : Colors.white70, width: sel ? 4 : 2),
-        ),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: sel ? const [BoxShadow(color: Color(0xccffb020), blurRadius: 18, spreadRadius: 1)] : const [BoxShadow(color: Color(0x66001a40), blurRadius: 8, offset: Offset(0, 4))],
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.asset('assets/menu/mundo${n.numero}.webp', fit: BoxFit.cover),
-            if (!abierto) const ColoredBox(color: Color(0xb0081018)),
-            if (!abierto)
-              const Align(
-                alignment: Alignment(0, -.3),
-                child: FractionallySizedBox(
-                  heightFactor: .32,
-                  child: FittedBox(child: Icon(Icons.lock, color: Colors.white)),
-                ),
-              ),
-            if (p.superados.contains(n.numero)) const Positioned(top: 4, right: 4, child: Icon(Icons.check_circle, color: Color(0xff7ad860), size: 22)),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(6, 14, 6, 5),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xb0000000), Color(0xe0000000)], stops: [0, .35, 1]),
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Misión ${n.numero}',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: sel ? crema : Colors.white),
-                      ),
-                      if (record != null) ...[const SizedBox(width: 6), Estrellas(record.estrellas, tam: 16)],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// La misión escogida: nombre, récord, descripción y el botón para empezar.
-  Widget _detalle(Nivel n) {
-    final p = widget.j.progreso, abierto = p.abierto(n.numero), record = p.records[n.numero];
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xd8123a78), Color(0xe00a1c40)]),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white70, width: 2),
-        boxShadow: const [BoxShadow(color: Color(0x66001a40), blurRadius: 12, offset: Offset(0, 5))],
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Misión ${n.numero}',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white70),
-          ),
-          Text(
-            n.nombre,
-            style: const TextStyle(fontSize: 19, height: 1.15, fontWeight: FontWeight.w900, color: crema),
-          ),
-          const SizedBox(height: 4),
-          if (record != null)
-            Row(
-              children: [
-                Estrellas(record.estrellas, tam: 20),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    'Récord: ${reloj(record.tiempo)}',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: crema),
-                  ),
-                ),
-              ],
-            )
-          else
-            Text(abierto ? 'Aún sin estrellas' : 'Bloqueada', style: const TextStyle(fontSize: 13, color: Colors.white60)),
-          const SizedBox(height: 6),
-          Expanded(
-            child: SingleChildScrollView(child: Text(n.mision, style: const TextStyle(fontSize: 13.5, height: 1.3))),
-          ),
-          const SizedBox(height: 8),
-          Boton3D(
-            icono: abierto ? Icons.play_arrow : Icons.lock,
-            texto: abierto ? 'Aceptar misión' : 'Completa la Misión ${n.numero - 1}',
-            alto: 46,
-            tamTexto: 17,
-            tinta: tintaVerde,
-            alPulsar: abierto ? () => widget.j.empezar(n) : null,
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final j = widget.j;
-    return Material(
-      type: MaterialType.transparency,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Paisaje(animar: !_tapada(j, 'mundos'), velo: .22),
-          SafeArea(
-            child: ListenableBuilder(
-              listenable: j.progreso,
-              builder: (_, _) => Column(
-                children: [
-                  Encabezado(j, 'Misiones', 'mundos'),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (_, c) {
-                        const margen = 12.0, sep = 10.0;
-                        final acostado = c.maxWidth > c.maxHeight;
-                        // El panel de la descripción es angosto: la cuadrícula se lleva casi todo.
-                        final panel = acostado ? (c.maxWidth * .27).clamp(210.0, 330.0) : 0.0;
-                        final cols = acostado || c.maxWidth >= 560 ? 4 : 2;
-                        final grilla = GridView.builder(
-                          padding: EdgeInsets.fromLTRB(margen, 2, acostado ? sep : margen, margen),
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: cols,
-                            childAspectRatio: 1.6, // Igual que las imágenes de las misiones.
-                            crossAxisSpacing: sep,
-                            mainAxisSpacing: sep,
-                          ),
-                          itemCount: niveles.length,
-                          itemBuilder: (_, i) => _tarjeta(niveles[i]),
-                        );
-                        if (acostado) {
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(child: grilla),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(0, 2, margen, margen),
-                                child: SizedBox(width: panel, child: _detalle(_sel)),
-                              ),
-                            ],
-                          );
-                        }
-                        return Column(
-                          children: [
-                            Expanded(child: grilla),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(margen, 0, margen, margen),
-                              child: SizedBox(height: min(260, c.maxHeight * .36), child: _detalle(_sel)),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

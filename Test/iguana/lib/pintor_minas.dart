@@ -14,28 +14,14 @@ const _trenMina = 7000.0;
 /// brillan dorados y la mina es oscura: solo la alumbran los faroles y el faro del carrito.
 extension PintorMinas on Pintor {
   /// El fondo, el piso y las ratas tardan en dibujarse la primera vez: se preparan al cargar.
-  void _precalentarMinas(Nivel nivel) {
-    final (t, cam, suave, mundo, sube) = (_t, camX, _camSuave, _mm, _subeMin);
-    listo = true; // Si no, pintar solo muestra «Cargando…».
-    try {
-      final rec = PictureRecorder(), lienzo = Canvas(rec);
-      final m = Mundo(nivel: nivel);
-      for (var x = 0.0; x <= nivel.largo; x += 800) {
-        m
-          ..x = x
-          ..enJefe = x > nivel.inicioJefe;
-        _camSuave = null;
-        pintar(lienzo, const Size(1600, altoVista), m, 0, hud: false);
-      }
-      rec.endRecording().dispose();
-    } finally {
-      _t = t;
-      camX = cam;
-      _camSuave = suave;
-      _subeMin = sube;
-      if (mundo != null) _m = mundo;
-      listo = false;
-    }
+  Future<void> _precalentarMinas(Nivel nivel, int carga) {
+    final m = Mundo(nivel: nivel);
+    return _recorrerAlCargar(carga, nivel.largo, 800, (x, lienzo) {
+      m
+        ..x = x
+        ..enJefe = x > nivel.inicioJefe;
+      pintar(lienzo, const Size(1600, altoVista), m, 0, hud: false);
+    });
   }
 
   /// Cuánto se corre la vista hacia abajo: sube con las colinas y baja al bucear.

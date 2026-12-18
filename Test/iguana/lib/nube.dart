@@ -86,13 +86,18 @@ class Nube {
   }
 
   /// El récord de la misión (una sola lectura). Sin internet usa el último que se vio.
-  Future<Fantasma?> leerRecord(int mision) async {
-    if (!lista) return null;
+  Future<Fantasma?> leerRecord(int mision) async => (await consultarRecord(mision)).record;
+
+  /// Lo mismo, contando además si es de este jugador ([mio]) y si no se pudo leer ([fallo]):
+  /// "nadie tiene el récord" y "no hay internet" no son lo mismo.
+  Future<({Fantasma? record, bool mio, bool fallo})> consultarRecord(int mision) async {
+    if (!lista) return (record: null, mio: false, fallo: true);
     try {
-      return _leer((await _doc(mision).get()).data());
+      final d = (await _doc(mision).get()).data(), f = _leer(d);
+      return (record: f, mio: f != null && d!['uid'] == FirebaseAuth.instance.currentUser?.uid, fallo: d != null && f == null);
     } catch (e) {
       debugPrint('Récord: $e');
-      return null;
+      return (record: null, mio: false, fallo: true);
     }
   }
 

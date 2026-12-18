@@ -210,22 +210,14 @@ const rutaCarupano = Ruta(
   // Los estacionados van pegados a la acera (±900); los que manejan, por el carril derecho (350).
   // Por la izquierda vienen los carros de frente (se ponen solos al armar la carretera).
   buses: [
-    Bus(60, 900),
+  // Son pocos y separados: siempre queda media vía libre para pasar.
     Bus(95, 350, velo: 2600, blanco: true),
-    Bus(175, -900, blanco: true),
-    Bus(250, 900, velo: 2400),
-    Bus(330, 900),
+    Bus(250, 900),
     Bus(365, -900, blanco: true),
-    Bus(440, 350, velo: 2500, blanco: true),
-    Bus(470, 900, blanco: true),
-    Bus(520, -900),
     Bus(540, 350, velo: 2300),
-    Bus(610, 350, velo: 2700, blanco: true),
     Bus(700, 900),
-    Bus(760, 900, velo: 2600),
-    Bus(830, -900, blanco: true),
-    Bus(910, 900),
-    Bus(935, 350, velo: 2400, blanco: true),
+    Bus(760, 350, velo: 2600, blanco: true),
+    Bus(920, -900, blanco: true),
   ],
   zamuros: [140, 290, 430, 545, 660, 790, 900, 1000, 1300, 1600],
   monos: [(1090, -1), (1150, 1), (1220, -1), (1270, 1), (1340, -1), (1420, 1), (1500, -1), (1540, 1), (1620, -1), (1680, 1), (1760, -1), (1820, 1)],
@@ -236,7 +228,7 @@ const rutaCarupano = Ruta(
     (930, 650, 5), (990, 0, 7), (1050, -520, 5), (1120, 520, 5), (1260, 0, 5), (1330, -450, 5), //
     (1400, 450, 5), (1530, 0, 5), (1610, -450, 5), (1690, 450, 5), (1790, 0, 5), (1860, 0, 5),
   ],
-  dorados: [(258, 800), (725, -850), (1525, 850)],
+  dorados: [(725, -850)],
   inicioRocas: 1900,
   rocas: [
     RocaRuta(1.2, null, 2600),

@@ -53,6 +53,33 @@ extension PintorFantasma on Pintor {
     texto(_c, d.rival.nombre, Offset(p.x, p.y + dy - f.altoNombre), 18, al: TextAlign.center, ancho: 300, color: const Color(0xffffb347));
   }
 
+  /// Deja listas las poses del rival al cargar la misión: hechas la primera vez que aparece,
+  /// cada una es un tirón en plena partida.
+  void _precalentarRival(Nivel nivel) {
+    final ropa = _ropaRival;
+    if (ropa == null) return;
+    if (nivel.ruta != null) {
+      for (var q = 0; q < 4; q++) {
+        _malibuRival(q, ropa);
+      }
+      return;
+    }
+    final modo = modoDe(Mundo(nivel: nivel));
+    void hacer(Modo modo, double x, {double vx = 0, double vy = 0, bool suelo = true, bool agachado = false}) => _figura(
+      (x: x, y: 0, vx: vx, vy: vy, izq: false, suelo: suelo, agachado: agachado, oculto: false, modo: modo),
+      ropa,
+      (n, b, fn) => _rivales[n] ??= Pintor._crearSprite(b, 1, fn),
+    );
+    for (var q = 0; q < 8; q++) {
+      hacer(modo, (q + .5) * 140 / 8, vx: 200);
+    }
+    if (modo != Modo.pie) return;
+    hacer(modo, 0);
+    hacer(modo, 0, agachado: true);
+    hacer(modo, 0, suelo: false, vy: -300);
+    hacer(modo, 0, suelo: false, vy: 300);
+  }
+
   /// La imagen de una pose (a pie, en bici, nadando, en avioneta o en moto), hecha con [hacer].
   ({Image im, Rect b, double centro, double altoNombre})? _figura(Pose p, Atuendo ropa, Image Function(String, Rect, void Function(Canvas)) hacer) {
     // Cuadro de la carrera o del pedaleo (8 en total), según lo que ha avanzado.

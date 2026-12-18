@@ -240,6 +240,7 @@ class Pintor {
   /// Antes de jugar un mundo: recorre el nivel para saber qué imágenes usa, carga esas
   /// y suelta las demás. Así la memoria no se llena aunque haya muchos mundos.
   Future<void> prepararNivel(Nivel nivel) async {
+    final carga = ++_carga;
     listo = false;
     final usadas = <String>{};
     final (t, cam, suave, mundo) = (_t, camX, _camSuave, _mm);
@@ -247,8 +248,10 @@ class Pintor {
     try {
       void recorrer(void Function(Mundo) poner, double desde, double hasta) {
         final rec = PictureRecorder(), lienzo = Canvas(rec);
+        // El mismo mundo para todo el recorrido: crear uno en cada paso era lo más lento.
+        final m = Mundo(nivel: nivel);
         for (var x = desde; x <= hasta; x += 400) {
-          final m = Mundo(nivel: nivel)..x = x;
+          m.x = x;
           poner(m);
           m.enJefe = x > nivel.inicioJefe;
           _camSuave = null;
@@ -283,46 +286,86 @@ class Pintor {
     _cache.clear();
     _bytesCache = 0;
     if (nivel.lago) _precalentarLago();
-    if (nivel.montana != null) _precalentarHuida(nivel);
-    if (nivel.medanos) _precalentarMedanos(nivel);
+    if (nivel.montana != null) await _precalentarHuida(nivel, carga);
+    if (nivel.medanos) await _precalentarMedanos(nivel, carga);
+    if (carga != _carga) return; // Ya se está cargando otro mundo: ese termina lo suyo.
     if (nivel.ruta != null) {
       await _prepararCarrera(nivel.ruta!);
+      // La iglesia, los árboles, la gente…: hechos en plena carrera, cada uno era un tirón.
+      final m = Mundo(nivel: nivel);
+      await _recorrerAlCargar(carga, nivel.largo, 4000, (x, lienzo) {
+        m.x = x;
+        pintar(lienzo, const Size(1600, altoVista), m, 0, hud: false);
+      });
+      if (carga != _carga) return;
     } else {
       _calle?.soltar();
       _calle = null;
     }
     await Future.wait([cargarCascos(), ...usadas.map(_leer)]);
+    if (carga != _carga) return;
     // Las minas se precalientan con los árboles ya cargados (si no, quedan pedidos a medias).
-    if (nivel.minas) _precalentarMinas(nivel);
+    if (nivel.minas) await _precalentarMinas(nivel, carga);
+    if (carga != _carga) return;
+    _precalentarRival(nivel);
     listo = true;
+  }
+
+  /// El número de la última carga pedida: si cambia a mitad de otra, la vieja se abandona.
+  int _carga = 0;
+
+  /// Recorre el mundo pintándolo en el aire para dejar listos sus sprites, de a pedazos: entre
+  /// uno y otro el teléfono atiende la pantalla y la red (de una sola vez la app quedaba
+  /// congelada varios segundos, y en el duelo parecía que el segundo jugador no entraba).
+  Future<void> _recorrerAlCargar(int carga, double hasta, double paso, void Function(double x, Canvas lienzo) pintarEn) async {
+    final reloj = Stopwatch()..start();
+    var x = 0.0;
+    while (x <= hasta) {
+      if (carga != _carga) return;
+      final (t, cam, suave, mundo, camY, desvio, sube) = (_t, camX, _camSuave, _mm, _camYHuida, _desvioY, _subeMin);
+      listo = true; // Si no, pintar solo muestra «Cargando…».
+      try {
+        final rec = PictureRecorder(), lienzo = Canvas(rec);
+        reloj.reset();
+        while (x <= hasta && reloj.elapsedMilliseconds < 12) {
+          _camSuave = null;
+          _camYHuida = null;
+          pintarEn(x, lienzo);
+          x += paso;
+        }
+        rec.endRecording().dispose();
+      } finally {
+        _t = t;
+        camX = cam;
+        _camSuave = suave;
+        _camYHuida = camY;
+        _desvioY = desvio;
+        _subeMin = sube;
+        if (mundo != null) _m = mundo;
+        listo = false;
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
   }
 
   /// El mundo 10 tiene muchas imágenes (montañas, casas, obstáculos…): se preparan todas al
   /// cargar recorriéndolo, para que no se hagan en plena carrera (cada una es un tirón).
-  void _precalentarHuida(Nivel nivel) {
-    final (t, cam, suave, mundo, camY, desvio) = (_t, camX, _camSuave, _mm, _camYHuida, _desvioY);
-    listo = true; // Si no, pintar solo muestra «Cargando…».
-    try {
-      final rec = PictureRecorder(), lienzo = Canvas(rec);
-      final m = Mundo(nivel: nivel);
-      m.huida!.intro = duraIntro; // Ya corriendo: la cámara sigue al jugador.
-      for (var x = 0.0; x <= nivel.largo; x += 1000) {
-        // La vista mide más de 1600: no se salta nada.
-        m.x = x;
-        _camSuave = null;
-        _camYHuida = null;
-        pintar(lienzo, const Size(1600, altoVista), m, 0, hud: false);
+  Future<void> _precalentarHuida(Nivel nivel, int carga) async {
+    // Las cordilleras son lo más pesado: de a una, para no congelar la pantalla.
+    for (final estilo in const ['nieve', 'verde', 'paramo', 'laguna']) {
+      for (final (f, _) in PintorHuida._capasMonte) {
+        if (carga != _carga) return;
+        _monte(estilo, f);
+        await Future<void>.delayed(Duration.zero);
       }
-      rec.endRecording().dispose();
-    } finally {
-      _t = t;
-      camX = cam;
-      _camSuave = suave;
-      _camYHuida = camY;
-      _desvioY = desvio;
-      if (mundo != null) _m = mundo;
-      listo = false;
     }
+    final m = Mundo(nivel: nivel);
+    m.huida!.intro = duraIntro; // Ya corriendo: la cámara sigue al jugador.
+    // La vista mide más de 1600: no se salta nada.
+    await _recorrerAlCargar(carga, nivel.largo, 1000, (x, lienzo) {
+      m.x = x;
+      pintar(lienzo, const Size(1600, altoVista), m, 0, hud: false);
+    });
   }
 
   Mundo? get _mm {

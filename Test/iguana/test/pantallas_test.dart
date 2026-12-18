@@ -9,14 +9,39 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iguana/catalogo.dart';
 import 'package:iguana/main.dart';
+import 'package:iguana/fantasma.dart';
 import 'package:iguana/mascotas.dart';
 import 'package:iguana/mundo.dart';
+import 'package:iguana/nube.dart';
 import 'package:iguana/pantalla_conciencia.dart';
 import 'package:iguana/pantalla_menu.dart';
 import 'package:iguana/pantalla_perfil.dart';
 import 'package:iguana/pantalla_tienda.dart';
 import 'package:iguana/progreso.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// El récord de la 1 es de este jugador, el de la 2 de otro, el de la 9 no se pudo leer y las
+/// demás no tienen.
+class _NubeFalsa extends Nube {
+  @override
+  Future<({Fantasma? record, bool mio, bool fallo})> consultarRecord(int mision) async => (
+    record: mision > 2 ? null : Fantasma(nombre: mision == 1 ? 'Pepe' : 'Rival', sexo: 'm', puesto: const [], estrellas: 3, tiempo: 200, datos: Grabacion().comprimir()),
+    mio: mision == 1,
+    fallo: mision == 9,
+  );
+}
+
+/// Deja que termine de moverse el carrusel y llegue el récord.
+Future<void> quieto(WidgetTester t) async {
+  for (var k = 0; k < 4; k++) {
+    await t.pump(const Duration(milliseconds: 300));
+  }
+}
+
+Future<void> tocarPunto(WidgetTester t, int n) async {
+  await t.tap(find.byKey(Key('punto_$n')));
+  await quieto(t);
+}
 
 void main() {
   setUpAll(() async {
@@ -115,7 +140,7 @@ void main() {
     await t.tap(find.text('Misiones'));
     await espera(2);
     expect(find.byType(PantallaConciencia), findsNothing, reason: 'la introducción es solo al abrir el juego');
-    await t.tap(find.text('Aceptar misión'));
+    await t.tap(find.text('Comenzar'));
     await espera(3);
     expect(j.jugando, isTrue);
     expect(find.byType(PantallaMenu), findsNothing);
@@ -244,12 +269,57 @@ void main() {
       ..records[2] = (estrellas: 1, tiempo: 251);
     await montar(t, PantallaMundos(j), tam: const Size(1280, 600));
     await foto(t, 'm2_mundos_estrellas');
-    // Cada misión con récord muestra sus estrellas, y la escogida además su tiempo.
-    expect(find.byType(Estrellas), findsNWidgets(3));
-    expect(find.text('Récord: 5:05'), findsOneWidget);
-    await t.tap(find.text('Misión 2'));
-    await t.pump(const Duration(milliseconds: 300));
-    expect(find.text('Récord: 4:11'), findsOneWidget);
+    // Empieza en la próxima por cumplir (la 3); al tocar un punto del mapa sale su ficha.
+    expect(find.text('Misión 3 · La inundación'), findsOneWidget);
+    expect(find.text('Aún sin récord'), findsOneWidget);
+    await tocarPunto(t, 1);
+    expect(find.text('Mi récord: 5:05'), findsOneWidget);
+    await tocarPunto(t, 2);
+    expect(find.text('Mi récord: 4:11'), findsOneWidget);
+  });
+
+  testWidgets('misiones: el carrusel mueve el mapa, da la vuelta, y abajo sale el récord mundial', (t) async {
+    final j = JuegoIguanas()..nube = _NubeFalsa();
+    j.progreso.superados.addAll([for (final n in niveles) if (n.numero < 12) n.numero]);
+    j.progreso.records[9] = (estrellas: 2, tiempo: 240);
+    await montar(t, PantallaMundos(j));
+    await quieto(t);
+    bool escogida(int n) => t.widget<Semantics>(find.ancestor(of: find.byKey(Key('punto_$n')), matching: find.byType(Semantics)).first).properties.selected!;
+    // Todas las misiones tienen su lugar en el mapa, y ningún punto queda encima de otro.
+    final centros = [for (final n in niveles) t.getCenter(find.byKey(Key('punto_${n.numero}')))];
+    final mapa = t.getRect(find.byKey(const Key('mapa')));
+    for (final (k, a) in centros.indexed) {
+      expect(mapa.contains(a), isTrue, reason: 'misión ${k + 1}');
+      for (final b in centros.skip(k + 1)) {
+        expect((a - b).distance, greaterThan(26), reason: 'misión ${k + 1}');
+      }
+    }
+    expect(escogida(12), isTrue);
+    expect(find.text('Nadie lo tiene todavía. ¡Sé el primero!'), findsOneWidget);
+    // La que sigue a la última es la primera.
+    await t.tap(find.byTooltip('Misión siguiente'));
+    await quieto(t);
+    expect((escogida(1), escogida(12)), (true, false));
+    expect(find.text('Pepe (¡eres tú!)'), findsOneWidget);
+    // Arrastrando la ficha también.
+    await t.fling(find.byType(PageView), const Offset(-200, 0), 1200);
+    await quieto(t);
+    expect(escogida(2), isTrue);
+    expect(find.text('Rival'), findsOneWidget);
+    expect(find.text('3:20'), findsOneWidget);
+    // Un punto lejano: no se queda a medio camino.
+    await tocarPunto(t, 9);
+    expect(escogida(9), isTrue);
+    expect(find.text('Mi récord: 4:00'), findsOneWidget);
+    expect(find.textContaining('Sin conexión'), findsOneWidget);
+    await tocarPunto(t, 1);
+    await foto(t, 'm2_mapa');
+    await montar(t, PantallaMundos(j), tam: const Size(400, 800));
+    await foto(t, 'm2_mapa_parado');
+    expect(find.text('Misión 1 · La cueva ruidosa'), findsOneWidget, reason: 'al girar la pantalla sigue en la misma');
+    await montar(t, PantallaMundos(j), tam: const Size(640, 320));
+    await foto(t, 'm2_mapa_chico');
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('los mundos 2, 3 y 4 empiezan con candado y se abren al completar el anterior', (t) async {
@@ -257,22 +327,20 @@ void main() {
     await montar(t, PantallaMundos(j));
     await foto(t, 'm2_mundos');
     expect(find.textContaining('llenó de cornetas'), findsOneWidget);
-    expect(find.byIcon(Icons.lock), findsNWidgets(niveles.length - 1));
-    expect(find.text('Aceptar misión'), findsOneWidget);
-    await t.tap(find.text('Misión 2').first);
-    await t.pump(const Duration(milliseconds: 300));
+    expect(find.descendant(of: find.byKey(const Key('mapa')), matching: find.byIcon(Icons.lock)), findsNWidgets(niveles.length - 1));
+    expect(find.text('Comenzar'), findsOneWidget);
+    await tocarPunto(t, 2);
     expect(find.textContaining('iguanas salvajes'), findsOneWidget, reason: 'bloqueado también se describe');
-    expect(find.text('Aceptar misión'), findsNothing);
+    expect(find.text('Comenzar'), findsNothing);
     await foto(t, 'm2_mundos_candado');
     j.progreso.superar(1, 400);
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.text('Aceptar misión'), findsOneWidget);
+    expect(find.text('Comenzar'), findsOneWidget);
     expect(j.progreso.xp, 400);
     expect(j.progreso.abierto(1), isTrue);
     expect(j.progreso.abierto(3), isFalse);
     await montar(t, PantallaMundos(j), tam: const Size(640, 320));
-    await t.tap(find.text('Misión 4'));
-    await t.pump(const Duration(milliseconds: 300));
+    await tocarPunto(t, 4);
     expect(find.textContaining('centros de acopio'), findsOneWidget);
     await foto(t, 'm2_mundo4');
     await montar(t, PantallaMundos(j), tam: const Size(400, 800));

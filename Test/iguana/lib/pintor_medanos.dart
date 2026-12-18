@@ -12,32 +12,19 @@ const _horizonteVia = 190.0;
 extension PintorMedanos on Pintor {
   /// Las dunas del fondo, los peces, el letrero y las flores tardan en dibujarse la primera
   /// vez: se preparan al cargar recorriendo el nivel, para que no den tirones jugando.
-  void _precalentarMedanos(Nivel nivel) {
-    final (t, cam, suave, mundo) = (_t, camX, _camSuave, _mm);
-    listo = true; // Si no, pintar solo muestra «Cargando…».
-    try {
-      final rec = PictureRecorder(), lienzo = Canvas(rec);
-      final m = Mundo(nivel: nivel);
-      for (final (k, p) in m.postes.indexed) {
-        p
-          ..listo = k.isEven
-          ..apagado = 3;
-      }
-      for (var x = 0.0; x <= nivel.largo; x += 900) {
-        m
-          ..x = x
-          ..enJefe = x > nivel.inicioJefe;
-        _camSuave = null;
-        pintar(lienzo, const Size(1600, altoVista), m, 0, hud: false);
-      }
-      rec.endRecording().dispose();
-    } finally {
-      _t = t;
-      camX = cam;
-      _camSuave = suave;
-      if (mundo != null) _m = mundo;
-      listo = false;
+  Future<void> _precalentarMedanos(Nivel nivel, int carga) {
+    final m = Mundo(nivel: nivel);
+    for (final (k, p) in m.postes.indexed) {
+      p
+        ..listo = k.isEven
+        ..apagado = 3;
     }
+    return _recorrerAlCargar(carga, nivel.largo, 900, (x, lienzo) {
+      m
+        ..x = x
+        ..enJefe = x > nivel.inicioJefe;
+      pintar(lienzo, const Size(1600, altoVista), m, 0, hud: false);
+    });
   }
 
   // ------------------------------------------------------------ Zonas

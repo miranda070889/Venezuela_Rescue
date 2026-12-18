@@ -58,7 +58,7 @@ const hondo = 58.0, aguaJefe = 118.0;
 const aguaNado = 95.0, flote = 48.0;
 
 /// Cada cuántos mangos se gana una vida, con cuántas se empieza y hasta cuántas se llega.
-const mangosPorVida = 20, vidasInicio = 3, maxVidas = 5;
+const mangosPorVida = 40, vidasInicio = 3, maxVidas = 5;
 
 /// XP al completar un mundo: por terminarlo, por cada objetivo, por cumplirlos todos
 /// y por cada segundo que sobre de Nivel.tiempoMeta.
@@ -82,6 +82,9 @@ const veloBici = 530.0, veloAtras = 340.0, veloBiciBajo = 315.0;
 
 /// La avioneta (mundo 5): velocidad de crucero, la más rápida, hacia atrás y la de subir o bajar.
 const veloCrucero = 365.0, veloAvion = 650.0, veloReversa = 310.0, veloSube = 440.0;
+
+/// Cuánto cambia la velocidad de la avioneta por segundo: al acelerar y al frenar.
+const aceleraAvion = 820.0, frenaAvion = 2600.0;
 
 /// Alturas entre las que vuela (la de las ruedas), y su alto y medio largo para los choques.
 const techoVuelo = -470.0, pisoVuelo = -46.0, altoAvion = 58.0, largoAvion = 74.0;
@@ -758,6 +761,11 @@ class Mundo {
   int get vidaFuriaJefe => _conVidaSupernova(nivel.vidaFuria) * (enLinea ? 2 : 1);
   final reclamos = <String>[];
 
+  /// En la carrera y en la huida (mundos 9 y 10) cada jugador del duelo tiene su propio
+  /// recorrido: sus mangos, sus objetivos y sus enemigos. Si fueran del primero que pasa, el que
+  /// va detrás no sumaría nunca.
+  bool get cadaUno => carrera != null || huida != null;
+
   /// Duelo: los disparos de este jugador por enviar, [x, y, vx, vy, poder] (el centro de cada uno).
   final tiros = <List<int>>[];
 
@@ -956,6 +964,7 @@ class Mundo {
   /// Lo tomó el rival (o el anfitrión confirmó a quién se le anota): aquí desaparece sin
   /// premio para este jugador. Si ya no estaba, no pasa nada.
   void tomadoPorRival(String clave) {
+    if (cadaUno) return;
     final n = int.tryParse(clave.substring(1)) ?? -1;
     switch (clave[0]) {
       case 'm' when n >= 0 && n < mangos.length:
@@ -984,10 +993,7 @@ class Mundo {
           i.vy = -420;
           _chispas(i.x, i.y - i.alto * .6, 6, 0xff9ad8ff);
         }
-      // En la huida cada uno cruza sus aros (le devuelven corazones y guardan el punto de
-      // control) y en la carrera cada uno asfalta su calle: el punto del duelo es del primero,
-      // pero el objetivo sigue ahí para el otro.
-      case 'c' when n >= 0 && n < postes.length && huida == null && carrera == null:
+      case 'c' when n >= 0 && n < postes.length:
         // El agua es de toda la ciudad: el desagüe que abre el rival también la baja aquí.
         if (inundado && !postes[n].listo) _drena += aguaBaja;
         postes[n].listo = true;

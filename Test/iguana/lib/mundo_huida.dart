@@ -289,11 +289,8 @@ extension HuidaMundo on Mundo {
     for (final x in k.montana.monos) {
       iguanas.add(Iguana(Tipo.mono, x + 88, -220));
     }
-    // Mangos dorados: en lo alto de unos saltos y en la guaya de arriba.
-    for (final x in [17500.0, 44400.0, 86000.0, 117500.0]) {
-      final colg = k.enGuayas(x);
-      mangos.add(Mango(x, colg ? yGuaya[0] + cuelga - 70 : -300, dorado: true));
-    }
+    // El mango dorado: en lo alto de un salto.
+    mangos.add(Mango(86000, -300, dorado: true));
     mangos.removeWhere((g) => k.brechas.any((h) => g.x > h.a - 40 && g.x < h.b + 40) && g.y > -150);
     mangos.sort((a, b) => a.x.compareTo(b.x));
   }

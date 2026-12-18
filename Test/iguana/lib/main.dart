@@ -13,6 +13,7 @@ import 'arte_cascos.dart' show cargarCascos;
 import 'catalogo.dart';
 import 'duelo.dart';
 import 'fantasma.dart';
+import 'icono_asfaltar.dart';
 import 'mundo.dart';
 import 'nube.dart';
 import 'pantalla_menu.dart';
@@ -130,7 +131,9 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     _crearMundo();
     mundo.enLinea = true;
     if (campana != null && vidas != null) mundo.vidas = vidas.clamp(1, maxVidas);
-    final d = duelo = Duelo(partida: red.partida(sala, rival.uid), yo: yo, rival: rival);
+    final d = duelo = Duelo(partida: red.partida(sala, rival.uid), yo: yo, rival: rival, hora: () => red.hora);
+    _salio = false;
+    salida.value = 'Cargando la misión…';
     _xpDueloCobrada = false;
     d.addListener(_avisosDuelo);
     // Desde el primer cuadro: el invitado ya no mueve a los enemigos por su cuenta.
@@ -143,6 +146,31 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     _porPublicar = null;
     _avisoRecord = '¡Duelo contra ${rival.nombre}! Gana quien sume más XP';
     _arrancar();
+  }
+
+  /// La salida del duelo: lo que se lee en grande mientras se espera al rival y la cuenta
+  /// (null: ya se juega). Nadie se mueve hasta que los dos terminaron de cargar.
+  final salida = ValueNotifier<String?>(null);
+  bool _salio = true;
+
+  /// true: todavía no arranca.
+  bool _esperarSalida(Duelo d, double dt) {
+    if (_salio) return false;
+    if (pintor.listo) d.preparado();
+    final f = d.falta;
+    if (f == null || f > 0) {
+      salida.value = !pintor.listo ? 'Cargando la misión…' : f == null ? 'Esperando a ${d.rival.nombre}…' : '${f.ceil()}';
+      d.cuadro(mundo, dt);
+      return true;
+    }
+    _salio = true;
+    salida.value = null;
+    // Lo que tocó mientras esperaba no cuenta.
+    mundo.entrada
+      ..saltoPulsado = false
+      ..escudo = false
+      ..superpoder = false;
+    return false;
   }
 
   EstadoRival _rivalAntes = EstadoRival.jugando;
@@ -192,6 +220,8 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     unawaited(d.cerrar());
     duelo = null;
     _rivalAntes = EstadoRival.jugando;
+    _salio = true;
+    salida.value = null;
     pintor.ponerRival(null);
   }
 
@@ -336,11 +366,13 @@ class JuegoIguanas extends FlameGame with KeyboardEvents {
     super.update(dt);
     // También en los menús: si la música se calló sola, vuelve.
     sonido.vigilar();
+    final d = duelo;
+    // También en pausa: el rival no tiene por qué esperar.
+    if (d != null && (jugando || overlays.isActive('pausa')) && _esperarSalida(d, dt)) return;
     if (!jugando || !pintor.listo) return;
     // El jugador y la cámara se mueven: el ángulo se recalcula en cada cuadro.
     if (_ratonIzq) mundo.entrada.angulo = pintor.anguloHacia(_puntero, Size(size.x, size.y), mundo);
     mundo.actualizar(dt);
-    final d = duelo;
     if (d != null) {
       d.cuadro(mundo, dt);
     } else if (!mundo.gano) {
@@ -591,8 +623,8 @@ String get ayudaLago => _esMovil
 
 /// Cómo se juega el Mundo 9, manejando el Malibú por Carúpano.
 String get ayudaCarrera => _esMovil
-    ? 'Palanca: ← → mueve el carro, ↑ turbo, ↓ frenar.   Botón verde: asfaltar.\n'
-          'Al pasar al lado del camión de asfalto, entre las rayas de cada zona, toca el botón verde: la calle se asfalta sola, sin detenerte.\n'
+    ? 'Palanca: ← → mueve el carro, ↑ turbo, ↓ frenar.   Botón del cohete: turbo. Botón del camión: asfaltar.\n'
+          'Al pasar al lado del camión de asfalto, entre las rayas de cada zona, toca el botón del camión: la calle se asfalta sola, sin detenerte.\n'
           'Poder: dispara al animal marcado con la mira roja (zamuros y monos).   Escudo: un toque te cubre 3 segundos.\n'
           'Un deportivo te reta: ¡adelántalo con el turbo! Esquiva huecos, autobuses, carros de frente y las 15 rocas del derrumbe.'
     : 'Mover el carro: ← →     Turbo: ↑     Frenar: ↓     Asfaltar: espacio     Poder: X     Escudo: C\n'
@@ -712,6 +744,26 @@ class _FinDuelo extends StatelessWidget {
       },
     );
   }
+}
+
+/// Antes de arrancar el duelo: a quién se espera, y la cuenta 3, 2, 1 (la misma en los dos).
+class _Salida extends StatelessWidget {
+  const _Salida(this.texto);
+  final ValueNotifier<String?> texto;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: texto,
+    builder: (_, t, _) => t == null
+        ? const SizedBox()
+        : Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 10),
+              decoration: BoxDecoration(color: const Color(0xb0081430), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xffffd23a), width: 2)),
+              child: Text(t, style: TextStyle(fontSize: t.length < 3 ? 64 : 24, height: 1.1, fontWeight: FontWeight.w900, color: const Color(0xffffe08a))),
+            ),
+          ),
+  );
 }
 
 /// En el duelo: cuántos puntos lleva cada uno.
@@ -859,6 +911,7 @@ class _Controles extends StatelessWidget {
             Positioned(right: 6, bottom: 14, child: _Cruz(j)),
           ],
           if (j.duelo != null) Positioned(top: 50, left: 0, right: 0, child: Center(child: _Marcador(j.duelo!))),
+          if (j.duelo != null) Positioned.fill(child: IgnorePointer(child: _Salida(j.salida))),
           Align(
             alignment: Alignment.topCenter,
             child: Row(
@@ -911,11 +964,11 @@ class _Cruz extends StatelessWidget {
             left: dx - sobraLado,
             top: 0,
             child: camion
-                ? _BotonMantener(Icons.speed, const Color(0xffff8a1a), (v) => e.turbo = v, margen: _margenArriba)
+                ? _BotonMantener(const Icon(Icons.rocket_launch, size: r * 1.15), const Color(0xffff8a1a), (v) => e.turbo = v, margen: _margenArriba)
                 : _BotonSalto(j.mundo.vuelo ? Icons.water_drop : Icons.arrow_upward, j, margen: _margenArriba),
           ),
-          // El ✔ del carro: asfalta al pasar por la zona (no frena; fuera de la zona no hace nada).
-          if (camion) en(-1, 0, _BotonMantener(Icons.check_rounded, const Color(0xff2fd16a), (v) => e.salto = v)),
+          // El camión de asfalto: asfalta al pasar por la zona (no frena; fuera de la zona no hace nada).
+          if (camion) en(-1, 0, _BotonMantener(const IconoAsfaltar(tam: r * 1.5), const Color(0xff2fd16a), (v) => e.salto = v)),
           // El superpoder, si lleva uno (en el camión no hay).
           if (!camion && j.mundo.superpoder != null) en(-1, 0, BotonSuper(j.superCarga, j.mundo.superpoder!, () => e.superpoder = true, r: r)),
           en(1, 0, BotonEscudo(j.escudo, () => e.escudo = true, r: r)),
@@ -926,10 +979,10 @@ class _Cruz extends StatelessWidget {
   }
 }
 
-/// Botón que actúa mientras se mantiene pulsado (el turbo y el ✔ de asfaltar del carro).
+/// Botón que actúa mientras se mantiene pulsado (el turbo y el de asfaltar del carro).
 class _BotonMantener extends StatefulWidget {
-  const _BotonMantener(this.icono, this.color, this.poner, {this.margen = const EdgeInsets.all(4)});
-  final IconData icono;
+  const _BotonMantener(this.dibujo, this.color, this.poner, {this.margen = const EdgeInsets.all(4)});
+  final Widget dibujo;
 
   /// Lo que responde al dedo alrededor del botón.
   final EdgeInsets margen;
@@ -961,7 +1014,7 @@ class _BotonMantenerState extends State<_BotonMantener> {
     onPointerCancel: _soltar,
     child: Padding(
       padding: widget.margen,
-      child: Boton3D(r: _Cruz.r, color: widget.color, pulsado: _dedo != null, child: Icon(widget.icono, size: _Cruz.r)),
+      child: Boton3D(r: _Cruz.r, color: widget.color, pulsado: _dedo != null, child: widget.dibujo),
     ),
   );
 }

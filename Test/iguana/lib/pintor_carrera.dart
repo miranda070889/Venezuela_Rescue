@@ -1205,7 +1205,7 @@ extension PintorCarrera on Pintor {
         if (b.width * f < 2) return;
         _sombra(x, y + 4, 380 * f);
         final cuadro = ((r.x / 120) % 1 * 4).floor();
-        final im = _rivales['malibu$cuadro'] ??= Pintor._crearSprite(b, 1.2, (c) => dibujarMalibu(Pincel(c, 1), rueda: cuadro / 4, chofer: (cc) => dibujarChofer(cc, ropa), carroceria: verdeMalibu));
+        final im = _malibuRival(cuadro, ropa);
         _pegarRapido(im, Rect.fromLTWH(x + b.left * f, y + b.top * f, b.width * f, b.height * f));
         if (d.escudoRival) {
           final o = Rect.fromCenter(center: Offset(x, y - 110 * f), width: 430 * f, height: 270 * f);
@@ -1215,6 +1215,9 @@ extension PintorCarrera on Pintor {
       });
     }
   }
+
+  Image _malibuRival(int cuadro, Atuendo ropa) =>
+      _rivales['malibu$cuadro'] ??= Pintor._crearSprite(cajaMalibu, 1.2, (c) => dibujarMalibu(Pincel(c, 1), rueda: cuadro / 4, chofer: (cc) => dibujarChofer(cc, ropa), carroceria: verdeMalibu));
 
   void _sombra(double x, double y, double ancho) {
     if (ancho < 2) return;
@@ -1252,13 +1255,15 @@ extension PintorCarrera on Pintor {
       dibujarKodyEspalda(Pincel(_c, 1), aleteo: _t * 2.2 % 1, accion: m.petAccion);
       _c.restore();
     }
-    // Drago vuela detrás del carro, con su aura.
+    // Drago vuela al lado del carro, de espaldas como el chofer, con su aura.
     if (m.mascota == 'drago') {
       _c.save();
-      _c.translate(-150, cajaMalibu.top + 10 + sin(_t * 2.6) * 8);
-      _c.scale(1.5);
+      // A un lado, para no tapar el carril por donde se va.
+      _c.translate(-165, cajaMalibu.top + 24 + sin(_t * 2.6) * 8);
+      _c.scale(1.15);
       dibujarAuraDrago(_c, _t);
-      dibujarDrago(Pincel(_c, 1), aleteo: _t * 2.4 % 1, t: _t);
+      final q = (_t * 2.4 * 12).floor() % 12;
+      _pegar(_sprite('pet/dragoE/$q', cajaDragoEspalda, 2, (c) => dibujarDragoEspalda(Pincel(c, 1), aleteo: q / 12)), cajaDragoEspalda);
       _c.restore();
     }
     // Turbo: llamarada por el tubo de escape.
@@ -1342,7 +1347,7 @@ extension PintorCarrera on Pintor {
       texto(_c, 'Asfaltando…', Offset(_w / 2, 84), 20, al: TextAlign.center);
       return;
     }
-    // Distancia hasta la próxima zona de asfaltado; dentro, el aviso de tocar el botón verde.
+    // Distancia hasta la próxima zona de asfaltado; dentro, el aviso de tocar el botón del camión.
     for (final p in m.postes) {
       if (p.listo) continue;
       final d = p.x - m.x;
@@ -1350,7 +1355,7 @@ extension PintorCarrera on Pintor {
       final ya = d < antesCheck;
       final metros = max(0, (d - antesCheck) / unidadesMetro).round();
       if (ya && (_t * 4).floor().isEven) _brillo(_w / 2, 96, 120, const Color(0x5532d070));
-      texto(_c, ya ? '¡ASFALTA AHORA! (botón verde)' : 'Zona de asfaltado: $metros m', Offset(_w / 2, 96), ya ? 30 : 22, al: TextAlign.center, color: ya ? const Color(0xff6cf0a0) : const Color(0xffe8f0ff));
+      texto(_c, ya ? '¡ASFALTA AHORA! (botón del camión)' : 'Zona de asfaltado: $metros m', Offset(_w / 2, 96), ya ? 30 : 22, al: TextAlign.center, color: ya ? const Color(0xff6cf0a0) : const Color(0xffe8f0ff));
       break;
     }
   }

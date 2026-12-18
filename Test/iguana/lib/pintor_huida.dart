@@ -150,14 +150,18 @@ extension PintorHuida on Pintor {
     return f(a) + (f(b) - f(a)) * u;
   }
 
+  static const _cajaMonte = Rect.fromLTWH(0, -440, 2400, 840), _capasMonte = [(.035, 450.0), (.09, 545.0)];
+
+  Image _monte(String estilo, double f) => _sprite('monte_${estilo}_$f', _cajaMonte, .5, (c) => _cordillera(Pincel(c, 1, (f * 100).round()), estilo, f));
+
   /// Las cordilleras del fondo: sistemas montañosos extensos, de crestas irregulares con la cima
   /// nevada, o verdes con bosque, o del páramo al atardecer.
   void _montesHuida(Huida k) {
     final (a, b, u) = _mezcla(k, camX + _w / 2, 3000);
     void capa(String estilo, double f, double y, double alfa) {
       if (alfa <= .01) return;
-      const r = Rect.fromLTWH(0, -440, 2400, 840);
-      final im = _sprite('monte_${estilo}_$f', r, .5, (c) => _cordillera(Pincel(c, 1, (f * 100).round()), estilo, f));
+      const r = _cajaMonte;
+      final im = _monte(estilo, f);
       final dx = -(camX * f) % 2400;
       final q = Paint()..color = Color.fromRGBO(255, 255, 255, alfa);
       for (var x = dx - 2400; x < _w; x += 2400) {
@@ -171,7 +175,7 @@ extension PintorHuida on Pintor {
       Tramo.paramo || Tramo.bajada => 'paramo',
       Tramo.laguna => 'laguna',
     };
-    for (final (f, y) in [(.035, 450.0), (.09, 545.0)]) {
+    for (final (f, y) in _capasMonte) {
       final ea = estilo(a), eb = estilo(b);
       if (ea == eb) {
         capa(eb, f, y, 1);

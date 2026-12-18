@@ -252,6 +252,8 @@ class _PantallaSalasState extends State<PantallaSalas> {
               Text(
                 _estado == Busqueda.error
                     ? _error ?? ''
+                    : n.ruta != null || n.montana != null
+                    ? 'Es una carrera: cada uno tiene sus propios mangos, ${n.objetivos.split(' ').first.toLowerCase()} y enemigos. Gana quien sume más XP.'
                     : 'Lo que uno toma primero (mangos, enemigos, ${n.objetivos.split(' ').first.toLowerCase()}, el jefe) ya no lo puede tomar el otro. Gana quien sume más XP.',
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,

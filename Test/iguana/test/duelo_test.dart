@@ -292,6 +292,27 @@ void main() {
       await db.cerrar();
     });
 
+    test('la salida es pareja: nadie arranca hasta que los dos cargaron, y arrancan a la vez', () async {
+      expect((da.falta, db.falta), (null, null));
+      da.preparado();
+      da.cuadro(ma, pasoPose);
+      db.cuadro(mb, pasoPose);
+      expect((da.falta, db.falta), (null, null), reason: 'Beto todavía está cargando');
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      db.preparado();
+      db.cuadro(mb, pasoPose);
+      final (fa, fb) = (da.falta!, db.falta!);
+      expect(fa, inInclusiveRange(2, cuentaSalida / 1000));
+      expect((fa - fb).abs(), lessThan(.05));
+    });
+
+    test('si el rival se va mientras se le espera, se arranca igual', () async {
+      da.preparado();
+      expect(da.falta, isNull);
+      await db.cerrar();
+      expect(da.falta, lessThanOrEqualTo(0));
+    });
+
     test('si el rival se va, el duelo queda decidido al terminar', () async {
       await db.cerrar();
       expect(da.estadoRival, EstadoRival.seFue);
@@ -381,6 +402,8 @@ void main() {
       expect(m.postes[0].listo, isFalse);
     });
 
+    test('los mangos y las calles suman para los dos, aunque uno vaya detrás', () => cadaUnoSuma(nivel9));
+
     test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel9, manejar, conJefe: false));
   });
 
@@ -396,6 +419,8 @@ void main() {
       expect(m.postes[0].listo, isTrue);
       expect(m.huida!.fallados, isEmpty);
     });
+
+    test('los mangos y los aros suman para los dos, aunque uno vaya detrás', () => cadaUnoSuma(nivel10));
 
     test('dos jugadores automáticos lo juegan completo en línea', () => simularDuelo(nivel10, (m, _) => bot(m), conJefe: false));
   });
@@ -521,6 +546,19 @@ void main() {
     // Beto juega: se mueve al lado de Ana y toma un mango.
     final b = Duelo(partida: rb.partida(sb.sala, 'a'), yo: beto, rival: ana);
     final mb = Mundo(nivel: nivel1)..enLinea = true;
+    // Beto todavía carga: Ana lo espera sin moverse.
+    b.cuadro(mb, pasoPose);
+    await espera(3);
+    expect(j.salida.value, 'Esperando a Beto…');
+    expect(j.mundo.tiempo, 0);
+    b.preparado();
+    b.cuadro(mb, pasoPose);
+    await espera(3);
+    expect(j.salida.value, anyOf('3', '2'));
+    for (var i = 0; i < 60 && j.salida.value != null; i++) {
+      await espera(5);
+    }
+    expect(j.salida.value, isNull);
     for (var k = 0; k < 4; k++) {
       mb
         ..x = j.mundo.x + 160
@@ -592,6 +630,22 @@ void main() {
   });
 }
 
+/// En las carreras, lo que toma uno no se lo quita al otro.
+void cadaUnoSuma(Nivel nivel) {
+  final s = ServidorLocal();
+  final ma = Mundo(nivel: nivel)..enLinea = true, mb = Mundo(nivel: nivel)..enLinea = true;
+  final da = Duelo(partida: RedLocal(s, 'a').partida('x', 'b'), yo: ana, rival: beto);
+  final db = Duelo(partida: RedLocal(s, 'b').partida('x', 'a'), yo: beto, rival: ana);
+  final dorado = ma.mangos.indexWhere((g) => g.dorado);
+  for (final (m, d) in [(ma, da), (mb, db)]) {
+    m.reclamos.addAll(['c0', 'e1', 'm$dorado']);
+    d.cuadro(m, 0);
+  }
+  const todo = xpDueloObjetivo + xpDueloEnemigo + xpDueloDorado;
+  expect((da.misPuntos, da.puntosRival, db.misPuntos, db.puntosRival), (todo, todo, todo, todo));
+  expect((ma.mangos[dorado].tomado, mb.mangos[dorado].tomado, mb.enemigosRemotos), (false, false, false));
+}
+
 /// Dos jugadores automáticos juegan [nivel] completo, unidos por la red en memoria.
 /// Sin [conJefe] (la huida y la carrera) no hay jefe que rematar ni enemigos que persigan.
 Future<void> simularDuelo(Nivel nivel, void Function(Mundo, double) jugar, {bool conJefe = true}) async {
@@ -640,7 +694,8 @@ Future<void> simularDuelo(Nivel nivel, void Function(Mundo, double) jugar, {bool
     expect(inv.listos, inv.postes.length, reason: 'los postes que repara el rival quedan reparados');
     expect(dAnf.mios.intersection(dAnf.suyos), isEmpty, reason: 'nada se lo quedan los dos');
     if (!conJefe) {
-      expect(dAnf.misPuntos + dInv.misPuntos, greaterThan(0));
+      expect(dAnf.misPuntos, greaterThan(0));
+      expect(dInv.misPuntos, greaterThan(0), reason: 'el invitado también suma');
       return;
     }
     expect(alRival, greaterThan(0), reason: 'los enemigos también van por el invitado');

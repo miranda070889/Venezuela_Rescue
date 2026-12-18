@@ -186,6 +186,33 @@ void main() {
     }
   });
 
+  test('frenar sobre un incendio deja la avioneta quieta encima hasta apagarlo', () {
+    final f = nivel5.postes.first;
+    // Frenando un poco antes, encima, o ya casi pasado; a velocidad normal y a toda marcha.
+    for (final desde in [-280.0, -100.0, 40.0, 220.0]) {
+      for (final v in [veloCrucero, veloAvion]) {
+        final m = enElAire(f + desde, -250)
+          ..vx = v
+          ..entrada.izq = true
+          ..entrada.salto = true;
+        var n = 0;
+        while (!m.postes.first.listo && n < 60 * 5) {
+          m.actualizar(dt);
+          n++;
+        }
+        expect(m.postes.first.listo, isTrue, reason: 'desde $desde a $v');
+        expect((m.x - f).abs(), lessThan(anchoIncendio / 2 + 60), reason: 'desde $desde a $v');
+      }
+    }
+    // Lejos de los incendios frena en seco y luego retrocede, como antes.
+    final m = enElAire(3000)..entrada.izq = true;
+    pasos(m, 12);
+    expect(m.vx, lessThanOrEqualTo(0));
+    expect(m.x - 3000, lessThan(60));
+    pasos(m, 60);
+    expect(m.vx, -veloReversa);
+  });
+
   test('cada obstáculo deja un hueco amplio para pasar', () {
     for (final o in nivel5.obstaculos) {
       final arriba = o.arriba - techoVuelo, abajo = o.abajo < 0 ? pisoVuelo - o.abajo : 0.0;

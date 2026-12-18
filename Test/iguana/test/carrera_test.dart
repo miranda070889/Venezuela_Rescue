@@ -301,6 +301,23 @@ void main() {
     expect(p.vx, greaterThan(1000)); // Se desliza entre muestra y muestra.
   });
 
+  test('la vía no está llena: pocos carros y autobuses, y siempre hay por dónde pasar', () {
+    final k = Mundo(nivel: nivel9).carrera!;
+    expect(k.buses.length, lessThanOrEqualTo(8));
+    expect(k.carros.where((c) => !c.parado).length, inInclusiveRange(4, 10));
+    expect(k.carros.where((c) => c.parado).length, inInclusiveRange(3, 10));
+    // Lo estacionado nunca queda frente a frente a los dos lados de la vía.
+    final parados = [
+      for (final b in k.buses)
+        if (b.b.velo == 0) (b.z, b.b.lado),
+      for (final c in k.carros)
+        if (c.parado) (c.z0, c.lado0),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    for (var i = 1; i < parados.length; i++) {
+      expect(parados[i].$1 - parados[i - 1].$1, greaterThan(3000));
+    }
+  });
+
   test('el camión de asfalto está estacionado en cada zona, y no hay nada estacionado encima', () {
     final m = Mundo(nivel: nivel9);
     final k = m.carrera!;

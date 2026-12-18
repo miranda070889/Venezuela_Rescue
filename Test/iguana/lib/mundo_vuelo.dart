@@ -28,7 +28,10 @@ extension VueloMundo on Mundo {
     final quiere = (e.der ? 1 : 0) - (e.izq ? 1 : 0);
     final sube = (e.abajo ? 1 : 0) - (e.arriba ? 1 : 0);
     // Hacia dónde mira: hacia donde va. Sin tocar nada sigue de frente, salvo en la pelea.
-    if (quiere != 0) {
+    final sobre = quiere < 0 && !enJefe ? _frenoIncendio : null;
+    if (sobre != null) {
+      dir = 1; // Frenando sobre el fuego no da la vuelta.
+    } else if (quiere != 0) {
       dir = quiere;
     } else if (!enJefe) {
       dir = 1;
@@ -40,8 +43,11 @@ extension VueloMundo on Mundo {
       if (enJefe && quiere == 0 && cos(a) * dir < -.3) dir = -dir;
       ang = atan2(sin(a), cos(a) * dir).clamp(-1.2, 1.2);
     }
-    final meta = quiere > 0 ? veloAvion : quiere < 0 ? -veloReversa : (enJefe ? 0.0 : veloCrucero);
-    vx += (meta - vx).clamp(-820 * dt, 820 * dt);
+    // Frenando encima de un incendio se queda quieta en el aire, para soltar toda el agua; en
+    // cualquier otra parte frena y retrocede (si se pasó, vuelve hasta el fuego y ahí se detiene).
+    final meta = quiere > 0 ? veloAvion : sobre ?? (quiere < 0 ? -veloReversa : (enJefe ? 0.0 : veloCrucero));
+    final cambio = sobre != null || (quiere < 0 && vx > 0 && !enJefe) ? frenaAvion : aceleraAvion;
+    vx += (meta - vx).clamp(-cambio * dt, cambio * dt);
     vy += (sube * veloSube - vy).clamp(-1500 * dt, 1500 * dt);
     fase += dt;
     x = (x + vx * dt).clamp(enJefe ? this.inicioJefe + 40 : 60.0, enJefe ? this.finArena - 60 : this.finArena);
@@ -152,6 +158,18 @@ extension VueloMundo on Mundo {
   Poste? get incendioDebajo {
     final (xc, _) = caeAgua;
     return postes.where((p) => !p.listo && (xc - p.x).abs() < anchoIncendio / 2 + 40).firstOrNull;
+  }
+
+  /// A qué velocidad queda la avioneta si frena aquí: quieta encima de un incendio, despacio
+  /// hacia adelante si le falta poco para llegar; null = no hay ninguno cerca.
+  double? get _frenoIncendio {
+    for (final p in postes) {
+      if (p.listo) continue;
+      final d = x - 30 - p.x; // La llave del agua, mirando al frente.
+      if (d.abs() < anchoIncendio / 2 - 10) return 0;
+      if (d < 0 && d > -anchoIncendio / 2 - 170) return 150;
+    }
+    return null;
   }
 
   void _soltarAgua() {
