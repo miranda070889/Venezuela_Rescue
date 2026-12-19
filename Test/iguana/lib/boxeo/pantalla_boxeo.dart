@@ -62,6 +62,14 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   /// La ropa escogida para cada boxeador: se recuerda mientras la app siga abierta.
   static final _ropa = [for (var i = 0; i < peleadores.length; i++) Atuendo(2 + i % 3, i % guantes.length)];
   late Atuendo _miRopa, _suRopa;
+
+  /// Dónde se pelea: también se recuerda.
+  static Escenario _escenario = Escenario.estadio;
+
+  /// Dónde es la pelea de ahora: en línea puede ser el que puso el rival.
+  Escenario _lugar = Escenario.estadio;
+  @visibleForTesting
+  Escenario get lugar => _lugar;
   String? _error;
 
   /// Los boxeadores de la pantalla de escoger, de dos en dos (vacía: cargando).
@@ -83,7 +91,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   Offset _palanca = Offset.zero;
   bool _sinAire = false;
-  bool _bloquea = false, _alCuerpo = false, _pausa = false, _ganchoIzq = true;
+  bool _bloquea = false, _sombra = false, _alCuerpo = false, _pausa = false, _ganchoIzq = true;
   final _teclas = <LogicalKeyboardKey>{};
   Duration _antes = Duration.zero;
   double _resto = 0, _avisoT = 0, _tFin = 0;
@@ -131,6 +139,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       unawaited(l[i ~/ 2].vestir(i % 2, _ropa[i]));
     }
     setState(() => _retratos = l);
+    _enfocar();
     _acercar();
   }
 
@@ -177,7 +186,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     setState(() {
       _cerca = i == _cual && !_cerca;
       _cual = i;
+      _vistiendo = false;
     });
+    _enfocar();
     _acercar();
   }
 
@@ -187,10 +198,49 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     }
   }
 
-  void _vestir(Atuendo a) => setState(() {
-    _ropa[_cual] = a;
-    if (_retratos.isNotEmpty) unawaited(_retratos[_cual ~/ 2].vestir(_cual % 2, a));
-  });
+  void _vestir(Atuendo a) {
+    setState(() {
+      _ropa[_cual] = a;
+      _vistiendo = true;
+      if (_retratos.isNotEmpty) unawaited(_retratos[_cual ~/ 2].vestir(_cual % 2, a));
+    });
+    _enfocar();
+  }
+
+  /// El grupo del ropero que se está viendo, y si ya se tocó: mientras se le cambia algo, el
+  /// boxeador se muestra por donde lo lleva.
+  int _grupo = 0;
+  bool _vistiendo = false;
+
+  void _verGrupo(int g) {
+    setState(() {
+      _grupo = g;
+      _vistiendo = true;
+    });
+    _enfocar();
+  }
+
+  void _enfocar() {
+    final a = _ropa[_cual];
+    final e = !_vistiendo
+        ? Enfoque.busto
+        : switch (_grupo) {
+            0 || 3 => Enfoque.cuerpo,
+            1 => Enfoque.busto,
+            2 => switch (a.donde) {
+              Lugar.brazoIzq => Enfoque.brazoIzq,
+              Lugar.brazoDer => Enfoque.brazoDer,
+              Lugar.espalda => Enfoque.espalda,
+              Lugar.pecho => Enfoque.busto,
+              Lugar.piernaIzq => Enfoque.piernaIzq,
+              Lugar.piernaDer => Enfoque.piernaDer,
+            },
+            _ => Enfoque.piernas,
+          };
+    for (var i = 0; i < peleadores.length && _retratos.isNotEmpty; i++) {
+      _retratos[i ~/ 2].enfocar(i % 2, i == _cual ? e : Enfoque.busto);
+    }
+  }
 
   // --- Escoger y buscar ---------------------------------------------------------------------
 
@@ -207,7 +257,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     final (a, b) = Atuendo.distintos(_ropa[_cual], Atuendo.alAzar(azar), azar.nextInt(1000));
     _miRopa = a;
     _suRopa = b;
-    await _empezar(Combate(mio: peleadores[_cual], suyo: suyo, semilla: DateTime.now().millisecondsSinceEpoch), null);
+    await _empezar(Combate(mio: peleadores[_cual], suyo: suyo, semilla: DateTime.now().millisecondsSinceEpoch), null, _escenario);
   }
 
   Future<void> _enLinea() async {
@@ -217,7 +267,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       _error = null;
     });
     try {
-      final e = await red.buscar(peleador: peleadores[_cual].id, atuendo: _ropa[_cual].codigo, apodo: _registro.apodo, marca: _registro.marca);
+      final e = await red.buscar(peleador: peleadores[_cual].id, atuendo: _ropa[_cual].codigo, apodo: _registro.apodo, escenario: _escenario.name, marca: _registro.marca);
       if (e == null) return;
       if (!mounted || _etapa != _Etapa.buscando) return unawaited(e.canal.salir());
       _nombreRival = e.nombre.isEmpty ? 'Rival' : e.nombre;
@@ -235,7 +285,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         _suRopa = a;
         _miRopa = b;
       }
-      await _empezar(c, Enlace(c, e.canal));
+      // Se pelea donde diga el primero que entró a la sala (una versión vieja solo tiene el estadio).
+      await _empezar(c, Enlace(c, e.canal), e.anfitrion ? _escenario : Escenario.values.asNameMap()[e.escenario] ?? Escenario.estadio);
     } catch (e) {
       debugPrint('Boxeo: $e');
       if (!mounted || _etapa != _Etapa.buscando) return;
@@ -255,24 +306,25 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     }
   }
 
-  Future<void> _empezar(Combate c, Enlace? enlace) async {
+  Future<void> _empezar(Combate c, Enlace? enlace, Escenario lugar) async {
     _soltarPelea();
     _sinAire = _anotada = false;
     _miMarca = _registro.marca;
     _c = c;
     _enlace = enlace;
+    _lugar = lugar;
     _maquina = enlace == null ? Maquina(c) : null;
     setState(() => _etapa = _Etapa.cargando);
     // Antes de abrir la pelea, para no tener las dos cosas en memoria.
     _soltarRetratos();
-    final p = await PintorBoxeo.crear(c.yo.p, c.rival.p, miRopa: _miRopa, suRopa: _suRopa);
+    final p = await PintorBoxeo.crear(c.yo.p, c.rival.p, miRopa: _miRopa, suRopa: _suRopa, escenario: lugar);
     if (!mounted || !identical(_c, c)) {
       p.soltar();
       return;
     }
     _pintor = p;
     _palanca = Offset.zero;
-    _bloquea = _alCuerpo = _pausa = false;
+    _bloquea = _sombra = _alCuerpo = _pausa = false;
     _resto = _tFin = 0;
     _aviso = '';
     _avisoT = 0;
@@ -396,9 +448,17 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     // De lado: hacia la derecha está el rival y hacia arriba, el fondo. Con los ojos: hacia
     // arriba es adelante.
     final deLado = _pintor?.vista != Vista.ojos;
+    final cubre = _bloquea || _teclas.contains(LogicalKeyboardKey.space);
+    bool? abajo;
+    if (cubre) {
+      // Bloqueando, arriba y abajo no caminan: escogen qué se tapa, la cabeza o el cuerpo.
+      if (p.dy.abs() > .40 && p.dy.abs() >= p.dx.abs()) abajo = p.dy > 0;
+      p = Offset(p.dx, 0);
+    }
+    c.yo.quiereSombra = _sombra || _teclas.contains(LogicalKeyboardKey.keyO);
     c
       ..mover(c.yo, deLado ? p.dx : -p.dy, deLado ? p.dy : p.dx)
-      ..bloquear(c.yo, _bloquea || _teclas.contains(LogicalKeyboardKey.space));
+      ..bloquear(c.yo, cubre, abajo: abajo);
   }
 
   void _di(String s, double t) {
@@ -428,8 +488,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         if (s.aMi && s.resultado == Resultado.bloqueado) vibrar(25, .25);
         _sonido.animar(s.resultado == Resultado.limpio ? .10 + .22 * s.fuerza : .03);
         if (s.resultado == Resultado.esquivado && s.aMi) _di('¡Esquivado! Contragolpea', .7);
-        // El bloqueo cuida la cara: que se entienda por qué dolió.
-        if (s.aMi && s.cuerpo && s.resultado == Resultado.limpio && c.yo.accion == Accion.bloqueo) _di('¡Al cuerpo! Ese no lo tapa el bloqueo', 1);
+        // El bloqueo tapa una sola parte: que se entienda por qué dolió.
+        if (s.aMi && s.resultado == Resultado.limpio && c.yo.accion == Accion.bloqueo) _di(s.cuerpo ? '¡Al cuerpo!\nBloquea con la palanca hacia abajo' : '¡A la cabeza!\nBloquea con la palanca hacia arriba', 1.1);
         if (duro && (s.fuerza > 1.05 || s.golpe!.volado)) _sonido.suena('ovacion');
       case 'asalto':
         _sonido.suena('campana');
@@ -444,6 +504,10 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
           ..animar(1);
         final ko = (s.aMi ? c.yo : c.rival).accion == Accion.ko;
         _di(ko ? '¡NOCAUT!' : (s.aMi ? '¡Te tumbaron!' : '¡A la lona!'), ko ? 2.4 : 1.3);
+      case 'herida':
+        _sonido.animar(.4);
+        final donde = s.numero == heridaFrente ? 'la frente' : 'la ceja';
+        _di(s.aMi ? '¡Te abrieron $donde!' : '¡Le abriste $donde!', 1.3);
       case 'agotado':
         _di(s.aMi ? '¡Agotado!\nSi atacas, abrazas' : '¡Tu rival está agotado!', 1.8);
       case 'agarra':
@@ -587,6 +651,13 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                     ),
                   ),
                   TextButton.icon(
+                    key: const Key('boxeo_escenario'),
+                    onPressed: buscando ? null : () => setState(() => _escenario = Escenario.values[(_escenario.index + 1) % Escenario.values.length]),
+                    style: TextButton.styleFrom(foregroundColor: _oro),
+                    icon: Icon(_escenario == Escenario.calle ? Icons.home_work : Icons.stadium),
+                    label: Text('Escenario: ${_escenario.nombre}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                  ),
+                  TextButton.icon(
                     key: const Key('boxeo_combos'),
                     onPressed: () => showDialog<void>(context: context, builder: (_) => const _DialogoCombos()),
                     style: TextButton.styleFrom(foregroundColor: _oro),
@@ -632,7 +703,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                 ),
               ),
               const SizedBox(height: 6),
-              _Ropero(ropa: _ropa[_cual], nombre: peleadores[_cual].nombre, alCambiar: buscando ? null : _vestir),
+              _Ropero(ropa: _ropa[_cual], nombre: peleadores[_cual].nombre, grupo: _grupo, alCambiar: buscando ? null : _vestir, alGrupo: buscando ? null : _verGrupo),
               const SizedBox(height: 6),
               if (_error != null)
                 Padding(
@@ -718,8 +789,35 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
               left: 0,
               bottom: 0,
               width: t.maxWidth * .42,
-              height: t.maxHeight * .72,
+              height: 152 * u,
               child: _Palanca(u: u, alMover: (o) => _palanca = o),
+            ),
+            // A dónde van los golpes: encima de la palanca, lejos de los botones de pegar. Y más
+            // arriba, suelto, el de la cámara.
+            Positioned(
+              left: 14 * u,
+              bottom: 164 * u,
+              child: SafeArea(
+                top: false,
+                child: ListenableBuilder(
+                  listenable: _tablero,
+                  builder: (_, botones) => Opacity(opacity: _presentando(c) ? 0 : 1, child: botones),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _BotonChico(llave: 'camara', icono: Icons.videocam, ayuda: 'Cambiar la cámara', u: u, lado: 46, alTocar: () => setState(() => _pintor?.cambiarVista())),
+                      SizedBox(height: 26 * u),
+                      Row(
+                        children: [
+                          _BotonBlanco(key: const Key('a_cabeza'), texto: 'CABEZA', puesto: !_alCuerpo, u: u, alTocar: () => setState(() => _alCuerpo = false)),
+                          SizedBox(width: 12 * u),
+                          _BotonBlanco(key: const Key('al_cuerpo'), texto: 'CUERPO', puesto: _alCuerpo, u: u, alTocar: () => setState(() => _alCuerpo = true)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
             Positioned(
               right: 14 * u,
@@ -768,17 +866,42 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
           Positioned(
             left: 34 * u,
             bottom: 2 * u,
-            child: _BotonGolpe(key: const Key('bloqueo'), texto: 'BLOQUEO', icono: Icons.shield, r: 35 * u, color: _azul, alTocar: () => _bloquea = true, alSoltar: () => _bloquea = false),
+            child: ListenableBuilder(
+              listenable: _tablero,
+              builder: (_, _) {
+                // Mientras bloquea dice qué está tapando.
+                final yo = _c?.yo, tapa = yo?.accion == Accion.bloqueo, baja = yo?.guardiaBaja ?? false;
+                return _BotonGolpe(
+                  key: const Key('bloqueo'),
+                  texto: !tapa ? 'BLOQUEO' : (baja ? 'CUERPO' : 'CABEZA'),
+                  icono: !tapa ? Icons.shield : (baja ? Icons.arrow_downward : Icons.arrow_upward),
+                  r: 35 * u,
+                  color: _azul,
+                  alTocar: () => _bloquea = true,
+                  alSoltar: () => _bloquea = false,
+                );
+              },
+            ),
           ),
           Positioned(
             left: 24 * u,
             bottom: 82 * u,
-            child: b('esquiva', 'ESQUIVA', 33, const Color(0xff178a6a), _esquiva, icono: Icons.directions_run),
-          ),
-          Positioned(
-            left: 60 * u,
-            bottom: 168 * u,
-            child: _Interruptor(key: const Key('al_cuerpo'), si: _alCuerpo, u: u, alTocar: () => setState(() => _alCuerpo = !_alCuerpo)),
+            child: ListenableBuilder(
+              listenable: _tablero,
+              // Sostenido hace sombras: mientras tanto se enciende.
+              builder: (_, _) => _BotonGolpe(
+                key: const Key('esquiva'),
+                texto: 'ESQUIVA',
+                icono: Icons.directions_run,
+                r: 33 * u,
+                color: (_c?.yo.sombra ?? false) ? const Color(0xff2fd6a2) : const Color(0xff178a6a),
+                alTocar: () {
+                  _sombra = true;
+                  _esquiva();
+                },
+                alSoltar: () => _sombra = false,
+              ),
+            ),
           ),
         ],
       ),
@@ -826,8 +949,6 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
               ),
               Expanded(child: _Barras(c.rival, _nombreRival, u, color: c.anfitrion ? _azul : _rojo, derecha: true)),
               SizedBox(width: 6 * u),
-              _BotonChico(llave: 'camara', icono: Icons.videocam, ayuda: 'Cambiar la cámara', u: u, alTocar: () => setState(() => _pintor?.cambiarVista())),
-              SizedBox(width: 4 * u),
               _BotonChico(llave: 'dejar', icono: Icons.close, ayuda: 'Dejar la pelea', u: u, alTocar: () => unawaited(_preguntarSalida())),
             ],
           ),
@@ -920,10 +1041,10 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
               ),
             ),
           SizedBox(height: 5 * u),
-          if (m != null)
+          if (m != null || _enlace != null)
             FittedBox(
               child: Text(
-                '$m',
+                'Récord: ${m ?? 'no disponible'}',
                 style: TextStyle(color: Colors.white, fontSize: 14 * u, fontWeight: FontWeight.w800),
               ),
             ),
@@ -1145,12 +1266,17 @@ class _Ficha extends StatelessWidget {
   }
 }
 
-/// Para escoger el short y el color de los guantes.
+/// Lo que se le puede cambiar al boxeador, por grupos.
+const _grupos = ['Short', 'Guantes', 'Tatuaje', 'Vendas', 'Zapatos', 'Medias'];
+
+/// Para vestir al boxeador: arriba los grupos y abajo lo que hay para escoger en el de ahora.
 class _Ropero extends StatefulWidget {
-  const _Ropero({required this.ropa, required this.nombre, required this.alCambiar});
+  const _Ropero({required this.ropa, required this.nombre, required this.grupo, required this.alCambiar, required this.alGrupo});
   final Atuendo ropa;
   final String nombre;
+  final int grupo;
   final ValueChanged<Atuendo>? alCambiar;
+  final ValueChanged<int>? alGrupo;
 
   @override
   State<_Ropero> createState() => _RoperoState();
@@ -1160,117 +1286,267 @@ class _RoperoState extends State<_Ropero> {
   Atuendo get ropa => widget.ropa;
   ValueChanged<Atuendo>? get alCambiar => widget.alCambiar;
 
-  /// Todos los shorts en pequeño, pintados una sola vez: la pantalla se mueve todo el tiempo y
-  /// volver a pintarlos en cada cuadro gasta demasiado.
-  ui.Image? _tira;
+  /// Los dibujos de cada fila en pequeño, pintados una sola vez: la pantalla se mueve todo el
+  /// tiempo y volver a pintarlos en cada cuadro gasta demasiado. Con cada uno, de qué depende.
+  final _tiras = <String, ui.Image>{}, _de = <String, String>{};
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_pintarTira());
-  }
-
-  @override
-  void didUpdateWidget(_Ropero o) {
-    super.didUpdateWidget(o);
-    if (o.nombre != widget.nombre) unawaited(_pintarTira());
-  }
-
-  Future<void> _pintarTira() async {
-    final nombre = widget.nombre, rec = ui.PictureRecorder(), c = Canvas(rec);
-    for (final s in shorts) {
-      _pintarShortito(c, const Size(_lado, _lado), s, nombre);
-      c.translate(_lado, 0);
+  /// La tira [cual], con [n] dibujos. Si cambió [de] (de lo que depende), se pinta otra vez.
+  ui.Image? _tira(String cual, String de, int n, void Function(Canvas c, int i) pinta) {
+    if (_de[cual] != de) {
+      _de[cual] = de;
+      unawaited(_pintarTira(cual, de, n, pinta));
     }
-    final pic = rec.endRecording(), im = await pic.toImage(_lado.toInt() * shorts.length, _lado.toInt());
+    return _tiras[cual];
+  }
+
+  Future<void> _pintarTira(String cual, String de, int n, void Function(Canvas c, int i) pinta) async {
+    final rec = ui.PictureRecorder(), c = Canvas(rec);
+    for (var i = 0; i < n; i++) {
+      c
+        ..save()
+        ..translate(i * _lado, 0)
+        ..clipRect(const Rect.fromLTWH(0, 0, _lado, _lado));
+      pinta(c, i);
+      c.restore();
+    }
+    final pic = rec.endRecording(), im = await pic.toImage(_lado.toInt() * n, _lado.toInt());
     pic.dispose();
-    if (!mounted || nombre != widget.nombre) return im.dispose();
-    final antes = _tira;
-    setState(() => _tira = im);
+    if (!mounted || _de[cual] != de) return im.dispose();
+    final antes = _tiras[cual];
+    setState(() => _tiras[cual] = im);
     antes?.dispose();
   }
 
   @override
   void dispose() {
-    _tira?.dispose();
+    for (final t in _tiras.values) {
+      t.dispose();
+    }
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    Widget opcion(Key k, String que, bool puesta, Atuendo a, Widget dibujo) => Tooltip(
-      message: que,
-      child: Semantics(
-        button: true,
-        selected: puesta,
-        label: que,
-        child: GestureDetector(
-          key: k,
-          onTap: alCambiar == null ? null : () => alCambiar!(a),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            width: 44,
-            height: 44,
-            margin: const EdgeInsets.only(right: 6),
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              color: const Color(0x33202840),
-              border: Border.all(color: puesta ? _oro : const Color(0x44ffffff), width: puesta ? 3 : 1),
-            ),
-            child: dibujo,
+  Widget _opcion(Key k, String que, bool puesta, Atuendo a, Widget dibujo, {double? ancho = 44}) => Tooltip(
+    message: que,
+    child: Semantics(
+      button: true,
+      selected: puesta,
+      label: que,
+      child: GestureDetector(
+        key: k,
+        onTap: alCambiar == null ? null : () => alCambiar!(a),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          width: ancho,
+          height: 44,
+          margin: const EdgeInsets.only(right: 6),
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            color: const Color(0x33202840),
+            border: Border.all(color: puesta ? _oro : const Color(0x44ffffff), width: puesta ? 3 : 1),
           ),
+          child: dibujo,
         ),
       ),
-    );
-    Widget fila(String titulo, List<Widget> l) => Expanded(
-      child: Row(
-        children: [
-          Text(
-            titulo,
-            style: const TextStyle(color: _oro, fontSize: 13, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: l),
-            ),
-          ),
-        ],
+    ),
+  );
+
+  /// Una opción que se lee: los lugares y las vendas.
+  Widget _escrita(Key k, String que, bool puesta, Atuendo a) => _opcion(
+    k,
+    que,
+    puesta,
+    a,
+    ancho: null,
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Center(
+        widthFactor: 1,
+        child: Text(
+          que,
+          style: TextStyle(color: puesta ? _oro : Colors.white, fontSize: 13, fontWeight: FontWeight.w800),
+        ),
       ),
-    );
-    return SizedBox(
-      height: 44,
-      child: Row(
-        children: [
-          fila('SHORT', [
-            for (final (i, s) in shorts.indexed)
-              opcion(Key('short_$i'), s.nombre, i == ropa.pantalon, ropa.con(pantalon: i), CustomPaint(painter: _PintaShort(_tira, i))),
-          ]),
-          const SizedBox(width: 12),
-          fila('GUANTES', [
-            for (final (i, g) in guantes.indexed)
-              opcion(
-                Key('guante_$i'),
-                'Guantes ${g.nombre.toLowerCase()}',
-                i == ropa.guante,
-                ropa.con(guante: i),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(center: const Alignment(-.35, -.4), colors: [Color.lerp(Color(g.color), Colors.white, .45)!, Color(g.color), Color.lerp(Color(g.color), Colors.black, .35)!], stops: const [0, .45, 1]),
+    ),
+  );
+
+  Widget _color(int color) => color == 0
+      ? const Icon(Icons.block, color: Colors.white54, size: 30)
+      : DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(center: const Alignment(-.35, -.4), colors: [Color.lerp(Color(color), Colors.white, .45)!, Color(color), Color.lerp(Color(color), Colors.black, .35)!], stops: const [0, .45, 1]),
+          ),
+        );
+
+  static const _raya = Padding(
+    padding: EdgeInsets.only(right: 8, left: 2),
+    child: SizedBox(width: 2, height: 30, child: ColoredBox(color: Color(0x44ffffff))),
+  );
+
+  List<Widget> _opciones() {
+    Widget de(String cual, String depende, int n, int i, void Function(Canvas, int) pinta) => CustomPaint(painter: _PintaTira(_tira(cual, depende, n, pinta), i));
+    switch (widget.grupo) {
+      case 0:
+        final nombre = widget.nombre;
+        return [
+          for (final (i, s) in shorts.indexed)
+            _opcion(Key('short_$i'), s.nombre, i == ropa.pantalon, ropa.con(pantalon: i), de('short', nombre, shorts.length, i, (c, k) => _pintarShortito(c, const Size(_lado, _lado), shorts[k], nombre))),
+        ];
+      case 1:
+        return [
+          for (final (i, g) in guantes.indexed) _opcion(Key('guante_$i'), 'Guantes ${g.nombre.toLowerCase()}', i == ropa.guante, ropa.con(guante: i), _color(g.color)),
+          _raya,
+          for (final (i, d) in disenosGuante.indexed)
+            _opcion(Key('diseno_$i'), 'Guantes: ${d.$1.toLowerCase()}', i == ropa.diseno, ropa.con(diseno: i), de('guante', '${ropa.guante}', disenosGuante.length, i, (c, k) => _pintarGuantecito(c, ropa.con(diseno: k)))),
+        ];
+      case 2:
+        return [
+          for (final (i, t) in tatuajes.indexed) _opcion(Key('tatuaje_$i'), t, i == ropa.tatuaje, ropa.con(tatuaje: i), de('tatuaje', '', tatuajes.length, i, _pintarTatuajito)),
+          _raya,
+          for (final l in Lugar.values) _escrita(Key('lugar_${l.index}'), l.nombre, l.index == ropa.lugar, ropa.con(lugar: l.index)),
+        ];
+      case 3:
+        return [
+          _escrita(const Key('venda_0'), 'Sin vendas', ropa.vendas == 0, ropa.con(vendas: 0)),
+          for (final (cual, nombre) in vendas) _escrita(Key('venda_$cual'), nombre, ropa.venda(cual), ropa.con(vendas: ropa.vendas ^ cual)),
+        ];
+      case 4:
+        return [
+          for (final (i, m) in modelosZapato.indexed)
+            _opcion(Key('zapato_$i'), m, i == ropa.zapato, ropa.con(zapato: i), de('zapato', '${ropa.colorZapato}.${ropa.medias}', modelosZapato.length, i, (c, k) => _pintarZapatito(c, ropa.con(zapato: k)))),
+          _raya,
+          for (final (i, k) in coloresZapato.indexed) _opcion(Key('colorzapato_$i'), 'Zapatos ${k.nombre.toLowerCase()}', i == ropa.colorZapato, ropa.con(colorZapato: i), _color(k.color)),
+        ];
+      default:
+        return [
+          for (final (i, k) in coloresMedias.indexed) _opcion(Key('media_$i'), k.color == 0 ? k.nombre : 'Medias ${k.nombre.toLowerCase()}', i == ropa.medias, ropa.con(medias: i), _color(k.color)),
+        ];
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      SizedBox(
+        height: 30,
+        child: Row(
+          children: [
+            for (final (i, g) in _grupos.indexed)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: i == widget.grupo,
+                  child: GestureDetector(
+                    key: Key('ropero_$i'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.alGrupo == null ? null : () => widget.alGrupo!(i),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(9),
+                        color: i == widget.grupo ? _oro : const Color(0x33202840),
+                        border: Border.all(color: i == widget.grupo ? _oro : const Color(0x44ffffff)),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          g.toUpperCase(),
+                          style: TextStyle(color: i == widget.grupo ? const Color(0xff1a1408) : Colors.white, fontSize: 13, fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-          ]),
-        ],
+          ],
+        ),
       ),
-    );
-  }
+      const SizedBox(height: 5),
+      SizedBox(
+        height: 44,
+        child: SingleChildScrollView(
+          key: ValueKey('opciones_${widget.grupo}'),
+          scrollDirection: Axis.horizontal,
+          child: Row(children: _opciones()),
+        ),
+      ),
+    ],
+  );
 }
 
 const _lado = 96.0;
+
+/// Un guante en pequeño, visto por el dorso, con los nudillos arriba.
+void _pintarGuantecito(Canvas canvas, Atuendo a) {
+  final forma = Path()
+    ..addRRect(RRect.fromRectAndCorners(const Rect.fromLTWH(14, 4, 68, 66), topLeft: const Radius.circular(34), topRight: const Radius.circular(34), bottomLeft: const Radius.circular(12), bottomRight: const Radius.circular(12)))
+    ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(22, 68, 52, 26), const Radius.circular(5)));
+  canvas
+    ..save()
+    ..clipPath(forma)
+    // Del dibujo, la mitad del dorso, al revés: ahí la punta va abajo.
+    ..translate(14, 94)
+    ..scale(68 / (ladoGuante / 2), -90 / ladoGuante);
+  pintarGuante(canvas, a);
+  canvas.restore();
+}
+
+void _pintarTatuajito(Canvas canvas, int i) {
+  if (i == 0) {
+    final p = Paint()
+      ..color = Colors.white54
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7;
+    canvas
+      ..drawCircle(const Offset(_lado / 2, _lado / 2), 30, p)
+      ..drawLine(const Offset(27, 69), const Offset(69, 27), p);
+    return;
+  }
+  canvas
+    ..save()
+    ..translate(_lado / 2, _lado / 2)
+    ..scale(42);
+  pintarTatuaje(canvas, i, color: const Color(0xfff2efe6), fuerza: 1);
+  canvas.restore();
+}
+
+/// Un zapato en pequeño, de lado, con su media.
+void _pintarZapatito(Canvas canvas, Atuendo a) {
+  final bota = Color(a.colorBota), adorno = contraste(bota), cana = const [16.0, 16.0, 38.0, 56.0][a.zapato], media = a.colorMedia;
+  Paint p(Color k) => Paint()..color = k;
+  if (media != null) canvas.drawRect(Rect.fromLTRB(21, cana - 14, 47, cana + 2), p(Color(media)));
+  canvas
+    ..drawPath(
+      Path()
+        ..moveTo(18, cana)
+        ..lineTo(50, cana)
+        ..lineTo(52, 56)
+        ..quadraticBezierTo(84, 60, 88, 76)
+        ..lineTo(88, 82)
+        ..lineTo(16, 82)
+        ..close(),
+      p(bota),
+    )
+    ..drawRect(const Rect.fromLTRB(16, 82, 88, 88), p(const Color(0xffe6e1d6)))
+    ..drawRect(Rect.fromLTRB(18, cana, 50, cana + 4), p(Color.lerp(bota, adorno, .55)!));
+  final raya = Paint()
+    ..color = adorno
+    ..strokeWidth = 3
+    ..strokeCap = StrokeCap.round;
+  for (var y = cana + 10; y < 62; y += 8) {
+    canvas.drawLine(Offset(40, y), Offset(50, y + 3), raya);
+  }
+  if (a.zapato == 1) {
+    for (var i = 0; i < 3; i++) {
+      canvas.drawLine(Offset(24 + i * 7, cana + 14), Offset(20 + i * 7, 74), raya..strokeWidth = 4);
+    }
+  }
+  if (a.zapato == 1 || a.zapato == 3) canvas.drawRect(const Rect.fromLTRB(76, 70, 88, 82), p(adorno));
+}
 
 /// Un short en pequeño: la faja y las dos piernas vistas de frente.
 void _pintarShortito(Canvas canvas, Size size, Short s, String nombre) {
@@ -1304,8 +1580,9 @@ void _pintarShortito(Canvas canvas, Size size, Short s, String nombre) {
   canvas.restore();
 }
 
-class _PintaShort extends CustomPainter {
-  const _PintaShort(this.tira, this.i);
+/// Uno de los dibujos de una tira.
+class _PintaTira extends CustomPainter {
+  const _PintaTira(this.tira, this.i);
   final ui.Image? tira;
   final int i;
   @override
@@ -1315,7 +1592,7 @@ class _PintaShort extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PintaShort o) => o.tira != tira || o.i != i;
+  bool shouldRepaint(_PintaTira o) => o.tira != tira || o.i != i;
 }
 
 class _Barra extends StatelessWidget {
@@ -1366,7 +1643,18 @@ class _Barras extends StatelessWidget {
   final bool derecha;
   @override
   Widget build(BuildContext context) {
-    Widget fila(String t, double v, Color k, double alto, [double tope = 100]) {
+    // Se redondea hacia arriba: 0 % es que no le queda nada.
+    Widget cifra(double v) => SizedBox(
+      width: 36 * u,
+      child: Text(
+        '${v.clamp(0, 100).ceil()} %',
+        maxLines: 1,
+        softWrap: false,
+        textAlign: derecha ? TextAlign.left : TextAlign.right,
+        style: TextStyle(color: Colors.white, fontSize: 11 * u, height: 1.1, fontWeight: FontWeight.w900, fontFeatures: const [FontFeature.tabularFigures()], shadows: const [Shadow(blurRadius: 4)]),
+      ),
+    );
+    Widget fila(String t, double v, Color k, double alto, {double tope = 100, bool numero = false}) {
       final letra = SizedBox(
         width: 44 * u,
         child: Text(
@@ -1380,7 +1668,15 @@ class _Barras extends StatelessWidget {
       );
       return Padding(
         padding: EdgeInsets.only(top: 2.5 * u),
-        child: Row(children: derecha ? [barra, letra] : [letra, barra]),
+        child: Row(
+          children: [
+            if (!derecha) letra,
+            if (derecha && numero) cifra(v),
+            barra,
+            if (!derecha && numero) cifra(v),
+            if (derecha) letra,
+          ],
+        ),
       );
     }
 
@@ -1410,21 +1706,27 @@ class _Barras extends StatelessWidget {
               textDirection: TextDirection.ltr,
               style: TextStyle(color: b.poder > .7 ? Colors.white : const Color(0xffff9a5a), fontSize: 11 * u, fontWeight: FontWeight.w900, shadows: const [Shadow(blurRadius: 4)]),
             ),
+            // Una gota por cada herida.
+            for (var i = 0; i < b.cortes; i++)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 2 * u),
+                child: Icon(Icons.water_drop, color: const Color(0xffff4a3a), size: 13 * u),
+              ),
           ],
         ),
-        fila('Cabeza', b.cabeza, vida, 9),
-        fila('Cuerpo', b.cuerpo, const Color(0xff48b0e8), 6.5),
-        fila('Energía', b.energia, b.cansado ? const Color(0xffff6a3a) : _oro, 6.5, b.fondo),
+        fila('Cabeza', b.cabeza, vida, 9, numero: true),
+        fila('Cuerpo', b.cuerpo, const Color(0xff48b0e8), 9, numero: true),
+        fila('Energía', b.energia, b.cansado ? const Color(0xffff6a3a) : _oro, 6.5, tope: b.fondo),
       ],
     );
   }
 }
 
 class _BotonChico extends StatelessWidget {
-  const _BotonChico({required this.llave, required this.icono, required this.ayuda, required this.u, required this.alTocar});
+  const _BotonChico({required this.llave, required this.icono, required this.ayuda, required this.u, required this.alTocar, this.lado = 36});
   final String llave, ayuda;
   final IconData icono;
-  final double u;
+  final double u, lado;
   final VoidCallback alTocar;
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -1434,10 +1736,10 @@ class _BotonChico extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: alTocar,
       child: Container(
-        width: 36 * u,
-        height: 36 * u,
+        width: lado * u,
+        height: lado * u,
         decoration: const BoxDecoration(color: _panel, shape: BoxShape.circle),
-        child: Icon(icono, color: Colors.white, size: 20 * u),
+        child: Icon(icono, color: Colors.white, size: lado * .58 * u),
       ),
     ),
   );
@@ -1640,34 +1942,37 @@ class _BotonGolpeState extends State<_BotonGolpe> {
   }
 }
 
-/// A dónde van los golpes: a la cabeza o al cuerpo.
-class _Interruptor extends StatelessWidget {
-  const _Interruptor({super.key, required this.si, required this.u, required this.alTocar});
-  final bool si;
+/// Uno de los dos blancos de los golpes, la cabeza o el cuerpo: el que está puesto va amarillo. Los dos dejan
+/// ver la pelea por detrás.
+class _BotonBlanco extends StatelessWidget {
+  const _BotonBlanco({super.key, required this.texto, required this.puesto, required this.u, required this.alTocar});
+  final String texto;
+  final bool puesto;
   final double u;
   final VoidCallback alTocar;
   @override
   Widget build(BuildContext context) {
-    Widget mitad(String t, bool v) => Container(
-      alignment: Alignment.center,
-      width: 62 * u,
-      height: 32 * u,
-      decoration: BoxDecoration(color: v ? _oro : Colors.transparent, borderRadius: BorderRadius.circular(16 * u)),
-      child: Text(
-        t,
-        style: TextStyle(color: v ? const Color(0xff2a1a00) : Colors.white, fontSize: 12 * u, fontWeight: FontWeight.w900),
-      ),
-    );
     return Semantics(
       button: true,
-      label: si ? 'Golpes al cuerpo' : 'Golpes a la cabeza',
+      selected: puesto,
+      label: 'Golpes a: ${texto.toLowerCase()}',
       excludeSemantics: true,
       child: Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (_) => alTocar(),
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(16 * u)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [mitad('Cabeza', !si), mitad('Cuerpo', si)]),
+        child: Container(
+          width: 76 * u,
+          height: 36 * u,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: puesto ? const Color(0x55ffe02e) : const Color(0x4010141f),
+            borderRadius: BorderRadius.circular(12 * u),
+            border: Border.all(color: puesto ? const Color(0xccffe02e) : const Color(0x66ffffff), width: 1.5),
+          ),
+          child: Text(
+            texto,
+            style: TextStyle(color: Colors.white, fontSize: 13 * u, fontWeight: FontWeight.w900, shadows: const [Shadow(blurRadius: 4), Shadow(blurRadius: 2)]),
+          ),
         ),
       ),
     );

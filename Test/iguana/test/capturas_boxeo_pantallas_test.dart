@@ -64,6 +64,21 @@ void main() {
     await hasta(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
     await pasa(.5);
     await foto('bp1_escoger');
+    // El ropero: cada grupo, con algo puesto.
+    for (final (i, toca) in const [['short_16'], ['guante_3', 'diseno_3'], ['tatuaje_1', 'lugar_2'], ['venda_1', 'venda_2', 'venda_4'], ['zapato_1', 'colorzapato_2'], ['media_3']].indexed) {
+      await t.tap(find.byKey(Key('ropero_$i')));
+      await t.pump();
+      for (final k in toca) {
+        await t.ensureVisible(find.byKey(Key(k)));
+        await t.tap(find.byKey(Key(k)));
+        await t.pump();
+      }
+      for (var k = 0; k < 10; k++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await pasa(.1);
+      }
+      await foto('bp1_ropero_$i');
+    }
     for (final q in ['joseluis', 'yovanny', 'arnaldo', 'jesusdaniel']) {
       for (var k = q == 'joseluis' ? 1 : 0; k < 2; k++) {
         await t.tap(find.byKey(Key('boxeador_$q')));
@@ -77,6 +92,10 @@ void main() {
     }
     await t.tap(find.byKey(const Key('boxeador_joseluis')));
     await t.pump();
+    await t.tap(find.byKey(const Key('boxeo_escenario')));
+    await t.pump();
+    expect(find.text('Escenario: La calle'), findsOneWidget);
+    await foto('bp1_escenario');
     await t.tap(find.byKey(const Key('boxeo_practicar')));
     await hasta(() => find.byKey(const Key('golpe_jab')).evaluate().isNotEmpty);
     await pasa(1.6);
@@ -84,6 +103,18 @@ void main() {
     await pasa(7.2);
     await foto('bp2_pelea');
     final c = llave.currentState!.combate!;
+    // El botón de esquivar sostenido, y suelto.
+    c.rival.x = c.yo.x < 0 ? 2.4 : -2.4;
+    final dedo = await t.startGesture(t.getCenter(find.byKey(const Key('esquiva'))));
+    // El rival pelea al azar: si conecta, corta las sombras un momento.
+    for (var i = 0; i < 60 && !c.yo.sombra; i++) {
+      await pasa(.05);
+    }
+    expect(c.yo.sombra, isTrue);
+    await foto('bp2_sombra');
+    await dedo.up();
+    await pasa(.7);
+    expect(c.yo.sombra, isFalse);
     c.derribar(c.yo);
     await pasa(2.6);
     await foto('bp3_caido');

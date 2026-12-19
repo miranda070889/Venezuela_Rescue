@@ -27,13 +27,13 @@ class ConexionDuelo implements ConexionBoxeo {
   bool get disponible => red.disponible;
 
   @override
-  Future<Encuentro?> buscar({required String peleador, String atuendo = '', String apodo = '', Marca? marca}) async {
+  Future<Encuentro?> buscar({required String peleador, String atuendo = '', String apodo = '', String escenario = '', Marca? marca}) async {
     await cancelar();
     final espera = _espera = Completer<Encuentro?>();
     final uid = await red.conectar().timeout(_tope);
     if (espera.isCompleted) return null;
     // El boxeador escogido viaja donde los demás llevan su ropa.
-    final yo = Jugador(uid: uid, nombre: nombre, sexo: sexo, puesto: ['boxeador:$peleador', if (atuendo.isNotEmpty) 'atuendo:$atuendo', if (apodo.isNotEmpty) 'apodo:$apodo', if (marca != null) 'marca:${marca.codigo}']);
+    final yo = Jugador(uid: uid, nombre: nombre, sexo: sexo, puesto: ['boxeador:$peleador', if (atuendo.isNotEmpty) 'atuendo:$atuendo', if (apodo.isNotEmpty) 'apodo:$apodo', if (escenario.isNotEmpty) 'escenario:$escenario', if (marca != null) 'marca:${marca.codigo}']);
     final r = await red.buscarSala(salaBoxeo, yo).timeout(_tope);
     final rival = r.rival;
     if (espera.isCompleted) {
@@ -66,6 +66,7 @@ class ConexionDuelo implements ConexionBoxeo {
     peleador: _dato(j, 'boxeador:'),
     atuendo: _dato(j, 'atuendo:'),
     apodo: limpiarApodo(_dato(j, 'apodo:')),
+    escenario: _dato(j, 'escenario:'),
     marca: Marca.leer(_dato(j, 'marca:')),
     semilla: sala.codeUnits.fold(7, (a, b) => (a * 31 + b) % 1000003),
     anfitrion: anfitrion,

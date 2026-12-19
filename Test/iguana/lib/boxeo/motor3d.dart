@@ -222,10 +222,13 @@ class ConstructorMalla {
 
   /// Superficie cerrada [f](u, v) colgada de un solo marco; las normales salen de la propia
   /// superficie y miran hacia afuera de [centro].
-  void superficie(int filas, int cols, V3 Function(double u, double v) f, {required int marco, required Tono Function(double u, double v, V3 p) color, V3 centro = V3.cero, double brillo = .15, ui.Offset Function(double u, double v)? uv}) {
+  ///
+  /// Con [costura], la primera columna va dos veces (al empezar y al cerrar): hace falta si lleva
+  /// un dibujo que da la vuelta.
+  void superficie(int filas, int cols, V3 Function(double u, double v) f, {required int marco, required Tono Function(double u, double v, V3 p) color, V3 centro = V3.cero, double brillo = .15, ui.Offset Function(double u, double v)? uv, bool costura = false}) {
     final desde = _marco.length;
     for (var i = 0; i < filas; i++) {
-      for (var k = 0; k < cols; k++) {
+      for (var k = 0; k < (costura ? cols + 1 : cols); k++) {
         final u = k / cols, v = i / (filas - 1);
         final p = f(u, v);
         final vv = v.clamp(.004, .996);
@@ -235,14 +238,14 @@ class ConstructorMalla {
         vertice(p, n, marco: marco, color: color(u, v, p), brillo: brillo, uv: uv?.call(u, v) ?? blanco);
       }
     }
-    _orientar(desde, filas, cols, centro, f);
+    _orientar(desde, filas, costura ? cols + 1 : cols, centro, f, cierra: !costura);
   }
 
-  void _orientar(int desde, int filas, int cols, V3 centro, V3 Function(double, double) f) {
+  void _orientar(int desde, int filas, int cols, V3 centro, V3 Function(double, double) f, {bool cierra = true}) {
     // ¿La rejilla quedó mirando hacia afuera? Se prueba con un cuadro del medio.
     final p = f(.3, .5), q = f(.31, .5), r = f(.3, .52);
     final n = (q - p).cruz(r - p);
-    rejilla(desde, filas, cols, cierra: true, alReves: n.punto(p - centro) < 0);
+    rejilla(desde, filas, cols, cierra: cierra, alReves: n.punto(p - centro) < 0);
   }
 
   /// Una mecha: cinta que nace en [p], sigue [d] y se dobla hacia [cae]; termina en punta.

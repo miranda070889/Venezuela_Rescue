@@ -8,6 +8,7 @@ import 'dart:ui';
 
 import 'animacion.dart';
 import 'atuendo.dart';
+import 'calle.dart';
 import 'combate.dart';
 import 'cuerpo.dart';
 import 'motor3d.dart';
@@ -18,6 +19,47 @@ import 'rostro.dart';
 
 enum Vista { transmision, ojos }
 
+/// Dónde es la pelea. Cada teléfono muestra el que escogió: no cambia las reglas.
+enum Escenario {
+  estadio('Estadio'),
+  calle('La calle');
+
+  const Escenario(this.nombre);
+  final String nombre;
+}
+
+/// Qué se mira del boxeador en su ficha: según lo que se le esté cambiando.
+enum Enfoque { busto, cuerpo, piernas, espalda, brazoIzq, brazoDer, piernaIzq, piernaDer }
+
+/// El poder que lleva un golpe especial: llamas o descargas, y sus colores (del centro hacia afuera).
+class _Poder {
+  const _Poder(this.claro, this.medio, this.oscuro, {this.rayos = false});
+  final Color claro, medio, oscuro;
+  final bool rayos;
+}
+
+const _poderVolado = _Poder(Color(0xfffff6c0), Color(0xffffa51e), Color(0xffe2330f));
+const _poderCombo = {
+  Combo.unoDosTres: _Poder(Color(0xfffff1b8), Color(0xffff8a1c), Color(0xffd62a10)),
+  Combo.metralleta: _Poder(Color(0xffffffff), Color(0xffffe45a), Color(0xffff9d1e), rayos: true),
+  Combo.relampago: _Poder(Color(0xffffffff), Color(0xff8fd4ff), Color(0xff2a6cff), rayos: true),
+  Combo.trueno: _Poder(Color(0xffffffff), Color(0xffcfa4ff), Color(0xff7a2cf0), rayos: true),
+  Combo.tumbarobles: _Poder(Color(0xfff6ffc0), Color(0xff7be23a), Color(0xff128a2e)),
+  Combo.rompecostillas: _Poder(Color(0xffffe6c8), Color(0xffff4f2a), Color(0xffb5121a)),
+};
+
+/// Solo llevan poder el volado y el golpe que cierra un combo.
+_Poder? _poderDe(Golpe g, Combo? k) => g.volado ? _poderVolado : _poderCombo[k];
+
+/// Una chispa o una lengua de fuego que suelta el guante.
+class _Brasa {
+  _Brasa(this.p, this.v, this.vida, this.tam, this.k) : dura = vida;
+  V3 p, v;
+  double vida;
+  final double dura, tam;
+  final _Poder k;
+}
+
 class _Gota {
   _Gota(this.p, this.v, this.vida);
   V3 p, v;
@@ -25,7 +67,10 @@ class _Gota {
 }
 
 class _Destello {
-  _Destello(this.p, this.fuerza, this.resultado, {this.guante});
+  _Destello(this.p, this.fuerza, this.resultado, {this.guante, this.poder});
+
+  /// El golpe venía con poder: el choque lleva su color, una onda y, si es de rayos, descargas.
+  final _Poder? poder;
   V3 p;
 
   /// En el volado, las chispas salen de donde está el guante: si pega el jugador, y con cuál mano.
@@ -36,17 +81,19 @@ class _Destello {
 }
 
 class PintorBoxeo {
-  PintorBoxeo._(this.yo, this.rival, this._atlas, this._publico, this._lona, this._escala, this._pieles, [this._pancartas]) : _animYo = Animador(yo), _animRival = Animador(rival) {
+  PintorBoxeo._(this.yo, this.rival, this._atlas, this._publico, this._lona, this._escala, this._pieles, [this._pancartas, this._calle]) : _animYo = Animador(yo), _animRival = Animador(rival) {
     _pAtlas = _pincel(_atlas, 1 / _escala);
     _pPublico = _pincel(_publico);
     _pLona = _pincel(_lona);
   }
 
-  static Future<PintorBoxeo> crear(Peleador mio, Peleador suyo, {Atuendo miRopa = const Atuendo(0, 0), Atuendo suRopa = const Atuendo(1, 1), bool soloRetrato = false}) async {
-    final a = CuerpoBoxeador(mio, 0, miRopa), b = CuerpoBoxeador(suyo, 1, suRopa);
+  static Future<PintorBoxeo> crear(Peleador mio, Peleador suyo, {Atuendo miRopa = const Atuendo(0, 0), Atuendo suRopa = const Atuendo(1, 1), bool soloRetrato = false, Escenario escenario = Escenario.estadio}) async {
+    // En la transmisión, del jugador se ve el costado derecho, y del rival, el izquierdo.
+    final a = CuerpoBoxeador(mio, 0, soloRetrato ? miRopa : miRopa.deLado(false)), b = CuerpoBoxeador(suyo, 1, soloRetrato ? suRopa : suRopa.deLado(true));
     // Las fichas se ven pequeñas: con la mitad del detalle basta, y sin estadio.
     final p = await Pieles.armar([a, b], escala: soloRetrato ? .5 : 1), im = await p.imagen();
     if (soloRetrato) return PintorBoxeo._(a, b, im, await _nada(), await _nada(), p.escala, p);
+    if (escenario == Escenario.calle) return PintorBoxeo._(a, b, im, await _nada(), await _nada(), p.escala, null, null, await Calle.abrir());
     return PintorBoxeo._(a, b, im, await abrirImagen('publico'), await abrirImagen('lona'), p.escala, null, await Pancartas.crear(mio, suyo));
   }
 
@@ -70,6 +117,9 @@ class PintorBoxeo {
   Image _atlas;
   final Image _publico, _lona;
   final Pancartas? _pancartas;
+
+  /// El escenario de la calle (null: el estadio).
+  final Calle? _calle;
   late Paint _pAtlas;
   late final Paint _pPublico, _pLona;
   final Animador _animYo, _animRival;
@@ -89,6 +139,7 @@ class PintorBoxeo {
 
   /// Cuántos vértices llevó el último cuadro (para las pruebas).
   int get vertices => _escena.vertices;
+  int get verticesCalle => _calle?.vertices ?? 0;
 
   static Paint _pincel(Image i, [double e = 1]) => Paint()
     ..shader = ImageShader(i, TileMode.clamp, TileMode.clamp, Float64List.fromList([e, 0, 0, 0, 0, e, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), filterQuality: FilterQuality.medium)
@@ -97,13 +148,13 @@ class PintorBoxeo {
   /// Cambia la ropa del boxeador [n] (0 o 1) en las fichas.
   Future<void> vestir(int n, Atuendo a) {
     final b = n == 0 ? yo : rival, p = _pieles;
-    final otroShort = b.atuendo.pantalon != a.pantalon;
+    final otra = b.atuendo != a;
     b.vestir(a);
-    if (!otroShort || p == null) return Future.value();
+    if (!otra || p == null) return Future.value();
     // Uno detrás de otro: manda el último que se tocó.
     return _cola = _cola.then((_) async {
       if (_suelto) return;
-      await p.corto(b);
+      await p.vestir(b);
       final im = await p.imagen();
       if (_suelto) return im.dispose();
       final antes = _atlas;
@@ -155,6 +206,7 @@ class PintorBoxeo {
     _publico.dispose();
     _lona.dispose();
     _pancartas?.soltar();
+    _calle?.soltar();
   }
 
   void cambiarVista() {
@@ -171,7 +223,15 @@ class PintorBoxeo {
     if (s.resultado == Resultado.esquivado) return;
     if (s.aMi && !limpio) _sacude = min(1, _sacude + .22);
     final p = s.resultado == Resultado.bloqueado ? V3.mezcla(m[mGuanteI].o, m[mGuanteD].o, .5) : (s.cuerpo ? m[mBarriga].punto(const V3(0, 0, .13)) : m[mCabeza].punto(V3(s.golpe!.gancho ? (s.golpe!.izquierda ? .07 : -.07) : 0, -.05, .09)));
-    _destellos.add(_Destello(p, s.fuerza, s.resultado!, guante: limpio && s.golpe!.volado ? (!s.aMi, s.golpe!.izquierda ? mGuanteI : mGuanteD) : null));
+    final poder = limpio ? _poderDe(s.golpe!, s.combo) : null;
+    _destellos.add(_Destello(p, s.fuerza, s.resultado!, guante: limpio && s.golpe!.volado ? (!s.aMi, s.golpe!.izquierda ? mGuanteI : mGuanteD) : null, poder: poder));
+    if (poder != null) {
+      // El golpe con poder revienta: las brasas saltan para todos lados.
+      for (var i = 0; i < 30; i++) {
+        final v = V3(_azar.nextDouble() - .5, _azar.nextDouble() - .35, _azar.nextDouble() - .5).unidad * (.9 + 2.4 * _azar.nextDouble());
+        _brasas.add(_Brasa(p, v, .28 + .30 * _azar.nextDouble(), .030 + .030 * _azar.nextDouble(), poder));
+      }
+    }
     if (limpio) {
       final duro = s.fuerza >= golpeFuerte;
       // La pantalla solo tiembla cuando el golpe lo recibe el jugador. Al darlo, la cámara se acerca
@@ -211,6 +271,16 @@ class PintorBoxeo {
     _mRival = esqueleto(rival, _animRival.q);
     _seguir(_estelaYo, _mYo!, c.yo);
     _seguir(_estelaRival, _mRival!, c.rival);
+    _cargados.clear();
+    _cargar(c.yo, vista == Vista.ojos ? _mios ?? _mYo! : _mYo!, real);
+    _cargar(c.rival, _mRival!, real);
+    for (final b in _brasas) {
+      b
+        ..vida -= dt
+        ..p = b.p + b.v * dt
+        ..v = b.v * (1 - 2.2 * dt) + V3(0, (b.k.rayos ? -3.5 : 1.6) * dt, 0);
+    }
+    _brasas.removeWhere((b) => b.vida <= 0);
     for (final g in _gotas) {
       g
         ..vida -= dt
@@ -230,6 +300,65 @@ class PintorBoxeo {
     }
     _destellos.removeWhere((d) => d.t > .28);
     _moverCamara(c, real);
+  }
+
+  /// Los guantes que van cargados de poder en este cuadro (dónde, cuál y con cuánta fuerza), y lo
+  /// que van soltando.
+  final _cargados = <(V3, _Poder, double)>[];
+  final _brasas = <_Brasa>[];
+  final _llamas = <_Poder, (Shader, Shader)>{};
+  double _debe = 0;
+
+  /// Los brazos propios del último cuadro, con la vista de los ojos.
+  List<Marco>? _mios;
+
+  /// El volado, desde que se arma, y el golpe que cierra un combo: el guante arde o echa chispas
+  /// hasta que llega. Los demás golpes no llevan nada.
+  void _cargar(Boxeador b, List<Marco> m, double dt) {
+    final g = b.golpe;
+    if (g == null || b.tGolpe > g.impacto + .09) return;
+    final k = _poderDe(g, b.combo);
+    if (k == null) return;
+    final fuerza = g.volado ? .35 + .65 * suave(.03, g.impacto * .75, b.tGolpe) : 1.0;
+    final o = m[g.izquierda ? mGuanteI : mGuanteD].punto(const V3(0, 0, .01));
+    _cargados.add((o, k, fuerza));
+    _debe += dt * (k.rayos ? 55 : 150) * fuerza;
+    for (; _debe >= 1; _debe -= 1) {
+      if (_brasas.length > 200) continue;
+      final r = V3(_azar.nextDouble() - .5, _azar.nextDouble() - .5, _azar.nextDouble() - .5);
+      _brasas.add(
+        k.rayos
+            ? _Brasa(o + r * .10, r.unidad * (.8 + 1.6 * _azar.nextDouble()), .12 + .16 * _azar.nextDouble(), .012 + .012 * _azar.nextDouble(), k)
+            : _Brasa(o + r * .10, V3(r.x * .8, .5 + .9 * _azar.nextDouble(), r.z * .8), .14 + .17 * _azar.nextDouble(), .040 + .034 * _azar.nextDouble(), k),
+      );
+    }
+  }
+
+  /// Una descarga: una línea quebrada que sale de [o] hacia [hacia], de [largo] puntos.
+  void _descarga(Canvas c, Offset o, double hacia, double largo, double grueso, _Poder k, double alfa) {
+    final d = Offset(cos(hacia), sin(hacia)), n = Offset(-d.dy, d.dx), r = Path()..moveTo(o.dx, o.dy);
+    for (var i = 1; i <= 4; i++) {
+      final q = o + d * (largo * i / 4) + n * ((_azar.nextDouble() - .5) * largo * .42);
+      r.lineTo(q.dx, q.dy);
+    }
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
+      ..blendMode = BlendMode.plus;
+    c
+      ..drawPath(
+        r,
+        p
+          ..strokeWidth = grueso * 3.2
+          ..color = k.oscuro.withValues(alpha: .55 * alfa),
+      )
+      ..drawPath(
+        r,
+        p
+          ..strokeWidth = grueso
+          ..color = k.claro.withValues(alpha: alfa),
+      );
   }
 
   /// Por dónde acaba de pasar el guante que pega.
@@ -265,9 +394,41 @@ class PintorBoxeo {
 
   void pasarRetratos(double dt) {
     _t += dt;
-    for (final (a, b, otro) in _posan) {
+    for (final (n, (a, b, otro)) in _posan.indexed) {
+      // Gira y se acerca poco a poco a lo que se quiere ver.
+      final meta = _mirada(n, _enfoques[n]), v = _miran[n], k = 1 - exp(-7 * dt);
+      v[0] += atan2(sin(meta[0] - v[0]), cos(meta[0] - v[0])) * k;
+      for (var i = 1; i < 4; i++) {
+        v[i] += (meta[i] - v[i]) * k;
+      }
+      b.giro = v[0];
       _posar(a, b, otro, dt);
     }
+  }
+
+  /// Solo para las capturas: las heridas, vistas de cerca.
+  void heridasDeFicha(int n, int cuales) => _posan[n].$2.heridas = cuales;
+
+  final _enfoques = [Enfoque.busto, Enfoque.busto];
+  late final _miran = [for (var n = 0; n < 2; n++) _mirada(n, Enfoque.busto)];
+
+  /// Cambia lo que se mira del boxeador [n] en su ficha.
+  void enfocar(int n, Enfoque e) => _enfoques[n] = e;
+
+  /// Hacia dónde mira el boxeador, a qué altura va la cámara y cuánto se acerca (según el alto y
+  /// según el ancho de la ficha).
+  List<double> _mirada(int n, Enfoque e) {
+    final p = (n == 0 ? yo : rival).p, busto = p.ojos - .40 + (1.60 - p.ojos) * .12;
+    return switch (e) {
+      Enfoque.busto => [pi - .35, busto, 2.12, 3.0],
+      Enfoque.cuerpo => [pi - .35, p.estatura * .49, 1.12, 3.0],
+      Enfoque.piernas => [pi - .50, p.estatura * .21, 2.35, 4.4],
+      Enfoque.espalda => [-.22, busto - .04, 2.12, 3.0],
+      Enfoque.brazoIzq => [pi + 1.05, busto - .06, 2.5, 3.6],
+      Enfoque.brazoDer => [pi - 1.05, busto - .06, 2.5, 3.6],
+      Enfoque.piernaIzq => [pi + 1.20, p.estatura * .21, 2.35, 4.4],
+      Enfoque.piernaDer => [pi - 1.20, p.estatura * .21, 2.35, 4.4],
+    };
   }
 
   /// Para la foto: los puños más abajo, que se vea el rostro.
@@ -283,18 +444,20 @@ class PintorBoxeo {
 
   /// Uno de los dos, de frente y de la cintura para arriba, con la estatura a la vista. [zoom]: de 0
   /// a 1, se acerca al rostro.
-  void retrato(Canvas c, Size t, int n, [double zoom = 0]) {
+  /// [giro]: para verlo de otro lado (en las capturas).
+  void retrato(Canvas c, Size t, int n, [double zoom = 0, double giro = 0]) {
     final b = n == 0 ? yo : rival, a = _posan[n].$1, e = _posan[n].$2;
     if (a.q.manoI.y == 0) _posar(a, e, _posan[n].$3, 0);
-    final m = esqueleto(b, a.q);
+    if (giro != 0) a.q.giro = e.giro + giro;
+    final m = esqueleto(b, a.q), v = _miran[n];
     camara
-      ..o = V3.mezcla(V3(0, b.p.ojos - .40 + (1.60 - b.p.ojos) * .12, -2.6), m[mCabeza].punto(const V3(0, -.015, 0)) + const V3(0, 0, -2.6), zoom)
+      ..o = V3.mezcla(V3(0, v[1], -2.6), m[mCabeza].punto(const V3(0, -.015, 0)) + const V3(0, 0, -2.6), zoom)
       ..giro = 0
       ..baja = .02 * (1 - zoom)
       ..lado = 0
       ..cx = t.width / 2
       ..cy = t.height * .52
-      ..foco = _entre(min(t.height * 2.12, t.width * 3.0), min(t.height * 7.0, t.width * 8.6), zoom)
+      ..foco = _entre(min(t.height * v[2], t.width * v[3]), min(t.height * 7.0, t.width * 8.6), zoom)
       ..lista();
     c
       ..save()
@@ -303,9 +466,11 @@ class PintorBoxeo {
       ..luz = const V3(-.45, .70, -.90).unidad
       ..contra = const V3(.6, .4, .8).unidad
       ..limpiar();
+    final sola = zoom > .6 && _mirado == n && _pPiel != null;
+    b.pielSola(sola);
     _agregar(b, m, a, e, bultosDe(b, m, b.n));
     // Ya cerca no se ve el short, que en la piel sola no viene.
-    _escena.dibujar(c, zoom > .6 && _mirado == n ? _pPiel ?? _pAtlas : _pAtlas);
+    _escena.dibujar(c, sola ? _pPiel! : _pAtlas);
     c.restore();
   }
 
@@ -371,10 +536,15 @@ class PintorBoxeo {
       ..clipRect(Offset.zero & t)
       ..drawRect(Offset.zero & t, Paint()..color = const Color(0xff07080c))
       ..translate(vibra.dx * t.height, vibra.dy * t.height);
-    _fondo(c);
-    _pancartas?.pintar(c, camara, _t);
-    _tarima(c);
-    _cuerdas(c);
+    if (_calle case final calle?) {
+      final o = camara.o, frente = camara.marco.ez;
+      calle.pintar(c, t, camara, ojos ? 0 : max((_mYo![mPecho].o - o).punto(frente), (_mRival![mPecho].o - o).punto(frente)));
+    } else {
+      _fondo(c);
+      _pancartas?.pintar(c, camara, _t);
+      _tarima(c);
+      _cuerdas(c);
+    }
     _sombras(c, ojos);
 
     _estela(c, _estelaRival, rival.atuendo.colorGuante);
@@ -387,6 +557,7 @@ class PintorBoxeo {
       ..contra = (m.ez * .8 + const V3(0, .5, 0) + m.ex * .5).unidad
       ..limpiar();
     final mios = ojos ? _misBrazos(k) : _mYo!;
+    _mios = ojos ? mios : null;
     final bultos = [...bultosDe(rival, _mRival!, rival.n), ...bultosDe(yo, mios, yo.n, soloBrazos: ojos)];
     _agregar(rival, _mRival!, _animRival, k.rival, bultos);
     if (ojos) {
@@ -404,15 +575,17 @@ class PintorBoxeo {
     b.viva
       ..cara(origenCara(b.n, a.q.gesto) - origenCara(b.n, Gesto.normal))
       ..aplicar(a.q.muecas);
-    b.estirarHombros(m);
+    b
+      ..sangrar(e.heridas)
+      ..estirarHombros(m);
     // Castigado: la piel se enrojece un poco (sin sangre).
     final rojo = .09 * (1 - e.cabeza / 100);
     _escena.agregar(b.viva.malla, m, camara, adelanto: adelantos, tinte: (1, 1 - rojo, 1 - rojo), bultos: bultos, quien: b.n, grupos: grupos);
   }
 
   List<Marco> _misBrazos(Combate k) {
-    final b = k.yo, s = yo.s, cu = _animYo.cubre, bob = sin(_animYo.tiempo * 5.2) * .008;
-    var gi = V3.mezcla(V3(-.195, -.235 + bob, .47), const V3(-.105, -.115, .40), cu), gd = V3.mezcla(V3(.205, -.245 - bob, .42), const V3(.105, -.115, .39), cu);
+    final b = k.yo, s = yo.s, cu = _animYo.cubre, ab = _animYo.abajo, bob = sin(_animYo.tiempo * 5.2) * .008;
+    var gi = V3.mezcla(V3(-.195, -.235 + bob, .47), V3(-.105 - .03 * ab, -.115 - .17 * ab, .40), cu), gd = V3.mezcla(V3(.205, -.245 - bob, .42), V3(.105 + .03 * ab, -.115 - .17 * ab, .39), cu);
     var ci = const V3(-.7, -1, -.2), cd = const V3(.7, -1, -.2);
     final g = b.golpe;
     if (g != null) {
@@ -621,12 +794,64 @@ class PintorBoxeo {
         ..strokeWidth = max(1, camara.foco * .0042 / p.$3);
       c.drawLine(Offset(p.$1, p.$2), Offset(q.$1, q.$2), gota);
     }
+    // El poder: el guante cargado brilla, y arde o echa descargas.
+    final suma = Paint()..blendMode = BlendMode.plus;
+    for (final b in _brasas) {
+      final p = camara.ver(b.p);
+      if (p == null) continue;
+      final f = 1 - b.vida / b.dura, k = b.k;
+      if (k.rayos) {
+        c.drawCircle(Offset(p.$1, p.$2), camara.foco * b.tam * (1 - f) / p.$3, suma..color = Color.lerp(k.claro, k.medio, f)!.withValues(alpha: .9 * (1 - f)));
+        continue;
+      }
+      // Una lengua de fuego: de bordes suaves, más alta que ancha, clara al nacer y roja al apagarse.
+      final (joven, vieja) = _llamas[k] ??= (
+        Gradient.radial(Offset.zero, 1, [k.claro, k.medio.withValues(alpha: .55), k.oscuro.withValues(alpha: 0)], const [0, .45, 1]),
+        Gradient.radial(Offset.zero, 1, [k.medio.withValues(alpha: .85), k.oscuro.withValues(alpha: .45), k.oscuro.withValues(alpha: 0)], const [0, .5, 1]),
+      );
+      final r = camara.foco * b.tam * (.75 + .9 * f) * (1 - .5 * f * f) / p.$3;
+      c
+        ..save()
+        ..translate(p.$1, p.$2 - r * .25)
+        ..scale(r * .82, r * 1.30)
+        ..drawCircle(Offset.zero, 1, Paint()
+          ..blendMode = BlendMode.plus
+          ..shader = f < .4 ? joven : vieja
+          ..color = Color.fromRGBO(255, 255, 255, .85 * pow(1 - f, 1.2)))
+        ..restore();
+    }
+    for (final (donde, k, fuerza) in _cargados) {
+      final p = camara.ver(donde);
+      if (p == null) continue;
+      final o = Offset(p.$1, p.$2), r = camara.foco * (.125 + .02 * sin(_t * 43)) * (.6 + .4 * fuerza) / p.$3;
+      c.drawCircle(o, r, Paint()
+        ..blendMode = BlendMode.plus
+        ..shader = Gradient.radial(o, r, [k.claro.withValues(alpha: .80 * fuerza), k.medio.withValues(alpha: .42 * fuerza), k.oscuro.withValues(alpha: 0)], const [0, .42, 1]));
+      if (!k.rayos) continue;
+      for (var i = 0; i < 4; i++) {
+        _descarga(c, o, _azar.nextDouble() * 2 * pi, r * (.9 + 1.1 * _azar.nextDouble()), camara.foco * .0045 / p.$3, k, .9);
+      }
+    }
     for (final d in _destellos) {
       final p = camara.ver(d.p);
       if (p == null) continue;
-      final f = d.t / .28, r = camara.foco * (.07 + .13 * d.fuerza * sqrt(f)) / p.$3, o = Offset(p.$1, p.$2);
-      final k = d.resultado == Resultado.limpio ? const Color(0xfffff2d0) : const Color(0xffbcd4ff);
+      final f = d.t / .28, r = camara.foco * (.07 + .13 * d.fuerza * sqrt(f)) / p.$3 * (d.poder == null ? 1 : 1.5), o = Offset(p.$1, p.$2);
+      final k = d.poder?.claro ?? (d.resultado == Resultado.limpio ? const Color(0xfffff2d0) : const Color(0xffbcd4ff));
       c.drawCircle(o, r, Paint()..shader = Gradient.radial(o, r, [k.withValues(alpha: .60 * (1 - f)), k.withValues(alpha: 0)]));
+      if (d.poder case final poder?) {
+        // La onda del golpe con poder, y las descargas si es de rayos.
+        final u = camara.foco / p.$3, sale = 1 - pow(1 - f, 3).toDouble();
+        c.drawCircle(o, u * (.08 + .34 * sale), Paint()
+          ..style = PaintingStyle.stroke
+          ..blendMode = BlendMode.plus
+          ..strokeWidth = u * .024 * (1 - f)
+          ..color = poder.medio.withValues(alpha: .85 * (1 - f)));
+        if (poder.rayos) {
+          for (var i = 0; i < 6; i++) {
+            _descarga(c, o, i * pi / 3 + _azar.nextDouble(), u * (.16 + .30 * sale), u * .006, poder, 1 - f);
+          }
+        }
+      }
       if (d.resultado != Resultado.limpio) continue;
       // Los rayos del choque, más grandes mientras más duro.
       final u = camara.foco / p.$3, sale = 1 - pow(1 - f, 3).toDouble(), raya = Paint()..strokeCap = StrokeCap.round;
@@ -643,7 +868,7 @@ class PintorBoxeo {
     final centro = t.center(Offset.zero), radio = t.longestSide * .62;
     c.drawRect(
       Offset.zero & t,
-      Paint()..shader = Gradient.radial(centro, radio, [const Color(0x00000000), const Color(0x00000000), Color.lerp(const Color(0x88000000), const Color(0xcc7a0c0c), _golpeado * (vista == Vista.ojos ? 1 : .55))!], const [0, .62, 1]),
+      Paint()..shader = Gradient.radial(centro, radio, [const Color(0x00000000), const Color(0x00000000), Color.lerp(Color(_calle == null ? 0x88000000 : 0x38000000), const Color(0xcc7a0c0c), _golpeado * (vista == Vista.ojos ? 1 : .55))!], const [0, .62, 1]),
     );
     if (_fogonazo > 0) c.drawRect(Offset.zero & t, Paint()..color = Color.fromRGBO(255, 250, 235, .38 * _fogonazo * _fogonazo));
   }

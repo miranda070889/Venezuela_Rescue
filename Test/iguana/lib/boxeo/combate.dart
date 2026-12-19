@@ -47,7 +47,7 @@ enum Final { ninguno, gana, pierde, empate }
 
 /// Medio lado del cuadrilátero por donde se puede caminar (m).
 const medioRing = 2.65;
-const asaltos = 4, segundosAsalto = 100.0, segundosDescanso = 9.0, segundosPresentacion = 6.6;
+const asaltos = 6, segundosAsalto = 100.0, segundosDescanso = 9.0, segundosPresentacion = 6.6;
 const durEsquiva = .52, durAturdido = 1.5, segundoConteo = 1.1;
 
 /// Cuánto rinde la energía en todo lo que la gasta: más alto, más golpes antes de agotarse. Aparte,
@@ -71,6 +71,22 @@ const escalaDano = .22;
 /// El volado: cuántos trae cada uno (al empezar un asalto sin ninguno, le dan otro: siempre hay al
 /// menos uno por asalto), y con qué frecuencia noquea si llega limpio.
 const voladosPorPelea = 5, chanceNocaut = .13;
+
+/// Con el cuerpo castigado se aguanta menos un golpe de poder: con el cuerpo en cero, hasta esto más
+/// de chance de que un volado limpio noquee o de que el golpe que cierra un combo lo tumbe.
+const chancePorCuerpo = .12;
+
+/// Cuánto quita un golpe al cuerpo frente al mismo golpe a la cabeza.
+const _danoCuerpo = 1.35;
+
+/// Con el botón de esquivar sostenido hace sombras: esquiva seguido para todos lados, y si le entra un
+/// golpe de poder, la chance de que lo noquee o lo tumbe baja en esta parte.
+const alivioSombra = .30;
+
+/// Las heridas (se suman): con qué frecuencia abre un overhead limpio la frente, o un gancho limpio
+/// encima del ojo, y cada cuántos segundos de pelea le cuesta cada una un punto de vida.
+const heridaFrente = 1, heridaOjo = 2;
+const chanceHerida = .03, segundosPorPunto = 15.0;
 
 /// Entre un volado y el siguiente. Al jugador solo se le apaga el botón: los tiempos no se muestran.
 const segundosEntreVolados = 5.0;
@@ -128,7 +144,8 @@ const distanciaMinima = .64;
 class Suceso {
   const Suceso(this.tipo, {this.aMi = false, this.golpe, this.resultado, this.cuerpo = false, this.fuerza = 0, this.numero = 0, this.combo});
 
-  /// 'lanza', 'impacto', 'campana', 'cae', 'conteo', 'sube', 'fin', 'asalto', 'agotado', 'agarra', 'combo'.
+  /// 'lanza', 'impacto', 'campana', 'cae', 'conteo', 'sube', 'fin', 'asalto', 'agotado', 'agarra', 'combo',
+  /// 'herida' (en [numero], cuál).
   final String tipo;
 
   /// Le pasó a este jugador (si no, al rival).
@@ -161,6 +178,19 @@ class Boxeador {
   /// algo antes. Gastarla por su cuenta siempre lo agota.
   bool _recargado = true;
   bool get sinFuerza => agotado > 0 || energia < 1;
+
+  /// Al bloquear tapa el cuerpo (si no, la cabeza): lo otro queda abierto.
+  bool guardiaBaja = false;
+
+  /// Dónde está sangrando ([heridaFrente] y [heridaOjo], sumadas). Le dura toda la pelea.
+  int heridas = 0;
+  int get cortes => (heridas & 1) + (heridas >> 1 & 1);
+
+  /// Lo que le suma el cuerpo castigado a la chance de caer con un golpe de poder.
+  double get flaqueza => chancePorCuerpo * (1 - cuerpo.clamp(0, 100) / 100);
+
+  /// La chance de que un golpe de poder limpio lo tumbe: [base] es la del golpe.
+  double chanceCaer(double base) => (base + flaqueza) * (sombra ? 1 - alivioSombra : 1);
 
   /// En el abrazo ya alcanzó al otro, y cuánto falta para poder intentar otro.
   bool agarro = false;
@@ -198,6 +228,11 @@ class Boxeador {
   Accion accion = Accion.libre;
   double tAccion = 0;
   Esquiva esquiva = Esquiva.atras;
+
+  /// Tiene el botón de esquivar sostenido, y ya está haciendo sombras (de la segunda esquiva en
+  /// adelante: un toque solo no cuenta). [esquivas]: cuántas lleva en la pelea.
+  bool quiereSombra = false, sombra = false;
+  int esquivas = 0;
 
   Golpe? golpe;
   double tGolpe = 0;
@@ -331,10 +366,14 @@ class Combate {
       ..vz = (c * adelante - s * lado) * v;
   }
 
-  void bloquear(Boxeador b, bool si) {
-    if (si && b.accion == Accion.libre && b.golpe == null && fase != Fase.fin) {
+  /// [abajo]: tapa el cuerpo en vez de la cabeza (null: como esté; al empezar, la cabeza).
+  void bloquear(Boxeador b, bool si, {bool? abajo}) {
+    if (si && b.accion == Accion.bloqueo) {
+      b.guardiaBaja = abajo ?? b.guardiaBaja;
+    } else if (si && b.accion == Accion.libre && b.golpe == null && fase != Fase.fin) {
       b
         ..accion = Accion.bloqueo
+        ..guardiaBaja = abajo ?? false
         ..tAccion = 0;
     } else if (!si && b.accion == Accion.bloqueo) {
       b.accion = Accion.libre;
@@ -357,6 +396,11 @@ class Combate {
   }
 
   bool lanzar(Boxeador b, Golpe g, {bool cuerpo = false}) {
+    if (peleando && b.sombra && b.accion == Accion.esquiva) {
+      // Haciendo sombras, el golpe sale apenas termina la esquiva.
+      b.enCola = (g, cuerpo);
+      return false;
+    }
     if (!peleando || !b.puedeActuar || sujeto(b)) return false;
     if (b.sinFuerza) {
       abrazar(b);
@@ -414,9 +458,25 @@ class Combate {
       ..enCola = null
       ..accion = Accion.esquiva
       ..esquiva = e
+      ..esquivas += 1
       ..tAccion = 0
       ..energia = max(0, b.energia - 7 / (b.p.aguante * rindeEnergia));
     if (b.energia < 1) b._recargado = true;
+  }
+
+  /// Con el botón sostenido, una esquiva detrás de otra, sin repetir la de antes.
+  void _sombrear(Boxeador b) {
+    if (!b.quiereSombra || !peleando || (b.accion != Accion.libre && b.accion != Accion.esquiva)) {
+      b.sombra = false;
+      return;
+    }
+    if (b.accion != Accion.libre || b.golpe != null) return;
+    final cola = b.enCola;
+    b.enCola = null;
+    if (cola != null && b.sombra && lanzar(b, cola.$1, cuerpo: cola.$2)) return;
+    final antes = b.esquivas;
+    esquivar(b, Esquiva.values[(b.esquiva.index + 1 + alAzar(Esquiva.values.length - 1)) % Esquiva.values.length]);
+    b.sombra = b.esquivas != antes;
   }
 
   /// Caído: cada toque ayuda a levantarse (cada caída cuesta más). Si no salió sorteado, se queda
@@ -551,8 +611,10 @@ class Combate {
         ..z = (b.z + (b.vz + b.arrastreZ) * dt).clamp(-medioRing, medioRing)
         ..arrastreX = b.arrastreX * exp(-_freno * dt)
         ..arrastreZ = b.arrastreZ * exp(-_freno * dt);
-      final sube = recargaEnergia * (.5 + .5 * b.cuerpo / 100) * (b.accion == Accion.bloqueo ? .55 : 1) * b.p.aguante;
+      final sube = recargaEnergia * (.5 + .5 * b.cuerpo / 100) * (b.accion == Accion.bloqueo || b.sombra ? .55 : 1) * b.p.aguante;
       if (b.energia > 15) b._recargado = true;
+      // Sangrar desgasta, pero por sí solo no tumba a nadie.
+      if (peleando && b.cabeza > 1) b.cabeza = max(1, b.cabeza - b.cortes * dt / segundosPorPunto);
       b
         .._esperaAbrazo = max(0, b._esperaAbrazo - dt)
         ..esperaVolado = max(0, b.esperaVolado - dt)
@@ -569,7 +631,8 @@ class Combate {
     }
     switch (b.accion) {
       case Accion.esquiva:
-        if (b.esquiva == Esquiva.atras && b.tAccion < .22 && manda) {
+        // Haciendo sombras se echa hacia atrás sin moverse del sitio.
+        if (b.esquiva == Esquiva.atras && !b.sombra && b.tAccion < .22 && manda) {
           b
             ..x = (b.x - sin(b.giro) * 1.7 * dt).clamp(-medioRing, medioRing)
             ..z = (b.z - cos(b.giro) * 1.7 * dt).clamp(-medioRing, medioRing);
@@ -583,6 +646,7 @@ class Combate {
         if (manda) _enLona(b);
       case Accion.libre || Accion.bloqueo || Accion.ko:
     }
+    if (manda) _sombrear(b);
   }
 
   void _abrazo(Boxeador b, double dt) {
@@ -715,7 +779,7 @@ class Combate {
     if (!d.enPie || fase != Fase.pelea || d.agarra) return Resultado.falla;
     if (distancia > a.p.alcance * g.alcance + .06) return Resultado.falla;
     if (d.evita(g, cuerpo) || d.intocable > 0) return Resultado.esquivado;
-    if (d.accion == Accion.bloqueo && d.energia > 3 && !cuerpo) return Resultado.bloqueado;
+    if (d.accion == Accion.bloqueo && d.energia > 3 && cuerpo == d.guardiaBaja) return Resultado.bloqueado;
     return Resultado.limpio;
   }
 
@@ -729,15 +793,14 @@ class Combate {
     var dano = g.dano * potencia * escalaDano / d.p.defensa;
     if (r == Resultado.bloqueado) {
       // El uppercut se cuela entre los guantes, y el overhead les cae por encima.
-      dano *= g == Golpe.upper ? .40 : (g == Golpe.overhead ? .30 : .14);
+      dano *= cuerpo ? .14 : (g == Golpe.upper ? .40 : (g == Golpe.overhead ? .30 : .14));
       d.energia = max(0, d.energia - g.gasto * .9 / rindeEnergia);
     } else {
       a.conectados++;
       if (d.accion == Accion.aturdido) dano *= 1.25;
-      if (cuerpo && d.accion == Accion.bloqueo) dano *= .65;
     }
     if (cuerpo) {
-      dano *= .85;
+      dano *= _danoCuerpo;
       d
         ..cuerpo = max(0, d.cuerpo - dano)
         ..energia = max(0, d.energia - dano * 2 / rindeEnergia)
@@ -748,15 +811,22 @@ class Combate {
         ..mareo += dano / escalaDano;
     }
     d.recibido += dano;
+    if (r == Resultado.limpio && !cuerpo) {
+      if (g == Golpe.overhead) _herir(d, heridaFrente);
+      if (g.gancho) _herir(d, heridaOjo);
+    }
     if (g.volado && r == Resultado.limpio) {
       // Lo echa para atrás; y a veces lo duerme ahí mismo.
       d
         ..arrastreX = sin(a.giro) * .28 * _freno
         ..arrastreZ = cos(a.giro) * .28 * _freno;
-      if (_azar.nextDouble() < chanceNocaut) {
+      if (_azar.nextDouble() < d.chanceCaer(chanceNocaut)) {
         noquear(d);
         return dano;
       }
+    } else if (a.combo != null && r == Resultado.limpio && _azar.nextDouble() < d.chanceCaer(0)) {
+      derribar(d);
+      return dano;
     }
     if (d.cabeza <= 0 || d.cuerpo <= 0) {
       derribar(d);
@@ -769,6 +839,12 @@ class Combate {
         ..mareo = 0;
     }
     return dano;
+  }
+
+  void _herir(Boxeador d, int cual) {
+    if (d.heridas & cual != 0 || _azar.nextDouble() >= chanceHerida) return;
+    d.heridas |= cual;
+    sucesos.add(Suceso('herida', aMi: identical(d, yo), numero: cual));
   }
 
   /// Nocaut de un solo golpe: cae y no se levanta.
@@ -808,7 +884,9 @@ class Combate {
         ..sacudidaCuerpo = cuerpo;
       if (r == Resultado.limpio) d._marcar(g, cuerpo, dano);
     }
-    sucesos.add(Suceso('impacto', aMi: identical(d, yo), golpe: g, resultado: r, cuerpo: cuerpo, fuerza: f));
+    // Si es el golpe que cierra un combo, el impacto lo dice (para dibujarlo con su poder).
+    final a = _otro(d);
+    sucesos.add(Suceso('impacto', aMi: identical(d, yo), golpe: g, resultado: r, cuerpo: cuerpo, fuerza: f, combo: a.golpe == g ? a.combo : null));
   }
 
   void _finales() {
@@ -870,6 +948,9 @@ class Maquina {
 
   /// Sin aire, se aleja hasta recuperarlo.
   bool _descansa = false;
+
+  /// Tapa el cuerpo en vez de la cabeza.
+  bool _abajo = false;
   final _combo = <(Golpe, bool)>[];
 
   static const _combos = [
@@ -884,6 +965,8 @@ class Maquina {
     [(Golpe.ganchoIzq, false), (Golpe.ganchoDer, false), (Golpe.upper, false)],
     [(Golpe.jab, false), (Golpe.recto, false), (Golpe.overhead, false)],
     [(Golpe.overhead, false)],
+    [(Golpe.ganchoIzq, true), (Golpe.ganchoIzq, true), (Golpe.recto, true)],
+    [(Golpe.jab, false), (Golpe.ganchoDer, true)],
   ];
 
   void paso(double dt) {
@@ -915,10 +998,12 @@ class Maquina {
           c.esquivar(b, yo.golpe!.gancho ? (c.azar() < .5 ? Esquiva.abajo : Esquiva.atras) : Esquiva.values[c.alAzar(4)]);
         } else if (r < .85 * nivel + .06) {
           _cubre = .45 + c.azar() * .4;
+          // Casi siempre adivina por dónde viene; mejor mientras más difícil.
+          _abajo = c.azar() < .50 + .45 * nivel ? yo.alCuerpo : !yo.alCuerpo;
         }
       }
     }
-    c.bloquear(b, _cubre > 0);
+    c.bloquear(b, _cubre > 0, abajo: _abajo);
 
     final alcance = b.p.alcance, d = c.distancia;
     final huye = b.energia < (_descansa ? 48 : 20) || b.accion == Accion.aturdido;

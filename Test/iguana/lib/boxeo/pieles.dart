@@ -1,6 +1,7 @@
 /// La imagen con la piel y la ropa de los dos boxeadores (el atlas). Las pieles vienen ya pintadas
 /// en assets/boxeo/ (ver herramientas/hornear_boxeo_test.dart): pintarlas en el teléfono gastaba
-/// tanta memoria que Android cerraba el juego. Aquí solo se juntan y se pintan los shorts.
+/// tanta memoria que Android cerraba el juego. Aquí solo se juntan y se pinta lo que lleva puesto
+/// cada uno: short, guantes, medias, zapatos, vendas y tatuajes.
 library;
 
 import 'dart:async';
@@ -36,38 +37,127 @@ class Pieles {
     // Lo que no lleva dibujo lee de aquí: blanco.
     p._px.fillRange(0, (16 * escala).round() * p.ancho * 4, 255);
     for (final b in dos) {
-      p._copiar(await abrirImagen('piel_${b.p.id}', ancho: p.ancho), Offset(0, 16 + b.n * altoPiel));
-      await p.corto(b);
+      final im = await abrirImagen('piel_${b.p.id}', ancho: p.ancho);
+      p._poner((await im.toByteData())!.buffer.asUint8List(), Offset(0, 16 + b.n * altoPiel), im.width, im.height);
+      im.dispose();
+      // La piel sin nada encima: de aquí se parte cada vez que cambia de tatuaje o de venda.
+      p._limpia[b.n] = (p._leer(origenTorso(b.n), _lado), p._leer(origenBrazo(b.n), _lado), p._espalda(b));
+      await p.vestir(b);
     }
     return p;
   }
 
-  final _listo = <Future<void>>[];
+  static const _lado = Size(ladoTorso, ladoTorso);
 
-  void _copiar(Image im, Offset o) => _listo.add(() async {
-    final w = im.width, h = im.height;
-    final de = (await im.toByteData())!.buffer.asUint8List();
-    im.dispose();
-    final x = (o.dx * escala).round(), y = (o.dy * escala).round();
+  /// Por boxeador: su torso, su brazo y su pedazo de espalda, sin tatuajes ni vendas.
+  final _limpia = <int, (Uint8List, Uint8List, Uint8List)>{};
+
+  int _e(double v) => (v * escala).round();
+
+  /// Copia [de] ([w] x [h] píxeles) en [o] (puntos del atlas).
+  void _poner(Uint8List de, Offset o, int w, int h) {
+    final x = _e(o.dx), y = _e(o.dy);
     for (var f = 0; f < h && y + f < alto; f++) {
       final a = ((y + f) * ancho + x) * 4;
       _px.setRange(a, a + w * 4, de, f * w * 4);
     }
-  }());
-
-  /// Pinta el short que lleva [b].
-  Future<void> corto(CuerpoBoxeador b) async {
-    final rec = PictureRecorder(), c = Canvas(rec)..scale(escala);
-    pintarShort(c, b.atuendo.corto, b.p.nombre);
-    final pic = rec.endRecording();
-    final im = await pic.toImage((anchoShort * escala).round(), (altoShort * escala).round());
-    pic.dispose();
-    _copiar(im, origenShort(b.n));
   }
 
-  Future<Image> imagen() async {
-    await Future.wait(_listo);
-    _listo.clear();
+  Uint8List _leer(Offset o, Size t) {
+    final x = _e(o.dx), y = _e(o.dy), w = _e(t.width), h = _e(t.height), a = Uint8List(w * h * 4);
+    for (var f = 0; f < h; f++) {
+      final de = ((y + f) * ancho + x) * 4;
+      a.setRange(f * w * 4, (f + 1) * w * 4, _px, de);
+    }
+    return a;
+  }
+
+  /// La piel del torso que queda debajo del pedazo de espalda, punto por punto.
+  Uint8List _espalda(CuerpoBoxeador b) {
+    final w = _e(anchoEspalda), h = _e(altoEspalda), a = Uint8List(w * h * 4);
+    // El borde del pedazo es el del dibujo: los vértices leen tres puntos más adentro.
+    final mx = 3 * escala, my = 3 * escala;
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final q = b.pielDeEspalda(((x + .5 - mx) / (w - 2 * mx)).clamp(0.0, 1.0), ((y + .5 - my) / (h - 2 * my)).clamp(0.0, 1.0));
+        final fx = q.dx * escala - .5, fy = q.dy * escala - .5, x0 = fx.floor(), y0 = fy.floor(), u = fx - x0, v = fy - y0;
+        final i = (y0 * ancho + x0) * 4, j = (y * w + x) * 4;
+        for (var k = 0; k < 4; k++) {
+          a[j + k] = ((_px[i + k] * (1 - u) + _px[i + 4 + k] * u) * (1 - v) + (_px[i + ancho * 4 + k] * (1 - u) + _px[i + ancho * 4 + 4 + k] * u) * v).round();
+        }
+      }
+    }
+    return a;
+  }
+
+  /// Pinta con [f] un pedazo de [t] puntos y lo pone en [o]. Con [encima], lo que quede
+  /// transparente deja ver lo que había.
+  Future<void> _pintar(Offset o, Size t, void Function(Canvas) f, {bool encima = false}) async {
+    final rec = PictureRecorder(), c = Canvas(rec)..scale(escala);
+    f(c);
+    final pic = rec.endRecording(), w = _e(t.width), h = _e(t.height);
+    final im = await pic.toImage(w, h);
+    pic.dispose();
+    final de = (await im.toByteData())!.buffer.asUint8List();
+    im.dispose();
+    if (!encima) return _poner(de, o, w, h);
+    final x = _e(o.dx), y = _e(o.dy);
+    for (var fila = 0; fila < h; fila++) {
+      var a = ((y + fila) * ancho + x) * 4, d = fila * w * 4;
+      for (var k = 0; k < w; k++, a += 4, d += 4) {
+        final alfa = de[d + 3];
+        if (alfa == 0) continue;
+        // Los colores ya vienen multiplicados por su transparencia.
+        for (var e = 0; e < 3; e++) {
+          _px[a + e] = de[d + e] + _px[a + e] * (255 - alfa) ~/ 255;
+        }
+      }
+    }
+  }
+
+  /// Pinta todo lo que lleva puesto [b]: el short, los guantes, las piernas con sus medias y sus
+  /// zapatos, y sobre la piel, los tatuajes y las vendas.
+  Future<void> vestir(CuerpoBoxeador b) async {
+    final n = b.n, a = b.atuendo;
+    final (torso, brazo, espalda) = _limpia[n]!;
+    final lado = _e(ladoTorso);
+    _poner(torso, origenTorso(n), lado, lado);
+    _poner(brazo, origenBrazo(n), lado, lado);
+    _poner(brazo, origenBrazoI(n), lado, lado);
+    _poner(espalda, origenEspalda(n), _e(anchoEspalda), _e(altoEspalda));
+    await _pintar(origenShort(n), const Size(anchoShort, altoShort), (c) => pintarShort(c, a.corto, b.p.nombre));
+    await _pintar(origenGuante(n), const Size(ladoGuante, ladoGuante), (c) => pintarGuante(c, a));
+    for (final l in const [0, 1]) {
+      final lugar = l == 0 ? Lugar.piernaIzq : Lugar.piernaDer;
+      await _pintar(origenPierna(n, l), const Size(anchoPierna, altoPierna), (c) => pintarPierna(c, a, b.colorPiel, venda: a.venda(l == 0 ? vendaPiernaI : vendaPiernaD), lleva: a.tatuado(lugar) ? a.tatuaje : 0));
+      if (!b.adornaBrazo(l)) continue;
+      final o = l == 0 ? origenBrazoI(n) : origenBrazo(n);
+      if (b.degradeVenda(l) case (final v0, final v1)) _degrade(o, v0, v1, b.pielTono);
+      await _pintar(o, _lado, (c) => b.pintarAdornoBrazo(c, l), encima: true);
+    }
+    if (b.adornaTorso) await _pintar(origenTorso(n), _lado, b.pintarAdornoTorso, encima: true);
+    await _pintar(origenSangre(n), const Size(anchoEspalda, altoEspalda), pintarSangre);
+    if (a.tatuado(Lugar.espalda)) await _pintar(origenEspalda(n), const Size(anchoEspalda, altoEspalda), b.pintarAdornoEspalda, encima: true);
+  }
+
+  /// Entre la última fila de piel y la primera de la venda, la malla va del color de la piel al
+  /// blanco: el dibujo se oscurece a la inversa para que ahí siga viéndose piel.
+  void _degrade(Offset o, double v0, double v1, (double, double, double) piel) {
+    final x = _e(o.dx), y = _e(o.dy), w = _e(ladoTorso), y0 = _e(v0 * ladoTorso), y1 = _e(v1 * ladoTorso);
+    final s = [piel.$1, piel.$2, piel.$3];
+    for (var f = y0; f < y1; f++) {
+      final t = (f + .5 - y0) / (y1 - y0);
+      for (var e = 0; e < 3; e++) {
+        final k = s[e] / (s[e] + (1 - s[e]) * t);
+        var a = ((y + f) * ancho + x) * 4 + e;
+        for (var i = 0; i < w; i++, a += 4) {
+          _px[a] = (_px[a] * k).round();
+        }
+      }
+    }
+  }
+
+  Future<Image> imagen() {
     final c = Completer<Image>();
     decodeImageFromPixels(_px, ancho, alto, PixelFormat.rgba8888, c.complete);
     return c.future;

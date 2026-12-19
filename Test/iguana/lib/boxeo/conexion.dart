@@ -12,14 +12,14 @@ abstract class ConexionBoxeo {
   bool get disponible;
 
   /// Espera hasta que haya rival. null: se canceló la búsqueda.
-  Future<Encuentro?> buscar({required String peleador, String atuendo = '', String apodo = '', Marca? marca});
+  Future<Encuentro?> buscar({required String peleador, String atuendo = '', String apodo = '', String escenario = '', Marca? marca});
 
   /// Deja de buscar.
   Future<void> cancelar();
 }
 
 class Encuentro {
-  const Encuentro({required this.nombre, required this.peleador, required this.anfitrion, required this.canal, this.atuendo = '', this.semilla = 0, this.apodo = '', this.marca});
+  const Encuentro({required this.nombre, required this.peleador, required this.anfitrion, required this.canal, this.atuendo = '', this.semilla = 0, this.apodo = '', this.escenario = '', this.marca});
 
   /// El nombre del rival y el boxeador que escogió.
   final String nombre, peleador;
@@ -32,7 +32,10 @@ class Encuentro {
   final String atuendo;
   final int semilla;
 
-  /// Este teléfono lleva el reloj de la pelea.
+  /// Dónde quería pelear el rival (el nombre de su Escenario; vacío: no lo dijo).
+  final String escenario;
+
+  /// Este teléfono entró primero a la sala: lleva el reloj de la pelea y pone el escenario.
   final bool anfitrion;
   final CanalBoxeo canal;
 }
@@ -88,7 +91,7 @@ class Enlace {
   /// A dónde va el rival según su último estado.
   double _rx = 0, _rz = 0;
   Accion _antes = Accion.libre;
-  int _faseAntes = 0;
+  int _faseAntes = 0, _esquivasAntes = 0;
 
   /// Ya se sabe del rival: los dos tienen la pelea cargada.
   bool get listo => _llego;
@@ -103,6 +106,7 @@ class Enlace {
       (y.cabeza * 10).round(), (y.cuerpo * 10).round(), (y.energia * 10).round(), y.caidas, y.conteo, (y.levanta * 100).round(),
       c.fase.index, c.asalto, (c.restante * 1000).round(), c.resultado.index, (y.recibido * 10).round(), y.caidasAsalto,
       (y.vx * 1000).round(), (y.vz * 1000).round(), (y.fondo * 10).round(), y.agarra ? 1 : 0, (y.agotado * 10).round(),
+      y.guardiaBaja ? 1 : 0, y.heridas, y.sombra ? 1 : 0, y.esquivas,
     ];
   }
 
@@ -119,11 +123,12 @@ class Enlace {
     c.golpesPorMandar.clear();
     c.resultadosPorMandar.clear();
     _falta -= dt;
-    final cambio = c.yo.accion != _antes || c.fase.index != _faseAntes;
+    final cambio = c.yo.accion != _antes || c.fase.index != _faseAntes || c.yo.esquivas != _esquivasAntes;
     if (_falta <= 0 || cambio) {
       _falta = paso;
       _antes = c.yo.accion;
       _faseAntes = c.fase.index;
+      _esquivasAntes = c.yo.esquivas;
       canal.estado(_estado());
     }
     // El rival se mueve suave hacia donde dice que está.
@@ -180,6 +185,18 @@ class Enlace {
     final agarra = d.length > 20 && d[20] == 1, agotado = d.length > 21 ? d[21] / 10 : 0.0;
     if (agarra && !r.agarra) c.sucesos.add(const Suceso('agarra', aMi: true));
     if (agotado > 0 && r.agotado <= 0) c.sucesos.add(const Suceso('agotado'));
+    // Haciendo sombras pega una esquiva con otra: cada una empieza de nuevo.
+    final esquivas = d.length > 25 ? d[25] : r.esquivas;
+    if (a == Accion.esquiva && esquivas != r.esquivas) r.tAccion = 0;
+    r
+      ..esquivas = esquivas
+      ..sombra = d.length > 24 && d[24] == 1;
+    r.guardiaBaja = d.length > 22 && d[22] == 1;
+    final heridas = d.length > 23 ? d[23] & 3 : 0;
+    for (final cual in const [heridaFrente, heridaOjo]) {
+      if (heridas & cual != 0 && r.heridas & cual == 0) c.sucesos.add(Suceso('herida', numero: cual));
+    }
+    r.heridas = heridas;
     r
       ..agarro = agarra
       ..agotado = agotado;

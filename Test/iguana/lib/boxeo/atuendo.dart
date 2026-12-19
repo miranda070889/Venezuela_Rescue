@@ -1,5 +1,5 @@
-/// Lo que se pone el boxeador: shorts y guantes. Para agregar uno basta sumarlo a la lista (al
-/// final, que el número es lo que viaja en línea).
+/// Lo que se pone el boxeador: short, guantes (color y diseño), tatuaje, vendas, zapatos y medias.
+/// Para agregar algo basta sumarlo al final de su lista (el número es lo que viaja en línea).
 library;
 
 import 'dart:math';
@@ -24,7 +24,67 @@ const guantes = [
   ColorGuante('Turquesa', 0xff18a6ad),
 ];
 
-enum Dibujo { liso, franjas, nombre, tricolor, llamas, camuflaje, rayos, estrellas, cuadros, degradado }
+/// El dibujo del guante, sobre su color.
+enum Adorno { liso, franja, dosTonos, llamas, rayo, estrella, tricolor, tigre, lunares, camuflaje }
+
+const disenosGuante = [
+  ('Lisos', Adorno.liso),
+  ('Con franja', Adorno.franja),
+  ('Dos tonos', Adorno.dosTonos),
+  ('Llamas', Adorno.llamas),
+  ('Rayo', Adorno.rayo),
+  ('Estrella', Adorno.estrella),
+  ('Venezuela', Adorno.tricolor),
+  ('Tigre', Adorno.tigre),
+  ('Lunares', Adorno.lunares),
+  ('Camuflaje', Adorno.camuflaje),
+];
+
+/// Las figuras de los tatuajes (la primera: ninguno).
+const tatuajes = ['Sin tatuaje', 'Dragón', 'Tigre', 'Águila', 'Serpiente', 'Escorpión', 'Tribal', 'Sol', 'Olas'];
+
+/// Dónde va el tatuaje.
+enum Lugar {
+  brazoIzq('Brazo izq.'),
+  brazoDer('Brazo der.'),
+  espalda('Espalda'),
+  pecho('Pecho'),
+  piernaIzq('Pierna izq.'),
+  piernaDer('Pierna der.');
+
+  const Lugar(this.nombre);
+  final String nombre;
+}
+
+/// Las vendas: cada una se pone o se quita aparte (se suman).
+const vendaBrazoI = 1, vendaBrazoD = 2, vendaPiernaI = 4, vendaPiernaD = 8;
+const vendas = [(vendaBrazoI, 'Puño izq.'), (vendaBrazoD, 'Puño der.'), (vendaPiernaI, 'Pierna izq.'), (vendaPiernaD, 'Pierna der.')];
+
+const modelosZapato = ['Botas altas', 'Botas con franjas', 'Botas medias', 'Zapatillas'];
+const coloresZapato = [
+  ColorGuante('Blancos', 0xffeeebe4),
+  ColorGuante('Negros', 0xff24262d),
+  ColorGuante('Rojos', 0xffc0252a),
+  ColorGuante('Azules', 0xff2152bd),
+  ColorGuante('Dorados', 0xffd6a426),
+  ColorGuante('Verdes', 0xff1c8a48),
+  ColorGuante('Morados', 0xff6631ac),
+  ColorGuante('Naranjas', 0xffe66a1e),
+];
+
+/// El color 0 es «sin medias».
+const coloresMedias = [
+  ColorGuante('Blancas', 0xfff1efe9),
+  ColorGuante('Negras', 0xff22242a),
+  ColorGuante('Rojas', 0xffc3272c),
+  ColorGuante('Azules', 0xff2456c4),
+  ColorGuante('Amarillas', 0xffecc22a),
+  ColorGuante('Verdes', 0xff1f9150),
+  ColorGuante('Rosadas', 0xffe2559a),
+  ColorGuante('Sin medias', 0),
+];
+
+enum Dibujo { liso, franjas, nombre, tricolor, llamas, camuflaje, rayos, estrellas, cuadros, degradado, rombos, diagonal, puntas, olas, tigre, lunares }
 
 class Short {
   const Short(this.nombre, this.dibujo, this.base, this.detalle, this.faja);
@@ -47,29 +107,103 @@ const shorts = [
   Short('Cuadros', Dibujo.cuadros, 0xffefeeea, 0xff1b1c21, 0xff1b1c21),
   Short('Atardecer', Dibujo.degradado, 0xffe0468c, 0xfff08a1c, 0xff4b1f7a),
   Short('Verde liso', Dibujo.liso, 0xff147a3d, 0xffe3b02c, 0xff0d5229),
+  Short('Rombos negro y oro', Dibujo.rombos, 0xff18191e, 0xffe3b02c, 0xffe3b02c),
+  Short('Diagonal roja', Dibujo.diagonal, 0xfff1efea, 0xffc01f24, 0xff1b1c21),
+  Short('Puntas turquesa', Dibujo.puntas, 0xff0f1c2e, 0xff19b6bd, 0xff19b6bd),
+  Short('Olas', Dibujo.olas, 0xff1554b0, 0xffeaf3fb, 0xff0c2f6b),
+  Short('Tigre', Dibujo.tigre, 0xffe8861c, 0xff18140f, 0xff18140f),
+  Short('Lunares', Dibujo.lunares, 0xffc41f6e, 0xfff6f2ea, 0xfff6f2ea),
+  Short('Rayos rojos', Dibujo.rayos, 0xff141519, 0xffe2262b, 0xffe2262b),
+  Short('Llamas azules', Dibujo.llamas, 0xff0c1020, 0xff2a8cf0, 0xff16409c),
+  Short('Estrellas doradas', Dibujo.estrellas, 0xff6a1420, 0xffe8b830, 0xffe8b830),
+  Short('Negro liso', Dibujo.liso, 0xff17181c, 0xffd9dce2, 0xffb3191d),
+  Short('Franjas doradas', Dibujo.franjas, 0xff16171b, 0xffe3b02c, 0xffe3b02c),
 ];
 
 class Atuendo {
-  const Atuendo(this.pantalon, this.guante);
+  const Atuendo(this.pantalon, this.guante, {this.diseno = 0, this.tatuaje = 0, this.lugar = 0, this.vendas = 0, this.zapato = 0, this.colorZapato = 0, this.medias = 0});
 
-  /// Puestos en [shorts] y en [guantes].
-  final int pantalon, guante;
+  /// Puestos en [shorts], [guantes], [disenosGuante], [tatuajes], [Lugar], [modelosZapato],
+  /// [coloresZapato] y [coloresMedias]. [vendas]: cuáles lleva, sumadas.
+  final int pantalon, guante, diseno, tatuaje, lugar, vendas, zapato, colorZapato, medias;
 
   Short get corto => shorts[pantalon];
   int get colorGuante => guantes[guante].color;
+  Adorno get adorno => disenosGuante[diseno].$2;
+  Lugar get donde => Lugar.values[lugar];
+  bool tatuado(Lugar l) => tatuaje > 0 && donde == l;
+  bool venda(int cual) => vendas & cual != 0;
+  int get colorBota => coloresZapato[colorZapato].color;
 
-  Atuendo con({int? pantalon, int? guante}) => Atuendo(pantalon ?? this.pantalon, guante ?? this.guante);
+  /// null: sin medias.
+  int? get colorMedia => coloresMedias[medias].color == 0 ? null : coloresMedias[medias].color;
 
-  /// Como viaja en línea.
-  String get codigo => '$pantalon.$guante';
-  static Atuendo leer(String s, Atuendo si) {
-    final l = s.split('.').map(int.tryParse).toList();
-    if (l.length != 2) return si;
-    final p = l[0] ?? -1, g = l[1] ?? -1;
-    return Atuendo(p >= 0 && p < shorts.length ? p : si.pantalon, g >= 0 && g < guantes.length ? g : si.guante);
+  Atuendo con({int? pantalon, int? guante, int? diseno, int? tatuaje, int? lugar, int? vendas, int? zapato, int? colorZapato, int? medias}) => Atuendo(
+    pantalon ?? this.pantalon,
+    guante ?? this.guante,
+    diseno: diseno ?? this.diseno,
+    tatuaje: tatuaje ?? this.tatuaje,
+    lugar: lugar ?? this.lugar,
+    vendas: vendas ?? this.vendas,
+    zapato: zapato ?? this.zapato,
+    colorZapato: colorZapato ?? this.colorZapato,
+    medias: medias ?? this.medias,
+  );
+
+  /// Para la pelea: de lado, la cámara solo le ve un costado a cada uno. El tatuaje y las vendas del
+  /// otro costado se pasan al que se ve ([izquierda]: el izquierdo), para que no queden escondidos.
+  Atuendo deLado(bool izquierda) {
+    Lugar pasa(Lugar l) => switch (l) {
+      Lugar.brazoIzq || Lugar.brazoDer => izquierda ? Lugar.brazoIzq : Lugar.brazoDer,
+      Lugar.piernaIzq || Lugar.piernaDer => izquierda ? Lugar.piernaIzq : Lugar.piernaDer,
+      _ => l,
+    };
+    var v = vendas;
+    for (final (i, d) in const [(vendaBrazoI, vendaBrazoD), (vendaPiernaI, vendaPiernaD)]) {
+      if (v & (i | d) == (izquierda ? d : i)) v ^= i | d;
+    }
+    return con(lugar: pasa(donde).index, vendas: v);
   }
 
-  static Atuendo alAzar(Random r) => Atuendo(r.nextInt(shorts.length), r.nextInt(guantes.length));
+  List<int> get _todo => [pantalon, guante, diseno, tatuaje, lugar, vendas, zapato, colorZapato, medias];
+
+  /// Como viaja en línea.
+  String get codigo => _todo.join('.');
+
+  /// Lo que no venga o venga mal se queda como en [si]. Las versiones de antes solo mandaban el
+  /// short y los guantes.
+  static Atuendo leer(String s, Atuendo si) {
+    final l = s.split('.').map(int.tryParse).toList();
+    if (l.length != 2 && l.length < 9) return si;
+    int v(int i, int tope, int falta) {
+      final x = i < l.length ? l[i] ?? -1 : -1;
+      return x >= 0 && x < tope ? x : falta;
+    }
+
+    return Atuendo(
+      v(0, shorts.length, si.pantalon),
+      v(1, guantes.length, si.guante),
+      diseno: v(2, disenosGuante.length, si.diseno),
+      tatuaje: v(3, tatuajes.length, si.tatuaje),
+      lugar: v(4, Lugar.values.length, si.lugar),
+      vendas: v(5, 16, si.vendas),
+      zapato: v(6, modelosZapato.length, si.zapato),
+      colorZapato: v(7, coloresZapato.length, si.colorZapato),
+      medias: v(8, coloresMedias.length, si.medias),
+    );
+  }
+
+  static Atuendo alAzar(Random r) => Atuendo(
+    r.nextInt(shorts.length),
+    r.nextInt(guantes.length),
+    diseno: r.nextBool() ? 0 : r.nextInt(disenosGuante.length),
+    tatuaje: r.nextInt(3) == 0 ? 1 + r.nextInt(tatuajes.length - 1) : 0,
+    lugar: r.nextInt(Lugar.values.length),
+    vendas: r.nextInt(3) == 0 ? const [3, 3, 12, 15, 1, 2][r.nextInt(6)] : 0,
+    zapato: r.nextInt(modelosZapato.length),
+    colorZapato: r.nextInt(coloresZapato.length),
+    medias: r.nextInt(coloresMedias.length),
+  );
 
   /// Nunca los mismos guantes: si coinciden, los del invitado cambian a otro color al azar. Con la
   /// misma [semilla] los dos teléfonos llegan al mismo color.
@@ -80,9 +214,17 @@ class Atuendo {
   }
 
   @override
-  bool operator ==(Object other) => other is Atuendo && other.pantalon == pantalon && other.guante == guante;
+  bool operator ==(Object other) {
+    if (other is! Atuendo) return false;
+    final a = _todo, b = other._todo;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   @override
-  int get hashCode => pantalon * 100 + guante;
+  int get hashCode => Object.hashAll(_todo);
 }
 
 /// Medidas del dibujo del short: la faja arriba, la tela de la cadera y las dos piernas (la derecha
@@ -182,7 +324,7 @@ void pintarShort(Canvas c, Short s, String nombre) {
         }
       case Dibujo.llamas:
         if (pierna) {
-          for (final (alto, k, n) in [(210.0, const Color(0xffb3191d), 9), (160.0, const Color(0xfff07a14), 11), (100.0, const Color(0xffffd23a), 13)]) {
+          for (final (alto, k, n) in [(210.0, faja, 9), (160.0, detalle, 11), (100.0, s.detalle == 0xfff07a14 ? const Color(0xffffd23a) : Color.lerp(detalle, const Color(0xffffffff), .55)!, 13)]) {
             final l = Path()..moveTo(z.left, z.bottom);
             final w = z.width / n;
             for (var i = 0; i < n; i++) {
@@ -249,6 +391,76 @@ void pintarShort(Canvas c, Short s, String nombre) {
       case Dibujo.degradado:
         c.drawRect(z, Paint()..shader = Gradient.linear(const Offset(0, 100), const Offset(0, 500), [faja, base, detalle], const [0, .5, 1]));
         if (pierna) c.drawCircle(Offset(z.center.dx, z.top + 190), 44, p(const Color(0xffffe08a)));
+      case Dibujo.rombos:
+        const a = 46.0, h = 62.0;
+        for (var f = -1; f < z.height / h + 1; f++) {
+          for (var i = -1; i < z.width / a + 1; i++) {
+            final o = Offset(z.left + i * a + (f.isOdd ? a / 2 : 0), z.top + f * h / 2 + 10);
+            final r = Path()
+              ..moveTo(o.dx, o.dy - h / 2)
+              ..lineTo(o.dx + a / 2, o.dy)
+              ..lineTo(o.dx, o.dy + h / 2)
+              ..lineTo(o.dx - a / 2, o.dy)
+              ..close();
+            if ((i + f) % 3 == 0) c.drawPath(r, p(detalle));
+            c.drawPath(
+              r,
+              p(detalle.withValues(alpha: .55))
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 2.5,
+            );
+          }
+        }
+        if (pierna) c.drawRect(Rect.fromLTWH(z.left, z.bottom - 16, z.width, 16), p(detalle));
+      case Dibujo.diagonal:
+        if (pierna) {
+          Path banda(double x, double ancho) => Path()
+            ..moveTo(afuera + hacia * x, z.top)
+            ..lineTo(afuera + hacia * (x + ancho), z.top)
+            ..lineTo(afuera + hacia * (x + ancho) - hacia * 230, z.bottom)
+            ..lineTo(afuera + hacia * x - hacia * 230, z.bottom)
+            ..close();
+          c
+            ..drawPath(banda(40, 96), p(detalle))
+            ..drawPath(banda(150, 18), p(faja))
+            ..drawPath(banda(8, 18), p(faja));
+        } else {
+          c.drawRect(Rect.fromLTWH(z.left, z.bottom - 20, z.width, 20), p(detalle));
+        }
+      case Dibujo.puntas:
+        if (pierna) {
+          for (final (alto, k, n) in [(170.0, detalle.withValues(alpha: .45), 7), (110.0, detalle, 7)]) {
+            final w = z.width / n, t = Path()..moveTo(z.left, z.bottom);
+            for (var i = 0; i < n; i++) {
+              t
+                ..lineTo(z.left + (i + .5) * w, z.bottom - alto)
+                ..lineTo(z.left + (i + 1) * w, z.bottom);
+            }
+            c.drawPath(t..close(), p(k));
+          }
+        }
+      case Dibujo.olas:
+        for (final (y, k) in [(.30, detalle.withValues(alpha: .35)), (.55, detalle.withValues(alpha: .65)), (.80, detalle)]) {
+          final o = Path()..moveTo(z.left, z.bottom);
+          for (var x = 0.0; x <= z.width; x += 8) {
+            o.lineTo(z.left + x, z.top + z.height * y + 20 * sin(x / z.width * 6 * pi + y * 9) + 9 * sin(x / z.width * 14 * pi));
+          }
+          c.drawPath(
+            o
+              ..lineTo(z.right, z.bottom)
+              ..close(),
+            p(k),
+          );
+        }
+      case Dibujo.tigre:
+        _rayasTigre(c, z, detalle, azar, pierna ? 40 : 34);
+        if (pierna) c.drawRect(Rect.fromLTWH(z.left, z.bottom - 14, z.width, 14), p(faja));
+      case Dibujo.lunares:
+        for (var f = 0; f < z.height / 46 + 1; f++) {
+          for (var i = 0; i < z.width / 54 + 1; i++) {
+            c.drawCircle(z.topLeft + Offset(i * 54 + (f.isOdd ? 27 : 0), 22 + f * 46), 12, p(detalle));
+          }
+        }
     }
     // Pliegues de la tela.
     for (var i = 0; i < 16; i++) {
@@ -287,4 +499,578 @@ void pintarShort(Canvas c, Short s, String nombre) {
     _escribe(c, rotulo, Offset(x, 36), 44, 250, letra);
   }
   c.restore();
+}
+
+/// Rayas de tigre: cuñas que entran de los dos costados de [z], cada [paso] puntos.
+void _rayasTigre(Canvas c, Rect z, Color k, Random azar, double paso) {
+  for (var i = 0; i * paso < z.height + paso; i++) {
+    for (final lado in const [-1.0, 1.0]) {
+      final y = z.top + i * paso + (lado > 0 ? paso * .5 : 0) + azar.nextDouble() * paso * .2;
+      final x0 = z.center.dx + lado * z.width * (.5 - .16 * azar.nextDouble()), largo = z.width * (.26 + .20 * azar.nextDouble()), g = paso * (.30 + .14 * azar.nextDouble());
+      final punta = Offset(x0 - lado * largo, y + paso * (.25 + .3 * azar.nextDouble()));
+      c.drawPath(
+        Path()
+          ..moveTo(x0 + lado * z.width * .2, y - g / 2)
+          ..quadraticBezierTo(x0 - lado * largo * .5, y - g * .9, punta.dx, punta.dy)
+          ..quadraticBezierTo(x0 - lado * largo * .4, y + g * .9, x0 + lado * z.width * .2, y + g * .8)
+          ..close(),
+        Paint()..color = k,
+      );
+    }
+  }
+}
+
+/// El color que se lee encima de [base]: claro sobre lo oscuro y al revés.
+Color contraste(Color base) => base.computeLuminance() > .42 ? const Color(0xff1b1c21) : const Color(0xfff4f1e8);
+
+// --- Guantes --------------------------------------------------------------------------------
+
+/// El dibujo de un guante: a lo ancho da la vuelta (el dorso a un cuarto; la otra mitad es su
+/// espejo, así no hay costura) y a lo alto va de la muñequera a la punta.
+const ladoGuante = 256.0;
+double yGuante(double z) => 3 + (z + .135) / .216 * (ladoGuante - 6);
+
+void pintarGuante(Canvas c, Atuendo a) {
+  final base = Color(a.colorGuante), detalle = contraste(base);
+  Paint p(Color k) => Paint()..color = k;
+  c
+    ..save()
+    ..clipRect(const Rect.fromLTWH(0, 0, ladoGuante, ladoGuante))
+    ..drawRect(const Rect.fromLTWH(0, 0, ladoGuante, ladoGuante), p(base));
+  const w = ladoGuante / 2, cx = w / 2;
+  final y0 = yGuante(-.070), nudillos = yGuante(.004), fin = ladoGuante;
+  for (final espejo in const [false, true]) {
+    c.save();
+    if (espejo) {
+      c
+        ..translate(ladoGuante, 0)
+        ..scale(-1, 1);
+    }
+    c.clipRect(Rect.fromLTRB(0, y0, w, fin));
+    final azar = Random(11);
+    switch (a.adorno) {
+      case Adorno.liso:
+        break;
+      case Adorno.franja:
+        c
+          ..drawRect(Rect.fromLTRB(cx - 17, y0, cx + 17, fin), p(detalle))
+          ..drawRect(Rect.fromLTRB(cx - 27, y0, cx - 23, fin), p(detalle))
+          ..drawRect(Rect.fromLTRB(cx + 23, y0, cx + 27, fin), p(detalle));
+      case Adorno.dosTonos:
+        c
+          ..drawRect(Rect.fromLTRB(0, nudillos, w, fin), p(detalle))
+          ..drawRect(Rect.fromLTRB(0, nudillos - 12, w, nudillos - 7), p(detalle));
+      case Adorno.llamas:
+        final rojizo = a.guante == 0 || a.guante == 8 || a.guante == 3;
+        for (final (alto, k, n) in [(150.0, rojizo ? const Color(0xff1b1c21) : const Color(0xffc3201f), 4), (112.0, const Color(0xfff07a14), 5), (70.0, const Color(0xffffd83a), 6)]) {
+          final l = Path()..moveTo(0, y0);
+          final q = w / n;
+          for (var i = 0; i < n; i++) {
+            final x = i * q, h = alto * (.62 + .38 * sin(i * 2.4 + n));
+            l
+              ..cubicTo(x + q * .05, y0 + h * .45, x + q * .70, y0 + h * .55, x + q * .38, y0 + h)
+              ..cubicTo(x + q * 1.05, y0 + h * .70, x + q * .75, y0 + h * .30, x + q, y0 + alto * .20);
+          }
+          c.drawPath(
+            l
+              ..lineTo(w, y0)
+              ..close(),
+            p(k),
+          );
+        }
+      case Adorno.rayo:
+        final amarillo = a.guante == 3 ? const Color(0xff1b1c21) : const Color(0xffffd92e);
+        final r = Path()
+          ..moveTo(cx + 6, y0 + 8)
+          ..lineTo(cx - 26, y0 + 92)
+          ..lineTo(cx - 4, y0 + 84)
+          ..lineTo(cx - 18, y0 + 160)
+          ..lineTo(cx + 28, y0 + 62)
+          ..lineTo(cx + 6, y0 + 70)
+          ..lineTo(cx + 30, y0 + 8)
+          ..close();
+        c
+          ..drawPath(
+            r,
+            p(contraste(amarillo))
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 7
+              ..strokeJoin = StrokeJoin.round,
+          )
+          ..drawPath(r, p(amarillo));
+      case Adorno.estrella:
+        c
+          ..drawPath(_estrella(Offset(cx, y0 + 78), 44), p(detalle))
+          ..drawPath(_estrella(Offset(cx, y0 + 78), 20), p(base));
+      case Adorno.tricolor:
+        final t = (fin - y0) / 3;
+        c
+          // Con el puño en alto, el amarillo queda arriba: va en los nudillos.
+          ..drawRect(Rect.fromLTWH(0, y0, w, t), p(const Color(0xffc81f2c)))
+          ..drawRect(Rect.fromLTWH(0, y0 + t, w, t), p(const Color(0xff1d3f9b)))
+          ..drawRect(Rect.fromLTWH(0, y0 + t * 2, w, t), p(const Color(0xfff2c314)));
+        for (var i = 0; i < 8; i++) {
+          final g = (i + .5) / 8 * pi;
+          c.drawPath(_estrella(Offset(cx + cos(g) * 40, y0 + t * 1.08 + sin(g) * 34), 6.5, g + pi / 2), p(const Color(0xffffffff)));
+        }
+      case Adorno.tigre:
+        _rayasTigre(c, Rect.fromLTRB(0, y0, w, fin), detalle, azar, 30);
+      case Adorno.lunares:
+        for (var f = 0; f < 8; f++) {
+          for (var i = 0; i < 5; i++) {
+            c.drawCircle(Offset(i * 32 + (f.isOdd ? 16 : 0), y0 + 14 + f * 26), 8, p(detalle));
+          }
+        }
+      case Adorno.camuflaje:
+        for (final k in [Color.lerp(base, const Color(0xff000000), .45)!, Color.lerp(base, const Color(0xffffffff), .30)!, Color.lerp(base, const Color(0xff2a3320), .70)!]) {
+          for (var i = 0; i < 9; i++) {
+            final o = Offset(azar.nextDouble() * w, y0 + azar.nextDouble() * (fin - y0)), m = Path();
+            for (var j = 0; j < 3; j++) {
+              m.addOval(Rect.fromCenter(center: o + Offset(azar.nextDouble() * 30 - 15, azar.nextDouble() * 20 - 10), width: 18 + azar.nextDouble() * 26, height: 12 + azar.nextDouble() * 16));
+            }
+            c.drawPath(m, p(k));
+          }
+        }
+    }
+    c.restore();
+  }
+  // La muñequera, blanca con su cinta.
+  c
+    ..drawRect(Rect.fromLTRB(0, 0, ladoGuante, y0), p(const Color(0xfff2f0e8)))
+    ..drawRect(Rect.fromLTRB(0, yGuante(-.116), ladoGuante, yGuante(-.086)), p(a.adorno == Adorno.tricolor ? const Color(0xff1d3f9b) : base))
+    ..restore();
+}
+
+// --- Vendas ---------------------------------------------------------------------------------
+
+/// Una venda enrollada que llena [z]: las vueltas se montan una sobre otra.
+void pintarVenda(Canvas c, Rect z, {double paso = 17}) {
+  c
+    ..save()
+    ..clipRect(z)
+    ..drawRect(z, Paint()..color = const Color(0xffebe6d9));
+  final raya = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.butt;
+  for (var y = z.top - z.width * .16; y < z.bottom + paso; y += paso) {
+    final a = Offset(z.left, y + z.width * .16), b = Offset(z.right, y);
+    c
+      ..drawLine(a, b, raya..color = const Color(0x55766a52)..strokeWidth = 2.2)
+      ..drawLine(a + const Offset(0, 2.6), b + const Offset(0, 2.6), raya..color = const Color(0x40ffffff)..strokeWidth = 2);
+  }
+  c
+    ..drawRect(Rect.fromLTWH(z.left, z.top, z.width, 2.5), Paint()..color = const Color(0x66766a52))
+    ..drawRect(Rect.fromLTWH(z.left, z.bottom - 2.5, z.width, 2.5), Paint()..color = const Color(0x66766a52))
+    ..restore();
+}
+
+// --- Piernas, medias y zapatos ---------------------------------------------------------------
+
+/// El dibujo de una pierna, del ruedo del short al tobillo: a lo ancho da la vuelta (al frente a un
+/// cuarto, el costado de afuera al medio y atrás a tres cuartos) y a lo alto va con el avance de la
+/// pierna (1: la rodilla; 2: el tobillo).
+const anchoPierna = 256.0, altoPierna = 512.0;
+double yPierna(double t) => 3 + (t - .30) / 1.72 * (altoPierna - 6);
+
+/// Dónde empieza la caña de cada modelo de zapato y hasta dónde sube su media.
+const _cana = [1.545, 1.545, 1.76, 1.92], _media = [1.40, 1.40, 1.50, 1.62];
+
+/// La tinta de los tatuajes.
+const tinta = Color(0xff16222b);
+
+/// [piel]: el color de la pierna. [lleva]: la figura del tatuaje, si va en esta pierna (0: no).
+void pintarPierna(Canvas c, Atuendo a, Color piel, {required bool venda, int lleva = 0}) {
+  const w = anchoPierna, todo = Rect.fromLTWH(0, 0, anchoPierna, altoPierna);
+  Paint p(Color k) => Paint()..color = k;
+  c
+    ..save()
+    ..clipRect(todo)
+    ..drawRect(todo, p(piel));
+  // La rodilla y la canilla, apenas marcadas.
+  final rodilla = Offset(w * .25, yPierna(1.0));
+  c
+    ..drawOval(Rect.fromCenter(center: rodilla, width: 92, height: 70), Paint()..shader = Gradient.radial(rodilla, 46, const [Color(0x22803c28), Color(0x00803c28)]))
+    ..drawRect(Rect.fromLTRB(w * .25 - 26, yPierna(1.12), w * .25 + 26, yPierna(1.6)), Paint()..shader = Gradient.linear(Offset(w * .25 - 26, 0), Offset(w * .25 + 26, 0), const [Color(0x00ffffff), Color(0x16ffffff), Color(0x00ffffff)], const [0, .5, 1]));
+  if (lleva > 0) {
+    c
+      ..save()
+      ..translate(w * .54, yPierna(1.30))
+      ..scale(44, 50);
+    pintarTatuaje(c, lleva);
+    c.restore();
+  }
+  if (venda) pintarVenda(c, Rect.fromLTRB(0, yPierna(.80), w, yPierna(1.20)), paso: 15);
+
+  final cana = yPierna(_cana[a.zapato]), bota = Color(a.colorBota), adorno = contraste(bota), media = a.colorMedia;
+  if (media != null) {
+    final k = Color(media), y = yPierna(_media[a.zapato]), raya = contraste(k).withValues(alpha: .80);
+    c.drawRect(Rect.fromLTRB(0, y, w, cana), p(k));
+    // El tejido y dos rayas arriba.
+    for (var x = 4.0; x < w; x += 8) {
+      c.drawRect(Rect.fromLTRB(x, y, x + 1.6, cana), p(const Color(0x1a000000)));
+    }
+    c
+      ..drawRect(Rect.fromLTRB(0, y + 6, w, y + 10), p(raya))
+      ..drawRect(Rect.fromLTRB(0, y + 14, w, y + 18), p(raya))
+      ..drawRect(Rect.fromLTRB(0, y, w, y + 2), p(const Color(0x33000000)));
+  }
+  c
+    ..drawRect(Rect.fromLTRB(0, cana, w, altoPierna), p(bota))
+    ..drawRect(Rect.fromLTRB(0, cana, w, cana + 7), p(Color.lerp(bota, adorno, .55)!));
+  if (a.zapato == 1) {
+    // Tres franjas en el costado de afuera.
+    for (var i = 0; i < 3; i++) {
+      final x = w * .5 - 34 + i * 26;
+      c.drawPath(
+        Path()
+          ..moveTo(x + 22, cana + 16)
+          ..lineTo(x + 36, cana + 16)
+          ..lineTo(x + 8, altoPierna)
+          ..lineTo(x - 6, altoPierna)
+          ..close(),
+        p(adorno),
+      );
+    }
+  }
+  // La lengüeta y los cordones, al frente.
+  final x = w * .25, cordon = Paint()
+    ..color = adorno
+    ..strokeWidth = 3
+    ..strokeCap = StrokeCap.round;
+  c.drawRect(Rect.fromLTRB(x - 13, cana + 7, x + 13, altoPierna), p(Color.lerp(bota, const Color(0xff000000), .16)!));
+  for (var y = cana + 16; y < altoPierna - 4; y += 15) {
+    c
+      ..drawLine(Offset(x - 15, y), Offset(x + 15, y + 9), cordon)
+      ..drawLine(Offset(x + 15, y), Offset(x - 15, y + 9), cordon);
+  }
+  c.restore();
+}
+
+// --- Tatuajes ---------------------------------------------------------------------------------
+
+/// Una cinta que sigue [eje], con el ancho que diga [ancho] (0: donde empieza; 1: donde acaba).
+Path _cinta(List<Offset> eje, double Function(double s) ancho) {
+  final uno = <Offset>[], otro = <Offset>[];
+  for (var i = 0; i < eje.length; i++) {
+    final d = eje[min(i + 1, eje.length - 1)] - eje[max(i - 1, 0)], l = max(d.distance, 1e-6), n = Offset(-d.dy / l, d.dx / l) * (ancho(i / (eje.length - 1)) / 2);
+    uno.add(eje[i] + n);
+    otro.add(eje[i] - n);
+  }
+  return Path()..addPolygon([...uno, ...otro.reversed], true);
+}
+
+/// Una hoja curva y afilada de [a] a [b] (el tribal está hecho de estas).
+Path _hoja(Offset a, Offset b, double panza) {
+  final d = b - a, n = Offset(-d.dy, d.dx), m = a + d * .5;
+  final c1 = m + n * panza, c2 = m + n * panza * .38;
+  return Path()
+    ..moveTo(a.dx, a.dy)
+    ..quadraticBezierTo(c1.dx, c1.dy, b.dx, b.dy)
+    ..quadraticBezierTo(c2.dx, c2.dy, a.dx, a.dy)
+    ..close();
+}
+
+/// La figura [cual] de [tatuajes], en un cuadro de -1 a 1 (el que llama la pone y la escala).
+void pintarTatuaje(Canvas c, int cual, {Color color = tinta, double fuerza = .88}) {
+  if (cual <= 0) return;
+  final p = Paint()..color = color, borra = Paint()..blendMode = BlendMode.clear;
+  Paint linea(double ancho, [Paint? de]) => Paint()
+    ..color = color
+    ..blendMode = de?.blendMode ?? BlendMode.srcOver
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = ancho
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  // En su propia capa: lo que se borra deja ver la piel, no un hueco.
+  c.saveLayer(const Rect.fromLTRB(-1.4, -1.4, 1.4, 1.4), Paint()..color = Color.fromRGBO(0, 0, 0, fuerza));
+  void espejo(void Function() f) {
+    f();
+    c
+      ..save()
+      ..scale(-1, 1);
+    f();
+    c.restore();
+  }
+
+  switch (cual) {
+    case 1: // Dragón: el cuerpo en S, con crestas, cuernos y garras.
+      final eje = [for (var i = 0; i <= 48; i++) Offset(.50 * sin(i / 48 * 6.2 + 1.0) * (1 - .18 * i / 48) - .06, -.44 + 1.36 * i / 48)];
+      double grueso(double s) => .030 + .30 * pow(1 - s, .85);
+      Offset normal(int i) {
+        final d = eje[min(i + 1, 48)] - eje[max(i - 1, 0)];
+        return Offset(-d.dy, d.dx) / d.distance;
+      }
+
+      c.drawPath(_cinta(eje, grueso), p);
+      // Crestas en el lomo.
+      for (var i = 2; i < 47; i += 3) {
+        final n = normal(i), d = Offset(n.dy, -n.dx), g = grueso(i / 48) / 2, o = eje[i] + n * (g - .01), alto = .05 + g * .75;
+        c.drawPath(Path()..addPolygon([o - d * .07, o + n * alto - d * .02, o + d * .07], true), p);
+      }
+      // La panza, en claro.
+      c.drawPath(_cinta([for (var i = 3; i <= 42; i++) eje[i] - normal(i) * (grueso(i / 48) * .22)], (s) => .022), borra);
+      // Garras.
+      for (final (i, lado) in const [(12, -1.0), (27, 1.0)]) {
+        final o = eje[i] - normal(i) * (grueso(i / 48) * .3);
+        for (final k in const [-1.0, 0.0, 1.0]) {
+          c.drawPath(_hoja(o, o + Offset(lado * (.30 + .04 * k), .20 + k * .11), .22 * lado), p);
+        }
+      }
+      // La cabeza: el hocico abierto, el ojo, los cuernos y el bigote.
+      c
+        ..save()
+        ..translate(eje.first.dx, eje.first.dy + .03)
+        ..rotate(-2.20)
+        ..scale(1.55);
+      c
+        ..drawPath(
+          Path()..addPolygon(const [Offset(-.08, .13), Offset(.14, .16), Offset(.30, .11), Offset(.46, .10), Offset(.55, .04), Offset(.44, -.005), Offset(.20, -.01), Offset(.40, -.07), Offset(.38, -.13), Offset(.12, -.15), Offset(-.08, -.13)], true),
+          p,
+        )
+        ..drawCircle(const Offset(.21, .085), .032, borra)
+        ..drawPath(_hoja(const Offset(.00, .13), const Offset(-.36, .30), -.22), p)
+        ..drawPath(_hoja(const Offset(.10, .15), const Offset(-.20, .42), -.20), p)
+        ..drawPath(
+          Path()
+            ..moveTo(.50, .07)
+            ..quadraticBezierTo(.74, .20, .62, .40),
+          linea(.028),
+        )
+        ..drawPath(_hoja(const Offset(.50, .0), const Offset(.84, -.12), .30), p)
+        ..restore();
+    case 2: // Tigre: la cara de frente.
+      espejo(() {
+        c
+          // Orejas y contorno.
+          ..drawPath(
+            Path()
+              ..moveTo(.30, -.58)
+              ..quadraticBezierTo(.52, -.98, .70, -.62)
+              ..quadraticBezierTo(.66, -.40, .52, -.44)
+              ..close(),
+            p,
+          )
+          ..drawPath(
+            Path()
+              ..moveTo(0, -.66)
+              ..cubicTo(.40, -.68, .72, -.46, .76, -.10)
+              ..cubicTo(.80, .20, .58, .44, .40, .58)
+              ..cubicTo(.26, .70, .12, .80, 0, .82),
+            linea(.055),
+          )
+          // Ojo, y la raya que lo sigue.
+          ..drawPath(
+            Path()
+              ..moveTo(.14, -.10)
+              ..quadraticBezierTo(.30, -.26, .50, -.20)
+              ..quadraticBezierTo(.34, -.04, .14, -.10)
+              ..close(),
+            p,
+          )
+          ..drawCircle(const Offset(.31, -.145), .035, borra)
+          ..drawPath(_hoja(const Offset(.50, -.22), const Offset(.70, -.34), .25), p)
+          // Rayas de la frente y del cachete.
+          ..drawPath(_hoja(const Offset(.10, -.62), const Offset(.14, -.30), .16), p)
+          ..drawPath(_hoja(const Offset(.30, -.60), const Offset(.26, -.36), -.20), p)
+          ..drawPath(_hoja(const Offset(.78, -.02), const Offset(.46, .04), .22), p)
+          ..drawPath(_hoja(const Offset(.74, .20), const Offset(.44, .20), .22), p)
+          ..drawPath(_hoja(const Offset(.62, .40), const Offset(.38, .34), .22), p)
+          // El hocico, la boca y el colmillo.
+          ..drawPath(
+            Path()
+              ..moveTo(0, .16)
+              ..lineTo(.13, .16)
+              ..quadraticBezierTo(.10, .30, 0, .34)
+              ..close(),
+            p,
+          )
+          ..drawPath(
+            Path()
+              ..moveTo(0, .34)
+              ..lineTo(0, .44)
+              ..quadraticBezierTo(.14, .56, .30, .44),
+            linea(.035),
+          )
+          ..drawPath(
+            Path()
+              ..moveTo(.10, .50)
+              ..lineTo(.15, .68)
+              ..lineTo(.21, .49)
+              ..close(),
+            p,
+          )
+          ..drawPath(
+            Path()
+              ..moveTo(.06, -.02)
+              ..quadraticBezierTo(.02, .08, .0, .16),
+            linea(.03),
+          );
+        for (final (x, y) in const [(.20, .30), (.30, .26), (.26, .36)]) {
+          c.drawCircle(Offset(x, y), .018, p);
+        }
+      });
+      c.drawPath(_hoja(const Offset(0, -.66), const Offset(0, -.34), .10), p);
+      c.drawPath(_hoja(const Offset(0, -.66), const Offset(0, -.34), -.10), p);
+    case 3: // Águila con las alas abiertas.
+      espejo(() {
+        c.drawPath(
+          Path()..addPolygon(const [
+            Offset(.04, -.20), Offset(.30, -.50), Offset(.60, -.70), Offset(1.0, -.62), Offset(.93, -.40), Offset(.80, -.44), Offset(.78, -.20), Offset(.66, -.26), //
+            Offset(.62, -.02), Offset(.50, -.10), Offset(.44, .14), Offset(.32, .04), Offset(.24, .26), Offset(.12, .14), Offset(.04, .30),
+          ], true),
+          p,
+        );
+        for (final (a, b) in const [(Offset(.34, -.44), Offset(.86, -.42)), (Offset(.30, -.36), Offset(.72, -.24)), (Offset(.24, -.28), Offset(.56, -.06)), (Offset(.18, -.20), Offset(.38, .10))]) {
+          c.drawLine(a, b, linea(.022, borra));
+        }
+        // Cola y garras.
+        c
+          ..drawPath(Path()..addPolygon(const [Offset(0, .26), Offset(.12, .34), Offset(.26, .84), Offset(.13, .76), Offset(.09, .90), Offset(0, .80)], true), p)
+          ..drawLine(const Offset(.08, .40), const Offset(.14, .74), linea(.02, borra))
+          ..drawPath(_hoja(const Offset(.10, .30), const Offset(.30, .50), -.35), p);
+      });
+      c
+        ..drawOval(Rect.fromCenter(center: const Offset(0, .05), width: .26, height: .56), p)
+        // La cabeza, de perfil.
+        ..drawCircle(const Offset(0, -.34), .13, p)
+        ..drawPath(Path()..addPolygon(const [Offset(.08, -.42), Offset(.30, -.34), Offset(.24, -.24), Offset(.20, -.30), Offset(.08, -.26)], true), p)
+        ..drawCircle(const Offset(.04, -.37), .028, borra);
+    case 4: // Serpiente enroscada.
+      final eje = [
+        for (var i = 0; i <= 72; i++)
+          () {
+            final s = i / 72, g = 5.3 * pi * s + 1.2, r = .10 + .66 * s;
+            return Offset(r * cos(g), r * sin(g) * .92 + .04);
+          }(),
+      ];
+      c.drawPath(_cinta(eje, (s) => .03 + .15 * sin(pi * min(1.0, s * 1.08)) * (.55 + .45 * s)), p);
+      for (var i = 16; i < 68; i += 5) {
+        final o = eje[i], g = .028 + .022 * i / 72;
+        c.drawPath(Path()..addPolygon([o + Offset(0, -g), o + Offset(g, 0), o + Offset(0, g), o + Offset(-g, 0)], true), borra);
+      }
+      final d = eje.last - eje[70], g = atan2(d.dy, d.dx);
+      c
+        ..save()
+        ..translate(eje.last.dx, eje.last.dy)
+        ..rotate(g)
+        ..drawPath(Path()..addPolygon(const [Offset(-.06, -.07), Offset(.08, -.12), Offset(.24, -.05), Offset(.30, 0), Offset(.24, .05), Offset(.08, .12), Offset(-.06, .07)], true), p)
+        ..drawCircle(const Offset(.12, -.05), .022, borra)
+        ..drawCircle(const Offset(.12, .05), .022, borra)
+        ..drawLine(const Offset(.30, 0), const Offset(.40, 0), linea(.022))
+        ..drawLine(const Offset(.40, 0), const Offset(.48, -.06), linea(.018))
+        ..drawLine(const Offset(.40, 0), const Offset(.48, .06), linea(.018))
+        ..restore();
+    case 5: // Escorpión.
+      for (final (i, (y, w, h)) in const [(-.30, .30, .22), (-.14, .36, .22), (.02, .34, .20), (.17, .30, .19), (.31, .25, .18), (.44, .20, .17)].indexed) {
+        c.drawOval(Rect.fromCenter(center: Offset(0, y), width: w, height: h), p);
+        if (i > 0) c.drawLine(Offset(-w * .36, y - h * .46), Offset(w * .36, y - h * .46), linea(.014, borra));
+      }
+      espejo(() {
+        // El brazo con su tenaza, y cuatro patas.
+        c
+          ..drawPath(
+            Path()
+              ..moveTo(.10, -.30)
+              ..quadraticBezierTo(.50, -.30, .50, -.56),
+            linea(.07),
+          )
+          ..drawPath(_hoja(const Offset(.50, -.52), const Offset(.34, -.96), -.42), p)
+          ..drawPath(_hoja(const Offset(.50, -.52), const Offset(.62, -.92), .30), p);
+        for (var i = 0; i < 4; i++) {
+          final y = -.12 + i * .14;
+          c.drawPath(
+            Path()
+              ..moveTo(.12, y)
+              ..lineTo(.42 + i * .02, y - .06 + i * .05)
+              ..lineTo(.62 - i * .03, y + .16 + i * .06),
+            linea(.036),
+          );
+        }
+      });
+      // La cola da la vuelta y termina en el aguijón.
+      const cola = [Offset(.0, .58), Offset(.10, .72), Offset(.28, .80), Offset(.48, .74), Offset(.60, .56), Offset(.58, .36)];
+      for (final (i, o) in cola.indexed) {
+        c.drawCircle(o, .085 - i * .007, p);
+      }
+      c.drawPath(_hoja(const Offset(.60, .34), const Offset(.36, .10), -.40), p);
+    case 6: // Tribal: hojas curvas en espejo.
+      espejo(() {
+        c
+          ..drawPath(_hoja(const Offset(0, .92), const Offset(0, -.95), .07), p)
+          ..drawPath(_hoja(const Offset(.07, .28), const Offset(.90, -.56), .36), p)
+          ..drawPath(_hoja(const Offset(.09, -.06), const Offset(.50, -.92), .30), p)
+          ..drawPath(_hoja(const Offset(.10, .48), const Offset(.82, .12), .30), p)
+          ..drawPath(_hoja(const Offset(.07, .66), const Offset(.58, .86), -.30), p)
+          ..drawPath(_hoja(const Offset(.62, -.20), const Offset(.98, .08), -.40), p);
+      });
+      c.drawCircle(const Offset(0, .10), .05, borra);
+    case 7: // Sol.
+      for (var i = 0; i < 16; i++) {
+        final a = i * pi / 8, largo = i.isEven ? .96 : .70, g = i.isEven ? .13 : .10;
+        c.drawPath(
+          Path()
+            ..moveTo(cos(a - g) * .44, sin(a - g) * .44)
+            ..lineTo(cos(a) * largo, sin(a) * largo)
+            ..lineTo(cos(a + g) * .44, sin(a + g) * .44)
+            ..close(),
+          p,
+        );
+      }
+      c
+        ..drawCircle(Offset.zero, .37, p)
+        ..drawCircle(Offset.zero, .27, linea(.035, borra))
+        ..drawPath(
+          Path()..addPolygon([for (var i = 0; i <= 40; i++) Offset(cos(i * .32) * (.02 + i * .0046), sin(i * .32) * (.02 + i * .0046))], false),
+          linea(.035, borra),
+        );
+    default: // Olas: tres crestas que se enroscan.
+      for (var k = 0; k < 3; k++) {
+        final y0 = -.50 + k * .52, x0 = .30 - k * .10;
+        final eje = [
+          for (var i = 0; i <= 20; i++) Offset(-.98 + (x0 + .98 - .30) * i / 20, y0 + .34 - .40 * pow(i / 20, 2.2)),
+          for (var i = 1; i <= 34; i++)
+            () {
+              final g = -pi * .5 + i / 34 * 2.4 * pi, r = .30 * (1 - .78 * i / 34);
+              return Offset(x0 - .30 + .30 + r * cos(g) - .0, y0 + .24 + r * sin(g) - .0);
+            }(),
+        ];
+        c.drawPath(_cinta(eje, (s) => .16 * (1 - .82 * s) + .01), p);
+        for (final (dx, dy, r) in const [(.36, -.26, .035), (.48, -.14, .028), (.56, .0, .022)]) {
+          c.drawCircle(Offset(x0 + dx, y0 + dy), r, p);
+        }
+      }
+  }
+  c.restore();
+}
+
+// --- Heridas ------------------------------------------------------------------------------------
+
+/// Las dos heridas de la cara, una al lado de la otra (la de la frente y la del ojo), en 192 x 256:
+/// arriba el corte y de ahí un hilo de sangre con su gota. Poca: es un juego entre amigos.
+void pintarSangre(Canvas c) {
+  const roja = Color(0xeaa01212), oscura = Color(0xf45a080a), brillo = Color(0x66ff8a7a);
+  for (final (k, hilos) in const [
+    [(48.0, 228.0, 13.0), (62.0, 150.0, 8.5), (35.0, 104.0, 7.0), (71.0, 66.0, 5.0)],
+    [(50.0, 234.0, 13.5), (36.0, 160.0, 8.5), (63.0, 112.0, 7.0), (27.0, 64.0, 4.5)],
+  ].indexed) {
+    c
+      ..save()
+      ..translate(k * 96, 0);
+    for (final (x, largo, g) in hilos) {
+      final eje = [for (var i = 0; i <= 24; i++) Offset(x + 3.5 * sin(i * .42 + x), 24 + (largo - 24) * i / 24)];
+      c
+        ..drawPath(_cinta(eje, (s) => g * (1 - .45 * s)), Paint()..color = roja)
+        ..drawCircle(eje.last, g * .62, Paint()..color = roja)
+        ..drawLine(eje[6] + Offset(-g * .18, 0), eje[14] + Offset(-g * .15, 0), Paint()
+          ..color = brillo
+          ..strokeWidth = 1.4);
+    }
+    // La piel rojiza alrededor y el corte.
+    final o = const Offset(49, 24);
+    c
+      ..drawOval(Rect.fromCenter(center: o, width: 76, height: 34), Paint()..shader = Gradient.radial(o, 38, const [Color(0x88a02018), Color(0x00a02018)]))
+      ..drawPath(_hoja(Offset(22, k == 0 ? 18 : 28), Offset(76, k == 0 ? 27 : 20), .16), Paint()..color = roja)
+      ..drawPath(_hoja(Offset(25, k == 0 ? 19 : 28), Offset(73, k == 0 ? 27 : 21), .08), Paint()..color = oscura)
+      ..restore();
+  }
 }

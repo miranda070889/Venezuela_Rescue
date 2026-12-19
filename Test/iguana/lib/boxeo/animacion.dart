@@ -98,12 +98,15 @@ class Animador {
   Animador(this.cuerpo);
   final CuerpoBoxeador cuerpo;
   final q = Postura();
-  double _t = Random().nextDouble() * 9, _paso = 0, _anda = 0, _cubre = 0, _cae = 0, _celebra = 0, _busca = 0, _abraza = 0, _sujeto = 0, _vx = 0, _vz = 0;
+  double _t = Random().nextDouble() * 9, _paso = 0, _anda = 0, _cubre = 0, _abajo = 0, _cae = 0, _celebra = 0, _busca = 0, _abraza = 0, _sujeto = 0, _vx = 0, _vz = 0;
   double _parpadeo = 2, _boca = 0, _dolor = 0;
   bool _rendido = false;
 
   /// Cuánto sube la guardia al bloquear (0..1).
   double get cubre => _cubre;
+
+  /// Cuánto baja esa guardia a tapar el cuerpo (0..1).
+  double get abajo => _abajo;
   double get cae => _cae;
   double get tiempo => _t;
 
@@ -115,6 +118,7 @@ class Animador {
     if (_parpadeo < -.12) _parpadeo = 1.6 + (_t * 7.3 % 1) * 3;
     double hacia(double a, double m, double v) => a + (m - a) * (1 - exp(-v * dt));
     _cubre = hacia(_cubre, b.accion == Accion.bloqueo ? 1 : 0, 18);
+    _abajo = hacia(_abajo, b.accion == Accion.bloqueo && b.guardiaBaja ? 1 : 0, 18);
     if (b.enPie && _cae < .02) _cae = 0;
     _cae = b.enPie ? hacia(_cae, 0, 3.2) : min(1, _cae + dt * (1.1 + 2.6 * _cae));
     _celebra = hacia(_celebra, festeja ? 1 : 0, 4);
@@ -144,11 +148,12 @@ class Animador {
     V3 g3(double x, double y, double z) => V3(x * s, y * s, z * s);
     cabezaBaja += .10 * suave(.55, 1, cansado);
     final bob = (bote - .5) * .02 + respira * .006;
-    var gi = V3.mezcla(g3(-.105, 1.405 - baja + bob, .40), g3(-.070, 1.475, .285), _cubre);
-    var gd = V3.mezcla(g3(.115, 1.395 - baja + bob, .285), g3(.078, 1.475, .275), _cubre);
+    var gi = V3.mezcla(g3(-.105, 1.405 - baja + bob, .40), V3.mezcla(g3(-.070, 1.475, .285), g3(-.085, 1.130, .285), _abajo), _cubre);
+    var gd = V3.mezcla(g3(.115, 1.395 - baja + bob, .285), V3.mezcla(g3(.078, 1.475, .275), g3(.090, 1.105, .265), _abajo), _cubre);
     var ci = const V3(-.5, -1, -.1), cd = const V3(.5, -1, -.1);
-    cabezaBaja += .16 * _cubre;
-    agacha += .02 * _cubre;
+    cabezaBaja += (.16 - .08 * _abajo) * _cubre;
+    agacha += (.02 + .04 * _abajo) * _cubre;
+    frente += .10 * _abajo;
 
     // Golpeado o sin aire se le ve en la cara, y respira por la boca.
     final agotado = suave(.45, .90, max(cansado, 1 - b.cabeza / 70));

@@ -1,4 +1,5 @@
 // El boxeo: reglas, pelea entre dos teléfonos (red en memoria) y pantallas.
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -12,6 +13,7 @@ import 'package:iguana/boxeo/pancartas.dart';
 import 'package:iguana/boxeo/pantalla_boxeo.dart';
 import 'package:iguana/boxeo/peleadores.dart';
 import 'package:iguana/boxeo/cuerpo.dart';
+import 'package:iguana/boxeo/pintor_boxeo.dart' show Escenario;
 import 'package:iguana/boxeo/registro.dart';
 import 'package:iguana/boxeo/rostro.dart';
 import 'package:iguana/boxeo_conexion.dart';
@@ -116,6 +118,108 @@ void main() {
       expect(c.rival.cuerpo, lessThan(99));
     });
 
+    test('la guardia tapa lo que se escoge: la cabeza o el cuerpo, no los dos', () {
+      double quita({required bool abajo, required bool cuerpo}) {
+        final c = pelea(.75);
+        c
+          ..bloquear(c.rival, true, abajo: abajo)
+          ..lanzar(c.yo, Golpe.recto, cuerpo: cuerpo);
+        corre(c, .7);
+        return c.rival.recibido;
+      }
+
+      expect(quita(abajo: true, cuerpo: true), lessThan(quita(abajo: false, cuerpo: true) * .3));
+      expect(quita(abajo: false, cuerpo: false), lessThan(quita(abajo: true, cuerpo: false) * .3));
+      // Se cambia sin soltar el bloqueo, y cada bloqueo nuevo empieza arriba.
+      final c = pelea();
+      c.bloquear(c.yo, true);
+      expect(c.yo.guardiaBaja, isFalse);
+      c.bloquear(c.yo, true, abajo: true);
+      c.bloquear(c.yo, true);
+      expect(c.yo.guardiaBaja, isTrue);
+      c
+        ..bloquear(c.yo, false)
+        ..bloquear(c.yo, true);
+      expect(c.yo.guardiaBaja, isFalse);
+    });
+
+    test('con el cuerpo castigado, los combos y el volado tumban más: hasta 12 puntos', () {
+      double cae(bool volado, double cuerpo) {
+        var n = 0;
+        const veces = 1500;
+        for (var s = 0; s < veces; s++) {
+          final c = Combate(mio: jose, suyo: yovanny, semilla: s)..cambiarFase(Fase.pelea, 1, 90);
+          c.yo.x = -.35;
+          c.rival
+            ..x = .35
+            ..cuerpo = cuerpo;
+          if (volado) {
+            c.lanzar(c.yo, c.yo.suVolado);
+          } else {
+            for (final g in const [Golpe.jab, Golpe.recto, Golpe.ganchoIzq]) {
+              c.yo.encadenar(g, false);
+              c.yo
+                ..cadenaToca = true
+                ..sinGolpear = 0;
+            }
+            // El golpe que cierra: ya viene con su combo.
+            final k = c.yo.combo!;
+            c.lanzar(c.yo, Golpe.ganchoIzq);
+            c.yo.combo = k;
+          }
+          corre(c, .6);
+          if (!c.rival.enPie) n++;
+        }
+        return n / veces;
+      }
+
+      expect(cae(false, 100), 0);
+      expect(cae(false, 1), closeTo(.12, .03));
+      expect(cae(true, 100), closeTo(.13, .03));
+      expect(cae(true, 1), closeTo(.25, .04));
+    });
+
+    test('el overhead abre la frente y el gancho la ceja, 3 % de las veces; sangrar quita 1 % cada 15 s', () {
+      (int, int) abre(Golpe g, {bool cuerpo = false, bool tapa = false}) {
+        var si = 0, cual = 0;
+        for (var s = 0; s < 2000; s++) {
+          final c = Combate(mio: jose, suyo: yovanny, semilla: s)..cambiarFase(Fase.pelea, 1, 90);
+          c.yo.x = -.35;
+          c.rival.x = .35;
+          c.bloquear(c.rival, tapa);
+          c.lanzar(c.yo, g, cuerpo: cuerpo);
+          corre(c, .6);
+          if (c.rival.heridas != 0) si++;
+          cual |= c.rival.heridas;
+        }
+        return (si, cual);
+      }
+
+      final (f, frente) = abre(Golpe.overhead);
+      final (o, ojo) = abre(Golpe.ganchoIzq);
+      expect((frente, ojo), (heridaFrente, heridaOjo));
+      expect(f, inInclusiveRange(36, 86));
+      expect(o, inInclusiveRange(36, 86));
+      expect(abre(Golpe.jab).$1, 0);
+      expect(abre(Golpe.recto).$1, 0);
+      expect(abre(Golpe.ganchoIzq, cuerpo: true).$1, 0);
+      expect(abre(Golpe.ganchoIzq, tapa: true).$1, 0);
+
+      for (final (heridas, quita) in const [(0, 0.0), (heridaFrente, 2.0), (heridaFrente | heridaOjo, 4.0)]) {
+        final c = pelea(2);
+        c.rival.heridas = heridas;
+        corre(c, 30);
+        expect(100 - c.rival.cabeza, closeTo(quita, .05));
+      }
+      // Sola, la herida no tumba a nadie, y en el descanso no corre.
+      final c = pelea(2);
+      c.rival
+        ..heridas = 3
+        ..cabeza = 1.5;
+      corre(c, 60);
+      expect((c.rival.cabeza, c.rival.enPie), (1, true));
+    });
+
     test('el volado: con su mano, solo cinco, el que más quita y más cansa', () {
       expect((jose.zurdo, yovanny.zurdo, arnaldo.zurdo), (false, true, false));
       expect(pelea().yo.suVolado, Golpe.voladoDer);
@@ -205,6 +309,31 @@ void main() {
 
       expect(dano(true), lessThan(dano(false) * .25));
       expect(dano(true), greaterThan(0));
+    });
+
+    test('sosteniendo la esquiva hace sombras para todos lados, y es más difícil tumbarlo', () {
+      final c = pelea(1.6), b = c.yo..quiereSombra = true, vistas = <Esquiva>{};
+      c.esquivar(b, Esquiva.abajo);
+      corre(c, .2);
+      expect(b.sombra, isFalse); // Un toque solo no cuenta.
+      for (var i = 0; i < 30; i++) {
+        corre(c, .25);
+        expect(b.accion, Accion.esquiva);
+        vistas.add(b.esquiva);
+      }
+      expect(b.sombra, isTrue);
+      expect(vistas, Esquiva.values.toSet());
+      expect(b.x, closeTo(pelea(1.6).yo.x, .01)); // No se va del sitio.
+      b.cuerpo = 0;
+      expect(b.chanceCaer(chanceNocaut), closeTo((chanceNocaut + chancePorCuerpo) * .70, 1e-9));
+      // El golpe pedido sale al terminar la esquiva.
+      c.lanzar(b, Golpe.jab);
+      corre(c, .55);
+      expect(b.lanzados, 1);
+      b.quiereSombra = false;
+      corre(c, 1);
+      expect((b.sombra, b.accion), (false, Accion.libre));
+      expect(b.chanceCaer(chanceNocaut), closeTo(chanceNocaut + b.flaqueza, 1e-9));
     });
 
     test('cada esquiva sirve contra lo suyo y deja listo el contragolpe', () {
@@ -369,7 +498,7 @@ void main() {
         corre(c, .8);
         c.rival.accion = c.rival.enPie ? Accion.libre : c.rival.accion;
       }
-      expect(n, inInclusiveRange(22, 45));
+      expect(n, inInclusiveRange(22, 55));
     });
 
     test('en cola: el segundo golpe de la combinación sale solo', () {
@@ -550,6 +679,18 @@ void main() {
       }
     }
 
+    test('las sombras se ven en el otro teléfono', () async {
+      final (a, ea, b, eb) = await dos();
+      await juntos(a, ea, b, eb, segundosPresentacion + 1.4);
+      a.yo.quiereSombra = true;
+      final antes = b.rival.esquivas;
+      await juntos(a, ea, b, eb, 3);
+      expect((b.rival.sombra, b.rival.accion), (true, Accion.esquiva));
+      expect(b.rival.esquivas - antes, greaterThan(3));
+      // Cada esquiva empieza de nuevo, no se queda pegada.
+      expect(b.rival.tAccion, lessThan(durEsquiva + .1));
+    });
+
     test('se ven igual, se pegan y acaban con el mismo resultado', () async {
       final (a, ea, b, eb) = await dos();
       await juntos(a, ea, b, eb, segundosPresentacion + 1.4);
@@ -577,6 +718,11 @@ void main() {
       expect(antes - b.yo.cabeza, inInclusiveRange(.1, .9));
       expect(b.yo.accion, Accion.bloqueo);
       expect(a.rival.accion, Accion.bloqueo);
+
+      // La guardia baja y las heridas se ven en el otro teléfono.
+      b.yo.heridas = heridaOjo;
+      await juntos(a, ea, b, eb, .5, () => b.bloquear(b.yo, true, abajo: true));
+      expect((a.rival.guardiaBaja, a.rival.heridas, a.yo.heridas), (true, heridaOjo, 0));
 
       // Nocaut.
       b
@@ -717,6 +863,52 @@ void main() {
       expect(Atuendo.leer('999.2', si), const Atuendo(1, 2));
     });
 
+    test('los accesorios viajan completos, y lo de una versión vieja se entiende', () {
+      const todo = Atuendo(16, 3, diseno: 4, tatuaje: 2, lugar: 2, vendas: 9, zapato: 3, colorZapato: 5, medias: 7);
+      const si = Atuendo(1, 1, tatuaje: 3, vendas: 15);
+      expect(Atuendo.leer(todo.codigo, si), todo);
+      expect(todo.venda(vendaBrazoI) && todo.venda(vendaPiernaD) && !todo.venda(vendaBrazoD), isTrue);
+      // En la pelea, lo del costado que no se ve pasa al que sí; lo demás queda igual.
+      const uno = Atuendo(1, 1, tatuaje: 3, vendas: vendaBrazoI | vendaPiernaD);
+      expect(uno.deLado(false), const Atuendo(1, 1, tatuaje: 3, lugar: 1, vendas: vendaBrazoD | vendaPiernaD));
+      expect(uno.deLado(true), const Atuendo(1, 1, tatuaje: 3, vendas: vendaBrazoI | vendaPiernaI));
+      expect((si.deLado(false).vendas, todo.deLado(true).donde), (15, Lugar.espalda));
+      expect(todo.tatuado(Lugar.espalda) && !todo.tatuado(Lugar.pecho), isTrue);
+      expect(todo.colorMedia, isNull);
+      // Solo short y guantes: lo demás se queda como estaba.
+      expect(Atuendo.leer('5.3', si), si.con(pantalon: 5, guante: 3));
+      // Lo que no existe no se pone.
+      expect(Atuendo.leer('5.3.99.99.99.99.99.99.99', si), si.con(pantalon: 5, guante: 3));
+      final azar = Random(4);
+      for (var i = 0; i < 200; i++) {
+        final a = Atuendo.alAzar(azar);
+        expect(Atuendo.leer(a.codigo, si), a);
+      }
+    });
+
+    test('el golpe que cierra un combo avisa de su poder al llegar; los demás, no', () {
+      expect(asaltos, 6);
+      final c = Combate(mio: peleadores[0], suyo: peleadores[1]);
+      while (c.fase != Fase.pelea) {
+        c.paso(1 / 60);
+      }
+      c.yo.x = -.38;
+      c.rival.x = .38;
+      final vistos = <Combo?>[];
+      for (final g in Combo.unoDosTres.golpes) {
+        c.lanzar(c.yo, g);
+        for (var t = 0.0; t < g.total + .02; t += 1 / 60) {
+          c.paso(1 / 60);
+          c.rival
+            ..accion = Accion.libre
+            ..cabeza = 100;
+        }
+        vistos.addAll([for (final s in c.sucesos) if (s.tipo == 'impacto') s.combo]);
+        c.sucesos.clear();
+      }
+      expect(vistos, [null, null, Combo.unoDosTres]);
+    });
+
     test('en línea viaja y la semilla es la misma', () async {
       final s = ServidorLocal();
       final ca = ConexionDuelo(RedLocal(s, 'a'), nombre: 'Ana'), cb = ConexionDuelo(RedLocal(s, 'b'), nombre: 'Beto');
@@ -770,6 +962,20 @@ void main() {
         cerrados(2);
         expect(cerrados(8), lessThan(.12));
         expect(a.q.gesto, isNot(Gesto.dolor));
+      }
+    });
+
+    test('las heridas van pegadas a la cara, y solo cuando las hay', () {
+      for (final (n, p) in peleadores.indexed) {
+        final b = CuerpoBoxeador(p, n % 2, const Atuendo(0, 0)), m = esqueleto(b, Postura()..x = 2), malla = b.viva.malla;
+        expect(m[mSangre].o.x, m[mCabeza].o.x);
+        int visibles() => [for (var i = 0; i < malla.vertices; i++) if (malla.marco[i] == mSangre && malla.pos[i * 3 + 2] != 0) i].length;
+        expect(visibles(), 0);
+        b.sangrar(heridaFrente);
+        final una = visibles();
+        expect(una, greaterThan(0));
+        b.sangrar(heridaFrente | heridaOjo);
+        expect(visibles(), una * 2);
       }
     });
 
@@ -827,6 +1033,8 @@ void main() {
     expect(datos, findsOneWidget);
     await t.tap(find.byKey(const Key('short_5')));
     await t.pump();
+    await t.tap(find.byKey(const Key('ropero_1')));
+    await t.pump();
     await t.tap(find.byKey(const Key('guante_3')));
     await t.pump();
     // El apodo: quince letras a lo sumo, y queda guardado.
@@ -856,8 +1064,8 @@ void main() {
 
     await pasa(1);
     expect(find.descendant(of: find.byKey(const Key('presenta_yo')), matching: find.text('"Brazos de águil"')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('presenta_yo')), matching: find.text('7 victorias · 1 derrota')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const Key('presenta_rival')), matching: find.textContaining('victoria')), findsNothing, reason: 'la máquina no tiene récord');
+    expect(find.descendant(of: find.byKey(const Key('presenta_yo')), matching: find.text('Récord: 7 victorias · 1 derrota')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('presenta_rival')), matching: find.textContaining('Récord')), findsNothing, reason: 'la máquina no tiene récord');
     await pasa(segundosPresentacion);
     expect(c.fase, Fase.pelea);
     // La máquina pega cuando quiere: que no interrumpa justo el golpe que se prueba.
@@ -898,6 +1106,17 @@ void main() {
     expect((c.yo.golpe, c.yo.volados), (null, 4));
     await dedo.up();
     await t.tap(find.byKey(const Key('al_cuerpo')));
+    // Bloqueando, la palanca hacia abajo tapa el cuerpo.
+    c.yo.golpe = null;
+    final escudo = await t.startGesture(t.getCenter(find.byKey(const Key('bloqueo'))));
+    final mando = await t.startGesture(t.getBottomLeft(find.byKey(const Key('palanca'))) + const Offset(110, -100));
+    await mando.moveBy(const Offset(0, 60));
+    for (var i = 0; i < 60 && !c.yo.guardiaBaja; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect((c.yo.accion, c.yo.guardiaBaja), (Accion.bloqueo, true));
+    await mando.up();
+    await escudo.up();
     await t.tap(find.byKey(const Key('camara')));
     await pasa(.6);
     expect(t.takeException(), isNull);
@@ -927,6 +1146,53 @@ void main() {
     expect((p.getInt('boxeo_ganadas'), p.getInt('boxeo_perdidas')), (8, 2));
     await t.pumpWidget(const SizedBox());
   });
+
+  for (final primero in [true, false]) {
+    testWidgets('en línea, el escenario lo pone el primero en entrar (${primero ? 'yo' : 'el rival'}) y se ve el récord del rival', (t) async {
+      t.view
+        ..physicalSize = const Size(1600, 720)
+        ..devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      SharedPreferences.setMockInitialValues({'boxeo_ganadas': 7, 'boxeo_perdidas': 1});
+      final s = ServidorLocal(), llave = GlobalKey<PantallaBoxeoState>();
+      final otro = ConexionDuelo(RedLocal(s, 'b'), nombre: 'Beto');
+      Future<Encuentro?> entra() => otro.buscar(peleador: 'yovanny', apodo: 'El Rayo', escenario: 'calle', marca: const Marca(12, 3));
+      Future<void> hasta(bool Function() f) async {
+        for (var i = 0; i < 150 && !f(); i++) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+          await t.pump(const Duration(milliseconds: 16));
+        }
+        expect(f(), isTrue);
+      }
+
+      await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, sonido: false, conexion: ConexionDuelo(RedLocal(s, 'a'), nombre: 'Ana'))));
+      Encuentro? e;
+      if (!primero) unawaited(entra().then((x) => e = x));
+      await hasta(() => find.byKey(const Key('boxeo_linea')).evaluate().isNotEmpty);
+      await t.pump(const Duration(milliseconds: 500));
+      await t.tap(find.byKey(const Key('boxeo_linea')));
+      await t.pump(const Duration(milliseconds: 50));
+      if (primero) unawaited(entra().then((x) => e = x));
+      await hasta(() => e != null && find.byKey(const Key('golpe_jab')).evaluate().isNotEmpty);
+      expect((e!.anfitrion, e!.escenario, e!.marca?.codigo), (!primero, 'estadio', '7-1'));
+      expect(llave.currentState!.lugar, primero ? Escenario.estadio : Escenario.calle);
+
+      final c = Combate(mio: peleadorDe('yovanny'), suyo: peleadorDe(e!.peleador), anfitrion: e!.anfitrion, remoto: true);
+      final enlace = Enlace(c, e!.canal);
+      final ficha = find.byKey(const Key('presenta_rival'));
+      for (var i = 0; i < 40 && ficha.evaluate().isEmpty; i++) {
+        c.paso(.05);
+        enlace.cuadro(.05);
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      for (final x in ['Beto', '"El Rayo"', 'Récord: 12 victorias · 3 derrotas']) {
+        expect(find.descendant(of: ficha, matching: find.text(x)), findsOneWidget);
+      }
+      await t.pumpWidget(const SizedBox());
+      await t.runAsync(enlace.cerrar);
+      await t.pump(const Duration(seconds: 20));
+    });
+  }
 
   test('la carpeta del boxeo no depende del resto del juego', () {
     for (final f in Directory('lib/boxeo').listSync().whereType<File>()) {
