@@ -64,6 +64,19 @@ void main() {
     await hasta(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
     await pasa(.5);
     await foto('bp1_escoger');
+    for (final q in ['joseluis', 'yovanny', 'arnaldo', 'jesusdaniel']) {
+      for (var k = q == 'joseluis' ? 1 : 0; k < 2; k++) {
+        await t.tap(find.byKey(Key('boxeador_$q')));
+        await t.pump();
+      }
+      for (var k = 0; k < 8; k++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await pasa(.1);
+      }
+      await foto('bp1_cerca_$q');
+    }
+    await t.tap(find.byKey(const Key('boxeador_joseluis')));
+    await t.pump();
     await t.tap(find.byKey(const Key('boxeo_practicar')));
     await hasta(() => find.byKey(const Key('golpe_jab')).evaluate().isNotEmpty);
     await pasa(1.6);

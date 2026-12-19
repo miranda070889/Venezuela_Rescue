@@ -56,6 +56,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   _Etapa _etapa = _Etapa.escoger;
   int _cual = 0;
 
+  /// Se le está viendo la cara de cerca al escogido.
+  bool _cerca = false;
+
   /// La ropa escogida para cada boxeador: se recuerda mientras la app siga abierta.
   static final _ropa = [for (var i = 0; i < peleadores.length; i++) Atuendo(2 + i % 3, i % guantes.length)];
   late Atuendo _miRopa, _suRopa;
@@ -128,9 +131,11 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       unawaited(l[i ~/ 2].vestir(i % 2, _ropa[i]));
     }
     setState(() => _retratos = l);
+    _acercar();
   }
 
   void _soltarRetratos() {
+    _cerca = false;
     for (final p in _retratos) {
       p.soltar();
     }
@@ -164,6 +169,21 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       if (t != null && _enlace != null && DateTime.now().difference(t).inSeconds >= 9) {
         _c?.terminar(Final.pierde, 'Saliste de la pelea');
       }
+    }
+  }
+
+  /// Tocar una ficha la escoge; tocar la escogida acerca su rostro, y otra vez, lo aleja.
+  void _tocarFicha(int i) {
+    setState(() {
+      _cerca = i == _cual && !_cerca;
+      _cual = i;
+    });
+    _acercar();
+  }
+
+  void _acercar() {
+    for (final (k, p) in _retratos.indexed) {
+      unawaited(p.acercar(_cerca && k == _cual ~/ 2 ? _cual % 2 : null).catchError((Object e) => debugPrint('Boxeo: $e')));
     }
   }
 
@@ -391,6 +411,11 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       case 'lanza':
         if (s.golpe != Golpe.jab) _sonido.suena('aire');
         if (s.golpe!.volado) _di('¡${s.golpe!.nombre.toUpperCase()}!', .8);
+      case 'combo':
+        _sonido
+          ..suena('aire')
+          ..animar(.35);
+        _di(s.aMi ? '${s.combo!.nombre} del rival' : '¡${s.combo!.nombre.toUpperCase()}!\nCombo de ${s.combo!.golpes.length} golpes', 1.1);
       case 'impacto':
         _sonido.suena(switch (s.resultado) {
           Resultado.esquivado => 'aire',
@@ -403,6 +428,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         if (s.aMi && s.resultado == Resultado.bloqueado) vibrar(25, .25);
         _sonido.animar(s.resultado == Resultado.limpio ? .10 + .22 * s.fuerza : .03);
         if (s.resultado == Resultado.esquivado && s.aMi) _di('¡Esquivado! Contragolpea', .7);
+        // El bloqueo cuida la cara: que se entienda por qué dolió.
+        if (s.aMi && s.cuerpo && s.resultado == Resultado.limpio && c.yo.accion == Accion.bloqueo) _di('¡Al cuerpo! Ese no lo tapa el bloqueo', 1);
         if (duro && (s.fuerza > 1.05 || s.golpe!.volado)) _sonido.suena('ovacion');
       case 'asalto':
         _sonido.suena('campana');
@@ -446,11 +473,14 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     final c = _c;
     if (c == null || _pausa) return;
     if (c.yo.volados > 0 && !c.yo.puedeVolado) return; // El botón está apagado.
-    if (c.yo.volados <= 0 && !c.yo.sinFuerza) return _di('Ya usaste tus $voladosPorPelea volados', 1);
+    if (c.yo.volados <= 0 && !c.yo.sinFuerza) return _di(c.asalto < asaltos ? 'Sin volados: te dan otro en el próximo asalto' : '¡Ya usaste todos tus volados!', 1.2);
     c.lanzar(c.yo, c.yo.suVolado);
   }
 
+  /// Sale la mano contraria a la del golpe de antes: así se encadena mejor.
   void _gancho() {
+    final antes = _c?.yo.golpe;
+    if (antes != null) _ganchoIzq = !antes.izquierda;
     _golpe(_ganchoIzq ? Golpe.ganchoIzq : Golpe.ganchoDer);
     _ganchoIzq = !_ganchoIzq;
   }
@@ -484,6 +514,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     if (k == LogicalKeyboardKey.keyK) _golpe(Golpe.recto);
     if (k == LogicalKeyboardKey.keyL) _gancho();
     if (k == LogicalKeyboardKey.keyI) _golpe(Golpe.upper);
+    if (k == LogicalKeyboardKey.keyH) _golpe(Golpe.overhead);
     if (k == LogicalKeyboardKey.keyP) _volado();
     if (k == LogicalKeyboardKey.keyO) {
       final x = (_teclas.contains(LogicalKeyboardKey.keyD) ? 1.0 : 0.0) - (_teclas.contains(LogicalKeyboardKey.keyA) ? 1.0 : 0.0);
@@ -555,6 +586,13 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                       ),
                     ),
                   ),
+                  TextButton.icon(
+                    key: const Key('boxeo_combos'),
+                    onPressed: () => showDialog<void>(context: context, builder: (_) => const _DialogoCombos()),
+                    style: TextButton.styleFrom(foregroundColor: _oro),
+                    icon: const Icon(Icons.bolt),
+                    label: const Text('Combos', style: TextStyle(fontWeight: FontWeight.w900)),
+                  ),
                   IconButton(
                     tooltip: 'Créditos de los sonidos',
                     onPressed: () => showDialog<void>(
@@ -586,7 +624,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                           retratos: _retratos.isEmpty ? null : _retratos[i ~/ 2],
                           n: i % 2,
                           cuadro: _cuadro,
-                          alTocar: buscando ? null : () => setState(() => _cual = i),
+                          cerca: _cerca && i == _cual,
+                          alTocar: buscando ? null : () => _tocarFicha(i),
                         ),
                       ),
                   ],
@@ -713,10 +752,11 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
           Positioned(right: 0, bottom: 26 * u, child: b('golpe_recto', 'RECTO', 38, const Color(0xffd2262b), () => _golpe(Golpe.recto))),
           Positioned(right: 88 * u, bottom: 84 * u, child: b('golpe_gancho', 'GANCHO', 38, const Color(0xffc25a12), _gancho)),
           Positioned(right: 6 * u, bottom: 112 * u, child: b('golpe_upper', 'UPPER', 38, const Color(0xffc25a12), () => _golpe(Golpe.upper))),
+          Positioned(right: 0, bottom: 194 * u, child: b('golpe_overhead', 'OVERHEAD', 36, const Color(0xff8f3fb0), () => _golpe(Golpe.overhead), icono: Icons.gavel)),
           // El golpe especial, con los que quedan.
           Positioned(
-            right: 60 * u,
-            bottom: 200 * u,
+            right: 84 * u,
+            bottom: 186 * u,
             child: ListenableBuilder(
               listenable: _tablero,
               builder: (_, _) {
@@ -974,19 +1014,20 @@ class _PintaPelea extends CustomPainter {
 }
 
 class _PintaRetrato extends CustomPainter {
-  _PintaRetrato(this.p, this.n, Listenable cuadro) : super(repaint: cuadro);
+  _PintaRetrato(this.p, this.n, this.zoom, Listenable cuadro) : super(repaint: cuadro);
   final PintorBoxeo p;
   final int n;
+  final double zoom;
   @override
-  void paint(Canvas canvas, Size size) => p.retrato(canvas, size, n);
+  void paint(Canvas canvas, Size size) => p.retrato(canvas, size, n, zoom);
   @override
   bool shouldRepaint(_PintaRetrato o) => true;
 }
 
 class _Ficha extends StatelessWidget {
-  const _Ficha({super.key, required this.p, required this.escogido, required this.retratos, required this.n, required this.cuadro, required this.alTocar});
+  const _Ficha({super.key, required this.p, required this.escogido, required this.retratos, required this.n, required this.cuadro, required this.alTocar, this.cerca = false});
   final Peleador p;
-  final bool escogido;
+  final bool escogido, cerca;
   final PintorBoxeo? retratos;
   final int n;
   final Listenable cuadro;
@@ -1023,45 +1064,80 @@ class _Ficha extends StatelessWidget {
             color: escogido ? const Color(0x55394a7a) : const Color(0x33202840),
             border: Border.all(color: escogido ? _oro : const Color(0x33ffffff), width: escogido ? 3 : 1.5),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: retratos == null ? const Center(child: CircularProgressIndicator(color: _oro)) : CustomPaint(painter: _PintaRetrato(retratos!, n, cuadro), size: Size.infinite),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(0, 6, 8, 6),
-                child: SizedBox(
-                  width: 124,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: SizedBox(
-                      width: 150,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
+          child: LayoutBuilder(
+            builder: (_, t) => TweenAnimationBuilder<double>(
+              tween: Tween(end: cerca ? 1 : 0),
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeInOut,
+              builder: (_, zoom, datos) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  // De cerca, el rostro ocupa toda la ficha.
+                  Padding(
+                    padding: EdgeInsets.only(right: ((t.maxWidth * .54).clamp(84, 124) + 8) * (1 - zoom)),
+                    child: retratos == null ? const Center(child: CircularProgressIndicator(color: _oro)) : CustomPaint(painter: _PintaRetrato(retratos!, n, zoom, cuadro), size: Size.infinite),
+                  ),
+                  if (zoom < 1) Opacity(opacity: (1 - zoom * 2).clamp(0, 1), child: datos),
+                  if (zoom > .5)
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Opacity(
+                        opacity: (zoom * 2 - 1).clamp(0, 1),
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
                             p.nombre,
-                            style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900, height: 1.1),
+                            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: [Shadow(blurRadius: 6), Shadow(blurRadius: 3)]),
                           ),
-                          Text(
-                            '${p.edad} años · ${p.estatura.toStringAsFixed(2).replaceAll('.', ',')} m',
-                            style: const TextStyle(color: _oro, fontSize: 14, fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(p.estilo, style: const TextStyle(color: Colors.white, fontSize: 13)),
-                          const SizedBox(height: 4),
-                          dato('Fuerza', (p.fuerza - .7) / .5),
-                          dato('Rapidez', (p.velocidad - .7) / .5),
-                          dato('Alcance', (p.alcance - .85) / .30),
-                          dato('Aguante', (p.aguante - .7) / .5),
-                        ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              child: Row(
+              children: [
+                const Spacer(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 6, 8, 6),
+                  child: SizedBox(
+                    // Con cuatro fichas, lo escrito cede para que se vea el boxeador.
+                    width: (t.maxWidth * .54).clamp(84, 124),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: 150,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                p.nombre,
+                                maxLines: 1,
+                                style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900, height: 1.1),
+                              ),
+                            ),
+                            Text(
+                              '${p.edad} años · ${p.estatura.toStringAsFixed(2).replaceAll('.', ',')} m',
+                              style: const TextStyle(color: _oro, fontSize: 14, fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(p.estilo, style: const TextStyle(color: Colors.white, fontSize: 13)),
+                            const SizedBox(height: 4),
+                            dato('Fuerza', (p.fuerza - .7) / .5),
+                            dato('Rapidez', (p.velocidad - .7) / .5),
+                            dato('Alcance', (p.alcance - .85) / .30),
+                            dato('Aguante', (p.aguante - .7) / .5),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
+            ),
           ),
         ),
       ),
@@ -1461,6 +1537,46 @@ class _BotonAncho extends StatelessWidget {
 }
 
 /// Responde en el instante en que se toca (no al soltar), y varios a la vez.
+/// La lista de combinaciones, con los botones que hay que tocar.
+class _DialogoCombos extends StatelessWidget {
+  const _DialogoCombos();
+
+  static String _boton(Golpe g) => switch (g) {
+    Golpe.jab => 'JAB',
+    Golpe.recto => 'RECTO',
+    Golpe.upper => 'UPPER',
+    Golpe.overhead => 'OVERHEAD',
+    _ => 'GANCHO',
+  };
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Combos'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Tócalos seguidos. Si alguno de los primeros hace contacto, el último pega mucho más fuerte.'),
+          for (final c in Combo.values)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: '${c.nombre}: ', style: const TextStyle(fontWeight: FontWeight.w900)),
+                    TextSpan(text: '${c.golpes.map(_boton).join(' → ')}${c.alCuerpo ? ' (todo AL CUERPO)' : ''}'),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar'))],
+  );
+}
+
 class _BotonGolpe extends StatefulWidget {
   const _BotonGolpe({super.key, required this.texto, required this.r, required this.color, required this.alTocar, this.alSoltar, this.icono});
   final String texto;

@@ -41,6 +41,12 @@ class Rostro {
     this.perilla = 0,
     this.entradas = 0,
     this.fino = false,
+    this.cejaCorte = false,
+    this.cejaTinta = 1,
+    this.parpado = 1,
+    this.ojeras = 0,
+    this.irisClaro = .30,
+    this.lunares = const [],
     required this.iris,
   });
 
@@ -85,6 +91,16 @@ class Rostro {
 
   /// Cejas, ojos y boca dibujados con más detalle.
   final bool fino;
+
+  /// La rayita en la ceja derecha, y cuán oscuras y tupidas son las cejas (1: negras).
+  final bool cejaCorte;
+  final double cejaTinta;
+
+  /// Cuánto se ve el párpado de arriba, cuánto se marcan las ojeras y cuán claro es el iris (0..1).
+  final double parpado, ojeras, irisClaro;
+
+  /// Dónde tiene lunares (m; x positiva: su derecha).
+  final List<(double, double)> lunares;
   final int iris;
 }
 
@@ -111,6 +127,7 @@ class Peleador {
     this.zurdo = false,
     this.porras = const [],
     this.axilas = false,
+    this.largoShort = 1,
     required this.rostro,
   });
   final String id, nombre, peso, estilo;
@@ -150,6 +167,9 @@ class Peleador {
 
   /// Con vello en las axilas: se ve al levantar los brazos.
   final bool axilas;
+
+  /// Cuánto mide la pierna de su short (1: lo normal; menos, más corto).
+  final double largoShort;
   final Rostro rostro;
 
   /// Escala del cuerpo frente a uno de 1,75 m.
@@ -162,8 +182,10 @@ class Peleador {
   double get ojos => estatura * .895 - joroba * .07;
   double get estomago => estatura * .63;
 
-  /// Hasta dónde llega un golpe recto, de su centro a la cara del otro.
-  double get alcance => estatura * .60;
+  /// Hasta dónde llega un golpe recto, de su centro a la cara del otro. El más alto llega más lejos,
+  /// pero no tanto como miden sus brazos: con la diferencia completa ganaba casi todas las peleas.
+  /// El más bajo lo compensa dando un pasito al pegar (ver Animador).
+  double get alcance => 1.05 + (estatura - 1.75) * .42;
 }
 
 const peleadores = [
@@ -188,7 +210,7 @@ const peleadores = [
       ancho: 1.09,
       alto: 1.0,
       mejillas: .98,
-      quijada: .30,
+      quijada: .42,
       ojoCae: .0006,
       narizBola: 1,
       perfil: Nariz.redonda,
@@ -196,20 +218,25 @@ const peleadores = [
       entradas: 1,
       fino: true,
       menton: .40,
-      narizAncho: 1.20,
-      narizLargo: 1.04,
-      ojoAncho: 1.07,
-      ojoAlto: 1.04,
-      cejaGruesa: 1.26,
+      narizAncho: 1.02,
+      narizLargo: 1.06,
+      ojoAncho: .92,
+      ojoAlto: .76,
+      cejaGruesa: 1.18,
       cejaCurva: .42,
-      labios: 1.22,
-      bocaAncha: 1.02,
+      labios: 1.06,
+      bocaAncha: .86,
       barba: .16,
-      pelo: 0xff171210,
+      pelo: 0xff151416,
       peloAlto: .002,
       linea: .068,
       ondas: 0,
       orejas: 1.10,
+      cejaBaja: -.0030,
+      cejaTinta: .62,
+      parpado: 1.5,
+      ojeras: .6,
+      irisClaro: .12,
       iris: 0xff1c100a,
     ),
   ),
@@ -217,7 +244,7 @@ const peleadores = [
     id: 'yovanny',
     nombre: 'Yovanny',
     nacio: (1999, 3, 26),
-    porras: ['¡Vamos mi we!', '¡Mi we campeón!'],
+    porras: ['¡Viva mi wee!', '¡Vamos mi we!', '¡Mi we campeón!'],
     estatura: 1.85,
     peso: 'Medio',
     estilo: 'Brazos largos: pega desde lejos',
@@ -232,6 +259,7 @@ const peleadores = [
     defensa: 1,
     zurdo: true,
     axilas: true,
+    largoShort: .75,
     rostro: Rostro(
       ancho: 1.02,
       alto: 1.04,
@@ -243,22 +271,25 @@ const peleadores = [
       perfil: Nariz.perfilada,
       fino: true,
       narizAncho: 1.10,
-      narizLargo: 1.05,
-      ojoAncho: 1.04,
-      ojoAlto: .86,
+      narizLargo: 1.10,
+      ojoAncho: .93,
+      ojoAlto: .96,
       ojoCae: .0008,
-      cejaGruesa: 1.42,
+      cejaGruesa: 1.40,
       cejaCurva: .10,
       cejaBaja: .0022,
-      labios: 1.36,
-      bocaAncha: 1.04,
+      labios: 1.40,
+      bocaAncha: 1.02,
       barba: .30,
-      pelo: 0xff15110f,
+      pelo: 0xff121113,
       peloAlto: .015,
       linea: .061,
       entradas: .45,
       ondas: 1,
       orejas: 1.12,
+      cejaCorte: true,
+      ojeras: .3,
+      irisClaro: .12,
       iris: 0xff22140d,
     ),
   ),
@@ -270,47 +301,101 @@ const peleadores = [
     estatura: 1.84,
     peso: 'Medio',
     estilo: 'Veterano: aguanta todo y contragolpea',
-    piel: 0xffecbf9f,
+    piel: 0xffe3b08c,
     cuerpo: .88,
     musculo: .60,
     lleno: 0,
     cuello: .93,
-    fuerza: 1.04,
+    fuerza: .97,
     velocidad: .91,
-    aguante: 1.20,
-    defensa: 1.16,
-    contragolpe: 1.75,
+    aguante: 1.11,
+    defensa: 1.03,
+    contragolpe: 1.6,
     agilidad: .96,
     joroba: .26,
     axilas: true,
     rostro: Rostro(
-      ancho: .96,
+      ancho: .97,
       alto: 1.06,
-      mejillas: .24,
-      quijada: .36,
+      mejillas: .18,
+      quijada: .22,
       menton: .55,
-      chiva: .20,
+      fino: true,
       rastrojo: 1,
       narizBola: .30,
       narizAncho: 1.0,
-      narizLargo: 1.12,
-      ojoAncho: 1.0,
-      ojoAlto: .72,
-      ojoCae: .0020,
-      cejaGruesa: 1.12,
+      narizLargo: 1.16,
+      ojoAncho: .93,
+      ojoAlto: .90,
+      ojoCae: .0010,
+      cejaGruesa: 1.05,
       cejaCurva: .05,
-      cejaBaja: .0044,
-      labios: .82,
-      bocaAncha: .98,
+      cejaBaja: .0034,
+      labios: .92,
+      bocaAncha: .95,
       barba: .46,
-      pelo: 0xff14100e,
+      pelo: 0xff121114,
       peloAlto: .021,
       linea: .063,
       ondas: .25,
       liso: true,
-      arrugas: .65,
+      arrugas: .35,
       orejas: 1.06,
+      perfil: Nariz.redonda,
+      cejaTinta: .75,
+      ojeras: .2,
+      irisClaro: .42,
       iris: 0xff2b190f,
+    ),
+  ),
+  Peleador(
+    id: 'jesusdaniel',
+    nombre: 'Jesús Daniel',
+    nacio: (2008, 12, 19), // AJUSTAR: falta su fecha de verdad; por ahora, 18 años.
+    porras: ['¡Tú puedes, Chucho!', '¡Dale, Jesús Daniel!'],
+    estatura: 1.73,
+    peso: 'Medio',
+    estilo: 'Joven y veloz: combina sin parar',
+    piel: 0xffdaa27c,
+    cuerpo: 1.0,
+    musculo: .86,
+    lleno: 0,
+    cuello: 1.0,
+    fuerza: 1,
+    velocidad: 1.08,
+    aguante: 1.06,
+    defensa: 1.04,
+    rostro: Rostro(
+      ancho: 1.0,
+      alto: 1.02,
+      mejillas: .74,
+      quijada: .40,
+      menton: .55,
+      fino: true,
+      rastrojo: .14,
+      narizAncho: 1.06,
+      narizLargo: 1.03,
+      perfil: Nariz.redonda,
+      ojoAncho: .95,
+      ojoAlto: .92,
+      ojoCae: -.0006,
+      cejaGruesa: 1.22,
+      cejaCurva: .50,
+      cejaBaja: .0004,
+      cejaTinta: .80,
+      labios: 1.16,
+      bocaAncha: .96,
+      barba: .0,
+      pelo: 0xff33221a,
+      peloAlto: .023,
+      linea: .068,
+      entradas: .35,
+      ondas: .75,
+      orejas: 1.06,
+      parpado: 1.2,
+      irisClaro: .34,
+      lunares: [(-.0125, -.0548)],
+      iris: 0xff28150d,
     ),
   ),
 ];

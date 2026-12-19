@@ -113,8 +113,44 @@ class PintorBoxeo {
     });
   }
 
+  /// La piel con todo su detalle del que se mira de cerca en las fichas (null: ninguno).
+  Image? _piel;
+  Paint? _pPiel;
+  int? _mirado;
+
+  /// Carga el detalle del boxeador [n] para verle la cara de cerca, o lo suelta (null). Es uno solo a
+  /// la vez, para no gastar memoria; mientras abre, se ve el de las fichas.
+  Future<void> acercar(int? n) async {
+    if (n == _mirado) return;
+    _mirado = n;
+    _soltarPiel();
+    if (n == null) return;
+    final im = await abrirImagen('piel_${(n == 0 ? yo : rival).p.id}');
+    if (_suelto || _mirado != n) return im.dispose();
+    // Como en el atlas: una franja blanca arriba, para lo que no lleva dibujo.
+    final rec = PictureRecorder();
+    Canvas(rec)
+      ..drawColor(const Color(0xffffffff), BlendMode.src)
+      ..drawImage(im, const Offset(0, 16), Paint());
+    final pic = rec.endRecording(), lista = await pic.toImage(im.width, im.height + 16);
+    pic.dispose();
+    im.dispose();
+    if (_suelto || _mirado != n) return lista.dispose();
+    _piel = lista;
+    _pPiel = Paint()
+      ..shader = ImageShader(lista, TileMode.clamp, TileMode.clamp, Float64List.fromList([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, n * Pieles.altoPiel, 0, 1]), filterQuality: FilterQuality.medium)
+      ..filterQuality = FilterQuality.medium;
+  }
+
+  void _soltarPiel() {
+    _piel?.dispose();
+    _piel = null;
+    _pPiel = null;
+  }
+
   void soltar() {
     _suelto = true;
+    _soltarPiel();
     _atlas.dispose();
     _publico.dispose();
     _lona.dispose();
@@ -245,19 +281,20 @@ class PintorBoxeo {
       ..cabezaGiro = .18;
   }
 
-  /// Uno de los dos, de frente y de la cintura para arriba, con la estatura a la vista.
-  void retrato(Canvas c, Size t, int n) {
+  /// Uno de los dos, de frente y de la cintura para arriba, con la estatura a la vista. [zoom]: de 0
+  /// a 1, se acerca al rostro.
+  void retrato(Canvas c, Size t, int n, [double zoom = 0]) {
     final b = n == 0 ? yo : rival, a = _posan[n].$1, e = _posan[n].$2;
     if (a.q.manoI.y == 0) _posar(a, e, _posan[n].$3, 0);
     final m = esqueleto(b, a.q);
     camara
-      ..o = V3(0, b.p.ojos - .40 + (1.60 - b.p.ojos) * .12, -2.6)
+      ..o = V3.mezcla(V3(0, b.p.ojos - .40 + (1.60 - b.p.ojos) * .12, -2.6), m[mCabeza].punto(const V3(0, -.015, 0)) + const V3(0, 0, -2.6), zoom)
       ..giro = 0
-      ..baja = .02
+      ..baja = .02 * (1 - zoom)
       ..lado = 0
       ..cx = t.width / 2
       ..cy = t.height * .52
-      ..foco = min(t.height * 2.12, t.width * 3.0)
+      ..foco = _entre(min(t.height * 2.12, t.width * 3.0), min(t.height * 7.0, t.width * 8.6), zoom)
       ..lista();
     c
       ..save()
@@ -267,9 +304,12 @@ class PintorBoxeo {
       ..contra = const V3(.6, .4, .8).unidad
       ..limpiar();
     _agregar(b, m, a, e, bultosDe(b, m, b.n));
-    _escena.dibujar(c, _pAtlas);
+    // Ya cerca no se ve el short, que en la piel sola no viene.
+    _escena.dibujar(c, zoom > .6 && _mirado == n ? _pPiel ?? _pAtlas : _pAtlas);
     c.restore();
   }
+
+  static double _entre(double a, double b, double t) => a + (b - a) * t;
 
   void _moverCamara(Combate c, double dt) {
     final a = c.yo, b = c.rival;

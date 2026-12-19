@@ -13,7 +13,7 @@ import 'rostro.dart';
 double salida(Golpe g, double t) {
   final i = g.impacto;
   if (t <= 0) return 0;
-  if (g.volado) {
+  if (g.volado || g == Golpe.overhead) {
     // Carga todo el cuerpo atrás, se ve venir, y suelta de golpe; después la mano sigue de largo.
     if (t < i * .62) return -sin(pow(t / (i * .62), .8) * pi * .5) * .95;
     if (t < i) return -.95 + 1.95 * pow((t - i * .62) / (i * .38), 1.6).toDouble();
@@ -33,8 +33,8 @@ double salida(Golpe g, double t) {
   final codoG = V3(lado * .5, -1, -.1);
   if (e < 0) {
     // Impulso: la mano retrocede un poco (en el uppercut y los ganchos, hacia abajo y afuera).
-    final atras = g.volado ? V3(lado * .26, .04, -.40) : g == Golpe.upper ? const V3(.02, -.34, -.02) : (g.gancho ? V3(lado * .20, -.10, -.06) : const V3(0, .01, -.16));
-    return (mano: guardia + atras * -e, codo: g.volado ? V3.mezcla(codoG, V3(lado, -.1, -.6), -e) : codoG);
+    final atras = g == Golpe.overhead ? V3(lado * .16, .36, -.40) : g.volado ? V3(lado * .26, .04, -.40) : g == Golpe.upper ? const V3(.02, -.34, -.02) : (g.gancho ? V3(lado * .20, -.10, -.06) : const V3(0, .01, -.16));
+    return (mano: guardia + atras * -e, codo: g == Golpe.overhead ? V3.mezcla(codoG, V3(lado, .35, -.5), -e) : g.volado ? V3.mezcla(codoG, V3(lado, -.1, -.6), -e) : codoG);
   }
   final vuelve = t > g.impacto + .055;
   V3 control, codo;
@@ -52,8 +52,15 @@ double salida(Golpe g, double t) {
       // Un arco por arriba y por fuera que baja sobre la cara.
       control = V3(lado * .58, blanco.y + .30, blanco.z * .45);
       codo = V3(lado * 1.0, .55, -.4);
+    case Golpe.overhead:
+      // Pasa por encima de la cabeza y cae casi vertical.
+      control = V3(lado * .20, blanco.y + .52, blanco.z * .52);
+      codo = V3(lado * .70, .80, -.35);
   }
-  if (vuelve && g.volado) {
+  if (vuelve && g == Golpe.overhead) {
+    // El martillazo sigue hacia abajo antes de volver.
+    control = V3(-lado * .10, blanco.y - .50, blanco.z * .70);
+  } else if (vuelve && g.volado) {
     // Pasa de largo, cruzado hacia abajo, antes de volver a la guardia.
     control = V3(-lado * .34, blanco.y - .42, blanco.z * .62);
   } else if (vuelve) {
@@ -62,6 +69,28 @@ double salida(Golpe g, double t) {
   final a = V3.mezcla(guardia, control, e), b = V3.mezcla(control, blanco, e);
   final f = vuelve ? suave(.1, .9, e) : suave(0, .45, e);
   return (mano: V3.mezcla(a, b, e), codo: V3.mezcla(codoG, codo, f));
+}
+
+/// Cuánto gira el cuerpo con el golpe (positivo: el lado izquierdo adelante); [e]: ver [salida].
+double giroDe(Golpe g, double e) {
+  final k = max(0.0, e);
+  switch (g) {
+    case Golpe.jab:
+      return .62 * e;
+    case Golpe.recto:
+      return -1.62 * e;
+    case Golpe.ganchoIzq:
+      return e < 0 ? -1.9 * e : .35 * (1 - k) - 1.45 * k;
+    case Golpe.ganchoDer:
+      return -1.80 * e;
+    case Golpe.upper:
+      return -1.40 * e;
+    case Golpe.overhead:
+      return e < 0 ? -.75 * e : -1.60 * k;
+    case Golpe.voladoDer || Golpe.voladoIzq:
+      final l = g.izquierda ? 1.0 : -1.0;
+      return e < 0 ? l * (g.izquierda ? 1.75 : .80) * e : l * (g.izquierda ? .75 : 1.70) * k;
+  }
 }
 
 /// Lo que va pasando de cuadro a cuadro en un cuerpo (los pasos, la guardia que sube y baja).
@@ -105,8 +134,9 @@ class Animador {
 
     final bote = sin(_t * 5.2) * .5 + .5, respira = sin(_t * 2.6);
     final cansado = 1 - b.energia / 100, jadeo = suave(.5, .95, cansado) * sin(_t * 7.5);
-    var agacha = .055 + .018 * bote + .02 * cansado, corre = .012 * sin(_t * 2.6), frente = .17 + .07 * cansado + .035 * jadeo, lado = .02 * sin(_t * 2.6 + .4);
-    var torsion = .58, cabezaBaja = .12 + b.p.joroba * .25, cabezaGiro = 0.0, cabezaLado = 0.0;
+    var agacha = .055 + .018 * bote + .02 * cansado, corre = .020 * sin(_t * 2.6), frente = .17 + .07 * cansado + .035 * jadeo, lado = .035 * sin(_t * 2.6 + .4);
+    var cintura = .32 + .05 * sin(_t * 2.6 + .9);
+    var torsion = .58 + .05 * sin(_t * 2.6), cabezaBaja = .12 + b.p.joroba * .25, cabezaGiro = 0.0, cabezaLado = 0.0;
     // Sin aire se le caen las manos y respira con todo el pecho.
     final baja = (.11 * cansado * cansado + .018 * jadeo) * (1 - _cubre);
 
@@ -132,36 +162,47 @@ class Animador {
     if (g != null) {
       final e = salida(g, b.tGolpe), k = max(0.0, e);
       final dx = otro.x - b.x, dz = otro.z - b.z;
-      if (g.volado) zancada = .15 * k - .07 * max(0, -e);
+      if (g.volado || g == Golpe.overhead) zancada = .15 * k - .07 * max(0, -e);
+      // El de brazos cortos da un pasito para llegar.
+      if (g == Golpe.jab || g == Golpe.recto) zancada = (sqrt(dx * dx + dz * dz) - b.p.estatura * .58).clamp(0.0, .12) * k;
       final dist = sqrt(dx * dx + dz * dz) - zancada;
       final alto = b.alCuerpo ? otro.p.estomago : otro.p.ojos - (g == Golpe.upper ? .11 : .05);
       final sube = (alto - b.p.ojos) * .5;
       final lejos = min(dist - (g == Golpe.upper ? .05 : .13) - (b.alCuerpo ? 0 : otro.p.joroba * .36), b.p.alcance * 1.02);
       final blanco = V3(g.gancho ? (g.izquierda ? -.03 : .03) : 0, alto, lejos);
-      // El cuerpo empuja: las rodillas, la cadera y el hombro van detrás de la mano.
+      // El golpe nace en el piso: la cadera gira primero, los hombros la siguen como un látigo y la
+      // mano sale de última. El peso pasa de una pierna a la otra.
+      torsion += giroDe(g, e);
+      final ec = salida(g, b.tGolpe + g.impacto * .20), kc = max(0.0, ec), giro = giroDe(g, ec), mano = g.izquierda ? -1.0 : 1.0;
+      cintura += .80 * giro;
+      corre += mano * (ec < 0 ? .10 * -ec : -.055 * kc) * (g == Golpe.jab ? .4 : 1);
       switch (g) {
         case Golpe.jab:
-          torsion += .46 * e;
           frente += .21 * k;
         case Golpe.recto:
-          torsion -= 1.42 * e;
-          frente += .30 * k;
+          frente += .30 * k + .10 * min(0, e);
+          lado -= .10 * k;
         case Golpe.ganchoIzq:
-          torsion += e < 0 ? -1.4 * e : .35 * (1 - k) - 1.10 * k;
           frente += .13 * k;
-          lado += .10 * k;
+          lado += .17 * k + .16 * min(0, e);
+          agacha += .05 * e.abs();
         case Golpe.ganchoDer:
-          torsion -= 1.52 * e;
           frente += .15 * k;
-          lado -= .08 * k;
+          lado -= .15 * k + .16 * min(0, e);
+          agacha += .05 * e.abs();
         case Golpe.upper:
-          torsion -= 1.10 * e;
-          agacha += e < 0 ? .5 * -e : -.075 * k;
-          frente += .05 * k;
+          agacha += e < 0 ? .5 * -e : -.085 * k;
+          frente += e < 0 ? .45 * -e : -.06 * k;
+          lado -= .40 * min(0, e) - .10 * k;
+        case Golpe.overhead:
+          // Se estira hacia atrás con la mano en alto y se dobla por la cintura al caer.
+          agacha += e < 0 ? .05 * e : .12 * k;
+          frente += e < 0 ? .26 * e : .52 * k;
+          lado += e < 0 ? -.16 * e : -.24 * k;
+          cabezaBaja += .16 * k;
         case Golpe.voladoDer || Golpe.voladoIzq:
           // Se enrosca sobre la pierna de atrás y descarga todo el peso.
           final l = g.izquierda ? 1.0 : -1.0;
-          torsion += e < 0 ? l * (g.izquierda ? 1.75 : .70) * e : l * (g.izquierda ? .75 : 1.55) * k;
           agacha += e < 0 ? .13 * -e : .04 * k;
           frente += e < 0 ? .12 * e : .36 * k;
           lado += l * (e < 0 ? .16 * e : .20 * k);
@@ -183,7 +224,7 @@ class Animador {
       if (e.abs() > .12) {
         // Aprieta los dientes y bota el aire al pegar.
         gesto = Gesto.esfuerzo;
-        boca = .06 + (g.volado ? .42 : .22) * k;
+        boca = .06 + (g.volado || g == Golpe.overhead ? .42 : .22) * k;
         dolor = .35 * k;
       }
     }
@@ -236,13 +277,15 @@ class Animador {
         cabezaLado += l * .34 * k;
         frente -= .34 * k;
         lado += l * .22 * k;
-        torsion += l * .30 * k;
+        torsion += l * .40 * k;
+        cintura += l * .18 * k;
         agacha += .05 * k;
       } else if (h.gancho) {
         cabezaGiro += l * .85 * k;
         cabezaLado += l * .30 * k;
         lado += l * .16 * k;
-        torsion += l * .22 * k;
+        torsion += l * .30 * k;
+        cintura += l * .12 * k;
       } else {
         cabezaBaja -= .42 * k;
         cabezaGiro += l * .18 * k;
@@ -288,6 +331,7 @@ class Animador {
       ci = V3.mezcla(ci, const V3(-1, -.25, -.1), _busca);
       cd = V3.mezcla(cd, const V3(1, -.25, -.1), _busca);
       torsion *= 1 - _busca;
+      cintura *= 1 - _busca;
       frente += .10 * _busca;
       corre += .07 * _abraza;
       lado += .10 * _abraza;
@@ -317,6 +361,7 @@ class Animador {
       ci = V3.mezcla(ci, const V3(-1, -.1, -.2), k);
       cd = V3.mezcla(cd, const V3(1, -.1, -.2), k);
       torsion *= 1 - k;
+      cintura *= 1 - k;
       frente *= 1 - k;
     }
 
@@ -328,6 +373,7 @@ class Animador {
       ci = V3.mezcla(ci, const V3(-.3, -.4, -1), k);
       cd = V3.mezcla(cd, const V3(.3, -.4, -1), k);
       torsion *= 1 - k;
+      cintura *= 1 - k;
       frente *= 1 - k;
       agacha = agacha * (1 - k) + .05 * k;
       cabezaGiro += .35 * k;
@@ -370,6 +416,7 @@ class Animador {
       ..frente = frente
       ..lado = lado
       ..torsion = torsion
+      ..cintura = cintura
       ..cabezaBaja = cabezaBaja
       ..cabezaGiro = cabezaGiro
       ..cabezaLado = cabezaLado

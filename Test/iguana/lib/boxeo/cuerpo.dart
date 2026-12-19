@@ -114,6 +114,20 @@ class CuerpoBoxeador {
   }
   final Peleador p;
 
+  /// Las filas de sus piernas. Con el short corto, la tela sube y la piel empieza más arriba, con el
+  /// muslo más grueso.
+  late final List<(double, double, double)> pierna = p.largoShort == 1
+      ? _pierna
+      : [
+          for (final (f, (t, x, y)) in _pierna.indexed)
+            if (f < 4)
+              (-.10 + (t + .10) * p.largoShort, x, y)
+            else if (f == 4)
+              (-.095 + .68 * p.largoShort, x + .030 * (1 - p.largoShort), y + .036 * (1 - p.largoShort))
+            else
+              (t, x, y),
+        ];
+
   /// Su puesto en el atlas (0 o 1).
   final int n;
   /// Qué lleva puesto ([vestir] lo cambia).
@@ -273,7 +287,7 @@ class CuerpoBoxeador {
           }
         }
         m.rejilla(tela, 4, vueltas + 1, alReves: l == 0);
-        _tubo(m, base, [for (final (_, x, y) in _pierna) (x * k, y * k)], 14, (f, a) => f >= 10 ? bota : piel, (f) => f >= 10 ? .10 : .26, (f, a) => f > 6 && f < 10 ? V3(0, -.012 * campana(f - 8.0, 1) * max(0, -sin(a)), 0) * s : V3.cero, desdeFila: 4);
+        _tubo(m, base, [for (final (_, x, y) in pierna) (x * k, y * k)], 14, (f, a) => f >= 10 ? bota : piel, (f) => f >= 10 ? .10 : .26, (f, a) => f > 6 && f < 10 ? V3(0, -.012 * campana(f - 8.0, 1) * max(0, -sin(a)), 0) * s : V3.cero, desdeFila: 4);
         // Bota.
         m.superficie(
           9,
@@ -795,6 +809,9 @@ class Postura {
 
   /// Giro de los hombros (positivo: el izquierdo adelante).
   double torsion = .55;
+
+  /// Giro de la cadera: aparte, para que la cintura se enrosque (null: acompaña a los hombros).
+  double? cintura;
   double cabezaBaja = .10, cabezaGiro = 0, cabezaLado = 0;
   V3 manoI = V3.cero, manoD = V3.cero;
 
@@ -840,11 +857,12 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
   final s = b.s, m = List<Marco>.filled(totalMarcos, Marco.base);
   final cadera = V3(q.corre * .6, .92 - q.agacha, -.01);
   // La columna: cada fila se inclina y gira un poco más que la de abajo.
+  final cintura = q.cintura ?? q.torsion * .55;
   var nuca = Marco.base;
   var pos = cadera + V3(0, _yTorso.first, 0);
   for (var i = 0; i <= filasTorso; i++) {
     final y = i < filasTorso ? _yTorso[i] : .610, t = suave(.0, .40, y);
-    final giro = q.torsion * (.55 + .45 * t);
+    final giro = cintura + (q.torsion - cintura) * suave(-.02, .34, y);
     // Arriba el cuello se endereza para mirar al frente.
     final c = suave(.47, .60, y);
     // El encorvado dobla la parte alta de la espalda y echa el cuello adelante.
@@ -898,7 +916,7 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
     final tobillo = V3(pie.x * s, (pie.y + .088 + tacon * .06) * s, pie.z * s);
     final polo = V3(sin(giroPie) * .9 + sg * .12, .1, cos(giroPie));
     final (rodilla, fin) = _dosHuesos(h, tobillo, .435 * s, .425 * s, polo);
-    _miembro(m, izq ? mPiernaI : mPiernaD, _pierna, h, rodilla, fin, polo);
+    _miembro(m, izq ? mPiernaI : mPiernaD, b.pierna, h, rodilla, fin, polo);
     m[izq ? mPieI : mPieD] = Marco.giro(fin, giroPie, tacon);
   }
   // Al mundo (y, si cae, todo el cuerpo rueda hacia atrás sobre los talones).

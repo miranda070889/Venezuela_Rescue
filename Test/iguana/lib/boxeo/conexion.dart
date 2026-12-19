@@ -145,9 +145,7 @@ class Enlace {
         if (datos.length >= 19) _alEstado(datos);
       case MensajeGolpe(:final datos):
         if (datos.length < 6 || datos[2] < 0 || datos[2] >= Golpe.values.length) return;
-        final h = canal.hora;
-        final atraso = h == null || datos[5] == 0 ? 0.0 : (h - datos[5]) / 1000;
-        c.golpeDelRival(datos[1], Golpe.values[datos[2]], datos[3] == 1, datos[4] / 100, atraso: atraso);
+        c.golpeDelRival(datos[1], Golpe.values[datos[2]], datos[3] == 1, datos[4] / 100);
       case MensajeResultado(:final datos):
         if (datos.length < 6 || datos[2] < 0 || datos[2] >= Golpe.values.length || datos[4] < 0 || datos[4] >= Resultado.values.length) return;
         c.respuestaDelRival(datos[1], Golpe.values[datos[2]], datos[3] == 1, Resultado.values[datos[4]], datos[5] / 100);

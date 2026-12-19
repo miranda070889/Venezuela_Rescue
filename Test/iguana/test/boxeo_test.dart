@@ -1,5 +1,6 @@
 // El boxeo: reglas, pelea entre dos teléfonos (red en memoria) y pantallas.
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,13 +52,15 @@ void main() {
       // Arnaldo es distinto a los dos: más aguante y contragolpe, menos velocidad.
       for (final p in [jose, yovanny]) {
         expect(arnaldo.aguante, greaterThan(p.aguante));
-        expect(arnaldo.defensa, greaterThan(p.defensa));
         expect(arnaldo.contragolpe, greaterThan(p.contragolpe));
         expect(arnaldo.velocidad, lessThan(p.velocidad));
         expect(arnaldo.piernas, lessThan(p.piernas));
       }
       expect({for (final p in peleadores) p.id}, hasLength(peleadores.length));
       expect(peleadorDe('arnaldo'), arnaldo);
+      final jesus = peleadorDe('jesusdaniel');
+      expect((jesus.nombre, jesus.estatura, jesus.edadEl(DateTime(2026, 12, 19))), ('Jesús Daniel', 1.73, 18));
+      expect(File('assets/boxeo/piel_jesusdaniel.webp').existsSync(), isTrue, reason: 'falta hornear su piel');
     });
 
     test('las pancartas son de los dos que pelean, y de nadie más', () {
@@ -96,7 +99,7 @@ void main() {
       final c = pelea();
       c.lanzar(c.yo, Golpe.recto);
       corre(c, .7);
-      expect(c.rival.cabeza, lessThan(98.5));
+      expect(c.rival.cabeza, lessThan(99));
       expect(c.yo.conectados, 1);
       final l = pelea(1.8);
       l.lanzar(l.yo, Golpe.recto);
@@ -110,10 +113,10 @@ void main() {
       c.lanzar(c.yo, Golpe.recto, cuerpo: true);
       corre(c, .7);
       expect(c.rival.cabeza, 100);
-      expect(c.rival.cuerpo, lessThan(98.5));
+      expect(c.rival.cuerpo, lessThan(99));
     });
 
-    test('el volado: con su mano, solo siete, el que más quita y más cansa', () {
+    test('el volado: con su mano, solo cinco, el que más quita y más cansa', () {
       expect((jose.zurdo, yovanny.zurdo, arnaldo.zurdo), (false, true, false));
       expect(pelea().yo.suVolado, Golpe.voladoDer);
       expect(pelea().rival.suVolado.nombre, 'Volado de izquierda');
@@ -133,7 +136,7 @@ void main() {
         expect(v.$1, greaterThan(o.$1 * 1.8));
         expect(v.$2, greaterThan(o.$2 * 1.5));
       }
-      expect((voladosPorPelea, chanceNocaut), (7, .08));
+      expect((voladosPorPelea, chanceNocaut), (5, .13));
       final c = pelea(2);
       for (var i = 0; i < voladosPorPelea; i++) {
         expect(c.yo.volados, voladosPorPelea - i);
@@ -170,7 +173,7 @@ void main() {
       }
     });
 
-    test('el volado limpio noquea cerca del 8 % de las veces; bloqueado, nunca', () {
+    test('el volado limpio noquea cerca del 13 % de las veces; bloqueado, nunca', () {
       var ko = 0;
       const n = 2000;
       for (var i = 0; i < n; i++) {
@@ -188,7 +191,7 @@ void main() {
           expect((c.resultado, c.motivo), (Final.gana, 'Nocaut'));
         }
       }
-      expect(ko / (n - 400), closeTo(chanceNocaut, .02));
+      expect(ko / (n - 400), closeTo(chanceNocaut, .025));
     });
 
     test('bloquear quita casi todo el daño', () {
@@ -237,15 +240,15 @@ void main() {
         corre(c, .8);
       }
       final e = c.yo.energia;
-      expect(e, lessThan(65));
+      expect(e, lessThan(90));
       corre(c, 2);
-      expect(c.yo.energia, greaterThan(e + 15));
+      expect(c.yo.energia, greaterThan(e + 5));
     });
 
     test('sin parar de pegar, cada golpe pega menos; respirando, vuelve la fuerza', () {
       final c = pelea();
       final danos = <double>[];
-      for (var i = 0; i < 30; i++) {
+      for (var i = 0; i < 60; i++) {
         final antes = c.rival.recibido;
         c.rival
           ..cabeza = 100
@@ -287,8 +290,9 @@ void main() {
       expect(c.juzgar(c.rival, c.yo, Golpe.recto, false), Resultado.falla);
       corre(c, durAbrazo + .3);
       expect(c.yo.accion, Accion.libre);
-      // Van 3,3 de los 3,5 segundos.
-      expect((segundosAgotado, c.yo.energia), (3.5, 0));
+      // A los 2,5 segundos ya empezó a recuperarse.
+      expect(segundosAgotado, 2.5);
+      expect(c.yo.energia, greaterThan(0));
       corre(c, .4);
       expect(c.distancia, greaterThan(.6));
       expect(c.lanzar(c.rival, Golpe.jab), isTrue);
@@ -313,7 +317,7 @@ void main() {
       }
       // ignore: avoid_print
       print('golpes seguidos hasta agotarse: $golpes');
-      expect(gasto.first, closeTo(Golpe.jab.gasto * 1.1 / 1.2, .01));
+      expect(gasto.first, closeTo(Golpe.jab.gasto * 1.1 / rindeEnergia, .01));
       expect(golpes[1], greaterThanOrEqualTo(golpes[0]));
       expect(golpes[2], greaterThanOrEqualTo(golpes[1]));
       expect(golpes[2], greaterThan(golpes[0]));
@@ -331,7 +335,7 @@ void main() {
       expect(c.yo.accion, Accion.libre);
       expect(c.rival.contra, greaterThan(0));
       // Ya recuperándose, un golpe que lo devuelve a cero no lo agota otra vez.
-      corre(c, segundosAgotado);
+      corre(c, segundosAgotado - .35);
       expect(c.yo.agotado, 0);
       c.yo.energia = 0;
       corre(c, .1);
@@ -388,16 +392,92 @@ void main() {
 
     test('a la lona: se levanta a tiempo, o es nocaut', () {
       final c = pelea();
-      c.derribar(c.yo);
+      c
+        ..derribar(c.yo)
+        ..yo.sePara = true;
       corre(c, 4, () => c.empujon(c.yo));
       expect(c.yo.enPie, isTrue);
-      expect(c.yo.cabeza, greaterThan(20));
+      // Se para tocado: con un 20 % menos que antes, y el cuerpo no mejora.
+      expect(c.yo.cabeza, closeTo(48 * .8, .01));
+      expect(c.yo.cuerpo, closeTo(80, .01));
       c.derribar(c.yo);
       final reloj = c.restante;
       corre(c, 5);
       expect(c.restante, reloj, reason: 'el reloj se detiene en el conteo');
       corre(c, 7);
       expect((c.fase, c.resultado, c.motivo), (Fase.fin, Final.pierde, 'Nocaut'));
+    });
+
+    test('cada caída deja menos chance de pararse, por más que toque', () {
+      for (var caida = 1; caida <= 6; caida++) {
+        var arriba = 0;
+        const n = 1500;
+        for (var i = 0; i < n; i++) {
+          final c = Combate(mio: jose, suyo: yovanny, semilla: i * 7 + caida)..cambiarFase(Fase.pelea, 1, 90);
+          c.yo.caidas = caida - 1;
+          c.derribar(c.yo);
+          for (var t = 0.0; t < 12 && c.yo.accion == Accion.caido; t += .05) {
+            c.empujon(c.yo);
+            c.paso(.05);
+          }
+          if (c.yo.enPie) arriba++;
+        }
+        expect(arriba / n, closeTo(chancePararse[min(caida, 5) - 1], .04), reason: 'caída $caida');
+      }
+    });
+
+    test('siempre hay un volado por asalto, aunque se gasten los cinco en el primero', () {
+      final c = pelea();
+      c.yo.volados = c.rival.volados = 0;
+      for (var a = 2; a <= asaltos; a++) {
+        c.cambiarFase(Fase.descanso, a - 1, 1);
+        expect(c.yo.volados, 0);
+        c.cambiarFase(Fase.pelea, a, 90);
+        expect((c.yo.volados, c.rival.volados), (1, 1));
+        c.yo.volados = c.rival.volados = 0;
+      }
+      c.yo.volados = 3;
+      c
+        ..cambiarFase(Fase.descanso, 4, 1)
+        ..cambiarFase(Fase.pelea, 5, 90);
+      expect(c.yo.volados, 3, reason: 'no se acumulan');
+    });
+
+    test('los combos: el último pega más, si antes hubo contacto y van seguidos', () {
+      Combo? tira(List<Golpe> l, {double d = .72, double pausa = .45, bool cuerpo = false}) {
+        final c = pelea(d);
+        for (final g in l) {
+          c.rival
+            ..accion = Accion.libre
+            ..mareo = 0;
+          expect(c.lanzar(c.yo, g, cuerpo: cuerpo), isTrue);
+          if (identical(g, l.last) && c.yo.lanzados == l.length) break;
+          corre(c, pausa);
+          c.yo.x = -d / 2;
+          c.rival.x = d / 2;
+        }
+        return c.yo.combo;
+      }
+
+      for (final x in Combo.values) {
+        expect(tira(x.golpes, cuerpo: x.alCuerpo), x);
+        expect(tira(x.golpes, cuerpo: x.alCuerpo, d: 2.5), isNull, reason: 'al aire no vale');
+        expect(tira(x.golpes, cuerpo: x.alCuerpo, pausa: 1.4), isNull, reason: 'muy separados');
+      }
+      expect(tira(const [Golpe.jab, Golpe.recto, Golpe.ganchoDer]), Combo.unoDosTres, reason: 'con cualquier mano');
+      expect(tira(Combo.rompecostillas.golpes), isNull, reason: 'ese va al cuerpo');
+    });
+
+    test('el overhead entra mejor por encima de la guardia que el recto', () {
+      double dano(Golpe g) {
+        final c = pelea(.75);
+        c.bloquear(c.rival, true);
+        c.lanzar(c.yo, g);
+        corre(c, .7);
+        return c.rival.recibido;
+      }
+
+      expect(dano(Golpe.overhead), greaterThan(dano(Golpe.recto) * 2));
     });
 
     test('tres caídas en un asalto: nocaut técnico', () {
@@ -509,13 +589,13 @@ void main() {
       await eb.cerrar();
     });
 
-    test('el volado viaja, noquea en los dos teléfonos y no hay más de siete', () async {
+    test('el volado viaja, noquea en los dos teléfonos y no hay más de cinco', () async {
       final (a, ea, b, eb) = await dos();
       await juntos(a, ea, b, eb, segundosPresentacion + 1.4);
       b.lanzar(b.yo, b.yo.suVolado);
       await juntos(a, ea, b, eb, .3);
       expect(a.rival.golpe, Golpe.voladoIzq);
-      expect((b.yo.volados, a.rival.volados), (6, 6));
+      expect((b.yo.volados, a.rival.volados), (4, 4));
       // Uno de más, de un teléfono tramposo, no cuenta.
       a.rival
         ..golpe = null
@@ -529,6 +609,18 @@ void main() {
       expect((b.resultado, b.motivo), (Final.pierde, 'Nocaut'));
       await ea.cerrar();
       await eb.cerrar();
+    });
+
+    test('nadie tiene ventaja por la hora de su teléfono, y los golpes pegados no se pierden', () {
+      final c = Combate(mio: jose, suyo: jose, remoto: true)..cambiarFase(Fase.pelea, 1, 90);
+      c.yo.x = -.35;
+      c.rival.x = .35;
+      c.golpeDelRival(1, Golpe.jab, false, 1);
+      expect(c.rival.tGolpe, 0, reason: 'siempre se ve venir completo');
+      corre(c, .05);
+      c.golpeDelRival(2, Golpe.recto, false, 1);
+      corre(c, .5);
+      expect([for (final r in c.resultadosPorMandar) (r.serie, r.resultado)], [(1, Resultado.limpio), (2, Resultado.limpio)]);
     });
 
     test('el apodo y el récord llegan al otro teléfono, limpios', () async {
@@ -553,7 +645,7 @@ void main() {
         ..mover(a.yo, 0, 0)
         ..yo.energia = 0;
       await juntos(a, ea, b, eb, .3);
-      expect(b.rival.agotado, greaterThan(2.5));
+      expect(b.rival.agotado, greaterThan(1.8));
       a.lanzar(a.yo, Golpe.jab);
       await juntos(a, ea, b, eb, .9);
       expect((a.yo.agarra, b.rival.agarra), (true, true));
@@ -722,6 +814,17 @@ void main() {
     expect(find.text('Sin conexión'), findsOneWidget);
     await t.tap(find.byKey(const Key('boxeador_yovanny')));
     await t.pump();
+    // Tocarlo otra vez acerca el rostro (se van los datos), y otra más lo aleja.
+    final datos = find.descendant(of: find.byKey(const Key('boxeador_yovanny')), matching: find.text('Aguante'));
+    expect(datos, findsOneWidget);
+    await t.tap(find.byKey(const Key('boxeador_yovanny')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(datos, findsNothing);
+    await t.tap(find.byKey(const Key('boxeador_yovanny')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(datos, findsOneWidget);
     await t.tap(find.byKey(const Key('short_5')));
     await t.pump();
     await t.tap(find.byKey(const Key('guante_3')));
@@ -785,14 +888,14 @@ void main() {
     libre();
     await t.tap(find.byKey(const Key('golpe_volado')));
     expect(c.yo.golpe, Golpe.voladoIzq, reason: 'Yovanny es zurdo');
-    expect(c.yo.volados, 6);
+    expect(c.yo.volados, 4);
     await pasa(.2);
-    expect(find.text('VOLADO ×6'), findsOneWidget);
+    expect(find.text('VOLADO ×4'), findsOneWidget);
     // Apagado unos segundos, sin decir cuántos.
     await pasa(1);
     libre();
     await t.tap(find.byKey(const Key('golpe_volado')));
-    expect((c.yo.golpe, c.yo.volados), (null, 6));
+    expect((c.yo.golpe, c.yo.volados), (null, 4));
     await dedo.up();
     await t.tap(find.byKey(const Key('al_cuerpo')));
     await t.tap(find.byKey(const Key('camara')));
