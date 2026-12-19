@@ -40,8 +40,8 @@ class FormaCabeza {
   late final _w = [
     (-.175, .0555), (-.140, .0520), (-.124, .0485), //
     (-.110, .0440 + .0050 * r.quijada + .0030 * r.mejillas),
-    (-.092, .0510 + .0055 * r.quijada + .0050 * r.mejillas),
-    (-.067, .0595 + .0040 * r.quijada + .0070 * r.mejillas),
+    (-.092, .0510 + .0055 * r.quijada + .0050 * r.mejillas - .0014 * r.demacrado),
+    (-.067, .0595 + .0040 * r.quijada + .0070 * r.mejillas - .0026 * r.demacrado),
     (-.035, .0670 + .0060 * r.mejillas),
     (.0, .0725), (.035, .0745), (.065, .0725), (.088, .0625), (.104, .0440), (.1130, .0230), (.1165, .0005),
   ];
@@ -98,7 +98,7 @@ class FormaCabeza {
     } else {
       // El perfil trazado punto por punto, y ancho: más en la punta que en el puente.
       final fina = r.perfil == Nariz.perfilada;
-      z += curva(fina ? _perfilada : _lomo, yy) * campana(ax, (fina ? .0056 + .0030 * t : .0064 + .0034 * t) * na);
+      z += r.narizSale * curva(fina ? _perfilada : _lomo, yy) * campana(ax, (fina ? .0056 + .0030 * t : .0064 + .0034 * t) * na);
       // El labio de arriba adelante, con su canal en el medio.
       z += .0018 * campana(ax, .016) * campana(yy + .0600, .0055) - .0012 * campana(ax, .0028) * campana(yy + .0555, .0040);
     }
@@ -118,10 +118,11 @@ class FormaCabeza {
     z += (.0055 - .002 * r.mejillas) * campana(ax - .0450, .0130) * campana(yy + .0230, .0105);
     z += .0085 * r.mejillas * campana(ax - .0400, .0170) * campana(yy + .0480, .0180);
     z -= .0050 * (1 - r.mejillas) * campana(ax - .0430, .0120) * campana(yy + .0560, .0130);
+    z += r.demacrado * (.0022 * campana(ax - .0450, .0110) * campana(yy + .0200, .0080) - .0034 * campana(ax - .0420, .0110) * campana(yy + .0540, .0140));
     // Boca: el labio de arriba, la unión y el de abajo.
     final b = campana(ax, .0165 * r.bocaAncha);
     z += .0050 * campana(ax, .022) * campana(yy + .0660, .0150);
-    z += .0036 * r.labios * b * campana(yy + .0610, .0034);
+    z += .0036 * r.labios * r.labioArriba * b * campana(yy + .0610, .0034);
     z += .0042 * r.labios * b * campana(yy + .0712 + .5 * _grueso, .0040 + .4 * _grueso);
     z -= .0024 * b * campana(yy + .0660, .0022);
     z -= .0034 * campana(ax, .016) * campana(yy + .0815 + _grueso, .0050);
@@ -150,8 +151,9 @@ class FormaCabeza {
         final olas = r.ondas * (.0055 * sin(a * 7 + yy * 90) + .0042 * sin(a * 13 - yy * 60 + 1.3) + .003 * sin(a * 23 + 2));
         // En la coronilla todo se junta en un punto: sin olas ni empuje a los lados.
         final junta = (ww / (.05 * r.ancho)).clamp(0.0, 1.0);
-        final e = h * (.0025 + (r.peloAlto + olas * junta) * tope * (1 - .25 * junta * suave(.2, -.6, c)));
-        final d = V3(s * .75 * junta, .25 + tope, c * .85 * junta).unidad;
+        final copete = r.copete * suave(-.030, .055, z) * campana(x, .034) * (1 + .18 * sin(a * 9 + 1));
+        final e = h * (.0025 + copete * tope + (r.peloAlto + olas * junta) * tope * (1 - .25 * junta * suave(.2, -.6, c)));
+        final d = V3(s * (r.copete > 0 ? .30 : .75) * junta, .25 + tope, c * .85 * junta).unidad;
         p = p + d * e;
       }
     }
@@ -317,40 +319,53 @@ class FormaCabeza {
     tira(const [(-.0655, 0, guarda), (-.0620, 0, guarda), (-.0580, 0, (.62, .63, .66))], .0036, .92, .5);
   }
 
-  /// Orejas con su borde enrollado, el pliegue de adentro y el hueco.
+  /// Orejas: una lámina fina que nace adelante y se separa hacia atrás, con el borde enrollado, el
+  /// pliegue de adentro, la concha hundida, el trago y el lóbulo. Cada quien tiene la suya.
   void _orejas(ConstructorMalla m, int marco, Tono piel, double escala) {
-    const anillos = 9, cols = 18;
+    // De la concha al filo (0..1) y, por detrás, del filo a la cabeza (1..2).
+    const filas = [.03, .18, .32, .43, .53, .62, .71, .79, .87, .94, 1.0, 1.08, 1.4, 2.0], cols = 30;
+    final o = r.oreja, lob = o.lobulo;
+    final contorno = [
+      (0.0, .40), (35.0, .55), (62.0, .82), (90.0, .99 + o.punta * .4), (118.0, 1.01 + o.punta), (150.0, .88 + o.punta * .6), (180.0, .72), (212.0, .65), (238.0, .70), //
+      (258.0, .84 * lob), (275.0, .94 * lob), (295.0, .80 * lob + .10 * o.pegado), (322.0, .50 + .18 * o.pegado), (360.0, .40),
+    ];
+    const enrolla = [(0.0, .2), (25.0, .9), (60.0, 1.0), (190.0, 1.0), (225.0, .55), (250.0, .1), (270.0, .0), (345.0, .0), (360.0, .2)];
+    const pliega = [(0.0, .0), (55.0, .0), (85.0, .55), (130.0, .9), (200.0, 1.0), (240.0, .8), (262.0, .2), (285.0, .0), (360.0, .0)];
     for (final l in const [-1.0, 1.0]) {
-      final o = V3(l * (w(0) - .0065), -.010 * r.alto, -.006);
-      V3 punto(double q, double a) {
-        // Un óvalo más ancho arriba, con el lóbulo abajo.
-        final ancho = (.0165 + .0035 * sin(a)) * r.orejas, alto = .0315 * r.orejas;
-        final atras = -cos(a) * ancho * q - .004 * q * sin(a), arriba = sin(a) * alto * q;
-        final lobulo = suave(.35, .9, -sin(a));
-        final borde = .0075 * campana(q - .84, .11) * (1 - .55 * lobulo);
-        final pliegue = .0050 * campana(q - .52, .10) * suave(-.5, .3, sin(a)) * (1 - suave(.3, .9, cos(a)));
-        final hueco = -.0030 * campana(q - .12, .22);
-        final trago = .0055 * campana(q - .62, .14) * campana(a > pi ? a - 2 * pi : a, .30);
-        // Se abre hacia atrás: pegada a la cabeza adelante y separada en el borde de atrás.
-        final abre = .0085 + .0105 * suave(-.018, .018, -atras);
-        final cierra = q > .97 ? -.016 : 0.0;
-        return o + V3(l * (abre + borde + pliegue + hueco + trago + cierra), arriba, atras);
+      final centro = V3(l * (w(0) - .0060), -.010 * r.alto, -.004);
+      V3 punto(double s, double a) {
+        final g = (a * 180 / pi) % 360, detras = max(0.0, s - 1), q = min(1.0, s) - .5 * detras;
+        final radio = curva(contorno, g) * o.alto * q, y = sin(a) * radio, z = cos(a) * radio * o.ancho;
+        final lejos = max(0.0, .40 * o.alto * o.ancho - z), enr = curva(enrolla, g) * o.borde;
+        var x = .0034 + o.abre * lejos;
+        if (s <= 1) {
+          x += .0026 * enr * campana(q - .95, .060) - .0012 * enr * campana(q - .80, .060);
+          x += .0024 * curva(pliega, g) * campana(q - .62, .085) - .0062 * campana(q - .16, .24);
+          x += .0036 * campana(q - .84, .15) * campana(g > 180 ? g - 360 : g, 17) + .0020 * campana(q - .56, .11) * campana(g - 264, 15);
+        } else {
+          x += .0026 * enr * campana(.05, .060) - .0030 * suave(0, .10, detras) - .0130 * suave(.35, 1, detras);
+        }
+        final p = centro + V3(l * x, y, z - y * o.inclina);
+        if (s > 1) return p;
+        // Nunca por dentro de la cabeza: ahí se vería la piel a pedazos.
+        final hondo = curva(p.z > 0 ? _f : _b, p.y / r.alto), c = (p.z / hondo).clamp(-1.0, 1.0);
+        return V3(l * max(p.x * l, w(p.y) * sqrt(1 - c * c) + .0007), p.y, p.z);
       }
 
-      final desde = m.vertice(V3.cero, V3.arriba, marco: marco) + 1;
-      for (var i = 0; i < anillos; i++) {
-        final q = const [.02, .16, .32, .46, .58, .70, .83, .95, 1.0][i];
+      final desde = m.cuantos;
+      for (final s in filas) {
         for (var k = 0; k < cols; k++) {
-          final a = k / cols * 2 * pi;
-          final da = punto(q, a + .06) - punto(q, a - .06), dq = punto(min(1, q + .04), a) - punto(max(.005, q - .04), a);
-          var n = da.cruz(dq).unidad;
-          if (n.x * l < 0) n = n * -1;
-          if (i >= anillos - 2) n = (n + V3(l * .2, sin(a), -cos(a)) * .9).unidad;
-          final hondo = 1 - .42 * campana(q - .14, .16) - .24 * campana(q - .68, .07);
-          m.vertice(punto(q, a) * escala, n, marco: marco, brillo: .16, color: (piel.$1 * hondo, piel.$2 * .91 * hondo, piel.$3 * .89 * hondo));
+          final a = k / cols * 2 * pi, g = a * 180 / pi;
+          final da = punto(s, a + .06) - punto(s, a - .06), ds = punto(min(2, s + .035), a) - punto(max(.005, s - .035), a);
+          final n = da.cruz(ds).unidad * l;
+          final enr = curva(enrolla, g), baja = suave(235, 262, g) * (1 - suave(300, 330, g));
+          final hondo = s > 1 ? 1.06 : 1 - .46 * campana(s - .14, .20) - .24 * enr * campana(s - .79, .060) + .05 * enr * campana(s - .95, .06);
+          // Más rosada en el borde y en el lóbulo, donde la luz la atraviesa.
+          final rosa = .05 + .05 * (s > .85 ? enr : 0) + .05 * baja + (s < .4 ? .04 : 0);
+          m.vertice(punto(s, a) * escala, n, marco: marco, brillo: .20, color: (min(1, piel.$1 * hondo * 1.02), piel.$2 * (1 - rosa) * hondo, piel.$3 * (1 - rosa * 1.1) * hondo));
         }
       }
-      m.rejilla(desde, anillos, cols, cierra: true, alReves: l > 0);
+      m.rejilla(desde, filas.length, cols, cierra: true, alReves: l < 0);
     }
   }
 
@@ -362,7 +377,8 @@ class FormaCabeza {
     _perilla(m, marco, escala);
     if (!largo) return _pelusa(m, marco, escala);
     if (r.liso) return _lacio(m, marco, escala);
-    final n = r.fino ? 1500 : 700;
+    if (r.mechones) _mechones(m, marco, escala);
+    final n = r.mechones ? 560 : (r.fino ? 1500 : 700);
     var puestas = 0;
     for (var i = 0; i < n * 12 && puestas < n; i++) {
       // Al azar sobre la bóveda, parejo por superficie.
@@ -371,6 +387,7 @@ class FormaCabeza {
       if (pelo(a, y) < .75) continue;
       final arriba = suave(.040, .075, yy);
       if (arriba < .15 && azar.nextDouble() < .55) continue; // A los lados va rebajado.
+      if (r.mechones && arriba > .7) continue; // Ahí van los mechones.
       puestas++;
       final p = punto(a, y), nn = normal(a, y), f = .65 + azar.nextDouble() * .75;
       final claro = azar.nextDouble() < .16 ? 1.7 : .8 + azar.nextDouble() * .6;
@@ -381,9 +398,36 @@ class FormaCabeza {
       final peina = V3(.35 + .55 * ola, .25 + .55 * delante, .55 * delante - .75 * (1 - delante) + .35 * cos(p.x * 70));
       var d = peina - nn * peina.punto(nn);
       d = (d.unidad + nn * (.06 + .20 * arriba + .30 * delante * arriba)).unidad;
+      // El copete: adelante y en el medio, parado y un poco echado hacia el frente.
+      final copa = r.copete > 0 ? suave(.0, .060, p.z) * campana(p.x, .036) * arriba : 0.0;
+      if (copa > 0) d = (d * (1 - .75 * copa) + V3(.25 * ola, 1, .45) * (.75 * copa)).unidad;
       if (arriba < .5) d = (d * arriba + (V3(0, -1, -.25) - nn * V3(0, -1, -.25).punto(nn)).unidad * (1 - arriba) + nn * .12).unidad;
       final cae = V3(.5 * sin(p.z * 120 + azar.nextDouble()), -.45, .25 * cos(p.x * 130)) - nn * .25;
-      m.mecha((p - nn * .003) * escala, d, cae, nn, (.009 + .012 * arriba) * f * (r.fino ? .86 : 1), (.0026 + .0016 * azar.nextDouble() * arriba) * (r.fino ? .46 : 1), marco: marco, raiz: raiz, punta: punta);
+      m.mecha((p - nn * .003) * escala, d, cae, nn, (.009 + .012 * arriba + .005 * copa) * f * (r.fino ? .86 : 1), (.0026 + .0016 * azar.nextDouble() * arriba) * (r.fino ? .46 : 1), marco: marco, raiz: raiz, punta: punta);
+    }
+  }
+
+  /// Pelo en mechones: las hebras de cada uno nacen separadas y se juntan en la punta, peinadas
+  /// hacia el frente y a un lado, con el flequillo levantado.
+  void _mechones(ConstructorMalla m, int marco, double escala) {
+    final azar = Random(71), base = tono(r.pelo);
+    var puestos = 0;
+    for (var i = 0; i < 4000 && puestos < 170; i++) {
+      final a = (azar.nextDouble() * 2 - 1) * pi, y = (.046 + .070 * azar.nextDouble()) * r.alto;
+      if (azar.nextDouble() > w(y) / (.076 * r.ancho) || pelo(a, y) < .75) continue;
+      puestos++;
+      final p = punto(a, y), nn = normal(a, y), delante = suave(.010, .065, p.z), arriba = suave(.040, .075, y / r.alto);
+      final rumbo = V3(-.50 + .85 * (azar.nextDouble() - .5) - .3 * delante, .10 + .75 * delante, .80 - .25 * delante + .5 * (azar.nextDouble() - .5));
+      final d = ((rumbo - nn * rumbo.punto(nn)).unidad + nn * (.10 + .26 * delante + .16 * azar.nextDouble())).unidad;
+      final largo = (.0200 + .0100 * arriba + .0050 * delante) * (.80 + .50 * azar.nextDouble());
+      final junta = p + d * largo, lado = d.cruz(nn).unidad, luz = .85 + .75 * azar.nextDouble();
+      for (var k = 0; k < 7; k++) {
+        final u = (azar.nextDouble() * 2 - 1) * .0052, v = (azar.nextDouble() * 2 - 1) * .0050;
+        final raizP = p + lado * u + (d - nn * d.punto(nn)).unidad * v - nn * (.0030 + u.abs() * .25);
+        final va = junta + lado * (u * .22) + nn * ((azar.nextDouble() - .5) * .0022) - raizP;
+        final claro = luz * (azar.nextDouble() < .22 ? 1.7 : .65 + .6 * azar.nextDouble());
+        m.mecha(raizP * escala, va.unidad, V3(-.30, -.30, .10) - nn * .25, nn, va.largo * (.88 + .24 * azar.nextDouble()), .0010 + .0007 * azar.nextDouble(), marco: marco, raiz: (base.$1 * .50, base.$2 * .50, base.$3 * .50), punta: (min(1.0, (base.$1 + .030) * claro), min(1.0, (base.$2 + .024) * claro), min(1.0, (base.$3 + .018) * claro)));
+      }
     }
   }
 
@@ -434,13 +478,17 @@ class FormaCabeza {
     if (r.fino) {
       // Cerrada: baja de la patilla por el filo de la quijada, tupida en el mentón; el bigote se
       // abre en el medio y cae a los lados de la boca; en las mejillas, rala.
-      final filo = curva(const [(.0, -.1090), (.018, -.1065), (.032, -.0985), (.046, -.0840), (.056, -.0640), (.062, -.0420), (.066, -.0200)], ax);
-      final d = y - filo, borde = (d > 0 ? campana(d, .0078 + .0035 * campana(ax, .020)) : campana(d, .0040)) * (1 - .30 * suave(.048, .062, ax));
-      final mejilla = .30 * suave(.026, .042, ax) * suave(-.030, -.052, y) * (d > 0 ? 1 : 0);
-      final arco = -.0530 - .10 * max(0, ax - .010), bigote = .95 * campana(y - arco, .0034) * suave(.0012, .0050, ax) * (1 - suave(.025, .032, ax));
-      final cae = .62 * campana(ax - .0300, .0034) * suave(-.082, -.076, y) * suave(-.052, -.058, y);
+      final filo = curva(const [(.0, -.1090), (.018, -.1075), (.032, -.1030), (.044, -.0965), (.051, -.0860), (.058, -.0660), (.063, -.0440), (.067, -.0200)], ax);
+      final d = y - filo, borde = (d > 0 ? campana(d, .0092 + .0022 * campana(ax, .020)) : campana(d, .0046)) * (1 - .22 * suave(.048, .062, ax));
+      // Saliendo: más rala mientras más sube por la mejilla, con claros, hasta la patilla.
+      final tope = curva(const [(.026, -.0800), (.034, -.0640), (.044, -.0510), (.054, -.0340), (.060, -.0150), (.067, .0)], ax), claros = .68 + .32 * sin(ax * 900 + y * 420) * sin(y * 760 - ax * 310);
+      final mejilla = d > 0 ? suave(.026, .038, ax) * (1 - suave(tope - .010, tope + .006, y)) * (.25 + .42 * campana(d, .020)) * claros * (1 - .35 * suave(-.030, -.012, y)) : 0.0;
+      final arco = -.0532 - .16 * max(0, ax - .012), bigote = .58 * campana(y - arco, .0036) * suave(.0020, .0085, ax) * (1 - suave(.026, .034, ax));
+      final cae = .30 * campana(ax - .0315, .0036) * suave(-.082, -.076, y) * suave(-.052, -.058, y);
       final mosca = .80 * campana(ax, .0090) * campana(y + .0820 + _grueso, .0019) + .35 * campana(ax, .0030) * campana(y + .0870 + _grueso, .0035);
-      return max(max(borde, mejilla), max(bigote, max(cae, mosca))).clamp(0.0, 1.0);
+      // Hacia el cuello y la oreja se va perdiendo, sin un corte.
+      final pierde = 1 - suave(.86, .975, ax * r.ancho / w(y * r.alto)) * suave(-.030, -.050, y);
+      return max(max(borde, mejilla) * pierde, max(bigote, max(cae, mosca))).clamp(0.0, 1.0);
     }
     final menton = campana(ax, .022) * campana(y + .1015, .0085);
     final filo = suave(.016, .030, ax) * campana(y - curva(const [(.0, -.106), (.030, -.099), (.048, -.080), (.058, -.052), (.066, -.030)], ax), .0070) * (1 - .75 * suave(.040, .060, ax));
@@ -485,10 +533,10 @@ class FormaCabeza {
     if (r.fino) {
       // Vellos cortos y finos, cada uno con su rumbo, por toda la barba.
       var puestos = 0;
-      for (var i = 0; i < 9000 && puestos < 620; i++) {
-        final x = (azar.nextDouble() * 2 - 1) * .060, y = -.050 - azar.nextDouble() * .064;
+      for (var i = 0; i < 16000 && puestos < 900; i++) {
+        final x = (azar.nextDouble() * 2 - 1) * .065, y = -.010 - azar.nextDouble() * .104;
         if (x.abs() < .027 && y > -.0790 - _grueso && y < -.0565) continue; // Los labios.
-        if (azar.nextDouble() > pow(_barba(x, y), 1.8)) continue;
+        if (azar.nextDouble() > pow(_barba(x, y), 1.25)) continue;
         final yy = y * r.alto, sx = x * r.ancho / w(yy);
         if (sx.abs() > .97) continue;
         puestos++;
@@ -626,6 +674,11 @@ class FormaCabeza {
       _mancha(c, l * .044, -.020, .012, .006, con(_oscuro(piel, 1.12), .45), 8);
       // El hueco de la mejilla, en las caras delgadas.
       _mancha(c, l * .050, -.056, .010, .016, con(sombra, .30 * (1 - r.mejillas)), 12);
+      if (r.demacrado > 0) {
+        _mancha(c, l * .0480, -.0530, .0085, .0170, con(sombra, .15 * r.demacrado), 11);
+        _mancha(c, l * .0400, -.0640, .0050, .0110, con(sombra, .13 * r.demacrado), 8);
+        _mancha(c, l * .0610, .0240, .0060, .0120, con(sombra, .22 * r.demacrado), 9);
+      }
       // Cuencas de los ojos.
       _mancha(c, l * .031, .0075, .016, .0065, con(sombra, .42), 6);
       _mancha(c, l * .0165, .0035, .004, .007, con(sombra, .48), 5);
@@ -718,20 +771,20 @@ class FormaCabeza {
     // La barba cerrada, pelo por pelo.
     if (r.chiva > 0 && r.fino) {
       final az = Random(53);
-      for (var y = -.020; y > -.1165; y -= .0026) {
+      for (var y = -.006; y > -.1165; y -= .0026) {
         for (var x = -.066; x <= .066; x += .0030) {
           if (x.abs() * r.ancho > w(y * r.alto) * .985) continue;
           final k = _barba(x, y);
-          if (k > .06) _mancha(c, x, y, .0026, .0022, con(const Color(0xff231a17), .46 * k), 2.6);
+          if (k > .06) _mancha(c, x, y, .0026, .0022, con(const Color(0xff1e1614), .62 * k * (.35 + .65 * k)), 2.6);
         }
       }
       for (var i = 0; i < 46000; i++) {
-        final x = (az.nextDouble() * 2 - 1) * .067, y = -.018 - az.nextDouble() * .100;
+        final x = (az.nextDouble() * 2 - 1) * .067, y = -.006 - az.nextDouble() * .112;
         if (x.abs() * r.ancho > w(y * r.alto) * .985) continue;
         if (az.nextDouble() > _barba(x, y) * .85) continue;
         // El bigote se peina hacia afuera; la mejilla, hacia abajo y adelante.
         final p = _p(x, y), giro = y > -.066 && x.abs() < .030 ? pi / 2 - x.sign * .75 : pi / 2 + x * 5, s = (az.nextDouble() - .5) * .9;
-        c.drawLine(p, p + Offset(cos(giro + s), sin(giro + s)) * (2.2 + 3.6 * az.nextDouble()), pluma(con(Color.lerp(Color(r.pelo), const Color(0xff4c3a30), az.nextDouble() * .7)!, .62), .62));
+        c.drawLine(p, p + Offset(cos(giro + s), sin(giro + s)) * (2.4 + 4.6 * az.nextDouble()), pluma(con(Color.lerp(Color(r.pelo), const Color(0xff4c3a30), az.nextDouble() * (y > -.066 && x.abs() < .036 ? .9 : .5))!, y > -.066 && x.abs() < .036 ? .50 : .72), .62));
       }
     } else if (r.chiva > 0) {
       for (var i = 0; i < 16000; i++) {
@@ -918,7 +971,7 @@ class FormaCabeza {
       _ => .0008,
     };
     final tinta = Color.lerp(Color(r.pelo), const Color(0xff2a1a12), .3)!;
-    if (r.fino) _cejas(c, Color.lerp(tinta, const Color(0xff4a352a), r.cejaGruesa > 1.3 ? .15 : .35)!, frunce, pluma);
+    if (r.fino) _cejas(c, Color.lerp(Color.lerp(tinta, const Color(0xff4a352a), r.cejaGruesa > 1.3 ? .15 : .35)!, const Color(0xff7a5a44), r.cejaClara)!, frunce, pluma);
     for (final l in r.fino ? const <double>[] : const [-1.0, 1.0]) {
       double alto(double t) => .0155 - r.cejaBaja + .0050 * sin(t * pi * .62 + .25) * (1 + r.cejaCurva) + .0010 * t - frunce * (1 - t);
       double grosor(double t) => .0034 * r.cejaGruesa * (t < .12 ? .7 + t * 2.5 : 1 - .72 * pow((t - .12) / .88, 1.5));
@@ -948,8 +1001,9 @@ class FormaCabeza {
     final labio = Color.lerp(_oscuro(piel, .80, 1.06), const Color(0xffa8525a), .48)!;
     // La boca se abre moviendo la malla (Mueca.boca), no en el dibujo.
     final arco = r.fino ? 1.0 : 0.0; // El arco de cupido.
+    double la(double y) => -.0660 + (y + .0660) * r.labioArriba;
     final arribaL = _linea([
-      (-ba, -.0662), (-ba * .5, -.0608 + .0008 * gl), (-ba * (.16 + .05 * arco), -.0585 + .0008 * gl + .0005 * arco), (0, -.0596 + .0006 * gl - .0007 * arco), (ba * (.16 + .05 * arco), -.0585 + .0008 * gl + .0005 * arco), (ba * .5, -.0608 + .0008 * gl), (ba, -.0662), //
+      (-ba, -.0662), (-ba * .5, la(-.0608 + .0008 * gl)), (-ba * (.16 + .05 * arco), la(-.0585 + .0008 * gl + .0005 * arco)), (0, la(-.0596 + .0006 * gl - .0007 * arco)), (ba * (.16 + .05 * arco), la(-.0585 + .0008 * gl + .0005 * arco)), (ba * .5, la(-.0608 + .0008 * gl)), (ba, -.0662), //
       (ba * .45, -.0662), (0, -.0660), (-ba * .45, -.0662),
     ], cierra: true);
     final abajoL = _linea([
@@ -983,12 +1037,12 @@ class FormaCabeza {
       for (final l in const [-1.0, 1.0]) {
         c.drawPath(_linea([(.0034, -.0470), (.0040, -.0530), (.0052, -.0572)], lado: l), pluma(con(_oscuro(piel, 1.18), .50), 2.6, 1.4));
       }
-      c.drawPath(_linea([(-ba * .6, -.0594), (-ba * .21, -.0563), (0, -.0583), (ba * .21, -.0563), (ba * .6, -.0594)]), pluma(con(_oscuro(piel, 1.20), .55), 1.8, 1));
+      c.drawPath(_linea([(-ba * .6, la(-.0594)), (-ba * .21, la(-.0563)), (0, la(-.0583)), (ba * .21, la(-.0563)), (ba * .6, la(-.0594))]), pluma(con(_oscuro(piel, 1.20), .55), 1.8, 1));
       final az = Random(37);
       for (var i = 0; i < 90; i++) {
         final t = az.nextDouble() * 2 - 1, x = ba * .86 * t, bajo = az.nextBool(), h = (1 - t * t * .8) * (.5 + .5 * az.nextDouble());
         final y0 = bajo ? -.0676 : -.0652;
-        c.drawLine(_p(x, y0), _p(x * 1.03, bajo ? y0 - (.0068 + _grueso) * h : y0 + .0050 * h), pluma(con(az.nextDouble() < .65 ? _oscuro(labio, .66) : _oscuro(labio, 1.25), .26), .9, .4));
+        c.drawLine(_p(x, y0), _p(x * 1.03, bajo ? y0 - (.0068 + _grueso) * h : y0 + .0050 * h * r.labioArriba), pluma(con(az.nextDouble() < .65 ? _oscuro(labio, .66) : _oscuro(labio, 1.25), .26), .9, .4));
       }
       for (final l in const [-1.0, 1.0]) {
         _mancha(c, l * ba * .26, -.0708 - .3 * _grueso, ba * .16, .0012, con(const Color(0xffffe2d8), .34), 1.6);

@@ -50,7 +50,7 @@ const mPelvis = 2, mBarriga = 11, mPecho = 14, _mHombros = 22;
 /// siempre la misma y el borde sale limpio.
 final adelantos = [
   for (var i = 0; i < totalMarcos; i++)
-    if (i >= mPiernaI && i < mPiernaI + 4 || i >= mPiernaD && i < mPiernaD + 4) .05 else if (i == mPulgarI || i == mPulgarD) .075 else if (i == mGuanteI || i == mGuanteD) .057 else if (i >= mBrazoI && i < mPiernaI) (i - mBrazoI) % filasBrazo > 15 ? .048 : .034 else if (i == mOreja) .045 else if (i == mCabeza) .02 else 0.0,
+    if (i >= mPiernaI && i < mPiernaI + 4 || i >= mPiernaD && i < mPiernaD + 4) .05 else if (i == mPulgarI || i == mPulgarD) .075 else if (i == mGuanteI || i == mGuanteD) .057 else if (i >= mBrazoI && i < mPiernaI) (i - mBrazoI) % filasBrazo > 15 ? .048 : .034 else if (i == mOreja) .032 else if (i == mCabeza) .02 else 0.0,
 ];
 
 /// A qué parte pertenece cada marco (una parte no se hace sombra a sí misma). La punta del cuello

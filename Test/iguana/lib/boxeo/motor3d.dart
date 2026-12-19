@@ -301,7 +301,7 @@ class Camara {
 /// Junta las mallas de un cuadro, las ilumina, las ordena de lejos a cerca y las dibuja de una vez.
 class Escena {
   /// Los vértices que caben en un cuadro: lo que pase de ahí no se dibuja.
-  static const tope = 42000;
+  static const tope = 48000;
   static const _max = tope, _maxTri = 76000, _cubetas = 4096;
   final _xy = Float32List(_max * 2), _uv = Float32List(_max * 2), _prof = Float32List(_max);
   final _col = Int32List(_max);

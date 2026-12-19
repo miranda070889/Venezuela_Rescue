@@ -7,6 +7,14 @@ import 'dart:math';
 /// redonda: lomo casi recto y punta en bola; perfilada: más salida, con lomo y la punta levantada.
 enum Nariz { comun, redonda, perfilada }
 
+/// Una oreja: la mitad de su alto (m), su ancho, cuánto se separa de la cabeza hacia atrás (m por
+/// cada metro), el tamaño del lóbulo y cuán pegado va a la cara (0..1), el grueso del borde
+/// enrollado, cuánto se recuesta hacia atrás (radianes) y cuánto sobresale arriba, atrás.
+class Oreja {
+  const Oreja({this.alto = .031, this.ancho = 1, this.abre = .5, this.lobulo = 1, this.pegado = 0, this.borde = 1, this.inclina = .16, this.punta = 0});
+  final double alto, ancho, abre, lobulo, pegado, borde, inclina, punta;
+}
+
 /// La forma de la cara. Son personajes de juego, parecidos a la persona pero hechos a mano con
 /// números: aquí no hay ninguna foto. Medidas en metros; y = 0 a la altura de los ojos.
 class Rostro {
@@ -29,7 +37,13 @@ class Rostro {
     required this.peloAlto,
     required this.linea,
     required this.ondas,
-    required this.orejas,
+    this.oreja = const Oreja(),
+    this.narizSale = 1,
+    this.copete = 0,
+    this.mechones = false,
+    this.demacrado = 0,
+    this.labioArriba = 1,
+    this.cejaClara = 0,
     this.ojoCae = 0,
     this.narizBola = 0,
     this.chiva = 0,
@@ -63,7 +77,21 @@ class Rostro {
 
   /// Cuánto levanta el pelo (m), dónde empieza en la frente (m) y si es ondulado (0..1).
   final double peloAlto, linea, ondas;
-  final double orejas;
+  final Oreja oreja;
+
+  /// Cuánto más sale la nariz de perfil (1: lo normal).
+  final double narizSale;
+
+  /// Cuánto más levanta el pelo adelante, en el medio (m), y si se peina en mechones que se juntan
+  /// en la punta.
+  final double copete;
+  final bool mechones;
+
+  /// Mejillas hundidas, sienes marcadas y pómulos salidos (0..1).
+  final double demacrado;
+
+  /// El grueso del labio de arriba frente al de abajo, y cuánto se aclaran las cejas (0..1).
+  final double labioArriba, cejaClara;
 
   /// Cuánto baja la esquina de afuera del ojo (m).
   final double ojoCae;
@@ -231,9 +259,10 @@ const peleadores = [
       peloAlto: .002,
       linea: .068,
       ondas: 0,
-      orejas: 1.10,
+      oreja: Oreja(alto: .0268, ancho: 1.10, abre: .42, lobulo: .90, pegado: 1, borde: 1.15, inclina: .10),
       cejaBaja: -.0030,
-      cejaTinta: .62,
+      cejaTinta: .46,
+      cejaClara: .55,
       parpado: 1.5,
       ojeras: .6,
       irisClaro: .12,
@@ -244,7 +273,7 @@ const peleadores = [
     id: 'yovanny',
     nombre: 'Yovanny',
     nacio: (1999, 3, 26),
-    porras: ['¡Viva mi wee!', '¡Vamos mi we!', '¡Mi we campeón!'],
+    porras: ['¡Viga mi wee!', '¡Vamos mi we!', '¡Mi we campeón!'],
     estatura: 1.85,
     peso: 'Medio',
     estilo: 'Brazos largos: pega desde lejos',
@@ -270,8 +299,9 @@ const peleadores = [
       narizBola: .25,
       perfil: Nariz.perfilada,
       fino: true,
-      narizAncho: 1.10,
-      narizLargo: 1.10,
+      narizAncho: 1.28,
+      narizLargo: 1.14,
+      narizSale: 1.14,
       ojoAncho: .93,
       ojoAlto: .96,
       ojoCae: .0008,
@@ -283,10 +313,11 @@ const peleadores = [
       barba: .30,
       pelo: 0xff121113,
       peloAlto: .015,
+      copete: .022,
       linea: .061,
       entradas: .45,
       ondas: 1,
-      orejas: 1.12,
+      oreja: Oreja(alto: .0322, ancho: .94, abre: .50, lobulo: 1.06, borde: .85, inclina: .24, punta: .04),
       cejaCorte: true,
       ojeras: .3,
       irisClaro: .12,
@@ -317,7 +348,8 @@ const peleadores = [
     rostro: Rostro(
       ancho: .97,
       alto: 1.06,
-      mejillas: .18,
+      mejillas: 0,
+      demacrado: 1,
       quijada: .22,
       menton: .55,
       fino: true,
@@ -339,11 +371,11 @@ const peleadores = [
       linea: .063,
       ondas: .25,
       liso: true,
-      arrugas: .35,
-      orejas: 1.06,
+      arrugas: .62,
+      oreja: Oreja(alto: .0318, ancho: 1.04, abre: .60, lobulo: .96, borde: 1.05, inclina: .16, punta: .07),
       perfil: Nariz.redonda,
       cejaTinta: .75,
-      ojeras: .2,
+      ojeras: .6,
       irisClaro: .42,
       iris: 0xff2b190f,
     ),
@@ -382,16 +414,19 @@ const peleadores = [
       cejaGruesa: 1.22,
       cejaCurva: .50,
       cejaBaja: .0004,
-      cejaTinta: .80,
-      labios: 1.16,
-      bocaAncha: .96,
+      cejaTinta: .56,
+      cejaClara: .45,
+      labios: 1.0,
+      labioArriba: .70,
+      bocaAncha: .90,
       barba: .0,
       pelo: 0xff33221a,
       peloAlto: .023,
       linea: .068,
       entradas: .35,
       ondas: .75,
-      orejas: 1.06,
+      mechones: true,
+      oreja: Oreja(alto: .0300, ancho: .98, abre: .54, lobulo: .92, pegado: .35, borde: 1, inclina: .20),
       parpado: 1.2,
       irisClaro: .34,
       lunares: [(-.0125, -.0548)],
