@@ -1,6 +1,5 @@
-/// El boxeo en línea usa la misma conexión del duelo (duelo.dart): las mismas salas y partidas de
-/// Realtime Database, con un número de misión propio para no mezclarse con las del juego.
-/// Es el único archivo que une lib/boxeo/ con Venezuela Rescue.
+/// Une lib/boxeo/ con la red (duelo.dart). El número de sala es el de siempre: así se encuentran
+/// también los que no han actualizado.
 library;
 
 import 'dart:async';
@@ -97,18 +96,14 @@ class _Canal implements CanalBoxeo {
   int? get hora => _red.hora;
 
   @override
-  Stream<Mensaje> get mensajes => _p.eventos
-      .map<Mensaje?>(
-        (e) => switch (e) {
-          PoseRival(:final datos) => MensajeEstado(datos),
-          TiroRival(:final datos) => MensajeGolpe(datos),
-          BalaRival(:final datos) => MensajeResultado(datos),
-          RivalSeFue() => MensajeSeFue(),
-          _ => null,
-        },
-      )
-      .where((m) => m != null)
-      .cast<Mensaje>();
+  Stream<Mensaje> get mensajes => _p.eventos.map(
+    (e) => switch (e) {
+      PoseRival(:final datos) => MensajeEstado(datos),
+      TiroRival(:final datos) => MensajeGolpe(datos),
+      BalaRival(:final datos) => MensajeResultado(datos),
+      RivalSeFue() => MensajeSeFue(),
+    },
+  );
 
   @override
   void estado(List<int> datos) => _p.enviarPose(datos);

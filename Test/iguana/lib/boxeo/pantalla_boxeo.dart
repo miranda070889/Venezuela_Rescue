@@ -262,6 +262,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         : switch (_grupo) {
             0 || 3 => Enfoque.cuerpo,
             1 || _grupoPoder => Enfoque.busto,
+            _grupoCabezal => Enfoque.cabeza,
             2 => switch (a.donde) {
               Lugar.brazoIzq => Enfoque.brazoIzq,
               Lugar.brazoDer => Enfoque.brazoDer,
@@ -689,7 +690,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
             children: [
               Row(
                 children: [
-                  IconButton(
+                  // Si es lo primero de la app, no hay a dónde volver.
+                  if (widget.alSalir != null || Navigator.of(context).canPop()) IconButton(
                     tooltip: 'Volver',
                     onPressed: buscando ? null : _salir,
                     icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -1366,8 +1368,11 @@ class _Ficha extends StatelessWidget {
 }
 
 /// Lo que se le puede cambiar al boxeador, por grupos.
-const _grupos = ['Short', 'Guantes', 'Tatuaje', 'Vendas', 'Zapatos', 'Medias', 'Poder'];
-const _grupoPoder = 6;
+const _grupos = ['Short', 'Guantes', 'Tatuaje', 'Vendas', 'Zapatos', 'Medias', 'Poder', 'Cabezal'];
+const _grupoPoder = 6, _grupoCabezal = 7;
+
+/// En qué orden se ven: el cabezal, junto a los guantes.
+const _ordenGrupos = [0, 1, _grupoCabezal, 2, 3, 4, 5, _grupoPoder];
 
 Color _colorHabilidad(Habilidad h) => switch (h) {
   Habilidad.recuperacion => const Color(0xff2f9e44),
@@ -1556,10 +1561,15 @@ class _RoperoState extends State<_Ropero> {
         ];
       case 1:
         return [
-          for (final (i, g) in guantes.indexed) _opcion(Key('guante_$i'), 'Guantes ${g.nombre.toLowerCase()}', i == ropa.guante, ropa.con(guante: i), _color(g.color)),
+          for (final t in TipoGuante.values)
+            _opcion(Key('tipoguante_${t.index}'), 'Guantes: ${t.nombre.toLowerCase()}', t == ropa.tipo, ropa.con(tipoGuante: t.index), de('tipoguante', '${ropa.guante}.${ropa.diseno}', TipoGuante.values.length, t.index, (c, k) => _pintarGuantecito(c, ropa.con(tipoGuante: k)))),
           _raya,
+          for (final (i, g) in guantes.indexed) _opcion(Key('guante_$i'), 'Guantes ${g.nombre.toLowerCase()}', i == ropa.guante, ropa.con(guante: i), _color(g.color)),
+          // La cuerda y las vendas no llevan diseño.
+          if (ropa.tipo.conDiseno) _raya,
           for (final (i, d) in disenosGuante.indexed)
-            _opcion(Key('diseno_$i'), 'Guantes: ${d.$1.toLowerCase()}', i == ropa.diseno, ropa.con(diseno: i), de('guante', '${ropa.guante}', disenosGuante.length, i, (c, k) => _pintarGuantecito(c, ropa.con(diseno: k)))),
+            if (ropa.tipo.conDiseno)
+              _opcion(Key('diseno_$i'), 'Guantes: ${d.$1.toLowerCase()}', i == ropa.diseno, ropa.con(diseno: i), de('guante', '${ropa.guante}.${ropa.tipoGuante}', disenosGuante.length, i, (c, k) => _pintarGuantecito(c, ropa.con(diseno: k)))),
         ];
       case 2:
         final lugar = widget.mujer ? deMujer(ropa).lugar : ropa.lugar;
@@ -1581,6 +1591,14 @@ class _RoperoState extends State<_Ropero> {
           _raya,
           for (final (i, k) in coloresZapato.indexed) _opcion(Key('colorzapato_$i'), 'Zapatos ${k.nombre.toLowerCase()}', i == ropa.colorZapato, ropa.con(colorZapato: i), _color(k.color)),
         ];
+      case _grupoCabezal:
+        return [
+          for (final (i, q) in cabezales.indexed)
+            _opcion(Key('cabezal_$i'), q, i == ropa.cabezal, ropa.con(cabezal: i), de('cabezal', '${ropa.colorCabezal}', cabezales.length, i, (c, k) => _pintarCabezalito(c, ropa.con(cabezal: k)))),
+          if (ropa.cabezal > 0) _raya,
+          for (final (i, g) in guantes.indexed)
+            if (ropa.cabezal > 0) _opcion(Key('colorcabezal_$i'), 'Cabezal: ${g.nombre.toLowerCase()}', i == ropa.colorCabezal, ropa.con(colorCabezal: i), _color(g.color)),
+        ];
       case _grupoPoder:
         return [for (final h in Habilidad.values) _poder(h)];
       default:
@@ -1598,7 +1616,7 @@ class _RoperoState extends State<_Ropero> {
         height: 30,
         child: Row(
           children: [
-            for (final (i, g) in _grupos.indexed)
+            for (final (i, g) in [for (final i in _ordenGrupos) (i, _grupos[i])])
               Expanded(
                 child: Semantics(
                   button: true,
@@ -1647,7 +1665,20 @@ const _lado = 96.0;
 
 /// Un guante en pequeño, visto por el dorso, con los nudillos arriba.
 void _pintarGuantecito(Canvas canvas, Atuendo a) {
-  final forma = Path()
+  final dedos = a.tipo != TipoGuante.boxeo;
+  if (dedos) {
+    // Los dedos al aire y el pulgar.
+    final piel = Paint()..color = const Color(0xffd9a27c);
+    for (var i = 0; i < 4; i++) {
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(17.0 + i * 16, i == 0 || i == 3 ? 10 : 4, 14, 34), const Radius.circular(7)), piel);
+    }
+    canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(76, 40, 14, 30), const Radius.circular(7)), piel);
+  }
+  final forma = dedos
+      ? (Path()
+          ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(14, 24, 68, 46), const Radius.circular(11)))
+          ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(22, 66, 52, 28), const Radius.circular(5))))
+      : Path()
     ..addRRect(RRect.fromRectAndCorners(const Rect.fromLTWH(14, 4, 68, 66), topLeft: const Radius.circular(34), topRight: const Radius.circular(34), bottomLeft: const Radius.circular(12), bottomRight: const Radius.circular(12)))
     ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(22, 68, 52, 26), const Radius.circular(5)));
   canvas
@@ -1658,6 +1689,52 @@ void _pintarGuantecito(Canvas canvas, Atuendo a) {
     ..scale(68 / (ladoGuante / 2), -90 / ladoGuante);
   pintarGuante(canvas, a);
   canvas.restore();
+}
+
+/// Un cabezal en pequeño, de frente.
+void _pintarCabezalito(Canvas canvas, Atuendo a) {
+  if (a.cabezal == 0) return _pintarTatuajito(canvas, 0);
+  final base = Color(a.colorDelCabezal), borde = Paint()
+    ..color = contraste(base).withValues(alpha: .55)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2;
+  // La cara asoma por la abertura, más chica mientras más cubre.
+  final (x, abajo) = const [(0.0, 0.0), (25.0, 88.0), (31.0, 82.0), (31.0, 70.0), (31.0, 70.0)][a.cabezal];
+  final cara = Path()
+    ..moveTo(25, 36)
+    ..lineTo(71, 36)
+    ..lineTo(_lado - x, 60)
+    ..quadraticBezierTo(_lado - x - 2, abajo, 48, abajo)
+    ..quadraticBezierTo(x + 2, abajo, x, 60)
+    ..close();
+  final casco = RRect.fromRectAndCorners(const Rect.fromLTWH(12, 6, 72, 84), topLeft: const Radius.circular(34), topRight: const Radius.circular(34), bottomLeft: const Radius.circular(26), bottomRight: const Radius.circular(26));
+  canvas
+    ..drawRRect(casco, Paint()..color = base)
+    ..save()
+    ..clipRRect(casco)
+    ..save()
+    ..translate(14, 10)
+    ..scale(68 / anchoCabezal, 26 / 64)
+    ..clipRect(const Rect.fromLTWH(0, 0, anchoCabezal, 64));
+  pintarCabezal(canvas, a);
+  canvas.restore();
+  if (a.cabezal == 4) {
+    final fuego = Paint()..color = fuegoCabezal(a);
+    for (final l in const [-1.0, 1.0]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(48 + l * 36, 40)
+          ..quadraticBezierTo(48 + l * 18, 60, 48 + l * 30, 84)
+          ..quadraticBezierTo(48 + l * 30, 62, 48 + l * 36, 40),
+        fuego,
+      );
+    }
+  }
+  canvas
+    ..drawPath(cara, Paint()..color = const Color(0xffd9a27c))
+    ..drawPath(cara, borde)
+    ..restore()
+    ..drawRRect(casco, borde);
 }
 
 void _pintarTatuajito(Canvas canvas, int i) {

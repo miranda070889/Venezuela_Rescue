@@ -30,7 +30,7 @@ enum Escenario {
 }
 
 /// Qué se mira del boxeador en su ficha: según lo que se le esté cambiando.
-enum Enfoque { busto, cuerpo, piernas, espalda, brazoIzq, brazoDer, piernaIzq, piernaDer }
+enum Enfoque { busto, cuerpo, piernas, espalda, brazoIzq, brazoDer, piernaIzq, piernaDer, cabeza }
 
 /// El poder que lleva un golpe especial: llamas o descargas, y sus colores (del centro hacia afuera).
 class _Poder {
@@ -170,6 +170,11 @@ class PintorBoxeo {
       _atlas = im;
       _pAtlas = _pincel(im, 1 / _escala);
       antes.dispose();
+      if (_mirado == n) {
+        // La de cerca también lleva dibujado lo que se puso.
+        _mirado = null;
+        await acercar(n);
+      }
     });
   }
 
@@ -201,10 +206,22 @@ class PintorBoxeo {
         lienzo.restore();
       }
     }
-    final pic = rec.endRecording(), lista = await pic.toImage(im.width, im.height + 16);
+    // Lo que lleva encima, debajo de todo (ver CuerpoBoxeador.pielSola).
+    final a = b.atuendo, lleva = b.accesorios != null, g = origenGuante(0).dx;
+    if (lleva) {
+      for (final (x, pinta) in [(g, pintarGuante), (origenCabezal(0).dx, pintarCabezal)]) {
+        lienzo
+          ..save()
+          ..translate(x, CuerpoBoxeador.altoSuelta);
+        pinta(lienzo, a);
+        lienzo.restore();
+      }
+    }
+    final pic = rec.endRecording(), lista = await pic.toImage(im.width, im.height + 16 + (lleva ? ladoGuante.toInt() : 0));
     pic.dispose();
     im.dispose();
     if (_suelto || _mirado != n) return lista.dispose();
+    _soltarPiel();
     _piel = lista;
     _pPiel = Paint()
       ..shader = ImageShader(lista, TileMode.clamp, TileMode.clamp, Float64List.fromList([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, n * Pieles.altoPiel, 0, 1]), filterQuality: FilterQuality.medium)
@@ -446,6 +463,7 @@ class PintorBoxeo {
       Enfoque.brazoDer => [pi - 1.05, busto - .06, 2.5, 3.6],
       Enfoque.piernaIzq => [pi + 1.20, p.estatura * .21, 2.35, 4.4],
       Enfoque.piernaDer => [pi - 1.20, p.estatura * .21, 2.35, 4.4],
+      Enfoque.cabeza => [pi - .62, p.ojos - .10 + (1.60 - p.ojos) * .12, 4.1, 5.4],
     };
   }
 
@@ -580,6 +598,7 @@ class PintorBoxeo {
     _agregar(rival, _mRival!, _animRival, k.rival, bultos);
     if (ojos) {
       _escena.agregar(yo.brazos, mios, camara, adelanto: adelantos, bultos: bultos, quien: yo.n, grupos: grupos);
+      _accesorios(yo, yo.accesoriosBrazos, mios, bultos);
     } else {
       _agregar(yo, _mYo!, _animYo, k.yo, bultos);
     }
@@ -599,6 +618,12 @@ class PintorBoxeo {
     // Castigado: la piel se enrojece un poco (sin sangre).
     final rojo = .09 * (1 - e.cabeza / 100);
     _escena.agregar(b.viva.malla, m, camara, adelanto: adelantos, tinte: (1, 1 - rojo, 1 - rojo), bultos: bultos, quien: b.n, grupos: grupos);
+    _accesorios(b, b.accesorios, m, bultos);
+  }
+
+  /// Los guantes de kickboxing o muay thai y el cabezal, si lleva.
+  void _accesorios(CuerpoBoxeador b, Malla? que, List<Marco> m, List<Bulto> bultos) {
+    if (que != null) _escena.agregar(que, m, camara, adelanto: adelantos, bultos: bultos, quien: b.n, grupos: grupos);
   }
 
   List<Marco> _misBrazos(Combate k) {

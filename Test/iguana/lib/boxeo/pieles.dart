@@ -133,6 +133,8 @@ class Pieles {
       }
     }
     await _pintar(origenGuante(n), const Size(ladoGuante, ladoGuante), (c) => pintarGuante(c, a));
+    // También sin cabezal: al ponérselo, la malla cambia antes de que se pinte lo nuevo.
+    await _pintar(origenCabezal(n), const Size(anchoCabezal, altoCabezal), (c) => pintarCabezal(c, a));
     for (final l in const [0, 1]) {
       final lugar = l == 0 ? Lugar.piernaIzq : Lugar.piernaDer;
       await _pintar(origenPierna(n, l), const Size(anchoPierna, altoPierna), (c) => pintarPierna(c, a, b.colorPiel, venda: a.venda(l == 0 ? vendaPiernaI : vendaPiernaD), lleva: a.tatuado(lugar) ? a.tatuaje : 0));

@@ -4,15 +4,19 @@ library;
 
 import 'dart:math';
 
-/// redonda: lomo casi recto y punta en bola; perfilada: más salida, con lomo y la punta levantada.
-enum Nariz { comun, redonda, perfilada }
+/// redonda: lomo casi recto y punta en bola; perfilada: más salida, con lomo y la punta levantada;
+/// gruesa: punta ancha y redonda con la base plana.
+enum Nariz { comun, redonda, perfilada, gruesa }
 
 /// Una oreja: la mitad de su alto (m), su ancho, cuánto se separa de la cabeza hacia atrás (m por
 /// cada metro), el tamaño del lóbulo y cuán pegado va a la cara (0..1), el grueso del borde
 /// enrollado, cuánto se recuesta hacia atrás (radianes) y cuánto sobresale arriba, atrás.
 class Oreja {
-  const Oreja({this.alto = .031, this.ancho = 1, this.abre = .5, this.lobulo = 1, this.pegado = 0, this.borde = 1, this.inclina = .16, this.punta = 0});
+  const Oreja({this.alto = .031, this.ancho = 1, this.abre = .5, this.lobulo = 1, this.pegado = 0, this.borde = 1, this.inclina = .16, this.punta = 0, this.baja = 0, this.atras = 0});
   final double alto, ancho, abre, lobulo, pegado, borde, inclina, punta;
+
+  /// Cuánto más abajo y más atrás va en la cabeza (m).
+  final double baja, atras;
 }
 
 /// La forma de la cara. Son personajes de juego, parecidos a la persona pero hechos a mano con
@@ -63,6 +67,15 @@ class Rostro {
     this.lunares = const [],
     this.femenino = 0,
     this.trenza = false,
+    this.cuenca = 1,
+    this.irisGrande = 1,
+    this.coronilla = 0,
+    this.masAncho = const [],
+    this.masFrente = const [],
+    this.masAtras = const [],
+    this.contorno = const [],
+    this.ajustes = const [],
+    this.labio,
     required this.iris,
   });
 
@@ -122,7 +135,7 @@ class Rostro {
   /// Cejas, ojos y boca dibujados con más detalle.
   final bool fino;
 
-  /// La rayita en la ceja derecha, y cuán oscuras y tupidas son las cejas (1: negras).
+  /// La rayita en la ceja izquierda, y cuán oscuras y tupidas son las cejas (1: negras).
   final bool cejaCorte;
   final double cejaTinta;
 
@@ -137,6 +150,29 @@ class Rostro {
 
   /// Pelo recogido hacia atrás, con un mechón suelto a cada lado de la cara y una trenza sobre el hombro.
   final bool trenza;
+
+  /// Cuán hundidos y oscuros se ven los ojos (1: lo normal).
+  final double cuenca;
+
+  /// El tamaño del iris (1: lo normal).
+  final double irisGrande;
+
+  /// Cuánto más alta es la coronilla (m).
+  final double coronilla;
+
+  /// Cuánto se sale de la cabeza media, medido en sus fotos: (altura, proporción) a los lados,
+  /// adelante y atrás.
+  final List<(double, double)> masAncho, masFrente, masAtras;
+
+  /// La raya del pelo, medida: (grados desde la nariz, altura). Vacía: la común.
+  final List<(double, double)> contorno;
+
+  /// Cada rasgo corrido a su sitio de verdad (x positiva: su derecha): (x, y) de la cara media y
+  /// cuánto empuja hacia su derecha, arriba y adelante, todo en milímetros.
+  final List<(double, double, double, double, double)> ajustes;
+
+  /// El color de los labios (null: sale del de la piel).
+  final int? labio;
   final int iris;
 }
 
@@ -245,7 +281,7 @@ const peleadores = [
     estatura: 1.60,
     peso: 'Medio',
     estilo: 'Pega duro de cerca y se mueve rápido',
-    piel: 0xffe3ab82,
+    piel: 0xffdba681,
     cuerpo: 1.10,
     musculo: .48,
     lleno: .80,
@@ -261,31 +297,40 @@ const peleadores = [
       quijada: .42,
       ojoCae: .0006,
       narizBola: 1,
-      perfil: Nariz.redonda,
+      perfil: Nariz.gruesa,
       perilla: 1,
       entradas: 1,
       fino: true,
-      menton: .40,
-      narizAncho: 1.02,
-      narizLargo: 1.06,
-      ojoAncho: .92,
-      ojoAlto: .76,
-      cejaGruesa: 1.18,
-      cejaCurva: .42,
-      labios: 1.06,
+      menton: 0,
+      narizAncho: .97,
+      narizLargo: .946,
+      ojoAncho: .99,
+      ojoAlto: .94,
+      cejaGruesa: 1.30,
+      cejaCurva: 0,
+      labios: 1.0,
       bocaAncha: .86,
-      barba: .16,
+      barba: 0,
       pelo: 0xff151416,
       peloAlto: .002,
       linea: .068,
       ondas: 0,
-      oreja: Oreja(alto: .0268, ancho: 1.10, abre: .42, lobulo: .90, pegado: 1, borde: 1.15, inclina: .10),
-      cejaBaja: -.0030,
+      oreja: Oreja(alto: .0315, ancho: 1.02, abre: .42, lobulo: .92, pegado: .8, borde: 1.15, inclina: .12, baja: .0036, atras: .0070),
+      cejaBaja: 0,
       cejaTinta: .46,
       cejaClara: .55,
       parpado: 1.5,
-      ojeras: .6,
-      irisClaro: .12,
+      ojeras: .8,
+      irisClaro: .06,
+      cuenca: .45,
+      irisGrande: 1.10,
+      coronilla: 0.0056,
+      labio: 0xffbd7f74,
+      masAncho: [(-0.118, -0.123), (-0.100, -0.143), (-0.085, -0.192), (-0.070, -0.179), (-0.050, -0.124), (-0.025, -0.058), (0.000, -0.050), (0.030, -0.081), (0.060, -0.133), (0.085, -0.150), (0.105, -0.122)],
+      masFrente: [(-0.110, -0.120), (-0.097, -0.125), (-0.082, -0.075), (-0.064, -0.073), (-0.020, -0.073), (0.015, -0.066), (0.040, -0.024), (0.065, -0.056), (0.090, -0.130), (0.105, -0.155)],
+      masAtras: [(-0.060, 0.196), (-0.030, 0.239), (0.000, 0.201), (0.030, 0.175), (0.060, 0.154), (0.085, 0.212), (0.105, 0.226)],
+      contorno: [(0.0, .0680), (20.0, .0690), (34.0, .0685), (43.0, .0630), (49.0, .0550), (53.0, .0430), (57.0, .0350), (61.0, .0290), (67.0, .0230), (73.0, .0140), (77.0, .0), (80.0, -.0040), (84.0, -.0010), (89.0, .0050), (95.0, .0100), (103.0, .0030), (111.0, -.0110), (115.0, -.0230), (122.0, -.0370), (127.0, -.0440), (150.0, -.0480), (180.0, -.0490)],
+      ajustes: [(46.3, -1.0, -0.6, 0.5, 0.2), (-46.3, -1.0, 0.3, 0.2, 0.2), (16.7, -1.2, -0.4, -0.4, 0.9), (-16.7, -1.2, 0.2, -0.1, 0.9), (18.0, -37.0, -0.3, 0.5, -1.8), (-18.0, -37.0, 0.4, 0.9, -1.7), (0.0, -35.0, -0.2, 0.2, 1.7), (0.0, -44.0, 0.4, 0.9, -1.0), (0.0, -59.8, -0.1, -0.5, 1.8), (21.1, -66.2, -0.0, -0.1, -1.8), (-21.1, -66.2, 0.1, -0.2, -1.7), (0.0, -76.5, -0.4, 3.3, 2.7), (31.0, 18.5, -1.1, 0.2, -0.1), (-31.0, 18.5, 1.1, 0.1, -0.1), (0.0, 11.0, 0.1, -2.9, 1.4), (0.0, -82.5, 0.2, -3.0, -1.5)],
       iris: 0xff1c100a,
     ),
   ),
@@ -297,7 +342,7 @@ const peleadores = [
     estatura: 1.85,
     peso: 'Medio',
     estilo: 'Brazos largos: pega desde lejos',
-    piel: 0xffd39d78,
+    piel: 0xffd0a284,
     cuerpo: .90,
     musculo: .74,
     lleno: 0,
@@ -311,37 +356,47 @@ const peleadores = [
     velloPecho: .5,
     largoShort: .675,
     rostro: Rostro(
-      ancho: 1.02,
-      alto: 1.04,
-      mejillas: .42,
+      ancho: 1.0,
+      alto: 1.0,
+      mejillas: .55,
       quijada: .74,
-      menton: .78,
+      menton: .5,
       chiva: 1,
-      narizBola: .25,
-      perfil: Nariz.perfilada,
+      narizBola: 1,
+      perfil: Nariz.gruesa,
       fino: true,
-      narizAncho: 1.28,
-      narizLargo: 1.14,
-      narizSale: 1.14,
-      ojoAncho: .93,
-      ojoAlto: .96,
-      ojoCae: .0008,
+      narizAncho: 1.13,
+      narizLargo: .946,
+      narizSale: 1.06,
+      ojoAncho: .99,
+      ojoAlto: .80,
+      ojoCae: .0004,
       cejaGruesa: 1.40,
-      cejaCurva: .10,
-      cejaBaja: .0022,
-      labios: 1.40,
-      bocaAncha: 1.02,
+      cejaCurva: -1,
+      cejaBaja: .0018,
+      labios: 1.35,
+      bocaAncha: 1.05,
       barba: .30,
       pelo: 0xff121113,
-      peloAlto: .015,
-      copete: .022,
+      peloAlto: .009,
+      copete: .011,
       linea: .061,
       entradas: .45,
-      ondas: 1,
-      oreja: Oreja(alto: .0322, ancho: .94, abre: .50, lobulo: 1.06, borde: .85, inclina: .24, punta: .04),
+      ondas: .7,
+      oreja: Oreja(alto: .0306, ancho: .88, abre: .74, lobulo: 1.06, borde: .85, inclina: .12, punta: .04, baja: .0046, atras: -.0010),
       cejaCorte: true,
       ojeras: .3,
       irisClaro: .12,
+      cuenca: .8,
+      coronilla: -.0080,
+      parpado: 1.5,
+      irisGrande: 1.10,
+      labio: 0xffb9796f,
+      contorno: [(0.0, .0600), (20.0, .0600), (34.0, .0585), (45.0, .0575), (52.0, .0545), (56.0, .0480), (59.0, .0385), (61.5, .0290), (65.0, .0205), (69.0, .0090), (72.0, -.0120), (75.0, -.0300), (78.0, -.0160), (82.0, .0070), (89.0, .0170), (102.0, .0110), (112.0, -.0040), (119.0, -.0230), (125.0, -.0460), (133.0, -.0600), (150.0, -.0660), (180.0, -.0740)],
+      masAncho: [(-0.118, -0.082), (-0.100, -0.077), (-0.085, -0.032), (-0.070, -0.027), (-0.050, -0.010), (-0.025, -0.007), (0.000, -0.018), (0.030, -0.048), (0.060, -0.066), (0.085, -0.095), (0.100, -0.170), (0.112, -0.240)],
+      masFrente: [(-0.020, 0.220), (0.015, 0.256), (0.040, 0.238), (0.065, 0.265), (0.090, 0.370), (0.105, 0.300)],
+      masAtras: [(-0.060, -0.188), (-0.030, -0.222), (0.000, -0.205), (0.030, -0.199), (0.060, -0.234), (0.085, -0.262), (0.105, -0.198)],
+      ajustes: [(46.3, -1.0, 1.0, 1.7, -1.9), (-46.3, -1.0, -1.0, 1.8, -1.9), (16.7, -1.2, -0.8, 0.5, -0.2), (-16.7, -1.2, 1.1, 0.6, -0.2), (21.0, -37.0, -0.9, 1.5, 0.1), (-21.0, -37.0, 0.7, 1.4, 0.1), (0.0, -35.0, 0.1, 3.3, 0.7), (0.0, -44.0, 0.1, 0.2, -2.4), (0.0, -59.8, -0.3, 0.8, 1.6), (25.7, -66.2, -0.5, -0.5, -1.6), (-25.7, -66.2, 0.3, -0.5, -1.7), (0.0, -79.2, -0.1, 0.2, 5.3), (0.0, -108.5, 0.5, -5.2, 1.1), (31.0, 18.5, 1.1, -1.2, 0.0), (-31.0, 18.5, -0.6, -1.1, 0.0), (0.0, 11.0, -0.0, -1.1, 0.9), (0.0, -85.0, -0.0, 0.6, -3.9)],
       iris: 0xff22140d,
     ),
   ),

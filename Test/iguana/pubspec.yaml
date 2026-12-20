@@ -1,5 +1,5 @@
 name: iguana
-description: "¡Se fue la luz! Juego de plataformas."
+description: "Rivas Boxing: juego de boxeo."
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -7,32 +7,20 @@ environment:
   sdk: ^3.13.5
 
 dependencies:
-  cloud_firestore: ^7.2.0
   firebase_auth: ^7.1.0
   firebase_core: ^5.2.0
   firebase_database: ^13.2.0
-  flame: ^1.38.2
-  flame_audio: ^2.12.2
+  audioplayers: ^6.8.1
   flutter:
     sdk: flutter
-  google_sign_in: ^7.2.0
   shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  integration_test:
-    sdk: flutter
-  fake_async: any
 
 flutter:
   uses-material-design: true
   assets:
-    - assets/arte/
-    - assets/cascos/
-    - assets/peinados/
-    - assets/objetos/
-    - assets/audio/
-    - assets/menu/
     - assets/boxeo/

@@ -65,7 +65,7 @@ void main() {
     await pasa(.5);
     await foto('bp1_escoger');
     // El ropero: cada grupo, con algo puesto.
-    for (final (i, toca) in const [['short_16'], ['guante_3', 'diseno_3'], ['tatuaje_1', 'lugar_2'], ['venda_1', 'venda_2', 'venda_4'], ['zapato_1', 'colorzapato_2'], ['media_3'], ['poder_letal']].indexed) {
+    for (final (i, toca) in const [['short_16'], ['guante_3', 'diseno_3'], ['tatuaje_1', 'lugar_2'], ['venda_1', 'venda_2', 'venda_4'], ['zapato_1', 'colorzapato_2'], ['media_3'], ['poder_letal'], ['cabezal_4', 'colorcabezal_4', 'cabezal_2']].indexed) {
       await t.tap(find.byKey(Key('ropero_$i')));
       await t.pump();
       for (final k in toca) {
@@ -73,7 +73,7 @@ void main() {
         await t.tap(find.byKey(Key(k)));
         await t.pump();
       }
-      for (var k = 0; k < 10; k++) {
+      for (var k = 0; k < (i == 7 ? 25 : 10); k++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await pasa(.1);
       }

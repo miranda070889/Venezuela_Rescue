@@ -40,6 +40,23 @@ const disenosGuante = [
   ('Camuflaje', Adorno.camuflaje),
 ];
 
+/// De qué pelea son los guantes. Es solo el aspecto: todos pegan igual.
+enum TipoGuante {
+  boxeo('De boxeo', true),
+  kickboxing('De kickboxing', true),
+  cuerda('Muay thai: cuerda', false),
+  vendas('Muay thai: vendas', false);
+
+  const TipoGuante(this.nombre, this.conDiseno);
+  final String nombre;
+
+  /// Si se le ve el diseño (la cuerda y las vendas solo llevan color).
+  final bool conDiseno;
+}
+
+/// Los protectores de la cabeza (el primero: ninguno). Solo adornan: no quitan daño ni heridas.
+const cabezales = ['Sin cabezal', 'Cabezal abierto', 'Cabezal con pómulos', 'Cabezal con mentonera', 'Cabezal tribal'];
+
 /// Las figuras de los tatuajes (la primera: ninguno).
 const tatuajes = ['Sin tatuaje', 'Dragón', 'Tigre', 'Águila', 'Serpiente', 'Escorpión', 'Tribal', 'Sol', 'Olas'];
 
@@ -123,14 +140,18 @@ const shorts = [
 ];
 
 class Atuendo {
-  const Atuendo(this.pantalon, this.guante, {this.diseno = 0, this.tatuaje = 0, this.lugar = 0, this.vendas = 0, this.zapato = 0, this.colorZapato = 0, this.medias = 0});
+  const Atuendo(this.pantalon, this.guante, {this.diseno = 0, this.tatuaje = 0, this.lugar = 0, this.vendas = 0, this.zapato = 0, this.colorZapato = 0, this.medias = 0, this.tipoGuante = 0, this.cabezal = 0, this.colorCabezal = 2});
 
   /// Puestos en [shorts], [guantes], [disenosGuante], [tatuajes], [Lugar], [modelosZapato],
   /// [coloresZapato] y [coloresMedias]. [vendas]: cuáles lleva, sumadas.
-  final int pantalon, guante, diseno, tatuaje, lugar, vendas, zapato, colorZapato, medias;
+  ///
+  /// [tipoGuante] y [cabezal]: puestos en [TipoGuante] y [cabezales]. [colorCabezal]: en [guantes].
+  final int pantalon, guante, diseno, tatuaje, lugar, vendas, zapato, colorZapato, medias, tipoGuante, cabezal, colorCabezal;
 
   Short get corto => shorts[pantalon];
   int get colorGuante => guantes[guante].color;
+  TipoGuante get tipo => TipoGuante.values[tipoGuante];
+  int get colorDelCabezal => guantes[colorCabezal].color;
   Adorno get adorno => disenosGuante[diseno].$2;
   Lugar get donde => Lugar.values[lugar];
   bool tatuado(Lugar l) => tatuaje > 0 && donde == l;
@@ -140,7 +161,7 @@ class Atuendo {
   /// null: sin medias.
   int? get colorMedia => coloresMedias[medias].color == 0 ? null : coloresMedias[medias].color;
 
-  Atuendo con({int? pantalon, int? guante, int? diseno, int? tatuaje, int? lugar, int? vendas, int? zapato, int? colorZapato, int? medias}) => Atuendo(
+  Atuendo con({int? pantalon, int? guante, int? diseno, int? tatuaje, int? lugar, int? vendas, int? zapato, int? colorZapato, int? medias, int? tipoGuante, int? cabezal, int? colorCabezal}) => Atuendo(
     pantalon ?? this.pantalon,
     guante ?? this.guante,
     diseno: diseno ?? this.diseno,
@@ -150,6 +171,9 @@ class Atuendo {
     zapato: zapato ?? this.zapato,
     colorZapato: colorZapato ?? this.colorZapato,
     medias: medias ?? this.medias,
+    tipoGuante: tipoGuante ?? this.tipoGuante,
+    cabezal: cabezal ?? this.cabezal,
+    colorCabezal: colorCabezal ?? this.colorCabezal,
   );
 
   /// Para la pelea: de lado, la cámara solo le ve un costado a cada uno. El tatuaje y las vendas del
@@ -167,7 +191,7 @@ class Atuendo {
     return con(lugar: pasa(donde).index, vendas: v);
   }
 
-  List<int> get _todo => [pantalon, guante, diseno, tatuaje, lugar, vendas, zapato, colorZapato, medias];
+  List<int> get _todo => [pantalon, guante, diseno, tatuaje, lugar, vendas, zapato, colorZapato, medias, tipoGuante, cabezal, colorCabezal];
 
   /// Como viaja en línea.
   String get codigo => _todo.join('.');
@@ -192,6 +216,9 @@ class Atuendo {
       zapato: v(6, modelosZapato.length, si.zapato),
       colorZapato: v(7, coloresZapato.length, si.colorZapato),
       medias: v(8, coloresMedias.length, si.medias),
+      tipoGuante: v(9, TipoGuante.values.length, si.tipoGuante),
+      cabezal: v(10, cabezales.length, si.cabezal),
+      colorCabezal: v(11, guantes.length, si.colorCabezal),
     );
   }
 
@@ -205,6 +232,9 @@ class Atuendo {
     zapato: r.nextInt(modelosZapato.length),
     colorZapato: r.nextInt(coloresZapato.length),
     medias: r.nextInt(coloresMedias.length),
+    tipoGuante: r.nextInt(3) == 0 ? 1 + r.nextInt(TipoGuante.values.length - 1) : 0,
+    cabezal: r.nextInt(4) == 0 ? 1 + r.nextInt(cabezales.length - 1) : 0,
+    colorCabezal: r.nextInt(guantes.length),
   );
 
   /// Nunca los mismos guantes: si coinciden, los del invitado cambian a otro color al azar. Con la
@@ -544,7 +574,95 @@ Color contraste(Color base) => base.computeLuminance() > .42 ? const Color(0xff1
 const ladoGuante = 256.0;
 double yGuante(double z) => 3 + (z + .135) / .216 * (ladoGuante - 6);
 
+/// El color de la cuerda: el escogido, un poco gastado.
+Color tonoCuerda(Atuendo a) => Color.lerp(Color(a.colorGuante), const Color(0xffe6dcc2), .24)!;
+
+/// La cuerda enrollada: vueltas apretadas, con su trenzado, y unas cuantas cruzadas encima.
+void _pintarCuerda(Canvas c, Atuendo a) {
+  final base = tonoCuerda(a), oscuro = Color.lerp(base, const Color(0xff000000), .52)!, claro = Color.lerp(base, const Color(0xffffffff), .38)!;
+  const l = ladoGuante;
+  Paint raya(Color k, double g) => Paint()
+    ..color = k
+    ..strokeWidth = g;
+  c.drawRect(const Rect.fromLTWH(0, 0, l, l), Paint()..color = base);
+  void vuelta(Offset p, Offset q, double g) {
+    c
+      ..drawLine(p + Offset(0, g * .55), q + Offset(0, g * .55), raya(oscuro, g * .34))
+      ..drawLine(p - Offset(0, g * .14), q - Offset(0, g * .14), raya(claro.withValues(alpha: .55), g * .30));
+    // El torcido de los hilos.
+    final n = ((q - p).distance / 6).floor();
+    for (var i = 0; i < n; i++) {
+      final o = Offset.lerp(p, q, (i + .5) / n)!;
+      c.drawLine(o + Offset(-1.6, g * .36), o + Offset(1.6, -g * .36), raya(oscuro.withValues(alpha: .42), 1));
+    }
+  }
+
+  for (var y = 4.0; y < l + 8; y += 8) {
+    vuelta(Offset(0, y), Offset(l, y), 8);
+  }
+  // Las que cruzan el dorso hacia los nudillos: gruesas, con su borde.
+  for (final (x0, y0, x1, y1) in const [(16.0, 92.0, 50.0, 232.0), (112.0, 92.0, 78.0, 232.0), (34.0, 84.0, 98.0, 168.0), (94.0, 84.0, 30.0, 168.0), (20.0, 10.0, 108.0, 60.0)]) {
+    final p = Offset(x0, y0), q = Offset(x1, y1);
+    c
+      ..drawLine(p, q, raya(oscuro, 11))
+      ..drawLine(p, q, raya(base, 8))
+      ..drawLine(p - const Offset(1.4, 0), q - const Offset(1.4, 0), raya(claro, 2.4));
+  }
+}
+
+/// La venda de tela: vueltas anchas montadas en diagonal y la cinta que la cierra en la muñeca.
+void _pintarTela(Canvas c, Atuendo a) {
+  final base = Color(a.colorGuante), claro = Color.lerp(base, const Color(0xffffffff), .16)!, oscuro = Color.lerp(base, const Color(0xff000000), .38)!;
+  const l = ladoGuante;
+  c.drawRect(const Rect.fromLTWH(0, 0, l, l), Paint()..color = claro);
+  for (var i = -3; i < 14; i++) {
+    final y = i * 27.0, baja = i.isEven ? 26.0 : -26.0;
+    // Cada vuelta da sombra sobre la de abajo; en el borde del dibujo las dos mitades coinciden.
+    for (final (g, k) in const [(9.0, .07), (5.0, .12), (1.8, .50)]) {
+      c.drawPath(
+        Path()
+          ..moveTo(0, y)
+          ..lineTo(l / 2, y + baja)
+          ..lineTo(l, y),
+        Paint()
+          ..color = oscuro.withValues(alpha: k)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = g,
+      );
+    }
+  }
+  // El tejido.
+  final hilo = Paint()..color = oscuro.withValues(alpha: .09);
+  for (var y = 1.0; y < l; y += 4) {
+    c.drawRect(Rect.fromLTWH(0, y, l, 1.2), hilo);
+  }
+  final cinta = Rect.fromLTRB(0, yGuante(-.104), l, yGuante(-.078)), letra = contraste(base);
+  c
+    ..drawRect(cinta, Paint()..color = Color.lerp(base, letra, .86)!)
+    ..drawRect(Rect.fromLTWH(0, cinta.top, l, 1.6), Paint()..color = oscuro)
+    ..drawRect(Rect.fromLTWH(0, cinta.bottom - 1.6, l, 1.6), Paint()..color = oscuro);
+  _rotuloGuante(c, cinta.center.dy, 20, 92, base);
+}
+
+/// El letrero del dorso: con los nudillos arriba se lee derecho.
+void _rotuloGuante(Canvas c, double y, double tam, double ancho, Color k) {
+  c
+    ..save()
+    ..translate(ladoGuante / 4, y)
+    ..scale(-1, -1);
+  _escribe(c, 'RIVAS', Offset.zero, tam, ancho, k);
+  c.restore();
+}
+
 void pintarGuante(Canvas c, Atuendo a) {
+  if (!a.tipo.conDiseno) {
+    c
+      ..save()
+      ..clipRect(const Rect.fromLTWH(0, 0, ladoGuante, ladoGuante));
+    a.tipo == TipoGuante.cuerda ? _pintarCuerda(c, a) : _pintarTela(c, a);
+    c.restore();
+    return;
+  }
   final base = Color(a.colorGuante), detalle = contraste(base);
   Paint p(Color k) => Paint()..color = k;
   c
@@ -648,10 +766,75 @@ void pintarGuante(Canvas c, Atuendo a) {
     }
     c.restore();
   }
+  if (a.tipo == TipoGuante.kickboxing) {
+    // Muñequera negra con su tira de color, malla en la palma y el letrero en el dorso.
+    const negro = Color(0xff1a1b20);
+    final fondo = base.computeLuminance() < .03 ? const Color(0xff3a3c44) : negro, tira = Rect.fromLTRB(0, yGuante(-.118), ladoGuante, yGuante(-.084));
+    c.drawRect(Rect.fromLTRB(w + 14, y0, ladoGuante - 14, fin), p(fondo));
+    for (var y = y0 + 4; y < fin; y += 8) {
+      for (var x = w + 18; x < ladoGuante - 16; x += 8) {
+        c.drawCircle(Offset(x + (((y - y0) ~/ 8).isOdd ? 4 : 0), y), 1.7, p(const Color(0x66a8acb8)));
+      }
+    }
+    c
+      ..drawRect(Rect.fromLTRB(0, 0, ladoGuante, y0), p(fondo))
+      ..drawRect(tira, p(base));
+    _rotuloGuante(c, tira.center.dy, 22, 84, detalle);
+    if (a.adorno == Adorno.liso) _rotuloGuante(c, yGuante(-.012), 34, 100, detalle);
+    c.restore();
+    return;
+  }
   // La muñequera, blanca con su cinta.
   c
     ..drawRect(Rect.fromLTRB(0, 0, ladoGuante, y0), p(const Color(0xfff2f0e8)))
     ..drawRect(Rect.fromLTRB(0, yGuante(-.116), ladoGuante, yGuante(-.086)), p(a.adorno == Adorno.tricolor ? const Color(0xff1d3f9b) : base))
+    ..restore();
+}
+
+// --- Cabezales ------------------------------------------------------------------------------
+
+/// El dibujo del cabezal: arriba la banda de la frente (64 de alto) y abajo el costado (de adelante
+/// hacia atrás y de la sien a la quijada), igual para los dos lados.
+const anchoCabezal = 128.0, altoCabezal = 256.0;
+
+/// El segundo color del cabezal tribal.
+Color fuegoCabezal(Atuendo a) => a.colorCabezal == 0 ? const Color(0xff17181c) : const Color(0xffd0232a);
+
+void pintarCabezal(Canvas c, Atuendo a) {
+  final base = Color(a.colorDelCabezal), detalle = contraste(base), oscuro = Color.lerp(base, const Color(0xff000000), .45)!;
+  final tribal = a.cabezal == 4, fuego = fuegoCabezal(a);
+  Paint costura() => Paint()
+    ..color = oscuro
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.6;
+  c
+    ..save()
+    ..clipRect(const Rect.fromLTWH(0, 0, anchoCabezal, altoCabezal))
+    ..drawRect(const Rect.fromLTWH(0, 0, anchoCabezal, altoCabezal), Paint()..color = base);
+  if (tribal) {
+    for (final (x0, y0, x1, y1, g) in const [(4.0, 58.0, 44.0, 8.0, .30), (2.0, 34.0, 34.0, 6.0, -.26), (124.0, 58.0, 84.0, 8.0, -.30), (126.0, 34.0, 94.0, 6.0, .26)]) {
+      c.drawPath(_hoja(Offset(x0, y0), Offset(x1, y1), g), Paint()..color = fuego);
+    }
+    for (final (x0, y0, x1, y1, g) in const [(118.0, 72.0, 20.0, 104.0, .30), (122.0, 100.0, 12.0, 134.0, -.28), (116.0, 182.0, 22.0, 128.0, .30), (96.0, 188.0, 40.0, 146.0, -.30), (70.0, 70.0, 30.0, 92.0, .34)]) {
+      c.drawPath(_hoja(Offset(x0, y0), Offset(x1, y1), g), Paint()..color = fuego);
+    }
+  }
+  // La banda es casi el doble de ancha de lo que cabe en el dibujo: las letras van apretadas.
+  c
+    ..save()
+    ..translate(anchoCabezal / 2, 32)
+    ..scale(.56, 1);
+  _escribe(c, 'RIVAS', Offset.zero, 34, 130, detalle);
+  c
+    ..restore()
+    ..drawRect(const Rect.fromLTWH(9, 11, 110, 42), costura());
+  // El hueco de la oreja, con su aro.
+  final oreja = Rect.fromCenter(center: const Offset(76, 116), width: 34, height: 40);
+  c
+    ..drawOval(oreja.inflate(6), Paint()..color = oscuro)
+    ..drawOval(oreja.inflate(3.5), Paint()..color = tribal ? fuego : Color.lerp(base, const Color(0xffffffff), .14)!)
+    ..drawOval(oreja, Paint()..color = const Color(0xff0b0b0e))
+    ..drawRect(const Rect.fromLTWH(10, 72, 108, 110), costura())
     ..restore();
 }
 

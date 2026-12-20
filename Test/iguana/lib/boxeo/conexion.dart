@@ -1,5 +1,5 @@
 /// Lo que el boxeo necesita para pelear en línea. Aquí no se nombra ningún servicio: quien use
-/// esta carpeta pone el suyo (en Venezuela Rescue, lib/boxeo_conexion.dart).
+/// esta carpeta pone el suyo (aquí, lib/boxeo_conexion.dart).
 library;
 
 import 'dart:async';

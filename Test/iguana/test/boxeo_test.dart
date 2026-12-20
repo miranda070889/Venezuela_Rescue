@@ -1057,6 +1057,49 @@ void main() {
       }
     });
 
+    test('los guantes nuevos y el cabezal viajan al final, y una versión vieja se entiende', () {
+      const si = Atuendo(1, 1), todo = Atuendo(16, 3, diseno: 4, medias: 7, tipoGuante: 2, cabezal: 3, colorCabezal: 5);
+      expect(Atuendo.leer(todo.codigo, si), todo);
+      // Los nueve números de antes: sin cabezal y con guantes de boxeo.
+      expect(Atuendo.leer('16.3.4.0.0.0.0.0.7', si), todo.con(tipoGuante: 0, cabezal: 0, colorCabezal: si.colorCabezal));
+      expect(todo.codigo, startsWith('16.3.4.0.0.0.0.0.7.'));
+      // Lo que no existe no se pone.
+      expect(Atuendo.leer('16.3.4.0.0.0.0.0.7.99.99.99', si), Atuendo.leer('16.3.4.0.0.0.0.0.7', si));
+    });
+
+    test('el cabezal y los guantes solo adornan: ponerlos y quitarlos deja el cuerpo igual', () {
+      for (final (n, p) in peleadores.indexed) {
+        final b = CuerpoBoxeador(p, n % 2, const Atuendo(0, 0)), malla = b.viva.malla;
+        final antes = [...malla.pos], brazos = [...b.brazos.pos];
+        expect((b.accesorios, b.accesoriosBrazos), (null, null));
+        int visibles() => [for (var i = 0; i < malla.vertices; i++) if (malla.marco[i] == mSangre && malla.pos[i * 3 + 2] != 0) i].length;
+        b.sangrar(heridaFrente | heridaOjo);
+        final sangre = visibles();
+        b.sangrar(0);
+        for (final t in TipoGuante.values) {
+          for (var k = 0; k < cabezales.length; k++) {
+            b.vestir(Atuendo(0, 0, tipoGuante: t.index, cabezal: k));
+            expect(b.accesoriosBrazos == null, t == TipoGuante.boxeo);
+            expect(b.accesorios?.vertices ?? 0, lessThan(4200), reason: 'tiene que ser barato');
+            for (final m in [b.accesorios, b.accesoriosBrazos].nonNulls) {
+              expect(m.pos.every((x) => x.isFinite) && m.nor.every((x) => x.isFinite), isTrue);
+            }
+            b.sangrar(heridaFrente | heridaOjo);
+            expect(visibles(), sangre, reason: 'sangra igual');
+            b.sangrar(0);
+          }
+        }
+        b.vestir(const Atuendo(0, 0));
+        expect(malla.pos, antes);
+        expect(b.brazos.pos, brazos);
+      }
+      // La pelea no sabe nada de la ropa.
+      for (final f in ['combate', 'maquina']) {
+        final archivo = File('lib/boxeo/$f.dart');
+        if (archivo.existsSync()) expect(archivo.readAsStringSync(), isNot(contains('cabezal')));
+      }
+    });
+
     test('el golpe que cierra un combo avisa de su poder al llegar; los demás, no', () {
       expect(asaltos, 6);
       final c = Combate(mio: peleadores[0], suyo: peleadores[1]);

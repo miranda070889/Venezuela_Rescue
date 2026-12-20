@@ -3,7 +3,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flame_audio/flame_audio.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
 class SonidoBoxeo {
