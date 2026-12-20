@@ -36,6 +36,10 @@ class Registro {
   int _ganadas = 0, _perdidas = 0;
   SharedPreferences? _p;
 
+  /// La última configuración con la que peleó cada boxeador (por su id): su ropa y su habilidad.
+  final fichas = <String, String>{};
+  static const _ficha = 'boxeo_ficha_';
+
   Marca get marca => Marca(_ganadas, _perdidas);
 
   Future<void> cargar() async {
@@ -45,6 +49,10 @@ class Registro {
       _ganadas += p.getInt('boxeo_ganadas') ?? 0;
       _perdidas += p.getInt('boxeo_perdidas') ?? 0;
       if (apodo.isEmpty) apodo = limpiarApodo(p.getString('boxeo_apodo') ?? '');
+      for (final k in p.getKeys()) {
+        final v = k.startsWith(_ficha) ? p.get(k) : null;
+        if (v is String) fichas.putIfAbsent(k.substring(_ficha.length), () => v);
+      }
       _p = p;
     } catch (e) {
       debugPrint('Boxeo, registro: $e');
@@ -54,6 +62,11 @@ class Registro {
   Future<void> ponerApodo(String t) async {
     apodo = limpiarApodo(t);
     await _guardar((p) => p.setString('boxeo_apodo', apodo));
+  }
+
+  Future<void> guardarFicha(String peleador, String ficha) async {
+    fichas[peleador] = ficha;
+    await _guardar((p) => p.setString('$_ficha$peleador', ficha));
   }
 
   Future<void> anotar({required bool gano}) async {

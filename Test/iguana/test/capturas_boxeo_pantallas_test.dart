@@ -65,7 +65,7 @@ void main() {
     await pasa(.5);
     await foto('bp1_escoger');
     // El ropero: cada grupo, con algo puesto.
-    for (final (i, toca) in const [['short_16'], ['guante_3', 'diseno_3'], ['tatuaje_1', 'lugar_2'], ['venda_1', 'venda_2', 'venda_4'], ['zapato_1', 'colorzapato_2'], ['media_3']].indexed) {
+    for (final (i, toca) in const [['short_16'], ['guante_3', 'diseno_3'], ['tatuaje_1', 'lugar_2'], ['venda_1', 'venda_2', 'venda_4'], ['zapato_1', 'colorzapato_2'], ['media_3'], ['poder_letal']].indexed) {
       await t.tap(find.byKey(Key('ropero_$i')));
       await t.pump();
       for (final k in toca) {
@@ -94,7 +94,10 @@ void main() {
     await t.pump();
     await t.tap(find.byKey(const Key('boxeo_escenario')));
     await t.pump();
-    expect(find.text('Escenario: La calle'), findsOneWidget);
+    expect(find.text('Escenario: Calle Páez'), findsOneWidget);
+    await t.tap(find.byKey(const Key('boxeo_escenario')));
+    await t.pump();
+    expect(find.text('Escenario: Vista Hermosa'), findsOneWidget);
     await foto('bp1_escenario');
     await t.tap(find.byKey(const Key('boxeo_practicar')));
     await hasta(() => find.byKey(const Key('golpe_jab')).evaluate().isNotEmpty);
@@ -115,6 +118,9 @@ void main() {
     await dedo.up();
     await pasa(.7);
     expect(c.yo.sombra, isFalse);
+    c.yo
+      ..habilidad = Habilidad.resurreccion
+      ..habilidadLista = true;
     c.derribar(c.yo);
     await pasa(2.6);
     await foto('bp3_caido');

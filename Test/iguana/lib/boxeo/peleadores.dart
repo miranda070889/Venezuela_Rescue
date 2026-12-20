@@ -155,6 +155,7 @@ class Peleador {
     this.zurdo = false,
     this.porras = const [],
     this.axilas = false,
+    this.velloPecho = 0,
     this.largoShort = 1,
     required this.rostro,
   });
@@ -196,6 +197,9 @@ class Peleador {
   /// Con vello en las axilas: se ve al levantar los brazos.
   final bool axilas;
 
+  /// Cuánto vello tiene en el pecho (0..1). Va en la piel: hay que hornearla si cambia.
+  final double velloPecho;
+
   /// Cuánto mide la pierna de su short (1: lo normal; menos, más corto).
   final double largoShort;
   final Rostro rostro;
@@ -213,7 +217,7 @@ class Peleador {
   /// Hasta dónde llega un golpe recto, de su centro a la cara del otro. El más alto llega más lejos,
   /// pero no tanto como miden sus brazos: con la diferencia completa ganaba casi todas las peleas.
   /// El más bajo lo compensa dando un pasito al pegar (ver Animador).
-  double get alcance => 1.05 + (estatura - 1.75) * .42;
+  double get alcance => 1.05 + (estatura - 1.75) * .30;
 }
 
 const peleadores = [
@@ -288,6 +292,7 @@ const peleadores = [
     defensa: 1.07,
     zurdo: true,
     axilas: true,
+    velloPecho: .5,
     largoShort: .675,
     rostro: Rostro(
       ancho: 1.02,

@@ -1,10 +1,14 @@
-// Pinta los dibujos del escenario de la calle (ver lib/boxeo/calle.dart). Solo se usa al hornear.
+// Pinta los dibujos de la Calle Páez y los trazos que comparten las calles (ver lib/boxeo/calle.dart).
+// Los de Vista Hermosa están en pintar_vista_hermosa.dart. Solo se usa al hornear.
 import 'dart:math';
 import 'dart:ui';
 
 import 'package:iguana/boxeo/calle.dart';
 
-final _azar = Random(11);
+part 'pintar_vista_hermosa.dart';
+part 'pintar_vista_resto.dart';
+
+var _azar = Random(11);
 double _r([double a = 0, double b = 1]) => a + _azar.nextDouble() * (b - a);
 Paint _p(int c, [double? borra]) => Paint()
   ..color = Color(c)
@@ -23,8 +27,8 @@ int _tono(int c, double k) {
   return c & 0xff000000 | f(16) << 16 | f(8) << 8 | f(0);
 }
 
-Future<Image> pintarCalle() async {
-  final rec = PictureRecorder(), c = Canvas(rec);
+Future<Image> pintarCalle() {
+  _azar = Random(11);
   final como = <String, void Function(Canvas, double, double)>{
     'casa': _casa,
     'muro': _muro,
@@ -57,7 +61,13 @@ Future<Image> pintarCalle() async {
     'poste': _poste,
   };
   // La de la puerta va de última: así el azar de las demás no cambia.
-  for (final z in [...zonas.values.where((z) => z.nombre != 'blancoPuerta'), zonas['blancoPuerta']!]) {
+  final zonas = planoPaez.zonas;
+  return _pintar(planoPaez, [...zonas.values.where((z) => z.nombre != 'blancoPuerta'), zonas['blancoPuerta']!], como);
+}
+
+Future<Image> _pintar(Plano plano, Iterable<Zona> zonas, Map<String, void Function(Canvas, double, double)> como) async {
+  final rec = PictureRecorder(), c = Canvas(rec);
+  for (final z in zonas) {
     c
       ..save()
       ..translate(z.origen.dx, z.origen.dy)
@@ -66,7 +76,7 @@ Future<Image> pintarCalle() async {
     como[z.nombre]!(c, z.ancho, z.alto);
     c.restore();
   }
-  final pic = rec.endRecording(), im = await pic.toImage(anchoCalle, altoCalle);
+  final pic = rec.endRecording(), im = await pic.toImage(anchoCalle, plano.alto);
   pic.dispose();
   return im;
 }

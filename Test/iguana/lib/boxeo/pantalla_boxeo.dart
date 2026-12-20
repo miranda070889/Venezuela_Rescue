@@ -59,8 +59,25 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   /// Se le está viendo la cara de cerca al escogido.
   bool _cerca = false;
 
-  /// La ropa escogida para cada boxeador: se recuerda mientras la app siga abierta.
-  static final _ropa = [for (var i = 0; i < peleadores.length; i++) Atuendo(2 + i % 3, i % guantes.length)];
+  /// La ropa y la habilidad escogidas para cada boxeador. Al entrar a pelear se guardan en el
+  /// teléfono (ver Registro.fichas), y la próxima vez aparecen puestas.
+  static final _ropa = [for (var i = 0; i < peleadores.length; i++) _ropaDeFabrica(i)];
+  static final _habilidad = [for (final _ in peleadores) Habilidad.recuperacion];
+  static Atuendo _ropaDeFabrica(int i) => Atuendo(2 + i % 3, i % guantes.length);
+
+  /// A quiénes ya se les cambió algo desde que se abrió la app: lo guardado no se lo quita.
+  static final _tocados = <int>{};
+
+  /// Como si se acabara de abrir la app.
+  @visibleForTesting
+  static void olvidar() {
+    _tocados.clear();
+    for (var i = 0; i < peleadores.length; i++) {
+      _ropa[i] = _ropaDeFabrica(i);
+      _habilidad[i] = Habilidad.recuperacion;
+    }
+  }
+
   late Atuendo _miRopa, _suRopa;
 
   /// Dónde se pelea: también se recuerda.
@@ -112,7 +129,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     unawaited(_sonido.cargar());
     unawaited(
       _registro.cargar().then((_) {
-        if (mounted) setState(() {});
+        if (mounted) setState(_ponerFichas);
       }),
     );
     unawaited(_cargarRetratos());
@@ -198,8 +215,26 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     }
   }
 
+  void _ponerFichas() {
+    for (final (i, p) in peleadores.indexed) {
+      final partes = _registro.fichas[p.id]?.split('|');
+      if (partes == null || _tocados.contains(i)) continue;
+      _ropa[i] = Atuendo.leer(partes.first, _ropa[i]);
+      _habilidad[i] = Habilidad.leer(partes.last) ?? _habilidad[i];
+      if (_retratos.isNotEmpty) unawaited(_retratos[i ~/ 2].vestir(i % 2, _ropa[i]));
+    }
+  }
+
+  void _guardarFicha() => unawaited(_registro.guardarFicha(peleadores[_cual].id, '${_ropa[_cual].codigo}|${_habilidad[_cual].name}'));
+
+  void _escogerHabilidad(Habilidad h) => setState(() {
+    _tocados.add(_cual);
+    _habilidad[_cual] = h;
+  });
+
   void _vestir(Atuendo a) {
     setState(() {
+      _tocados.add(_cual);
       _ropa[_cual] = a;
       _vistiendo = true;
       if (_retratos.isNotEmpty) unawaited(_retratos[_cual ~/ 2].vestir(_cual % 2, a));
@@ -226,7 +261,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         ? Enfoque.busto
         : switch (_grupo) {
             0 || 3 => Enfoque.cuerpo,
-            1 => Enfoque.busto,
+            1 || _grupoPoder => Enfoque.busto,
             2 => switch (a.donde) {
               Lugar.brazoIzq => Enfoque.brazoIzq,
               Lugar.brazoDer => Enfoque.brazoDer,
@@ -257,7 +292,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     final (a, b) = Atuendo.distintos(_ropa[_cual], Atuendo.alAzar(azar), azar.nextInt(1000));
     _miRopa = a;
     _suRopa = b;
-    await _empezar(Combate(mio: peleadores[_cual], suyo: suyo, semilla: DateTime.now().millisecondsSinceEpoch), null, _escenario);
+    _guardarFicha();
+    await _empezar(Combate(mio: peleadores[_cual], suyo: suyo, semilla: DateTime.now().millisecondsSinceEpoch, miHabilidad: _habilidad[_cual], suHabilidad: Habilidad.values[azar.nextInt(Habilidad.values.length)]), null, _escenario);
   }
 
   Future<void> _enLinea() async {
@@ -267,13 +303,14 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       _error = null;
     });
     try {
-      final e = await red.buscar(peleador: peleadores[_cual].id, atuendo: _ropa[_cual].codigo, apodo: _registro.apodo, escenario: _escenario.name, marca: _registro.marca);
+      final e = await red.buscar(peleador: peleadores[_cual].id, atuendo: _ropa[_cual].codigo, apodo: _registro.apodo, escenario: _escenario.name, habilidad: _habilidad[_cual].name, marca: _registro.marca);
       if (e == null) return;
       if (!mounted || _etapa != _Etapa.buscando) return unawaited(e.canal.salir());
+      _guardarFicha();
       _nombreRival = e.nombre.isEmpty ? 'Rival' : e.nombre;
       _apodoRival = e.apodo;
       _marcaRival = e.marca;
-      final c = Combate(mio: peleadores[_cual], suyo: peleadorDe(e.peleador), anfitrion: e.anfitrion, remoto: true);
+      final c = Combate(mio: peleadores[_cual], suyo: peleadorDe(e.peleador), anfitrion: e.anfitrion, remoto: true, miHabilidad: _habilidad[_cual], suHabilidad: Habilidad.leer(e.habilidad));
       // Los dos teléfonos hacen la misma cuenta: el anfitrión conserva sus guantes.
       final suya = Atuendo.leer(e.atuendo, const Atuendo(1, 1));
       if (e.anfitrion) {
@@ -470,7 +507,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     switch (s.tipo) {
       case 'lanza':
         if (s.golpe != Golpe.jab) _sonido.suena('aire');
-        if (s.golpe!.volado) _di('¡${s.golpe!.nombre.toUpperCase()}!', .8);
+        if (s.golpe!.volado && !s.golpe!.letal) _di('¡${s.golpe!.nombre.toUpperCase()}!', .8);
       case 'combo':
         _sonido
           ..suena('aire')
@@ -513,6 +550,13 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       case 'agarra':
         _sonido.suena('bloqueo');
         _di(s.aMi ? '¡Te abrazó!' : '¡Abrazo!', 1);
+      case 'habilidad':
+        final h = s.habilidad;
+        if (h == null) break;
+        _sonido
+          ..suena('ovacion')
+          ..animar(.5);
+        _di(s.aMi ? '¡${h.nombre.toUpperCase()}!' : '${h.nombre} del rival', 1.5);
       case 'conteo':
         _sonido.suena('conteo');
       case 'sube':
@@ -539,6 +583,14 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     if (c.yo.volados > 0 && !c.yo.puedeVolado) return; // El botón está apagado.
     if (c.yo.volados <= 0 && !c.yo.sinFuerza) return _di(c.asalto < asaltos ? 'Sin volados: te dan otro en el próximo asalto' : '¡Ya usaste todos tus volados!', 1.2);
     c.lanzar(c.yo, c.yo.suVolado);
+  }
+
+  void _usarHabilidad() {
+    final c = _c;
+    if (c == null || _pausa || c.usarHabilidad(c.yo) || !c.yo.habilidadLista || c.fase != Fase.pelea) return;
+    // Todavía no es el momento: que se entienda cuándo sirve.
+    if (c.yo.habilidad == Habilidad.recuperacion) _di('Recuperación: úsala con la vida en rojo', 1.2);
+    if (c.yo.habilidad == Habilidad.resurreccion) _di('Resurrección: úsala si te tumban', 1.2);
   }
 
   /// Sale la mano contraria a la del golpe de antes: así se encadena mejor.
@@ -580,6 +632,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     if (k == LogicalKeyboardKey.keyI) _golpe(Golpe.upper);
     if (k == LogicalKeyboardKey.keyH) _golpe(Golpe.overhead);
     if (k == LogicalKeyboardKey.keyP) _volado();
+    if (k == LogicalKeyboardKey.keyG) _usarHabilidad();
     if (k == LogicalKeyboardKey.keyO) {
       final x = (_teclas.contains(LogicalKeyboardKey.keyD) ? 1.0 : 0.0) - (_teclas.contains(LogicalKeyboardKey.keyA) ? 1.0 : 0.0);
       final y = (_teclas.contains(LogicalKeyboardKey.keyS) ? 1.0 : 0.0) - (_teclas.contains(LogicalKeyboardKey.keyW) ? 1.0 : 0.0);
@@ -654,7 +707,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                     key: const Key('boxeo_escenario'),
                     onPressed: buscando ? null : () => setState(() => _escenario = Escenario.values[(_escenario.index + 1) % Escenario.values.length]),
                     style: TextButton.styleFrom(foregroundColor: _oro),
-                    icon: Icon(_escenario == Escenario.calle ? Icons.home_work : Icons.stadium),
+                    icon: Icon(switch (_escenario) { Escenario.estadio => Icons.stadium, Escenario.calle => Icons.home_work, Escenario.vistaHermosa => Icons.holiday_village }),
                     label: Text('Escenario: ${_escenario.nombre}', style: const TextStyle(fontWeight: FontWeight.w900)),
                   ),
                   TextButton.icon(
@@ -703,7 +756,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                 ),
               ),
               const SizedBox(height: 6),
-              _Ropero(ropa: _ropa[_cual], nombre: peleadores[_cual].nombre, grupo: _grupo, alCambiar: buscando ? null : _vestir, alGrupo: buscando ? null : _verGrupo),
+              _Ropero(ropa: _ropa[_cual], habilidad: _habilidad[_cual], alHabilidad: buscando ? null : _escogerHabilidad, nombre: peleadores[_cual].nombre, grupo: _grupo, alCambiar: buscando ? null : _vestir, alGrupo: buscando ? null : _verGrupo),
               const SizedBox(height: 6),
               if (_error != null)
                 Padding(
@@ -805,7 +858,13 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _BotonChico(llave: 'camara', icono: Icons.videocam, ayuda: 'Cambiar la cámara', u: u, lado: 46, alTocar: () => setState(() => _pintor?.cambiarVista())),
+                      Row(
+                        children: [
+                          _BotonChico(llave: 'camara', icono: Icons.videocam, ayuda: 'Cambiar la cámara', u: u, lado: 46, alTocar: () => setState(() => _pintor?.cambiarVista())),
+                          SizedBox(width: 34 * u),
+                          ListenableBuilder(listenable: _tablero, builder: (_, _) => _BotonHabilidad(c, u: u, alTocar: _usarHabilidad)),
+                        ],
+                      ),
                       SizedBox(height: 26 * u),
                       Row(
                         children: [
@@ -974,6 +1033,22 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                 Text('¡LEVÁNTATE! Toca rápido', style: _letraGrande.copyWith(fontSize: 26 * u)),
                 SizedBox(height: 10 * u),
                 SizedBox(width: 240 * u, child: _Barra(c.yo.levanta, _oro, 14 * u)),
+                if (c.puedeHabilidad(c.yo) || c.yo.resucita) ...[
+                  SizedBox(height: 14 * u),
+                  GestureDetector(
+                    key: const Key('resucitar'),
+                    onTapDown: (_) => _usarHabilidad(),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: 26 * u, vertical: 12 * u),
+                      decoration: BoxDecoration(
+                        color: c.yo.resucita ? const Color(0xff555b66) : _colorHabilidad(Habilidad.resurreccion),
+                        borderRadius: BorderRadius.circular(30 * u),
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: Text('RESURRECCIÓN', style: TextStyle(color: Colors.white, fontSize: 20 * u, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1012,7 +1087,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   /// Antes de la campana: quién pelea, su apodo y las peleas que lleva cada jugador.
   Widget _verPresentacion(Combate c, double u) {
-    Widget lado(Peleador p, String quien, String apodo, Marca? m, Color color, Key llave) => Container(
+    Widget lado(Peleador p, String quien, String apodo, Marca? m, Habilidad? h, Color color, Key llave) => Container(
       key: llave,
       width: 218 * u,
       padding: EdgeInsets.symmetric(horizontal: 12 * u, vertical: 9 * u),
@@ -1040,6 +1115,13 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                 style: TextStyle(color: _oro, fontSize: 18 * u, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic),
               ),
             ),
+          if (h != null)
+            FittedBox(
+              child: Text(
+                'Poder: ${h.nombre}',
+                style: TextStyle(color: Color.lerp(_colorHabilidad(h), Colors.white, .45), fontSize: 14 * u, fontWeight: FontWeight.w900),
+              ),
+            ),
           SizedBox(height: 5 * u),
           if (m != null || _enlace != null)
             FittedBox(
@@ -1059,12 +1141,12 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              lado(c.yo.p, 'Tú', _registro.apodo, _miMarca, c.anfitrion ? _rojo : _azul, const Key('presenta_yo')),
+              lado(c.yo.p, 'Tú', _registro.apodo, _miMarca, c.yo.habilidad, c.anfitrion ? _rojo : _azul, const Key('presenta_yo')),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12 * u),
                 child: Text('VS', style: _letraGrande.copyWith(fontSize: 34 * u, color: _oro)),
               ),
-              lado(c.rival.p, _nombreRival, _apodoRival, _marcaRival, c.anfitrion ? _azul : _rojo, const Key('presenta_rival')),
+              lado(c.rival.p, _nombreRival, _apodoRival, _marcaRival, c.rival.habilidad, c.anfitrion ? _azul : _rojo, const Key('presenta_rival')),
             ],
           ),
         ),
@@ -1267,11 +1349,28 @@ class _Ficha extends StatelessWidget {
 }
 
 /// Lo que se le puede cambiar al boxeador, por grupos.
-const _grupos = ['Short', 'Guantes', 'Tatuaje', 'Vendas', 'Zapatos', 'Medias'];
+const _grupos = ['Short', 'Guantes', 'Tatuaje', 'Vendas', 'Zapatos', 'Medias', 'Poder'];
+const _grupoPoder = 6;
+
+Color _colorHabilidad(Habilidad h) => switch (h) {
+  Habilidad.recuperacion => const Color(0xff2f9e44),
+  Habilidad.resurreccion => const Color(0xff2a7fd8),
+  Habilidad.letal => const Color(0xffc2184b),
+  Habilidad.energizer => const Color(0xffd08a0a),
+};
+
+IconData _iconoHabilidad(Habilidad h) => switch (h) {
+  Habilidad.recuperacion => Icons.healing,
+  Habilidad.resurreccion => Icons.keyboard_double_arrow_up,
+  Habilidad.letal => Icons.dangerous,
+  Habilidad.energizer => Icons.battery_charging_full,
+};
 
 /// Para vestir al boxeador: arriba los grupos y abajo lo que hay para escoger en el de ahora.
 class _Ropero extends StatefulWidget {
-  const _Ropero({required this.ropa, required this.nombre, required this.grupo, required this.alCambiar, required this.alGrupo});
+  const _Ropero({required this.ropa, required this.nombre, required this.grupo, required this.alCambiar, required this.alGrupo, required this.habilidad, required this.alHabilidad});
+  final Habilidad habilidad;
+  final ValueChanged<Habilidad>? alHabilidad;
   final Atuendo ropa;
   final String nombre;
   final int grupo;
@@ -1370,6 +1469,49 @@ class _RoperoState extends State<_Ropero> {
     ),
   );
 
+  /// Una habilidad, con lo que hace: se pelea con una sola.
+  Widget _poder(Habilidad h) {
+    final puesta = h == widget.habilidad;
+    return Semantics(
+      button: true,
+      selected: puesta,
+      label: '${h.nombre}: ${h.ayuda}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: Key('poder_${h.name}'),
+        onTap: widget.alHabilidad == null ? null : () => widget.alHabilidad!(h),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          width: 186,
+          height: 44,
+          margin: const EdgeInsets.only(right: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            color: _colorHabilidad(h).withValues(alpha: puesta ? .55 : .18),
+            border: Border.all(color: puesta ? _oro : const Color(0x44ffffff), width: puesta ? 3 : 1),
+          ),
+          child: Row(
+            children: [
+              Icon(_iconoHabilidad(h), color: Colors.white, size: 22),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(h.nombre, maxLines: 1, style: TextStyle(color: puesta ? _oro : Colors.white, fontSize: 12.5, height: 1.1, fontWeight: FontWeight.w900)),
+                    Text(h.ayuda, maxLines: 2, style: const TextStyle(color: Colors.white, fontSize: 8.5, height: 1.1, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _color(int color) => color == 0
       ? const Icon(Icons.block, color: Colors.white54, size: 30)
       : DecoratedBox(
@@ -1418,6 +1560,8 @@ class _RoperoState extends State<_Ropero> {
           _raya,
           for (final (i, k) in coloresZapato.indexed) _opcion(Key('colorzapato_$i'), 'Zapatos ${k.nombre.toLowerCase()}', i == ropa.colorZapato, ropa.con(colorZapato: i), _color(k.color)),
         ];
+      case _grupoPoder:
+        return [for (final h in Habilidad.values) _poder(h)];
       default:
         return [
           for (final (i, k) in coloresMedias.indexed) _opcion(Key('media_$i'), k.color == 0 ? k.nombre : 'Medias ${k.nombre.toLowerCase()}', i == ropa.medias, ropa.con(medias: i), _color(k.color)),
@@ -1680,7 +1824,7 @@ class _Barras extends StatelessWidget {
       );
     }
 
-    final vida = b.cabeza > 50 ? const Color(0xff5fd35a) : (b.cabeza > 25 ? const Color(0xffffb52e) : const Color(0xffff4a3a));
+    final vida = b.cabeza > vidaVerde ? const Color(0xff5fd35a) : (b.cabeza > vidaRoja ? const Color(0xffffb52e) : const Color(0xffff4a3a));
     return Column(
       crossAxisAlignment: derecha ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
@@ -1715,7 +1859,7 @@ class _Barras extends StatelessWidget {
           ],
         ),
         fila('Cabeza', b.cabeza, vida, 9, numero: true),
-        fila('Cuerpo', b.cuerpo, const Color(0xff48b0e8), 9, numero: true),
+        fila('Cuerpo', b.cuerpo, b.cuerpo > vidaRoja ? const Color(0xff48b0e8) : const Color(0xffff4a3a), 9, numero: true),
         fila('Energía', b.energia, b.cansado ? const Color(0xffff6a3a) : _oro, 6.5, tope: b.fondo),
       ],
     );
@@ -1743,6 +1887,24 @@ class _BotonChico extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// La habilidad de la pelea: se enciende cuando se puede usar, y al gastarla desaparece.
+class _BotonHabilidad extends StatelessWidget {
+  const _BotonHabilidad(this.c, {required this.u, required this.alTocar});
+  final Combate c;
+  final double u;
+  final VoidCallback alTocar;
+  @override
+  Widget build(BuildContext context) {
+    final h = c.yo.habilidad;
+    // En la lona, Resurrección tiene su botón grande.
+    if (h == null || !c.yo.habilidadLista || !c.yo.enPie) return SizedBox(height: 46 * u);
+    return Opacity(
+      opacity: c.puedeHabilidad(c.yo) ? 1 : .42,
+      child: _BotonGolpe(key: const Key('habilidad'), texto: h.nombre.toUpperCase(), icono: _iconoHabilidad(h), r: 31 * u, color: _colorHabilidad(h), alTocar: alTocar),
+    );
+  }
 }
 
 /// El apodo y el récord de quien usa este teléfono; al tocarlo se cambia el apodo.
@@ -1930,9 +2092,15 @@ class _BotonGolpeState extends State<_BotonGolpe> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (widget.icono != null) Icon(widget.icono, color: Colors.white, size: r * .66),
-              Text(
-                widget.texto,
-                style: TextStyle(color: Colors.white, fontSize: r * (widget.icono == null ? .38 : .28), fontWeight: FontWeight.w900, shadows: const [Shadow(blurRadius: 4)]),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.texto,
+                    style: TextStyle(color: Colors.white, fontSize: r * (widget.icono == null ? .38 : .28), fontWeight: FontWeight.w900, shadows: const [Shadow(blurRadius: 4)]),
+                  ),
+                ),
               ),
             ],
           ),

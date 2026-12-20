@@ -19,10 +19,11 @@ import 'rostro.dart';
 
 enum Vista { transmision, ojos }
 
-/// Dónde es la pelea. Cada teléfono muestra el que escogió: no cambia las reglas.
+/// Dónde es la pelea: no cambia las reglas. El nombre del valor viaja en línea: no cambiarlo.
 enum Escenario {
   estadio('Estadio'),
-  calle('La calle');
+  calle('Calle Páez'),
+  vistaHermosa('Vista Hermosa');
 
   const Escenario(this.nombre);
   final String nombre;
@@ -39,6 +40,7 @@ class _Poder {
 }
 
 const _poderVolado = _Poder(Color(0xfffff6c0), Color(0xffffa51e), Color(0xffe2330f));
+const _poderLetal = _Poder(Color(0xffffffff), Color(0xffff3b5c), Color(0xff8a0030), rayos: true);
 const _poderCombo = {
   Combo.unoDosTres: _Poder(Color(0xfffff1b8), Color(0xffff8a1c), Color(0xffd62a10)),
   Combo.metralleta: _Poder(Color(0xffffffff), Color(0xffffe45a), Color(0xffff9d1e), rayos: true),
@@ -46,10 +48,12 @@ const _poderCombo = {
   Combo.trueno: _Poder(Color(0xffffffff), Color(0xffcfa4ff), Color(0xff7a2cf0), rayos: true),
   Combo.tumbarobles: _Poder(Color(0xfff6ffc0), Color(0xff7be23a), Color(0xff128a2e)),
   Combo.rompecostillas: _Poder(Color(0xffffe6c8), Color(0xffff4f2a), Color(0xffb5121a)),
+  Combo.martillo: _Poder(Color(0xffffffff), Color(0xffb8d8e8), Color(0xff3f78a8), rayos: true),
+  Combo.rompehigado: _Poder(Color(0xffe8fff8), Color(0xff34e0b8), Color(0xff0a7f78)),
 };
 
 /// Solo llevan poder el volado y el golpe que cierra un combo.
-_Poder? _poderDe(Golpe g, Combo? k) => g.volado ? _poderVolado : _poderCombo[k];
+_Poder? _poderDe(Golpe g, Combo? k) => g.letal ? _poderLetal : g.volado ? _poderVolado : _poderCombo[k];
 
 /// Una chispa o una lengua de fuego que suelta el guante.
 class _Brasa {
@@ -93,7 +97,12 @@ class PintorBoxeo {
     // Las fichas se ven pequeñas: con la mitad del detalle basta, y sin estadio.
     final p = await Pieles.armar([a, b], escala: soloRetrato ? .5 : 1), im = await p.imagen();
     if (soloRetrato) return PintorBoxeo._(a, b, im, await _nada(), await _nada(), p.escala, p);
-    if (escenario == Escenario.calle) return PintorBoxeo._(a, b, im, await _nada(), await _nada(), p.escala, null, null, await Calle.abrir());
+    final plano = switch (escenario) {
+      Escenario.estadio => null,
+      Escenario.calle => planoPaez,
+      Escenario.vistaHermosa => planoVista,
+    };
+    if (plano != null) return PintorBoxeo._(a, b, im, await _nada(), await _nada(), p.escala, null, null, await Calle.abrir(plano));
     return PintorBoxeo._(a, b, im, await abrirImagen('publico'), await abrirImagen('lona'), p.escala, null, await Pancartas.crear(mio, suyo));
   }
 

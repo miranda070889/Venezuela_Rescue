@@ -813,7 +813,42 @@ class CuerpoBoxeador {
       ..drawLine(Offset(1, vTorso(.46) * ladoTorso), Offset(1, vTorso(.12) * ladoTorso), pluma(.20, 16, 9))
       ..drawLine(Offset(ladoTorso - 1, vTorso(.46) * ladoTorso), Offset(ladoTorso - 1, vTorso(.12) * ladoTorso), pluma(.20, 16, 9));
     _poros(c, 900);
+    if (p.velloPecho > 0) _velloPecho(c, q);
     c.restore();
+  }
+
+  /// El vello del pecho, pelo por pelo: más junto en el medio, ralo hacia los lados, y una rayita que
+  /// baja hasta el ombligo.
+  void _velloPecho(Canvas c, Offset Function(double x, double y) q) {
+    final azar = Random(41);
+    void pelo(double x, double y, double largo, double fuerza) {
+      final a = q(x, y);
+      // Caen hacia abajo y hacia el medio, cada uno un poco a su manera.
+      final giro = pi / 2 + x.sign * .55 * (x.abs() / .09).clamp(0, 1) + (azar.nextDouble() - .5) * 1.3;
+      final d = Offset(cos(giro), sin(giro)) * largo, curva = Offset(-d.dy, d.dx) * (azar.nextDouble() - .5) * .7;
+      c.drawPath(
+        Path()
+          ..moveTo(a.dx, a.dy)
+          ..quadraticBezierTo(a.dx + d.dx * .5 + curva.dx, a.dy + d.dy * .5 + curva.dy, a.dx + d.dx, a.dy + d.dy),
+        Paint()
+          ..color = const Color(0xff1c1310).withValues(alpha: fuerza)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .7 + azar.nextDouble() * .5
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    final cuantos = (520 * p.velloPecho).round();
+    for (var i = 0, n = 0; i < 9000 && n < cuantos; i++) {
+      final x = (azar.nextDouble() * 2 - 1) * .115, y = .335 + azar.nextDouble() * .125;
+      final junto = exp(-pow(x / .045, 2) - pow((y - .400) / .040, 2));
+      if (azar.nextDouble() > junto) continue;
+      n++;
+      pelo(x, y, 5 + azar.nextDouble() * 6, .40 + .35 * azar.nextDouble());
+    }
+    for (var i = 0; i < 70 * p.velloPecho; i++) {
+      pelo((azar.nextDouble() - .5) * .014, .175 + azar.nextDouble() * .165, 4 + azar.nextDouble() * 4, .28 + .25 * azar.nextDouble());
+    }
   }
 
   /// La luz y la sombra de los músculos del frente. Cada cuadro del abdomen es un bulto: claro

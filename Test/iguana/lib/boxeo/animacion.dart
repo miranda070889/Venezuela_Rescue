@@ -48,7 +48,7 @@ double salida(Golpe g, double t) {
     case Golpe.upper:
       control = V3(lado * .14, blanco.y - .60, blanco.z * .72);
       codo = V3(lado * .35, -1, -.3);
-    case Golpe.voladoDer || Golpe.voladoIzq:
+    case Golpe.voladoDer || Golpe.voladoIzq || Golpe.letalDer || Golpe.letalIzq:
       // Un arco por arriba y por fuera que baja sobre la cara.
       control = V3(lado * .58, blanco.y + .30, blanco.z * .45);
       codo = V3(lado * 1.0, .55, -.4);
@@ -87,7 +87,7 @@ double giroDe(Golpe g, double e) {
       return -1.40 * e;
     case Golpe.overhead:
       return e < 0 ? -.75 * e : -1.60 * k;
-    case Golpe.voladoDer || Golpe.voladoIzq:
+    case Golpe.voladoDer || Golpe.voladoIzq || Golpe.letalDer || Golpe.letalIzq:
       final l = g.izquierda ? 1.0 : -1.0;
       return e < 0 ? l * (g.izquierda ? 1.75 : .80) * e : l * (g.izquierda ? .75 : 1.70) * k;
   }
@@ -205,7 +205,7 @@ class Animador {
           frente += e < 0 ? .26 * e : .52 * k;
           lado += e < 0 ? -.16 * e : -.24 * k;
           cabezaBaja += .16 * k;
-        case Golpe.voladoDer || Golpe.voladoIzq:
+        case Golpe.voladoDer || Golpe.voladoIzq || Golpe.letalDer || Golpe.letalIzq:
           // Se enrosca sobre la pierna de atrás y descarga todo el peso.
           final l = g.izquierda ? 1.0 : -1.0;
           agacha += e < 0 ? .13 * -e : .04 * k;
