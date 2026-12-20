@@ -61,6 +61,8 @@ class Rostro {
     this.ojeras = 0,
     this.irisClaro = .30,
     this.lunares = const [],
+    this.femenino = 0,
+    this.trenza = false,
     required this.iris,
   });
 
@@ -129,6 +131,12 @@ class Rostro {
 
   /// Dónde tiene lunares (m; x positiva: su derecha).
   final List<(double, double)> lunares;
+
+  /// Rasgos de mujer (0..1): quijada y ceja más suaves, pestañas largas, labios y mejillas con color.
+  final double femenino;
+
+  /// Pelo recogido hacia atrás, con un mechón suelto a cada lado de la cara y una trenza sobre el hombro.
+  final bool trenza;
   final int iris;
 }
 
@@ -157,6 +165,8 @@ class Peleador {
     this.axilas = false,
     this.velloPecho = 0,
     this.largoShort = 1,
+    this.mujer = false,
+    this.lema = '',
     required this.rostro,
   });
   final String id, nombre, peso, estilo;
@@ -202,6 +212,12 @@ class Peleador {
 
   /// Cuánto mide la pierna de su short (1: lo normal; menos, más corto).
   final double largoShort;
+
+  /// Cuerpo de mujer. Pelea con camiseta de manga larga, del color de su short, y el short ajustado.
+  final bool mujer;
+
+  /// Lo que dice la faja de su uniforme (vacío: su nombre).
+  final String lema;
   final Rostro rostro;
 
   /// Escala del cuerpo frente a uno de 1,75 m.
@@ -436,6 +452,60 @@ const peleadores = [
       irisClaro: .34,
       lunares: [(-.0125, -.0548)],
       iris: 0xff28150d,
+    ),
+  ),
+  Peleador(
+    id: 'darianny',
+    nombre: 'Darianny Alexandra',
+    nacio: (2008, 12, 19), // AJUSTAR: falta su fecha de verdad; por ahora, 18 años.
+    porras: ['¡Princesa Mestiza!', '¡Vamos, Darianny!'],
+    estatura: 1.73,
+    peso: 'Medio',
+    estilo: 'Joven y veloz: combate con precisión',
+    piel: 0xffe6b08e,
+    cuerpo: .86,
+    musculo: .34,
+    lleno: 0,
+    cuello: .78,
+    fuerza: 1,
+    velocidad: 1.08,
+    aguante: 1.06,
+    defensa: 1.04,
+    mujer: true,
+    lema: 'Princesa Mestiza',
+    rostro: Rostro(
+      ancho: .94,
+      alto: 1.0,
+      mejillas: .62,
+      quijada: 0,
+      menton: .34,
+      femenino: 1,
+      trenza: true,
+      fino: true,
+      narizAncho: .68,
+      narizLargo: .90,
+      narizSale: .72,
+      perfil: Nariz.perfilada,
+      ojoAncho: 1.10,
+      ojoAlto: 1.0,
+      ojoCae: -.0010,
+      cejaGruesa: .74,
+      cejaCurva: .95,
+      cejaBaja: .0016,
+      cejaTinta: .80,
+      cejaClara: .20,
+      labios: 1.16,
+      labioArriba: 1.05,
+      bocaAncha: .78,
+      barba: 0,
+      pelo: 0xff5c3320,
+      peloAlto: .006,
+      linea: .071,
+      ondas: 0,
+      oreja: Oreja(alto: .0270, ancho: .94, abre: .36, lobulo: .86, pegado: .5, borde: .9, inclina: .16),
+      parpado: 1.3,
+      irisClaro: .34,
+      iris: 0xff4a4234,
     ),
   ),
 ];

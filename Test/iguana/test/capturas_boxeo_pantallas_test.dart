@@ -79,8 +79,9 @@ void main() {
       }
       await foto('bp1_ropero_$i');
     }
-    for (final q in ['joseluis', 'yovanny', 'arnaldo', 'jesusdaniel']) {
+    for (final q in ['joseluis', 'yovanny', 'arnaldo', 'jesusdaniel', 'darianny']) {
       for (var k = q == 'joseluis' ? 1 : 0; k < 2; k++) {
+        await t.ensureVisible(find.byKey(Key('boxeador_$q')));
         await t.tap(find.byKey(Key('boxeador_$q')));
         await t.pump();
       }
@@ -90,6 +91,12 @@ void main() {
       }
       await foto('bp1_cerca_$q');
     }
+    await t.tap(find.byKey(const Key('boxeador_darianny')));
+    for (var k = 0; k < 8; k++) {
+      await pasa(.1);
+    }
+    await foto('bp1_menu_fin');
+    await t.ensureVisible(find.byKey(const Key('boxeador_joseluis')));
     await t.tap(find.byKey(const Key('boxeador_joseluis')));
     await t.pump();
     await t.tap(find.byKey(const Key('boxeo_escenario')));

@@ -84,7 +84,7 @@ const coloresMedias = [
   ColorGuante('Sin medias', 0),
 ];
 
-enum Dibujo { liso, franjas, nombre, tricolor, llamas, camuflaje, rayos, estrellas, cuadros, degradado, rombos, diagonal, puntas, olas, tigre, lunares }
+enum Dibujo { liso, franjas, nombre, tricolor, llamas, camuflaje, rayos, estrellas, cuadros, degradado, rombos, diagonal, puntas, olas, tigre, lunares, ribete }
 
 class Short {
   const Short(this.nombre, this.dibujo, this.base, this.detalle, this.faja);
@@ -118,6 +118,8 @@ const shorts = [
   Short('Estrellas doradas', Dibujo.estrellas, 0xff6a1420, 0xffe8b830, 0xffe8b830),
   Short('Negro liso', Dibujo.liso, 0xff17181c, 0xffd9dce2, 0xffb3191d),
   Short('Franjas doradas', Dibujo.franjas, 0xff16171b, 0xffe3b02c, 0xffe3b02c),
+  Short('Blanco y rosado', Dibujo.ribete, 0xfff3f1ef, 0xffe2559a, 0xfff6f4f2),
+  Short('Azul marino', Dibujo.ribete, 0xff222c4e, 0xff6f82b8, 0xff1b2442),
 ];
 
 class Atuendo {
@@ -280,7 +282,7 @@ Path _estrella(Offset o, double r, [double giro = 0]) {
 }
 
 /// Pinta el short completo en su pedazo del atlas. [nombre]: el del boxeador.
-void pintarShort(Canvas c, Short s, String nombre) {
+void pintarShort(Canvas c, Short s, String nombre, {String lema = '', bool ajustado = false}) {
   final base = Color(s.base), detalle = Color(s.detalle), faja = Color(s.faja), azar = Random(5);
   Paint p(Color k) => Paint()..color = k;
   c
@@ -455,6 +457,17 @@ void pintarShort(Canvas c, Short s, String nombre) {
       case Dibujo.tigre:
         _rayasTigre(c, z, detalle, azar, pierna ? 40 : 34);
         if (pierna) c.drawRect(Rect.fromLTWH(z.left, z.bottom - 14, z.width, 14), p(faja));
+      case Dibujo.ribete:
+        // Liso, con el ruedo y la costura de los lados de color.
+        if (pierna) {
+          c
+            ..drawRect(Rect.fromCenter(center: Offset(afuera, z.center.dy), width: 9, height: z.height), p(detalle))
+            ..drawRect(Rect.fromLTWH(z.left, z.bottom - 24, z.width, 24), p(detalle));
+        } else {
+          for (final x in const [.25, .75]) {
+            c.drawRect(Rect.fromCenter(center: Offset(z.width * x, z.center.dy), width: 9, height: z.height), p(detalle));
+          }
+        }
       case Dibujo.lunares:
         for (var f = 0; f < z.height / 46 + 1; f++) {
           for (var i = 0; i < z.width / 54 + 1; i++) {
@@ -463,7 +476,8 @@ void pintarShort(Canvas c, Short s, String nombre) {
         }
     }
     // Pliegues de la tela.
-    for (var i = 0; i < 16; i++) {
+    // Pegado al cuerpo casi no hace.
+    for (var i = 0; i < (ajustado ? 0 : 16); i++) {
       final x = z.left + (i + azar.nextDouble()) / 16 * z.width, oscuro = i.isEven;
       final pliegue = Path()
         ..moveTo(x, z.top - 10)
@@ -494,9 +508,9 @@ void pintarShort(Canvas c, Short s, String nombre) {
   for (final y in const [5.0, 66.0]) {
     c.drawRect(Rect.fromLTWH(0, y, 1024, 2.5), p(letra.withValues(alpha: .35)));
   }
-  final rotulo = s.dibujo == Dibujo.nombre ? nombre.toUpperCase() : 'VENEZUELA';
+  final ribete = s.dibujo == Dibujo.ribete, rotulo = ribete ? (lema.isEmpty ? nombre : lema).toUpperCase() : (s.dibujo == Dibujo.nombre ? nombre.toUpperCase() : 'VENEZUELA');
   for (final x in const [0.0, 512.0, 1024.0]) {
-    _escribe(c, rotulo, Offset(x, 36), 44, 250, letra);
+    _escribe(c, rotulo, Offset(x, 36), 44, ribete ? 330 : 250, ribete ? detalle : letra);
   }
   c.restore();
 }
@@ -1074,3 +1088,6 @@ void pintarSangre(Canvas c) {
       ..restore();
   }
 }
+
+/// Debajo de la camiseta un tatuaje no se ve: el de ella va en una pierna.
+Atuendo deMujer(Atuendo a) => a.lugar >= Lugar.piernaIzq.index ? a : a.con(lugar: (a.donde == Lugar.brazoDer ? Lugar.piernaDer : Lugar.piernaIzq).index);

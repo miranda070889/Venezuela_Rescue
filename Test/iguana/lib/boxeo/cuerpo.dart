@@ -58,7 +58,7 @@ const mOreja = mPulgarD + 1;
 const filasEspalda = 14, _filaEspalda = 10, _colsEspalda = 6, mEspalda = mOreja + 1;
 
 /// Las heridas de la cara: cuelgan de la cabeza, encima de la piel.
-const mSangre = mEspalda + filasEspalda, totalMarcos = mSangre + 1;
+const mSangre = mEspalda + filasEspalda, mTrenza = mSangre + 1, nudosTrenza = 10, totalMarcos = mTrenza + nudosTrenza;
 
 /// Filas del torso que se usan por su nombre.
 const mPelvis = 2, mBarriga = 11, mPecho = 14, _mHombros = 22;
@@ -67,14 +67,14 @@ const mPelvis = 2, mBarriga = 11, mPecho = 14, _mHombros = 22;
 /// siempre la misma y el borde sale limpio.
 final adelantos = [
   for (var i = 0; i < totalMarcos; i++)
-    if (i == mSangre) .027 else if (i >= mEspalda) .012 else if (i >= mPiernaI && i < mPiernaI + 4 || i >= mPiernaD && i < mPiernaD + 4) .05 else if (i == mPulgarI || i == mPulgarD) .075 else if (i == mGuanteI || i == mGuanteD) .057 else if (i >= mBrazoI && i < mPiernaI) (i - mBrazoI) % filasBrazo > 15 ? .048 : .034 else if (i == mOreja) .032 else if (i == mCabeza) .02 else 0.0,
+    if (i >= mTrenza) .030 else if (i == mSangre) .027 else if (i >= mEspalda) .012 else if (i >= mPiernaI && i < mPiernaI + 4 || i >= mPiernaD && i < mPiernaD + 4) .05 else if (i == mPulgarI || i == mPulgarD) .075 else if (i == mGuanteI || i == mGuanteD) .057 else if (i >= mBrazoI && i < mPiernaI) (i - mBrazoI) % filasBrazo > 15 ? .048 : .034 else if (i == mOreja) .032 else if (i == mCabeza) .02 else 0.0,
 ];
 
 /// A qué parte pertenece cada marco (una parte no se hace sombra a sí misma). La punta del cuello
 /// va con la cabeza: así su sombra entra poco a poco y no deja una raya en la unión.
 final grupos = [
   for (var i = 0; i < totalMarcos; i++)
-    if (i == mSangre) 3 else if (i >= mEspalda) 0 else if (i >= mCuello + 5 && i < mBrazoI) 3 else if (i < mBrazoI) 0 else if (i < mBrazoD || i == mGuanteI || i == mPulgarI) 1 else if (i < mPiernaI || i == mGuanteD || i == mPulgarD) 2 else if (i == mCabeza || i == mOreja) 3 else 4,
+    if (i >= mTrenza || i == mSangre) 3 else if (i >= mEspalda) 0 else if (i >= mCuello + 5 && i < mBrazoI) 3 else if (i < mBrazoI) 0 else if (i < mBrazoD || i == mGuanteI || i == mPulgarI) 1 else if (i < mPiernaI || i == mGuanteD || i == mPulgarD) 2 else if (i == mCabeza || i == mOreja) 3 else 4,
 ];
 
 /// Lo que tapa la luz en este cuerpo: la cabeza, los guantes y los brazos.
@@ -121,6 +121,12 @@ const _pierna = [
   (1.15, .0510, .0570), (1.36, .0540, .0610), (1.54, .0500, .0540), (1.545, .0530, .0570), (1.80, .0420, .0460), (2.02, .0430, .0500),
 ];
 
+/// Las de mujer: más finas, y el short ajustado hasta medio muslo.
+const _piernaElla = [
+  (-.10, .070, .085), (.10, .0915, .106), (.34, .0875, .098), (.52, .0785, .087), (.505, .0735, .081), (.80, .0600, .0650), (1.0, .0530, .0565), //
+  (1.15, .0480, .0535), (1.36, .0520, .0590), (1.54, .0465, .0505), (1.545, .0490, .0530), (1.80, .0390, .0430), (2.02, .0400, .0465),
+];
+
 /// Los vértices de una malla que cambian con la ropa: las muñecas (venda o piel), los zapatos (cada
 /// uno con si es suela, 0; puntera, 2; o lo demás, 1) y el pedazo de espalda.
 class _Partes {
@@ -147,7 +153,9 @@ class CuerpoBoxeador {
 
   /// Las filas de sus piernas. Con el short corto, la tela sube y la piel empieza más arriba, con el
   /// muslo más grueso.
-  late final List<(double, double, double)> pierna = p.largoShort == 1
+  late final List<(double, double, double)> pierna = p.mujer
+      ? _piernaElla
+      : p.largoShort == 1
       ? _pierna
       : [
           for (final (f, (t, x, y)) in _pierna.indexed)
@@ -211,12 +219,15 @@ class CuerpoBoxeador {
     final t = tono(p.piel);
     return (t.$1 * pielCuerpo.$1, t.$2 * pielCuerpo.$2, t.$3 * pielCuerpo.$3);
   }();
+  /// El color de la malla donde va la piel del torso y los brazos: con camiseta, todo viene ya con su
+  /// color en el dibujo.
+  Tono get _tinte => p.mujer ? const (1, 1, 1) : pielTono;
   Color get colorPiel => Color.from(alpha: 1, red: pielTono.$1, green: pielTono.$2, blue: pielTono.$3);
 
   /// Lo que cambia en la malla al vestirlo: el color de los zapatos, las muñecas vendadas y si se
   /// ve el tatuaje de la espalda. Los dibujos van en el atlas (ver Pieles.vestir).
   void vestir(Atuendo a) {
-    atuendo = a;
+    a = atuendo = p.mujer ? deMujer(a) : a;
     final bota = tono(a.colorBota), k = contraste(Color(a.colorBota)), puntera = a.zapato == 1 || a.zapato == 3 ? (k.r * .9 + bota.$1 * .1, k.g * .9 + bota.$2 * .1, k.b * .9 + bota.$3 * .1) : bota;
     final espalda = a.tatuado(Lugar.espalda);
     for (final (m, q) in _mallas) {
@@ -228,7 +239,7 @@ class CuerpoBoxeador {
 
       for (final (l, venda) in [(q.vendaI, a.venda(vendaBrazoI)), (q.vendaD, a.venda(vendaBrazoD))]) {
         for (final i in l) {
-          pinta(i, venda ? const (1, 1, 1) : pielTono);
+          pinta(i, venda ? const (1, 1, 1) : _tinte);
         }
       }
       for (final (i, tipo) in q.zapato) {
@@ -247,12 +258,18 @@ class CuerpoBoxeador {
   /// La cabeza casi no cambia con la estatura.
   double get escalaCabeza => .62 + .38 * s + .03;
 
-  static const _w = [(-.10, .150), (-.02, .166), (.06, .157), (.14, .143), (.22, .149), (.30, .163), (.38, .177), (.44, .187), (.485, .168), (.52, .116), (.555, .070), (.61, .046)];
-  static const _f = [(-.10, .092), (-.02, .104), (.06, .102), (.14, .098), (.22, .104), (.30, .113), (.38, .120), (.44, .112), (.485, .092), (.52, .070), (.555, .052), (.61, .040)];
-  static const _b = [(-.10, .112), (-.02, .120), (.06, .102), (.14, .088), (.22, .090), (.30, .100), (.38, .110), (.44, .110), (.485, .106), (.52, .092), (.555, .072), (.61, .050)];
+  static const _wEl = [(-.10, .150), (-.02, .166), (.06, .157), (.14, .143), (.22, .149), (.30, .163), (.38, .177), (.44, .187), (.485, .168), (.52, .116), (.555, .070), (.61, .046)];
+  static const _fEl = [(-.10, .092), (-.02, .104), (.06, .102), (.14, .098), (.22, .104), (.30, .113), (.38, .120), (.44, .112), (.485, .092), (.52, .070), (.555, .052), (.61, .040)];
+  static const _bEl = [(-.10, .112), (-.02, .120), (.06, .102), (.14, .088), (.22, .090), (.30, .100), (.38, .110), (.44, .110), (.485, .106), (.52, .092), (.555, .072), (.61, .050)];
+
+  static const _wElla = [(-.10, .105), (-.05, .165), (-.02, .187), (.06, .162), (.14, .132), (.22, .139), (.30, .158), (.38, .174), (.44, .183), (.485, .180), (.52, .146), (.555, .070), (.61, .046)];
+  static const _fElla = [(-.10, .060), (-.05, .096), (-.02, .108), (.06, .106), (.14, .096), (.22, .100), (.30, .112), (.38, .118), (.44, .110), (.485, .092), (.52, .070), (.555, .052), (.61, .040)];
+  static const _bElla = [(-.10, .070), (-.05, .122), (-.02, .136), (.06, .112), (.14, .090), (.22, .092), (.30, .102), (.38, .110), (.44, .108), (.485, .104), (.52, .092), (.555, .072), (.61, .050)];
+  late final _w = p.mujer ? _wElla : _wEl, _f = p.mujer ? _fElla : _fEl, _b = p.mujer ? _bElla : _bEl;
 
   V3 _torso(double a, double y) {
-    final sa = sin(a), ca = cos(a), m = p.musculo, g = p.cuerpo;
+    // Bajo la camiseta los músculos apenas se adivinan.
+    final sa = sin(a), ca = cos(a), m = p.musculo * (p.mujer ? .35 : 1), g = p.cuerpo;
     final cu = y > .5 ? g + (p.cuello - g) * suave(.5, .56, y) : g;
     var w = curva(_w, y) * cu;
     // La contextura: barriga, costados y pecho más llenos.
@@ -263,7 +280,11 @@ class CuerpoBoxeador {
     final ax = x.abs() / g;
     if (ca > 0) {
       final k = suave(0, .35, ca);
-      z += k * (.011 + .010 * m) * campana(ax - .072, .042) * suave(.318, .345, y) * (1 - suave(.415, .475, y)); // Pectorales.
+      if (p.mujer) {
+        z += k * .024 * campana(ax - .064, .050) * campana(y - .374, .042);
+      } else {
+        z += k * (.011 + .010 * m) * campana(ax - .072, .042) * suave(.318, .345, y) * (1 - suave(.415, .475, y)); // Pectorales.
+      }
       z -= k * .006 * m * campana(ax, .010) * (1 - .5 * p.lleno) * suave(.12, .20, y) * (1 - suave(.42, .46, y)); // Línea del centro.
       for (final ya in const [.165, .215, .262]) {
         z += k * .0085 * m * (1 - .62 * p.lleno) * campana(ax - .030, .0165) * campana(y - ya, .0145); // Abdominales.
@@ -285,7 +306,7 @@ class CuerpoBoxeador {
   }
 
   ConstructorMalla _armar({required bool todo}) {
-    final m = ConstructorMalla(), piel = pielTono;
+    final m = ConstructorMalla(), piel = _tinte;
 
     if (todo) {
       // Torso: cada fila cuelga de su propio marco, así se dobla y gira sin quebrarse.
@@ -296,7 +317,7 @@ class CuerpoBoxeador {
         final y = _yTorso[f], tela = f <= 4, faja = f >= 5 && f <= 7;
         for (var k = 0; k <= cols; k++) {
           final a = (k / cols * 2 - 1) * pi;
-          final e = tela ? 1.05 : (faja ? 1.065 : 1.0);
+          final e = p.mujer ? (tela ? 1.012 : (faja ? 1.022 : 1.0)) : (tela ? 1.05 : (faja ? 1.065 : 1.0));
           final q = _torso(a, y);
           final du = _torso(a + .05, y) - _torso(a - .05, y);
           final y0 = y - .008, y1 = y + .008;
@@ -312,7 +333,7 @@ class CuerpoBoxeador {
                 ? corto + Offset((.5 - a / (2 * pi)) * (anchoShort - 8) + 4, tela ? zonaCadera.top + 3 + (.062 - y) / .162 * (zonaCadera.height - 6) : zonaFaja.top + 2 + (.122 - y) / .058 * (zonaFaja.height - 4))
                 : origen + Offset(_uTorso(a), vTorso(y) * ladoTorso),
             color: tela || faja ? (1, 1, 1) : piel,
-            brillo: tela || faja ? .10 : .34,
+            brillo: tela || faja || p.mujer ? .10 : .34,
           );
           if (!tela && !faja) _moretones(m, i, a, y, nn);
         }
@@ -368,8 +389,8 @@ class CuerpoBoxeador {
         final zona = (l == 0 ? zonaPiernaI : zonaPiernaD).shift(corto), tela = m.cuantos;
         const vueltas = 24;
         for (var f = 0; f < 4; f++) {
-          final (_, x, y) = _pierna[f];
-          final onda = const [0.0, .006, .018, .030][f];
+          final (_, x, y) = pierna[f];
+          final onda = p.mujer ? 0.0 : const [0.0, .006, .018, .030][f];
           for (var c = 0; c <= vueltas; c++) {
             final b = pi / 2 + (c / vueltas * 2 - 1) * pi, o = 1 + onda * 1.6 * sin(b * 6 + l) + onda, cb = cos(b), sb = sin(b);
             final u = .5 + lado * (b - pi / 2) / (2 * pi);
@@ -416,7 +437,8 @@ class CuerpoBoxeador {
         );
       }
 
-      forma.armar(m, mCabeza, origenCara(n, Gesto.normal), piel, escala: escalaCabeza, oreja: mOreja);
+      forma.armar(m, mCabeza, origenCara(n, Gesto.normal), pielTono, escala: escalaCabeza, oreja: mOreja);
+      if (p.rostro.trenza) _trenza(m);
       // Las heridas: el corte y lo que chorrea, pegado a la piel. La de la frente baja junto a la
       // nariz; la del ojo nace sobre la punta de la ceja y baja por el costado, del lado que
       // ve la cámara: el derecho en el jugador (puesto 0) y el izquierdo en el rival.
@@ -438,14 +460,14 @@ class CuerpoBoxeador {
     // Brazos.
     for (final l in const [0, 1]) {
       final base = l == 0 ? mBrazoI : mBrazoD, lado = l == 0 ? -1.0 : 1.0;
-      final g = (.54 + .55 * p.cuerpo + .07 * p.lleno) * s;
+      final g = (.54 + .55 * p.cuerpo + .07 * p.lleno) * (p.mujer ? .88 : 1) * s;
       final ob = origenBrazo(n), fuerte = (.45 + .85 * p.musculo) * s;
       // El izquierdo lee su propia copia de la piel.
       final suya = l == 0 ? origenBrazoI(n) : ob, venda = l == 0 ? _anota.vendaI : _anota.vendaD;
       const cols = _vueltasBrazo;
       V3 piel3(double t, double a) {
         final f = cos(a), q = sin(a);
-        final rx = curva(_anchoBrazo, t) * g, ry = curva(_altoBrazo, t) * g, d = _musculos(t, f, q) * fuerte * suave(-.18, -.05, t);
+        final hombro = p.mujer ? 1 - .17 * campana(t - .04, .26) : 1.0, rx = curva(_anchoBrazo, t) * g * hombro, ry = curva(_altoBrazo, t) * g * hombro, d = _musculos(t, f, q) * fuerte * suave(-.18, -.05, t);
         return V3(-lado * f * (rx + d), q * (ry + d), t * .275 * s);
       }
 
@@ -457,7 +479,7 @@ class CuerpoBoxeador {
           final t0 = max(-.18, t - .02), t1 = min(2.02, t + .02);
           var nn = (piel3(t1, a) - piel3(t0, a)).cruz(piel3(t, a + .06) - piel3(t, a - .06)).unidad;
           if (nn.x * p3.x + nn.y * p3.y < 0) nn = nn * -1;
-          final i = m.vertice(V3(p3.x, p3.y, 0), nn, marco: base + f, uv: suya + Offset((.004 + .992 * k / cols) * ladoTorso, vBrazo(t) * ladoTorso), color: piel, brillo: .36);
+          final i = m.vertice(V3(p3.x, p3.y, 0), nn, marco: base + f, uv: suya + Offset((.004 + .992 * k / cols) * ladoTorso, vBrazo(t) * ladoTorso), color: piel, brillo: p.mujer ? .10 : .36);
           if (l == 0) _anota.brazoI.add(i);
           if (f >= _filaVenda) venda.add(i);
         }
@@ -485,7 +507,7 @@ class CuerpoBoxeador {
     final ca = cos(a), sa = sin(a), k = p.cuello * (.5 + .5 * s);
     // Los esternocleidomastoideos bajan en V hacia el centro, y la nuez.
     final t = _cuello[f].$1, v = .0045 * campana(sa.abs() - .30 - .45 * t, .14) * suave(0, .3, ca) * (.4 + .6 * p.musculo);
-    final nuez = .0040 * campana(sa, .13) * campana(t - .60, .14) * (ca > 0 ? 1 : 0);
+    final nuez = p.mujer ? 0.0 : .0040 * campana(sa, .13) * campana(t - .60, .14) * (ca > 0 ? 1 : 0);
     // El trapecio llena la nuca del encorvado: ahí no puede haber un quiebre.
     final nuca = ca < 0 ? p.joroba * .085 * campana(t - .42, .22) : 0.0;
     final propio = V3(w * k * sa, 0, ((ca >= 0 ? d : b) * k + nuca) * ca + v + nuez);
@@ -494,13 +516,51 @@ class CuerpoBoxeador {
     return V3.mezcla(propio, V3(q.x, 0, q.z), suave(.40, 1.0, t));
   }
 
+  /// La trenza: un tubo con los tres cabos que se cruzan (bultos que se alternan a cada lado), la liga
+  /// y la punta suelta. Cada tramo cuelga de su propio nudo (ver [_colgarTrenza]).
+  void _trenza(ConstructorMalla m) {
+    final base = tono(p.rostro.pelo), azar = Random(19);
+    Tono tinte(double k) => (min(1.0, base.$1 * k), min(1.0, base.$2 * k), min(1.0, base.$3 * k));
+    const filas = 92, cols = 14, vueltas = 8.5, fin = .90;
+    final desde = m.cuantos;
+    (V3, double) en(double t, double a) {
+      final grueso = curva(const [(0.0, .0215), (.15, .0205), (.6, .0180), (.86, .0135), (.885, .0085), (.90, .0080)], t) * s;
+      final x = cos(a), y = sin(a), lado = x >= 0 ? 0.0 : .5;
+      // Cada cabo baja en diagonal, del borde hacia el medio.
+      final f = (t / fin * vueltas + lado - .42 * x.abs()) % 1, bulto = pow(sin(f * pi), .55).toDouble();
+      final liga = t > .862 ? 0.0 : 1.0;
+      final rad = grueso * (1 - .34 * liga * (1 - bulto) - .12 * liga * campana(x, .22));
+      return (V3(x * rad * 1.10, y * rad * .82, 0), liga * (1 - bulto) + .5 * liga * campana(x, .16));
+    }
+
+    for (var i = 0; i < filas; i++) {
+      final t = i / (filas - 1) * fin, donde = t * (nudosTrenza - 1), k = min(nudosTrenza - 2, donde.floor()), largo = _largoTrenza / (nudosTrenza - 1) * s;
+      for (var c = 0; c < cols; c++) {
+        final a = c / cols * 2 * pi, q1 = en(min(fin, t + .006), a).$1, q0 = en(max(0, t - .006), a).$1, qa = en(t, a + .12).$1, qb = en(t, a - .12).$1;
+        final (q, hondo) = en(t, a);
+        var n = (qa - qb).cruz(V3(q1.x - q0.x, q1.y - q0.y, .012 * _largoTrenza * s)).unidad;
+        if (n.x * q.x + n.y * q.y < 0) n = n * -1;
+        // Las hebras de cada cabo.
+        final hebra = .86 + .24 * sin(a * 9 + t * 150 * (cos(a) >= 0 ? 1 : -1));
+        final liga = t > .862 && t < .888;
+        m.vertice(V3(q.x, q.y, (donde - k) * largo), n, marco: mTrenza + k, brillo: .16, color: liga ? const (.89, .33, .60) : tinte(hebra * (1.12 - .72 * hondo)));
+      }
+    }
+    m.rejilla(desde, filas, cols, cierra: true);
+    for (var i = 0; i < 70; i++) {
+      final a = azar.nextDouble() * 2 * pi, rr = .0065 * s * sqrt(azar.nextDouble()), p0 = V3(cos(a) * rr, sin(a) * rr, (.02 + .25 * azar.nextDouble()) * .03 * s);
+      final d = V3(cos(a) * .22, sin(a) * .22, 1).unidad, luz = .75 + .75 * azar.nextDouble();
+      m.mecha(p0, d, V3(cos(a) * -.25, sin(a) * -.25, 0), V3(cos(a), sin(a), 0), (.040 + .026 * azar.nextDouble()) * s, .0022 * s, marco: mTrenza + nudosTrenza - 2, raiz: tinte(luz * .85), punta: tinte(luz * 1.15));
+    }
+  }
+
   /// Dónde se marcan los golpes al cuerpo: las costillas de cada lado y el estómago.
   void _moretones(ConstructorMalla m, int i, double a, double y, V3 normal) {
     if (cos(a) < -.35) return;
     final mancha = .75 + .25 * sin(a * 11 + y * 60);
     for (final (k, ca, cy, sa, sy) in const [(0, .98, .265, .30, .042), (1, -.98, .265, .30, .042), (2, .05, .225, .24, .034)]) {
       final w = campana(a - ca, sa) * campana(y - cy, sy);
-      if (w > .03) m.moldea(Mueca.values.length + k, i, V3(normal.x, 0, normal.z) * (.0035 * w * s), V3.cero, .85 * w * mancha);
+      if (w > .03) m.moldea(Mueca.values.length + k, i, V3(normal.x, 0, normal.z) * (.0035 * w * s), V3.cero, p.mujer ? 0 : .85 * w * mancha);
     }
   }
 
@@ -583,7 +643,7 @@ class CuerpoBoxeador {
   /// De dónde a dónde (de arriba abajo del dibujo del brazo, 0..1) la piel va pasando del color
   /// de la piel al blanco de la venda: ahí el dibujo se oscurece lo justo para que siga pareciendo
   /// piel y la venda empiece de golpe. null: ese brazo no lleva venda.
-  (double, double)? degradeVenda(int l) => _vendado(l) ? (vBrazo(_brazo[_filaVenda - 1].$1), vBrazo(_brazo[_filaVenda].$1)) : null;
+  (double, double)? degradeVenda(int l) => _vendado(l) && !p.mujer ? (vBrazo(_brazo[_filaVenda - 1].$1), vBrazo(_brazo[_filaVenda].$1)) : null;
 
   /// El tatuaje y la venda del brazo [l], sobre el dibujo de su piel (lo demás, transparente).
   void pintarAdornoBrazo(Canvas c, int l) {
@@ -597,6 +657,91 @@ class CuerpoBoxeador {
       c.restore();
     }
     if (_vendado(l)) pintarVenda(c, Rect.fromLTRB(0, vBrazo(_brazo[_filaVenda].$1) * ladoTorso, ladoTorso, ladoTorso), paso: 15);
+  }
+
+  /// La camiseta en el dibujo del torso: la tela, el cuello, las costuras y los pliegues. Del cuello
+  /// redondo para arriba es piel.
+  void pintarCamiseta(Canvas c) {
+    final tela = atuendo.corto, base = Color(tela.base), detalle = Color(tela.detalle), azar = Random(13);
+    Offset q(double x, double y) {
+      final a = asin(pow((x.abs() / curva(_w, y)).clamp(0.0, 1.0), 1 / .88).toDouble()) * x.sign;
+      return Offset(_uTorso(a), vTorso(y) * ladoTorso);
+    }
+
+    // El cuello redondo: más abajo adelante que en la nuca.
+    final cuello = Path();
+    for (var i = 0; i <= 48; i++) {
+      final a = (i / 24 - 1) * pi, o = Offset(_uTorso(a), vTorso(.540 - .016 * cos(a)) * ladoTorso);
+      i == 0 ? cuello.moveTo(0, o.dy) : cuello.lineTo(o.dx, o.dy);
+    }
+    cuello.lineTo(ladoTorso, vTorso(.556) * ladoTorso);
+    c
+      ..save()
+      ..clipPath(Path.from(cuello)
+        ..lineTo(ladoTorso, ladoTorso)
+        ..lineTo(0, ladoTorso)
+        ..close())
+      ..drawRect(const Rect.fromLTWH(0, 0, ladoTorso, ladoTorso), Paint()..color = base);
+    for (final l in const [-1.0, 1.0]) {
+      // Del cuello a la axila, y de ahí derecho a la cintura.
+      final costura = Path();
+      for (final (i, (x, y)) in const [(.066, .526), (.082, .470), (.100, .425), (.118, .385), (.122, .345), (.113, .300), (.100, .240), (.094, .180), (.096, .110)].indexed) {
+        final o = q(l * x, y);
+        i == 0 ? costura.moveTo(o.dx, o.dy) : costura.lineTo(o.dx, o.dy);
+      }
+      c.drawPath(costura, Paint()
+        ..color = detalle
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.5
+        ..strokeJoin = StrokeJoin.round);
+    }
+    _pliegues(c, azar, 14);
+    c
+      ..drawPath(cuello, Paint()
+        ..color = const Color(0x33000000)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 25)
+      ..drawPath(cuello, Paint()
+        ..color = detalle
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 21)
+      ..restore();
+  }
+
+  /// La manga: va en el dibujo de cada brazo, hasta el guante.
+  void pintarManga(Canvas c) {
+    final tela = atuendo.corto, detalle = Paint()..color = Color(tela.detalle);
+    c
+      ..save()
+      ..clipRect(const Rect.fromLTWH(0, 0, ladoTorso, ladoTorso))
+      ..drawRect(const Rect.fromLTWH(0, 0, ladoTorso, ladoTorso), Paint()..color = Color(tela.base))
+      // La costura de atrás, del codo a la muñeca, y el puño.
+      ..drawRect(Rect.fromLTRB(ladoTorso * .75 - 4, vBrazo(.30) * ladoTorso, ladoTorso * .75 + 4, ladoTorso), detalle);
+    _pliegues(c, Random(17), 12);
+    c
+      ..drawRect(Rect.fromLTWH(0, vBrazo(1.62) * ladoTorso, ladoTorso, 12), detalle)
+      ..restore();
+  }
+
+  /// Arrugas suaves de la tela, atravesadas: trazos uno dentro de otro (desenfocar gasta memoria).
+  void _pliegues(Canvas c, Random azar, int cuantos) {
+    final claro = Color(atuendo.corto.base).computeLuminance() > .4;
+    for (var i = 0; i < cuantos; i++) {
+      final y = (i + azar.nextDouble()) / cuantos * ladoTorso, x = azar.nextDouble() * ladoTorso, w = 70 + azar.nextDouble() * 90, oscuro = i.isEven;
+      final pliegue = Path()
+        ..moveTo(x - w, y - 12 + 24 * azar.nextDouble())
+        ..quadraticBezierTo(x, y + 16 * sin(i * 1.7), x + w, y - 12 + 24 * azar.nextDouble());
+      for (final ancho in const [20.0, 13.0, 7.0, 3.0]) {
+        c.drawPath(
+          pliegue,
+          Paint()
+            ..color = (oscuro ? const Color(0xff101828) : const Color(0xffffffff)).withValues(alpha: oscuro ? (claro ? .026 : .050) : .030)
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = ancho,
+        );
+      }
+    }
   }
 
   /// El tatuaje del pecho, sobre el dibujo del torso.
@@ -740,6 +885,23 @@ class CuerpoBoxeador {
   // --- El dibujo del torso (grises que se multiplican por la piel) ------------------------
 
   void pintarTorso(Canvas c) {
+    if (p.mujer) {
+      // Solo el cuello es piel, con su color; lo demás, la camiseta.
+      c
+        ..save()
+        ..clipRect(const Rect.fromLTWH(0, 0, ladoTorso, ladoTorso))
+        ..drawRect(const Rect.fromLTWH(0, 0, ladoTorso, ladoTorso), Paint()..color = const Color(0xfff0eae7));
+      _poros(c, 900);
+      c
+        ..drawRect(
+          const Rect.fromLTWH(0, 0, ladoTorso, ladoTorso),
+          Paint()
+            ..color = colorPiel
+            ..blendMode = BlendMode.multiply,
+        )
+        ..restore();
+      return pintarCamiseta(c);
+    }
     const zona = Rect.fromLTWH(0, 0, ladoTorso, ladoTorso);
     final m = .35 + .65 * p.musculo, fino = 1 - .65 * p.lleno;
     Offset q(double x, double y) {
@@ -907,6 +1069,7 @@ class CuerpoBoxeador {
   /// El brazo extendido: a lo ancho da la vuelta (al centro, el lado de afuera; un cuarto antes, el
   /// bíceps; un cuarto después, el tríceps) y a lo alto va del hombro a la muñeca.
   void pintarBrazo(Canvas c) {
+    if (p.mujer) return pintarManga(c);
     const l = ladoTorso, sombra = Color(0xff5a2a1c);
     final m = .40 + .75 * p.musculo;
     Offset q(double a, double t) => Offset((.5 + a / (2 * pi)) * l, vBrazo(t) * l);
@@ -1048,6 +1211,9 @@ class Postura {
 
   /// 0: de pie; 1: tendido de espaldas en la lona.
   double caida = 0;
+
+  /// Cuánto se va la punta de la trenza hacia su derecha y hacia adelante (m).
+  double trenzaX = 0, trenzaZ = 0;
   Gesto gesto = Gesto.normal;
 
   /// Cuánto pesa cada [Mueca], y después los moretones del cuerpo (costillas D e I, estómago).
@@ -1123,6 +1289,7 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
     final o = t0.o * (2 * t3 - 3 * t2 + 1) + sale * (tira * (t3 - 2 * t2 + t)) + fin * (3 * t2 - 2 * t3) + entra * (tira * (t3 - t2));
     m[mCuello + i] = Marco.eje(o, V3.mezcla(t0.ez, cabeza.ez, k), V3.mezcla(t0.ey, cabeza.ey, k));
   }
+  if (b.p.rostro.trenza) _colgarTrenza(b, m, q, cabeza);
   // Brazos.
   final hombros = m[_mHombros];
   for (final l in const [0, 1]) {
@@ -1156,6 +1323,66 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
     m[i] = (rueda == null ? m[i] : m[i].dentroDe(rueda)).dentroDe(raiz);
   }
   return m;
+}
+
+/// Cuánto mide la trenza, del nudo a la liga (m, en una persona de 1,75).
+const _largoTrenza = .42;
+
+/// La trenza sale del nudo de atrás, pasa sobre el hombro y cae por delante del pecho, del lado que
+/// ve la cámara (el derecho en el jugador, el izquierdo en el rival).
+void _colgarTrenza(CuerpoBoxeador b, List<Marco> m, Postura q, Marco cabeza) {
+  final s = b.s, l = b.n == 0 ? 1.0 : -1.0, e = b.escalaCabeza, alto = b.p.rostro.alto;
+  V3 pecho(int fila, double x, double z, [double y = 0]) => m[fila].punto(V3(l * x, y, z) * s);
+  final paso = [
+    cabeza.punto(V3(l * .004, -.014 * alto, -.112) * e),
+    cabeza.punto(V3(l * .036, -.062 * alto, -.100) * e),
+    cabeza.punto(V3(l * .064, -.112 * alto, -.060) * e),
+    pecho(_mHombros, .082, .010, .066),
+    pecho(_mHombros, .088, .088, .018),
+    pecho(19, .086, .132),
+    pecho(17, .082, .142),
+    pecho(15, .078, .132),
+    pecho(13, .074, .122),
+  ];
+  // La misma distancia entre nudo y nudo, midiendo sobre la curva.
+  final fino = <V3>[];
+  for (var i = 0; i < paso.length - 1; i++) {
+    final a = paso[max(0, i - 1)], p1 = paso[i], p2 = paso[i + 1], d = paso[min(paso.length - 1, i + 2)];
+    for (var k = 0; k < 8; k++) {
+      final t = k / 8, t2 = t * t, t3 = t2 * t;
+      fino.add((p1 * 2 + (p2 - a) * t + (a * 2 - p1 * 5 + p2 * 4 - d) * t2 + (p1 * 3 - a - p2 * 3 + d) * t3) * .5);
+    }
+  }
+  fino.add(paso.last);
+  final tramo = _largoTrenza / (nudosTrenza - 1) * s, puntos = [fino.first];
+  var falta = tramo;
+  for (var i = 1; i < fino.length && puntos.length <= nudosTrenza; i++) {
+    var desde = fino[i - 1];
+    var queda = (fino[i] - desde).largo;
+    while (queda >= falta && puntos.length <= nudosTrenza) {
+      desde = desde + (fino[i] - desde).unidad * falta;
+      puntos.add(desde);
+      queda -= falta;
+      falta = tramo;
+    }
+    falta -= queda;
+  }
+  while (puntos.length <= nudosTrenza) {
+    puntos.add(puntos.last + (puntos.last - puntos[puntos.length - 2]).unidad * tramo);
+  }
+  // Se mece: más mientras más cerca de la punta.
+  final torso = m[_mHombros];
+  for (var i = 0; i < puntos.length; i++) {
+    final k = pow(suave(.40, 1, i / nudosTrenza), 1.3) * s;
+    puntos[i] = puntos[i] + torso.ex * (q.trenzaX * k) + torso.ez * (max(0.0, q.trenzaZ) * k);
+  }
+  for (var i = 0; i < nudosTrenza; i++) {
+    final t = i / (nudosTrenza - 1);
+    final d = (puntos[i + 1] - puntos[max(0, i - 1)]).unidad;
+    // La cara plana mira hacia atrás en la nuca y hacia adelante en el pecho, pasando por fuera.
+    final polo = torso.ez * (2 * suave(.15, .65, t) - 1) + torso.ex * (l * 1.2 * sin(pi * suave(0, .8, t))) + torso.ey * .2;
+    m[mTrenza + i] = Marco.eje(puntos[i], d, polo);
+  }
 }
 
 /// Un brazo del hombro [h] al guante (su centro en [mano]). La mano es la continuación del

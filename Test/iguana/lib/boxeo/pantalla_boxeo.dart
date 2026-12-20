@@ -63,7 +63,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   /// teléfono (ver Registro.fichas), y la próxima vez aparecen puestas.
   static final _ropa = [for (var i = 0; i < peleadores.length; i++) _ropaDeFabrica(i)];
   static final _habilidad = [for (final _ in peleadores) Habilidad.recuperacion];
-  static Atuendo _ropaDeFabrica(int i) => Atuendo(2 + i % 3, i % guantes.length);
+  static Atuendo _ropaDeFabrica(int i) => peleadores[i].mujer ? Atuendo(shorts.indexWhere((s) => s.dibujo == Dibujo.ribete), 2, diseno: 5) : Atuendo(2 + i % 3, i % guantes.length);
 
   /// A quiénes ya se les cambió algo desde que se abrió la app: lo guardado no se lo quita.
   static final _tocados = <int>{};
@@ -546,7 +546,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         final donde = s.numero == heridaFrente ? 'la frente' : 'la ceja';
         _di(s.aMi ? '¡Te abrieron $donde!' : '¡Le abriste $donde!', 1.3);
       case 'agotado':
-        _di(s.aMi ? '¡Agotado!\nSi atacas, abrazas' : '¡Tu rival está agotado!', 1.8);
+        _di(s.aMi ? '¡Agotad${c.yo.p.mujer ? 'a' : 'o'}!\nSi atacas, abrazas' : '¡Tu rival está agotad${c.rival.p.mujer ? 'a' : 'o'}!', 1.8);
       case 'agarra':
         _sonido.suena('bloqueo');
         _di(s.aMi ? '¡Te abrazó!' : '¡Abrazo!', 1);
@@ -737,26 +737,34 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                 ],
               ),
               Expanded(
-                child: Row(
-                  children: [
-                    for (var i = 0; i < peleadores.length; i++)
-                      Expanded(
-                        child: _Ficha(
-                          key: Key('boxeador_${peleadores[i].id}'),
-                          p: peleadores[i],
-                          escogido: i == _cual,
-                          retratos: _retratos.isEmpty ? null : _retratos[i ~/ 2],
-                          n: i % 2,
-                          cuadro: _cuadro,
-                          cerca: _cerca && i == _cual,
-                          alTocar: buscando ? null : () => _tocarFicha(i),
-                        ),
-                      ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (_, t) => SingleChildScrollView(
+                    key: const PageStorageKey('fichas'),
+                    scrollDirection: Axis.horizontal,
+                    // No caben todas: la última se asoma, para que se note que hay más.
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < peleadores.length; i++)
+                          SizedBox(
+                            width: t.maxWidth / min(4.4, peleadores.length),
+                            child: _Ficha(
+                              key: Key('boxeador_${peleadores[i].id}'),
+                              p: peleadores[i],
+                              escogido: i == _cual,
+                              retratos: _retratos.isEmpty ? null : _retratos[i ~/ 2],
+                              n: i % 2,
+                              cuadro: _cuadro,
+                              cerca: _cerca && i == _cual,
+                              alTocar: buscando ? null : () => _tocarFicha(i),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 6),
-              _Ropero(ropa: _ropa[_cual], habilidad: _habilidad[_cual], alHabilidad: buscando ? null : _escogerHabilidad, nombre: peleadores[_cual].nombre, grupo: _grupo, alCambiar: buscando ? null : _vestir, alGrupo: buscando ? null : _verGrupo),
+              _Ropero(ropa: _ropa[_cual], habilidad: _habilidad[_cual], alHabilidad: buscando ? null : _escogerHabilidad, nombre: peleadores[_cual].nombre, mujer: peleadores[_cual].mujer, grupo: _grupo, alCambiar: buscando ? null : _vestir, alGrupo: buscando ? null : _verGrupo),
               const SizedBox(height: 6),
               if (_error != null)
                 Padding(
@@ -1257,7 +1265,13 @@ class _Ficha extends StatelessWidget {
       button: true,
       selected: escogido,
       child: GestureDetector(
-        onTap: alTocar,
+        onTap: alTocar == null
+            ? null
+            : () {
+                alTocar!();
+                // La que se asomaba queda completa.
+                unawaited(Scrollable.ensureVisible(context, alignment: .5, duration: const Duration(milliseconds: 260), curve: Curves.easeOut));
+              },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -1288,9 +1302,12 @@ class _Ficha extends StatelessWidget {
                         opacity: (zoom * 2 - 1).clamp(0, 1),
                         child: Padding(
                           padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            p.nombre,
-                            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: [Shadow(blurRadius: 6), Shadow(blurRadius: 3)]),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              p.nombre,
+                              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900, shadows: [Shadow(blurRadius: 6), Shadow(blurRadius: 3)]),
+                            ),
                           ),
                         ),
                       ),
@@ -1368,7 +1385,9 @@ IconData _iconoHabilidad(Habilidad h) => switch (h) {
 
 /// Para vestir al boxeador: arriba los grupos y abajo lo que hay para escoger en el de ahora.
 class _Ropero extends StatefulWidget {
-  const _Ropero({required this.ropa, required this.nombre, required this.grupo, required this.alCambiar, required this.alGrupo, required this.habilidad, required this.alHabilidad});
+  const _Ropero({required this.ropa, required this.nombre, required this.mujer, required this.grupo, required this.alCambiar, required this.alGrupo, required this.habilidad, required this.alHabilidad});
+  /// Con camiseta, los tatuajes solo se ven en las piernas.
+  final bool mujer;
   final Habilidad habilidad;
   final ValueChanged<Habilidad>? alHabilidad;
   final Atuendo ropa;
@@ -1543,10 +1562,12 @@ class _RoperoState extends State<_Ropero> {
             _opcion(Key('diseno_$i'), 'Guantes: ${d.$1.toLowerCase()}', i == ropa.diseno, ropa.con(diseno: i), de('guante', '${ropa.guante}', disenosGuante.length, i, (c, k) => _pintarGuantecito(c, ropa.con(diseno: k)))),
         ];
       case 2:
+        final lugar = widget.mujer ? deMujer(ropa).lugar : ropa.lugar;
         return [
           for (final (i, t) in tatuajes.indexed) _opcion(Key('tatuaje_$i'), t, i == ropa.tatuaje, ropa.con(tatuaje: i), de('tatuaje', '', tatuajes.length, i, _pintarTatuajito)),
           _raya,
-          for (final l in Lugar.values) _escrita(Key('lugar_${l.index}'), l.nombre, l.index == ropa.lugar, ropa.con(lugar: l.index)),
+          for (final l in Lugar.values)
+            if (!widget.mujer || l.index >= Lugar.piernaIzq.index) _escrita(Key('lugar_${l.index}'), l.nombre, l.index == lugar, ropa.con(lugar: l.index)),
         ];
       case 3:
         return [
@@ -1846,7 +1867,7 @@ class _Barras extends StatelessWidget {
             ),
             SizedBox(width: 7 * u),
             Text(
-              b.agotado > 0 ? 'Agotado' : 'Fuerza ${(b.poder * 100).round()} %',
+              b.agotado > 0 ? (b.p.mujer ? 'Agotada' : 'Agotado') : 'Fuerza ${(b.poder * 100).round()} %',
               textDirection: TextDirection.ltr,
               style: TextStyle(color: b.poder > .7 ? Colors.white : const Color(0xffff9a5a), fontSize: 11 * u, fontWeight: FontWeight.w900, shadows: const [Shadow(blurRadius: 4)]),
             ),
@@ -2058,7 +2079,9 @@ class _BotonGolpeState extends State<_BotonGolpe> {
 
   void _suelta(PointerEvent e) {
     if (e.pointer != _dedo) return;
-    setState(() => _dedo = null);
+    _dedo = null;
+    // El botón pudo quitarse con el dedo encima (el de la habilidad, al usarla): el aviso llega igual.
+    if (mounted) setState(() {});
     widget.alSoltar?.call();
   }
 
@@ -2162,10 +2185,9 @@ class _PalancaState extends State<_Palanca> {
 
   void _suelta(PointerEvent e) {
     if (e.pointer != _dedo) return;
-    setState(() {
-      _dedo = null;
-      _v = Offset.zero;
-    });
+    _dedo = null;
+    _v = Offset.zero;
+    if (mounted) setState(() {});
     widget.alMover(Offset.zero);
   }
 
@@ -2186,7 +2208,7 @@ class _PalancaState extends State<_Palanca> {
             });
           },
           onPointerMove: (e) {
-            if (e.pointer != _dedo) return;
+            if (e.pointer != _dedo || !mounted) return;
             var d = (e.localPosition - _centro) / r;
             if (d.distance > 1) d = d / d.distance;
             setState(() => _v = d);

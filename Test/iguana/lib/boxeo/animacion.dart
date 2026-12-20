@@ -102,6 +102,9 @@ class Animador {
   double _parpadeo = 2, _boca = 0, _dolor = 0;
   bool _rendido = false;
 
+  /// La trenza: dónde va la punta, con qué velocidad, y cómo estaba el cuerpo un instante antes.
+  double _tx = 0, _tz = 0, _tvx = 0, _tvz = 0, _bx = 0, _bz = 0;
+
   /// Cuánto sube la guardia al bloquear (0..1).
   double get cubre => _cubre;
 
@@ -412,6 +415,24 @@ class Animador {
       ..taconD = .22 + .12 * bote;
     if (g != null && !g.izquierda) q.taconD += .45 * max(0, salida(g, b.tGolpe));
 
+    if (b.p.rostro.trenza && dt > 0) {
+      // Se queda atrás cuando el cuerpo arranca y sigue de largo cuando se detiene, como un péndulo.
+      final bx = corre + lado * .45 + torsion * .22 + cabezaGiro * .10, bz = frente * .45 - cabezaBaja * .10;
+      final ax = -((bx - _bx) / dt).clamp(-3.0, 3.0) * 3.2, az = -((bz - _bz) / dt).clamp(-3.0, 3.0) * 3.2;
+      _bx = bx;
+      _bz = bz;
+      // En pasos cortos: en un teléfono lento no se dispara.
+      final n = (dt / .012).ceil(), h = dt / n;
+      for (var i = 0; i < n; i++) {
+        _tvx += (ax - 95 * _tx - 7 * _tvx) * h;
+        _tvz += (az - 95 * _tz - 7 * _tvz) * h;
+        _tx += _tvx * h;
+        _tz += _tvz * h;
+      }
+      q
+        ..trenzaX = _tx.clamp(-.10, .10)
+        ..trenzaZ = _tz.abs().clamp(0.0, .10);
+    }
     q
       ..x = b.x + sg * zancada
       ..z = b.z + cg * zancada

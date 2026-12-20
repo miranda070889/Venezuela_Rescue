@@ -125,7 +125,13 @@ class Pieles {
     _poner(brazo, origenBrazo(n), lado, lado);
     _poner(brazo, origenBrazoI(n), lado, lado);
     _poner(espalda, origenEspalda(n), _e(anchoEspalda), _e(altoEspalda));
-    await _pintar(origenShort(n), const Size(anchoShort, altoShort), (c) => pintarShort(c, a.corto, b.p.nombre));
+    await _pintar(origenShort(n), const Size(anchoShort, altoShort), (c) => pintarShort(c, a.corto, b.p.nombre, lema: b.p.lema, ajustado: b.p.mujer));
+    if (b.p.mujer) {
+      await _pintar(origenTorso(n), _lado, b.pintarCamiseta, encima: true);
+      for (final o in [origenBrazo(n), origenBrazoI(n)]) {
+        await _pintar(o, _lado, b.pintarManga);
+      }
+    }
     await _pintar(origenGuante(n), const Size(ladoGuante, ladoGuante), (c) => pintarGuante(c, a));
     for (final l in const [0, 1]) {
       final lugar = l == 0 ? Lugar.piernaIzq : Lugar.piernaDer;

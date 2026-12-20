@@ -185,13 +185,22 @@ class PintorBoxeo {
     _mirado = n;
     _soltarPiel();
     if (n == null) return;
-    final im = await abrirImagen('piel_${(n == 0 ? yo : rival).p.id}');
+    final b = n == 0 ? yo : rival, im = await abrirImagen('piel_${b.p.id}');
     if (_suelto || _mirado != n) return im.dispose();
     // Como en el atlas: una franja blanca arriba, para lo que no lleva dibujo.
-    final rec = PictureRecorder();
-    Canvas(rec)
+    final rec = PictureRecorder(), lienzo = Canvas(rec)
       ..drawColor(const Color(0xffffffff), BlendMode.src)
       ..drawImage(im, const Offset(0, 16), Paint());
+    if (b.p.mujer) {
+      // Con la camiseta que lleva puesta.
+      for (final (o, pinta) in [(origenTorso(0), b.pintarCamiseta), (origenBrazo(0), b.pintarManga)]) {
+        lienzo
+          ..save()
+          ..translate(o.dx, o.dy);
+        pinta(lienzo);
+        lienzo.restore();
+      }
+    }
     final pic = rec.endRecording(), lista = await pic.toImage(im.width, im.height + 16);
     pic.dispose();
     im.dispose();

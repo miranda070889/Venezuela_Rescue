@@ -62,7 +62,15 @@ void main() {
       expect(peleadorDe('arnaldo'), arnaldo);
       final jesus = peleadorDe('jesusdaniel');
       expect((jesus.nombre, jesus.estatura, jesus.edadEl(DateTime(2026, 12, 19))), ('Jesús Daniel', 1.73, 18));
-      expect(File('assets/boxeo/piel_jesusdaniel.webp').existsSync(), isTrue, reason: 'falta hornear su piel');
+      final ella = peleadorDe('darianny');
+      expect((ella.nombre, ella.estatura, ella.edadEl(DateTime(2026, 12, 19)), ella.mujer), ('Darianny Alexandra', 1.73, 18, true));
+      for (final p in peleadores) {
+        expect(File('assets/boxeo/piel_${p.id}.webp').existsSync(), isTrue, reason: 'falta hornear la piel de ${p.id}');
+      }
+      // Con camiseta, su tatuaje va siempre en una pierna.
+      for (final l in Lugar.values) {
+        expect(deMujer(const Atuendo(4, 2).con(tatuaje: 1, lugar: l.index)).lugar, greaterThanOrEqualTo(Lugar.piernaIzq.index));
+      }
     });
 
     test('las pancartas son de los dos que pelean, y de nadie más', () {
