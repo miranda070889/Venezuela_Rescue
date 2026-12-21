@@ -269,8 +269,11 @@ void main() {
     c.cambiarFase(Fase.pelea, 1, 90);
     c.yo.x = -.4;
     c.rival.x = .4;
-    await t.tap(find.byKey(const Key('al_cuerpo')));
-    await t.pump();
+    final dedo = await t.startGesture(t.getBottomLeft(find.byKey(const Key('palanca'))) + const Offset(110, -100));
+    await dedo.moveBy(const Offset(0, 50));
+    await t.pump(const Duration(milliseconds: 50));
+    await dedo.up();
+    await t.pump(const Duration(milliseconds: 50));
     for (final (k, g) in const [('golpe_frontal', Golpe.frontal), ('golpe_circular', Golpe.circular), ('golpe_salto', Golpe.salto)]) {
       c.yo.golpe = null;
       await t.tap(find.byKey(Key(k)));

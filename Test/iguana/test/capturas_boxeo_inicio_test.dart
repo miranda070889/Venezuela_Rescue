@@ -12,7 +12,7 @@ import 'package:iguana/boxeo/pantalla_inicio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  for (final (n, w) in [('bp0_inicio', const PantallaInicio(sonido: false)), ('bp1_boxeo', const PantallaBoxeo(modalidad: Modalidad.boxeo, sonido: false))]) {
+  for (final (n, w) in [('bp0_inicio', const PantallaInicio(sonido: false)), ('bp0_cargando', const PantallaInicio(sonido: false)), ('bp1_boxeo', const PantallaBoxeo(modalidad: Modalidad.boxeo, sonido: false))]) {
     testWidgets(n, (t) async {
       final raiz = File(Platform.resolvedExecutable).parent.path;
       await t.runAsync(() async {
@@ -32,6 +32,11 @@ void main() {
         await t.pump(const Duration(milliseconds: 50));
       }
       expect(find.byType(CircularProgressIndicator), findsNothing);
+      if (n == 'bp0_cargando') {
+        await t.tap(find.byKey(const Key('modo_calle')));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+      }
       await t.runAsync(() async {
         final im = await (borde.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);
         Directory('build/capturas').createSync(recursive: true);

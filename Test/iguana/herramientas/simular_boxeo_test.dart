@@ -66,6 +66,8 @@ class Persona {
   int _visto = 0;
   bool _baja = false;
   final _cola = <(Golpe, bool)>[];
+  Objeto? _quiere;
+  double _antoja = 4;
 
   void paso(double dt) {
     final yo = c.yo, r = c.rival;
@@ -77,6 +79,29 @@ class Persona {
     if (!c.peleando) return c.mover(yo, 0, 0);
     if (yo.habilidad == Habilidad.recuperacion || (yo.habilidad == Habilidad.energizer && yo.fondo < 70)) c.usarHabilidad(yo);
     if (yo.habilidad == Habilidad.letal && c.asalto > 1 && c.distancia < .9 && azar.nextDouble() < dt) c.usarHabilidad(yo);
+    // Va por las cajas y las armas como la gente: sin mirar mucho si el otro está cerca.
+    if (c.objetos case final m?) {
+      if (yo.accion == Accion.recoge) return;
+      if (yo.conCaja) {
+        c.mover(yo, .5, 0);
+        if (azar.nextDouble() < dt * 1.6) c.lanzarObjeto(yo);
+        return;
+      }
+      if ((_antoja -= dt) <= 0 && yo.lleva == null) {
+        _antoja = 6 + azar.nextDouble() * 8;
+        double lejos(Objeto o) => pow(o.x - yo.x, 2) + pow(o.z - yo.z, 2).toDouble();
+        final l = m.enPiso.where((o) => !m.tapada(o)).toList()..sort((p, q) => lejos(p).compareTo(lejos(q)));
+        _quiere = l.firstOrNull;
+      }
+      if (_quiere case final o?) {
+        if (o.sitio != Sitio.piso || yo.lleva != null || _antoja < 3 || c.agarrar(yo)) {
+          _quiere = null;
+        } else {
+          final dx = o.x - yo.x, dz = o.z - yo.z, s = sin(yo.giro), k = cos(yo.giro), l = max(.01, sqrt(dx * dx + dz * dz));
+          return c.mover(yo, (s * dx + k * dz) / l, (k * dx - s * dz) / l);
+        }
+      }
+    }
     if ((_cambia -= dt) <= 0) {
       _cambia = .4 + azar.nextDouble();
       _meta = .68 + azar.nextDouble() * .42;
@@ -121,8 +146,14 @@ class Persona {
 
 final _calle = Platform.environment['MODO'] != 'boxeo';
 
+/// CAJAS=no: la calle sin objetos, para comparar.
+final _cajas = Platform.environment['CAJAS'] != 'no';
+
 class Cuenta {
-  int peleas = 0, nocauts = 0, primerAsalto = 0;
+  int peleas = 0, nocauts = 0, primerAsalto = 0, asaltos = 0, toman = 0, conArma = 0, cajazos = 0, cortes = 0;
+
+  /// Cuántas peleas acaban en cada asalto.
+  final fin = <int, int>{};
   double gana = 0, dura = 0;
 
   /// Golpes que a quien pega le parecieron buenos, y de esos, los que el otro teléfono dio por fallados.
@@ -134,8 +165,8 @@ void pelear(Peleador p, Peleador q, {required double retardo, required double ni
   final ca = CanalLento(retardo, azar), cb = CanalLento(retardo, azar);
   ca.otro = cb;
   cb.otro = ca;
-  final a = Combate(mio: p, suyo: q, anfitrion: primero, remoto: true, semilla: semilla * 2 + 1, miHabilidad: ha, suHabilidad: hb, combos: _calle, rafagas: _calle, patadas: _calle);
-  final b = Combate(mio: q, suyo: p, anfitrion: !primero, remoto: true, semilla: semilla * 2 + 2, miHabilidad: hb, suHabilidad: ha, combos: _calle, rafagas: _calle, patadas: _calle);
+  final a = Combate(mio: p, suyo: q, anfitrion: primero, remoto: true, semilla: semilla * 2 + 1, miHabilidad: ha, suHabilidad: hb, combos: _calle, rafagas: _calle, patadas: _calle, objetos: _calle && _cajas ? Objetos(semilla) : null);
+  final b = Combate(mio: q, suyo: p, anfitrion: !primero, remoto: true, semilla: semilla * 2 + 2, miHabilidad: hb, suHabilidad: ha, combos: _calle, rafagas: _calle, patadas: _calle, objetos: _calle && _cajas ? Objetos(semilla) : null);
   final ea = Enlace(a, ca), eb = Enlace(b, cb);
   // El nivel -1 es gente; el de la izquierda puede pegar más al cuerpo o tirar más combos.
   final pa = Persona(a, Random(semilla + 5), cuerpo: cuerpo ?? .2, combos: combos ?? .3), pb = Persona(b, Random(semilla + 99));
@@ -148,6 +179,10 @@ void pelear(Peleador p, Peleador q, {required double retardo, required double ni
       m(1 / 60);
       c.paso(1 / 60);
       for (final s in c.sucesos) {
+        if (s.tipo == 'toma' && s.aMi) k.toman++;
+        if (s.tipo == 'impacto' && s.aMi && s.resultado == Resultado.limpio && s.arma != null) k.conArma++;
+        if (s.tipo == 'impacto' && s.aMi && s.resultado == Resultado.limpio && s.golpe == Golpe.lanza) k.cajazos++;
+        if (s.tipo == 'herida' && s.aMi) k.cortes++;
         if (s.tipo == 'impacto' && !s.aMi && c.yo.golpe != null) k.vistos[pega.id] = (k.vistos[pega.id] ?? 0) + 1;
       }
       for (final r in c.resultadosPorMandar) {
@@ -163,6 +198,8 @@ void pelear(Peleador p, Peleador q, {required double retardo, required double ni
   k
     ..peleas += 1
     ..dura += t
+    ..asaltos += a.asalto
+    ..fin[a.asalto] = (k.fin[a.asalto] ?? 0) + 1
     ..gana += a.resultado == Final.gana ? 1 : (a.resultado == Final.empate ? .5 : 0)
     ..nocauts += a.motivo.startsWith('Nocaut') ? 1 : 0
     ..primerAsalto += a.asalto == 1 ? 1 : 0;
@@ -207,14 +244,18 @@ void main() {
 
   // Cuánto vale cada manera de pelear y cada habilidad: gente contra gente, cada boxeador contra sí mismo.
   test('maneras', () {
+    final [parte, de] = (Platform.environment['PARTE'] ?? '0/1').split('/').map(int.parse).toList();
+    var cual = 0;
     void mide(String que, {double? cuerpo, double? combos, Habilidad? ha, Habilidad? hb}) {
+      // PARTE=0/3: solo una de cada tres, para correrlas a la vez.
+      if (cual++ % de != parte) return;
       final k = Cuenta();
       for (var s = 0; s < n * 2; s++) {
         final p = peleadores[s % peleadores.length];
         pelear(p, p, retardo: .1, nivel: -1, semilla: s * 17 + 3, primero: s ~/ 4 % 2 == 0, k: k, cuerpo: cuerpo, combos: combos, ha: ha, hb: hb);
       }
       // ignore: avoid_print
-      print('$que: gana ${(100 * k.gana / k.peleas).round()} % · ${(k.dura / k.peleas).round()} s · nocauts ${(100 * k.nocauts / k.peleas).round()} % · acaban en el primer asalto ${(100 * k.primerAsalto / k.peleas).round()} %');
+      print('$que: gana ${(100 * k.gana / k.peleas).round()} % · ${(k.dura / k.peleas).round()} s · nocauts ${(100 * k.nocauts / k.peleas).round()} % · acaban en el primer asalto ${(100 * k.primerAsalto / k.peleas).round()} % · ${(k.asaltos / k.peleas).toStringAsFixed(1)} asaltos (${[for (var i = 1; i <= asaltos; i++) '$i: ${k.fin[i] ?? 0}'].join(', ')}) · por pelea: agarran ${(k.toman / k.peleas).toStringAsFixed(1)}, golpes con arma ${(k.conArma / k.peleas).toStringAsFixed(1)}, lanzamientos ${(k.cajazos / k.peleas).toStringAsFixed(1)}, heridas ${(k.cortes / k.peleas).toStringAsFixed(1)}');
     }
 
     mide('todo a la cabeza', cuerpo: 0);

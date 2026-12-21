@@ -12,9 +12,10 @@ import 'boxeo/registro.dart';
 import 'duelo.dart';
 
 /// La de la calle era la 1001: cambió con las patadas, porque una versión sin ellas no las ve venir y
-/// la pelea saldría dispareja. Quien no haya actualizado solo se encuentra con otros iguales.
+/// la pelea saldría dispareja; y la 1003, con las cajas, por lo mismo. Quien no haya actualizado solo se
+/// encuentra con otros iguales.
 int salaDe(Modalidad m) => switch (m) {
-  Modalidad.calle => 1003,
+  Modalidad.calle => 1005,
   Modalidad.boxeo => 1002,
 };
 

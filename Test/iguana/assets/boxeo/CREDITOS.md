@@ -17,3 +17,6 @@ Hechos con grabaciones reales de Wikimedia Commons, recortadas, filtradas y mezc
 
 La música (`musica_boxeo.ogg` y `musica_calle.ogg`) es propia: la compone `herramientas/musica_boxeo.py`.
 Lleva encima `ambiente.wav` y `ovacion.wav`; los silbidos y las palmas también se generan ahí.
+
+`madera.wav`, `metal.wav` y `rompe.wav` (los objetos de la calle) son propios: los genera
+`herramientas/sonidos_objetos.py`.

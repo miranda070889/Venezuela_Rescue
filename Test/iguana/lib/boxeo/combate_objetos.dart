@@ -1,0 +1,325 @@
+part of 'combate.dart';
+
+/// Cuánto dura agacharse a agarrar algo y en qué momento lo toma. Mientras tanto está regalado.
+const durRecoge = .52, _tomaEn = .28;
+const _alcanceCaja = .98, _alcanceArma = .90;
+
+/// A qué velocidad vuela lo que se lanza (m/s), y cuánto hay que correrse para que pase de largo (m).
+const _vuelo = 7.5, _anchoVuelo = .48;
+
+/// Agarrar, lanzar, pegar con objetos y las cortadas. Solo en la pelea callejera.
+extension CombateObjetos on Combate {
+  /// Este teléfono decide lo que hace [b].
+  bool _manda(Boxeador b) => !remoto || identical(b, yo);
+
+  /// Este teléfono decide de quién es lo que está en el piso.
+  bool get _reparte => !remoto || anfitrion;
+  Boxeador _numero(int n) => (n == 0) == anfitrion ? yo : rival;
+
+  /// Algo que decide este teléfono: pasa aquí y se le avisa al otro.
+  void _avisa(QueObjeto que, Objeto o, {int n = 0, double x = 0, double z = 0}) {
+    // Lo mismo que va a leer el otro.
+    final a = (que: que, id: o.id, n: n, x: (x * 1000).round() / 1000, z: (z * 1000).round() / 1000);
+    if (remoto) objetosPorMandar.add(a);
+    if (que != QueObjeto.pide) objeto(a);
+  }
+
+  /// Le pasa algo a un objeto. También la llama la red.
+  void objeto(AvisoObjeto a, {bool delRival = false}) {
+    final o = objetos?.por(a.id);
+    if (o == null || o.sitio == Sitio.roto) return;
+    void quita() {
+      for (final b in [yo, rival]) {
+        if (identical(b.lleva, o)) b.lleva = null;
+      }
+      o.t = 0;
+    }
+
+    switch (a.que) {
+      case QueObjeto.aparece:
+        if (o.sitio != Sitio.guardado) return;
+        o
+          ..sitio = Sitio.piso
+          ..t = 0;
+      case QueObjeto.pide:
+        if (delRival && _reparte && o.sitio == Sitio.piso && !objetos!.tapada(o) && rival.lleva == null) _avisa(QueObjeto.toma, o, n: anfitrion ? 1 : 0);
+      case QueObjeto.toma:
+        final b = _numero(a.n);
+        if (delRival && identical(b, yo) && (!yo.enPie || yo._pide != o.id || yo.lleva != null)) {
+          // Llegó tarde: ya lo golpearon, o está en la lona. Se queda en el piso.
+          return _avisa(QueObjeto.suelta, o, n: o.usos, x: o.x, z: o.z);
+        }
+        o
+          ..sitio = Sitio.mano
+          ..t = 0;
+        b
+          ..lleva = o
+          .._pide = -1;
+        if (o.arma case final arma?) b.ultimaArma = arma;
+        sucesos.add(Suceso('toma', aMi: identical(b, yo), objeto: o));
+      case QueObjeto.suelta:
+        quita();
+        o
+          ..sitio = Sitio.piso
+          ..nivel = 0
+          ..usos = a.n
+          ..x = a.x
+          ..z = a.z;
+      case QueObjeto.rompe:
+        quita();
+        o
+          ..sitio = Sitio.roto
+          ..x = a.x
+          ..z = a.z;
+        for (final (k, d) in o.dentro.take(a.n).indexed) {
+          final (x, z) = Objetos.riega(o, k, a.x, a.z);
+          d
+            ..sitio = Sitio.piso
+            ..x = x
+            ..z = z
+            ..t = 0;
+        }
+        sucesos.add(Suceso('rompe', objeto: o));
+    }
+  }
+
+  void _rompe(Objeto o, double x, double z) {
+    final caben = max(0, armasEnElPiso - objetos!.enPiso.where((k) => !k.caja).length);
+    _avisa(QueObjeto.rompe, o, n: min(o.dentro.length, caben), x: x.clamp(-medioRing, medioRing), z: z.clamp(-medioRing, medioRing));
+  }
+
+  /// Se le cae el arma, a un lado y hacia atrás. Una caja se rompe a sus pies.
+  void _soltar(Boxeador b, {double lejos = .60}) {
+    final o = b.lleva;
+    if (o == null || !_manda(b)) return;
+    if (o.caja) return _rompe(o, b.x + sin(b.giro) * .30, b.z + cos(b.giro) * .30);
+    final a = b.giro + (alAzar(2) == 0 ? 1.9 : -1.9);
+    _avisa(QueObjeto.suelta, o, n: o.usos, x: (b.x + sin(a) * lejos).clamp(-2.4, 2.4), z: (b.z + cos(a) * lejos).clamp(-2.4, 2.4));
+  }
+
+  /// Lo que [b] tiene al alcance de la mano (null: nada).
+  Objeto? alcanzable(Boxeador b) {
+    final m = objetos;
+    if (m == null) return null;
+    Objeto? mejor;
+    var d = 9.0;
+    for (final o in m.enPiso) {
+      final k = sqrt(pow(o.x - b.x, 2) + pow(o.z - b.z, 2)) / (o.caja ? _alcanceCaja : _alcanceArma);
+      if (k <= 1 && k < d && o.t > .35 && !m.tapada(o)) {
+        mejor = o;
+        d = k;
+      }
+    }
+    return mejor;
+  }
+
+  bool puedeAgarrar(Boxeador b) => objetos != null && peleando && b.puedeActuar && b.golpe == null && b.lleva == null && b._pide < 0 && !sujeto(b) && alcanzable(b) != null;
+
+  /// Se agacha a agarrar lo que tenga más cerca.
+  bool agarrar(Boxeador b) {
+    if (!puedeAgarrar(b)) return false;
+    final o = alcanzable(b)!;
+    b
+      ..accion = Accion.recoge
+      ..tAccion = 0
+      ..enCola = null
+      ..vx = 0
+      ..vz = 0
+      .._pide = o.id
+      .._esperaPide = 1.2;
+    if (!_reparte) _avisa(QueObjeto.pide, o);
+    return true;
+  }
+
+  /// Lanza lo que lleva. Las cadenas no se lanzan: se sueltan.
+  bool lanzarObjeto(Boxeador b) {
+    final o = b.lleva;
+    if (o == null || !peleando || !b.puedeActuar || b.golpe != null || sujeto(b)) return false;
+    if (o.arma == Arma.cadenas) {
+      _soltar(b, lejos: .45);
+      return true;
+    }
+    return lanzar(b, Golpe.lanza);
+  }
+
+  void _recoge(Boxeador b) {
+    if (_reparte && b._pide >= 0 && b.tAccion >= _tomaEn) {
+      final o = objetos?.por(b._pide);
+      b._pide = -1;
+      if (o != null && o.sitio == Sitio.piso) _avisa(QueObjeto.toma, o, n: identical(b, yo) == anfitrion ? 0 : 1);
+    }
+    if (b.tAccion >= durRecoge) b.accion = Accion.libre;
+  }
+
+  /// Un golpe limpio: lo que estuviera agarrando se queda en el piso. Lo que ya lleva en la mano solo se
+  /// lo tumba un volado (o una caída, ver [derribar]).
+  void _estorba(Boxeador d, Golpe g) {
+    if (d.accion == Accion.recoge) {
+      d
+        ..accion = Accion.libre
+        .._pide = -1;
+    }
+    final o = d.lleva;
+    // Las cadenas van amarradas.
+    if (o != null && g.volado && o.arma != Arma.cadenas) _soltar(d);
+  }
+
+  /// El golpe que sale de verdad según lo que lleve en la mano (null: no puede). El arma va en la
+  /// derecha: lo demás se tira con la izquierda.
+  Golpe? _conLoQueLleva(Boxeador b, Golpe g) {
+    final o = b.lleva;
+    if (o != null && o.caja) return g.letal ? null : Golpe.lanza;
+    final a = o?.arma;
+    if (a == null || a == Arma.cadenas) {
+      return switch (g) {
+        Golpe.corte || Golpe.batazo => Golpe.jab,
+        Golpe.tajo || Golpe.mazazo => Golpe.recto,
+        Golpe.lanza => null,
+        _ => g,
+      };
+    }
+    return switch (g) {
+      Golpe.jab || Golpe.corte || Golpe.batazo => a.dosManos ? Golpe.batazo : Golpe.corte,
+      Golpe.recto || Golpe.overhead || Golpe.tajo || Golpe.mazazo => a.dosManos ? Golpe.mazazo : Golpe.tajo,
+      Golpe.ganchoDer || Golpe.upper => Golpe.ganchoIzq,
+      Golpe.voladoDer => Golpe.voladoIzq,
+      Golpe.letalDer => Golpe.letalIzq,
+      _ => g,
+    };
+  }
+
+  /// Con qué le pega [a] si tira [g] (null: con el puño o el pie). Las cadenas no hacen más fuerte un
+  /// volado: ya es el golpe más duro.
+  Arma? armaDe(Boxeador a, Golpe g) {
+    if (g.conArma) return a.lleva?.arma ?? a.ultimaArma;
+    return a.lleva?.arma == Arma.cadenas && !g.patada && !g.volado && g != Golpe.lanza ? Arma.cadenas : null;
+  }
+
+  /// Tocó al otro: al arma le queda un golpe menos.
+  void _gastar(Boxeador a, Golpe g) {
+    final o = a.lleva;
+    if (o == null || o.caja || !_manda(a) || armaDe(a, g) != o.arma) return;
+    if (--o.usos <= 0) _rompe(o, a.x + sin(a.giro) * .55, a.z + cos(a.giro) * .55);
+  }
+
+  /// Lo que lleva sale volando hacia donde está el otro ahora.
+  void _despegar(Boxeador a, Boxeador d) {
+    final o = a.lleva;
+    if (o == null) return;
+    a.lleva = null;
+    o
+      ..sitio = Sitio.vuela
+      ..t = 0;
+    final x = a.x + sin(a.giro) * .45, z = a.z + cos(a.giro) * .45;
+    final lejos = sqrt(pow(d.x - x, 2) + pow(d.z - z, 2));
+    vuelos.add(Vuelo(a, o, a.serie, x, z, d.x, d.z, (lejos / _vuelo).clamp(.06, .60)));
+  }
+
+  void _volar(double dt) {
+    for (final v in [...vuelos]) {
+      v.t += dt;
+      if (v.t < v.dura) continue;
+      vuelos.remove(v);
+      _aterriza(v);
+    }
+  }
+
+  /// Llega: si el otro no se quitó, no la esquivó ni la tapó, le da. De todos modos se rompe.
+  void _aterriza(Vuelo<Boxeador> v) {
+    final a = v.de, d = _otro(a), mio = identical(a, yo);
+    final corrido = sqrt(pow(d.x - v.x1, 2) + pow(d.z - v.z1, 2));
+    final r = !d.enPie || fase != Fase.pelea || corrido > _anchoVuelo
+        ? Resultado.falla
+        : d.evita(Golpe.lanza, false) || d.intocable > 0
+        ? Resultado.esquivado
+        : d.accion == Accion.bloqueo
+        ? Resultado.bloqueado
+        : Resultado.limpio;
+    if (mio && remoto) {
+      // Lo decide el otro teléfono: aquí se ve lo que parece.
+      _mostrados[v.serie] = r;
+      _mostrados.remove(v.serie - 12);
+      if (r != Resultado.falla) _mostrar(d, Golpe.lanza, false, r, danoCaja);
+    } else {
+      final dano = _aplicar(a, d, Golpe.lanza, false, r, 1, lanzado: v.o);
+      if (r != Resultado.falla) _mostrar(d, Golpe.lanza, false, r, dano);
+      if (remoto) resultadosPorMandar.add((serie: v.serie, golpe: Golpe.lanza, cuerpo: false, resultado: r, dano: dano));
+    }
+    if (_manda(a)) {
+      // Si pasó de largo, cae un poco más allá.
+      final sigue = r == Resultado.falla || r == Resultado.esquivado ? .45 : 0.0, l = max(.01, sqrt(pow(v.x1 - v.x0, 2) + pow(v.z1 - v.z0, 2)));
+      _rompe(v.o, v.x1 + (v.x1 - v.x0) / l * sigue, v.z1 + (v.z1 - v.z0) / l * sigue);
+    }
+  }
+
+  /// Un objeto puede cortar, en la cabeza o en el estómago. En cada sitio sangra una sola a la vez: una
+  /// de metal encima de una de madera la empeora.
+  void _cortar(Boxeador d, bool cuerpo, Arma con) {
+    if (_azar.nextDouble() >= chanceCorte(con)) return;
+    final k = cuerpo ? 1 : 0, cada = cadaSangre(con);
+    if (d._sangra[k] > 0 && d._cadaSangre[k] <= cada) return;
+    d._sangra[k] = duraSangre;
+    d._cadaSangre[k] = d._gotea[k] = cada;
+    final cual = cuerpo ? heridaVientre : (d.heridas & heridaFrente == 0 ? heridaFrente : heridaOjo);
+    // La marca es la misma de los puños, pero esta sangra a su manera.
+    if (d.heridas & cual == 0) d.cerradas |= cual;
+    d.heridas |= cual;
+    sucesos.add(Suceso('herida', aMi: identical(d, yo), numero: cual));
+  }
+
+  /// Desgasta, pero por sí solo no tumba a nadie.
+  void _sangrar(Boxeador b, double dt) {
+    for (var k = 0; k < 2; k++) {
+      if (b._sangra[k] <= 0) continue;
+      b._sangra[k] -= dt;
+      b._gotea[k] -= dt;
+      if (b._gotea[k] > 1e-6) continue;
+      b._gotea[k] += b._cadaSangre[k];
+      if (k == 0) {
+        if (b.cabeza > 1) b.cabeza = max(1, b.cabeza - puntosSangre);
+      } else if (b.cuerpo > 1) {
+        b.cuerpo = max(1, b.cuerpo - puntosSangre);
+      }
+    }
+  }
+
+  /// Las cajas no se atraviesan.
+  void _rodear(Boxeador b) {
+    final m = objetos;
+    if (m == null || !b.enPie || !_manda(b)) return;
+    for (final o in m.enPiso) {
+      if (!o.caja || o.nivel > 0 || o.t < .3) continue;
+      final dx = b.x - o.x, dz = b.z - o.z, d = sqrt(dx * dx + dz * dz);
+      if (d >= radioCaja) continue;
+      // Un poco hacia el centro: que nadie se quede atrapado contra el borde.
+      final l = max(.01, sqrt(o.x * o.x + o.z * o.z));
+      final ax = (d < .01 ? 0 : dx / d) - o.x / l * .35, az = (d < .01 ? 0 : dz / d) - o.z / l * .35;
+      final k = min(radioCaja - d, .05) / max(.01, sqrt(ax * ax + az * az));
+      b
+        ..x = (b.x + ax * k).clamp(-medioRing, medioRing)
+        ..z = (b.z + az * k).clamp(-medioRing, medioRing);
+    }
+  }
+
+  /// La campana: quien carga una caja la deja en su sitio, y en cada descanso aparece otra.
+  void _campanaObjetos(Fase f, int a) {
+    final m = objetos;
+    if (m == null) return;
+    for (final b in [yo, rival]) {
+      if (!_manda(b)) continue;
+      b._pide = -1;
+      if (b.accion == Accion.recoge) b.accion = Accion.libre;
+      final o = b.lleva;
+      if (f == Fase.descanso && o != null && o.caja) _avisa(QueObjeto.suelta, o, n: usosArma, x: o.casaX, z: o.casaZ);
+      if (f == Fase.pelea) {
+        // En la esquina les cerraron las heridas: se siguen viendo, pero ya no sangran.
+        b.cerradas = b.heridas;
+        b._sangra.fillRange(0, 2, 0);
+      }
+    }
+    if (f == Fase.descanso && _reparte && m.cajas < cajasALaVez && a < asaltos) {
+      final nueva = m.lista.where((o) => o.caja && o.sitio == Sitio.guardado).firstOrNull;
+      if (nueva != null) _avisa(QueObjeto.aparece, nueva);
+    }
+  }
+}

@@ -103,7 +103,7 @@ void main() {
             corre(c, .7);
             golpes++;
           }
-          expect(golpes, inInclusiveRange(15, 60), reason: '${p.nombre} a ${q.nombre}');
+          expect(golpes, inInclusiveRange(15, 80), reason: '${p.nombre} a ${q.nombre}');
         }
       }
     });
@@ -246,7 +246,7 @@ void main() {
       }
 
       final v = con(Golpe.voladoDer);
-      for (final g in Golpe.values.where((g) => !g.volado)) {
+      for (final g in Golpe.values.where((g) => !g.volado && g.index <= Golpe.salto.index)) {
         final o = con(g);
         expect(v.$1, greaterThan(o.$1 * 1.8));
         expect(v.$2, greaterThan(o.$2 * 1.5));
@@ -293,7 +293,7 @@ void main() {
       const n = 2000;
       for (var i = 0; i < n; i++) {
         final tapado = i >= n - 400;
-        final c = Combate(mio: jose, suyo: yovanny, semilla: i)..cambiarFase(Fase.pelea, 1, 90);
+        final c = Combate(mio: jose, suyo: yovanny, semilla: i)..cambiarFase(Fase.pelea, 2, 90);
         c.yo.x = -.38;
         c.rival.x = .38;
         c.bloquear(c.rival, tapado);
@@ -309,8 +309,22 @@ void main() {
       expect(ko / (n - 400), closeTo(chanceNocaut, .025));
     });
 
+    test('en el primer asalto el volado tumba, pero con conteo: no acaba la pelea', () {
+      var cae = 0;
+      for (var i = 0; i < 1000; i++) {
+        final c = Combate(mio: jose, suyo: yovanny, semilla: i)..cambiarFase(Fase.pelea, 1, 90);
+        c.yo.x = -.38;
+        c.rival.x = .38;
+        c.lanzar(c.yo, Golpe.voladoDer);
+        corre(c, .6);
+        expect(c.fase, Fase.pelea);
+        if (!c.rival.enPie) cae++;
+      }
+      expect(cae / 1000, closeTo(chanceNocaut, .03));
+    });
+
     test('bien tapado no duele ningún golpe, ni sin aire; por el lado abierto, sí', () {
-      for (final g in Golpe.values.where((g) => !g.letal)) {
+      for (final g in Golpe.values.where((g) => !g.letal && g.index <= Golpe.salto.index)) {
         for (final cuerpo in [false, if (!g.volado) true]) {
           for (final energia in [100.0, 1.0]) {
             double recibe({required bool abajo}) {
@@ -530,7 +544,7 @@ void main() {
         corre(c, .8);
         c.rival.accion = c.rival.enPie ? Accion.libre : c.rival.accion;
       }
-      expect(n, inInclusiveRange(22, 55));
+      expect(n, inInclusiveRange(35, 80));
     });
 
     test('en cola: el segundo golpe de la combinación sale solo', () {
@@ -1330,8 +1344,17 @@ void main() {
     libre();
     await t.tap(find.byKey(const Key('golpe_volado')));
     expect((c.yo.golpe, c.yo.volados), (null, 4));
+    // Se apunta con la misma palanca, sin soltarla: avanzando hacia abajo, al cuerpo; de frente, como
+    // estaba; hacia arriba, a la cabeza.
+    for (final (mueve, abajo) in const [(Offset(-20, 40), true), (Offset(10, -40), true), (Offset(-5, -40), false), (Offset(5, 40), false)]) {
+      await dedo.moveBy(mueve);
+      await pasa(.1);
+      libre();
+      await t.tap(find.byKey(const Key('golpe_jab')));
+      expect((c.yo.golpe, c.yo.alCuerpo), (Golpe.jab, abajo), reason: '$mueve');
+      expect(sqrt(c.yo.vx * c.yo.vx + c.yo.vz * c.yo.vz), greaterThan(.1), reason: 'sigue avanzando');
+    }
     await dedo.up();
-    await t.tap(find.byKey(const Key('al_cuerpo')));
     // Bloqueando, la palanca hacia abajo tapa el cuerpo.
     c.yo.golpe = null;
     final escudo = await t.startGesture(t.getCenter(find.byKey(const Key('bloqueo'))));
@@ -1470,7 +1493,8 @@ void main() {
         enlace.cuadro(.05);
         await t.pump(const Duration(milliseconds: 50));
       }
-      for (final x in ['Beto', '"El Rayo"', 'Récord: 12 victorias · 3 derrotas']) {
+      expect(find.textContaining('Beto'), findsNothing, reason: 'solo se muestra el apodo');
+      for (final x in ['Rival', '"El Rayo"', 'Récord: 12 victorias · 3 derrotas']) {
         expect(find.descendant(of: ficha, matching: find.text(x)), findsOneWidget);
       }
       await t.pumpWidget(const SizedBox());

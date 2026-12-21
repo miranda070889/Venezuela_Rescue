@@ -310,7 +310,7 @@ class Camara {
 class Escena {
   /// Los vértices que caben en un cuadro: lo que pase de ahí no se dibuja.
   static const tope = 48000;
-  static const _max = tope, _maxTri = 76000, _cubetas = 4096;
+  static const _max = tope, _maxTri = 76000, _cubetas = 8192;
   final _xy = Float32List(_max * 2), _uv = Float32List(_max * 2), _prof = Float32List(_max);
   final _col = Int32List(_max);
   final _idx = Uint16List(_maxTri * 3), _orden = Uint16List(_maxTri * 3);
@@ -329,8 +329,8 @@ class Escena {
   /// [adelanto]: por marco, cuánto se acerca al ordenar (ver adelantos en cuerpo.dart).
   ///
   /// [bultos]: lo que le hace sombra; [quien] es el dueño de la malla y [grupos], la parte a la que
-  /// pertenece cada marco.
-  void agregar(Malla m, List<Marco> marcos, Camara cam, {Tono tinte = (1, 1, 1), List<double>? adelanto, List<Bulto> bultos = const [], int quien = 0, List<int>? grupos}) {
+  /// pertenece cada marco. [alfa]: cuánto se ve.
+  void agregar(Malla m, List<Marco> marcos, Camara cam, {Tono tinte = (1, 1, 1), List<double>? adelanto, List<Bulto> bultos = const [], int quien = 0, List<int>? grupos, double alfa = 1}) {
     final n = m.vertices;
     if (_nv + n > _max) return;
     final c = cam.marco, o = cam.o;
@@ -376,7 +376,7 @@ class Escena {
     final il = 1 / sqrt(lx * lx + ly * ly + lz * lz);
     final (tr, tg, tb) = tinte;
     final pos = m.pos, nor = m.nor, uv = m.uv, col = m.col, bri = m.brillo, mar = m.marco;
-    final foco = cam.foco, cx = cam.cx, cy = cam.cy;
+    final foco = cam.foco, cx = cam.cx, cy = cam.cy, opaco = (255 * alfa).round() << 24;
     for (var i = 0; i < n; i++) {
       final j = mar[i] * 21, p = i * 3, s = base + i;
       final x = pos[p], y = pos[p + 1], z = pos[p + 2];
@@ -422,7 +422,7 @@ class Escena {
       final gg = col[p + 1] * tg * (amb * .97 + foc * .985 + .27 * borde) + e;
       final bb = col[p + 2] * tb * (amb * 1.10 + foc * .93 + .35 * borde) + e;
       _col[s] =
-          0xff000000 |
+          opaco |
           (rr >= 1 ? 255 : (rr * 255).toInt()) << 16 |
           (gg >= 1 ? 255 : (gg * 255).toInt()) << 8 |
           (bb >= 1 ? 255 : (bb * 255).toInt());

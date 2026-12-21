@@ -66,7 +66,10 @@ const mSangre = mEspalda + filasEspalda, mTrenza = mSangre + 1, nudosTrenza = 10
 
 /// El cabezal va con la cabeza (la banda, por encima de lo demás); su mentonera o su correa, con la
 /// quijada.
-const mCabezal = mTrenza + nudosTrenza, mMentonera = mCabezal + 1, mBanda = mMentonera + 1, totalMarcos = mBanda + 1;
+const mCabezal = mTrenza + nudosTrenza, mMentonera = mCabezal + 1, mBanda = mMentonera + 1;
+
+/// La cortada del estómago: va encima de la piel, fila por fila con el torso, como el tatuaje.
+const filasVientre = 7, _filaVientre = 9, mVientre = mBanda + 1, totalMarcos = mVientre + filasVientre;
 
 /// Filas del torso que se usan por su nombre.
 const mPelvis = 2, mBarriga = 11, mPecho = 14, _mHombros = 22;
@@ -75,14 +78,14 @@ const mPelvis = 2, mBarriga = 11, mPecho = 14, _mHombros = 22;
 /// siempre la misma y el borde sale limpio.
 final adelantos = [
   for (var i = 0; i < totalMarcos; i++)
-    if (i == mBanda) .057 else if (i >= mCabezal) .045 else if (i >= mTrenza) .030 else if (i == mSangre) .027 else if (i >= mEspalda) .012 else if (i >= mPiernaI && i < mPiernaI + 4 || i >= mPiernaD && i < mPiernaD + 4) .05 else if (i == mPulgarI || i == mPulgarD) .075 else if (i == mGuanteI || i == mGuanteD) .057 else if (i >= mBrazoI && i < mPiernaI) (i - mBrazoI) % filasBrazo > 15 ? .048 : .034 else if (i == mOreja) .032 else if (i == mCabeza) .02 else 0.0,
+    if (i >= mVientre) .014 else if (i == mBanda) .057 else if (i >= mCabezal) .045 else if (i >= mTrenza) .030 else if (i == mSangre) .027 else if (i >= mEspalda) .012 else if (i >= mPiernaI && i < mPiernaI + 4 || i >= mPiernaD && i < mPiernaD + 4) .05 else if (i == mPulgarI || i == mPulgarD) .075 else if (i == mGuanteI || i == mGuanteD) .057 else if (i >= mBrazoI && i < mPiernaI) (i - mBrazoI) % filasBrazo > 15 ? .048 : .034 else if (i == mOreja) .032 else if (i == mCabeza) .02 else 0.0,
 ];
 
 /// A qué parte pertenece cada marco (una parte no se hace sombra a sí misma). La punta del cuello
 /// va con la cabeza: así su sombra entra poco a poco y no deja una raya en la unión.
 final grupos = [
   for (var i = 0; i < totalMarcos; i++)
-    if (i >= mTrenza || i == mSangre) 3 else if (i >= mEspalda) 0 else if (i >= mCuello + 5 && i < mBrazoI) 3 else if (i < mBrazoI) 0 else if (i < mBrazoD || i == mGuanteI || i == mPulgarI) 1 else if (i < mPiernaI || i == mGuanteD || i == mPulgarD) 2 else if (i == mCabeza || i == mOreja) 3 else 4,
+    if (i >= mVientre) 0 else if (i >= mTrenza || i == mSangre) 3 else if (i >= mEspalda) 0 else if (i >= mCuello + 5 && i < mBrazoI) 3 else if (i < mBrazoI) 0 else if (i < mBrazoD || i == mGuanteI || i == mPulgarI) 1 else if (i < mPiernaI || i == mGuanteD || i == mPulgarD) 2 else if (i == mCabeza || i == mOreja) 3 else 4,
 ];
 
 /// Lo que tapa la luz en este cuerpo: la cabeza, los guantes y los brazos.
@@ -140,8 +143,8 @@ const _piernaElla = [
 class _Partes {
   final vendaI = <int>[], vendaD = <int>[], espalda = <int>[], brazoI = <int>[];
 
-  /// La herida de la frente y la del ojo.
-  final sangre = [<int>[], <int>[]];
+  /// La herida de la frente, la del ojo y la del estómago.
+  final sangre = [<int>[], <int>[], <int>[]];
   final zapato = <(int, int)>[];
 }
 
@@ -240,7 +243,7 @@ class CuerpoBoxeador {
   late final List<List<double>> _posSangre;
   int _heridas = -1;
 
-  /// Muestra las heridas de la cara: [cuales] como en Boxeador.heridas (1: la frente; 2: el ojo).
+  /// Muestra las heridas: [cuales] como en Boxeador.heridas (1: la frente; 2: el ojo; 4: el estómago).
   void sangrar(int cuales) {
     if (cuales == _heridas) return;
     _heridas = cuales;
@@ -522,6 +525,19 @@ class CuerpoBoxeador {
         }
         m.rejilla(ini, fs, cs + 1, alReves: true);
       }
+      // La del estómago, con el mismo dibujo, a un lado del ombligo: el que ve la cámara.
+      final vientre = m.cuantos, os = origenSangre(n);
+      const cv = 4;
+      for (var j = 0; j < filasVientre; j++) {
+        final y = _yTorso[_filaVientre + j], v = 1 - j / (filasVientre - 1);
+        for (var c = 0; c <= cv; c++) {
+          final u = c / cv, a = ve * .42 + (u - .5) * .50, q = _torso(a, y);
+          var nn = (_torso(a, y + .008) - _torso(a, y - .008) + const V3(0, .016, 0)).cruz(_torso(a + .05, y) - _torso(a - .05, y)).unidad;
+          if (nn.x * sin(a) + nn.z * cos(a) < 0) nn = nn * -1;
+          _anota.sangre[2].add(m.vertice(V3(q.x, 0, q.z) * s + nn * .0018, nn, marco: mVientre + j, uv: os + Offset(3 + u * (anchoEspalda / 2 - 6), 3 + v * (altoEspalda - 6)), brillo: .4));
+        }
+      }
+      m.rejilla(vientre, filasVientre, cv + 1);
     }
 
     // Brazos.
@@ -1358,7 +1374,7 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
     // El encorvado dobla la parte alta de la espalda y echa el cuello adelante.
     final frente = q.frente * t * (1 - .35 * c) + b.p.joroba * (suave(.22, .46, y) - .25 * c), lado = q.lado * t * (1 - .4 * c);
     var f = Marco.giro(pos, giro * (1 - .75 * c), frente, lado);
-    final atras = q.echa == 0 ? null : Marco.giro(V3.cero, 0, -q.echa * t * (1 - .35 * c));
+    final atras = q.echa == 0 ? null : Marco.giro(V3.cero, 0, -q.echa * (.30 + .70 * t) * (1 - .35 * c));
     if (atras != null) f = Marco(atras.vector(f.ex), atras.vector(f.ey), atras.vector(f.ez), pos);
     if (i == filasTorso) {
       nuca = Marco(f.ex, f.ey, f.ez, f.o * s);
@@ -1373,6 +1389,9 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
   }
   for (var j = 0; j < filasEspalda; j++) {
     m[mEspalda + j] = m[_filaEspalda + j];
+  }
+  for (var j = 0; j < filasVientre; j++) {
+    m[mVientre + j] = m[_filaVientre + j];
   }
   // Cabeza: gira sobre la punta del cuello, no sobre su propio centro.
   final gira = Marco.giro(V3.cero, q.cabezaGiro, q.cabezaBaja, q.lado * .35 + q.cabezaLado);

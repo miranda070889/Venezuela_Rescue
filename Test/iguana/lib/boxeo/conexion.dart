@@ -67,6 +67,7 @@ class MensajeSeFue extends Mensaje {}
 /// La pelea ya empezada. Todo viaja como listas de enteros:
 /// - estado (12 veces por segundo y antes de cada golpe; se pisa el anterior), ver [Enlace._estado];
 /// - golpe: [ms, serie, golpe, al cuerpo, potencia·100, hora];
+/// - objeto (por el canal de los golpes): [ms, 0, 100 + qué, objeto·100 + n, x·1000, z·1000];
 /// - resultado: [ms, serie, golpe, al cuerpo, resultado, daño·100, 0].
 abstract class CanalBoxeo {
   Stream<Mensaje> get mensajes;
@@ -89,6 +90,9 @@ class Enlace {
   late final StreamSubscription<Mensaje> _sub;
 
   static const paso = 1 / 12, _tope = 10.0;
+
+  /// En el lugar del golpe, de aquí en adelante es algo que le pasó a un objeto.
+  static const _objeto = 100;
   double _falta = 0, _silencio = 0;
   bool _cerrado = false, _llego = false;
   int _ms = 0;
@@ -116,6 +120,7 @@ class Enlace {
       c.fase.index, c.asalto, (c.restante * 1000).round(), c.resultado.index, (y.recibido * 10).round(), y.caidasAsalto,
       (y.vx * 1000).round(), (y.vz * 1000).round(), (y.fondo * 10).round(), y.agarra ? 1 : 0, (y.agotado * 10).round(),
       y.guardiaBaja ? 1 : 0, y.heridas, y.sombra ? 1 : 0, y.esquivas, c.ultimaLlegada, c.llegadas, y.habilidadLista ? 1 : 0,
+      (y.sangraCabeza ? 1 : 0) + (y.sangraCuerpo ? 2 : 0),
     ];
   }
 
@@ -134,7 +139,12 @@ class Enlace {
       _esquivasAntes = c.yo.esquivas;
       canal.estado(_estado());
     }
-    // Lo que no espera: golpes y resultados.
+    // Lo que no espera: objetos, golpes y resultados. Los objetos van por el canal de los golpes, para
+    // que lleguen en orden: primero agarra el bate y después pega con él.
+    for (final a in c.objetosPorMandar) {
+      canal.golpe([_ms, 0, _objeto + a.que.index, a.id * 100 + a.n, (a.x * 1000).round(), (a.z * 1000).round()]);
+    }
+    c.objetosPorMandar.clear();
     for (final g in c.golpesPorMandar) {
       canal.golpe([_ms, g.serie, g.golpe.index, g.cuerpo ? 1 : 0, (g.potencia * 100).round(), canal.hora ?? 0]);
     }
@@ -170,7 +180,12 @@ class Enlace {
       case MensajeEstado(:final datos):
         if (datos.length >= 19) _alEstado(datos);
       case MensajeGolpe(:final datos):
-        if (datos.length < 6 || datos[2] < 0 || datos[2] >= Golpe.values.length) return;
+        if (datos.length < 6) return;
+        final que = datos[2] - _objeto;
+        if (que >= 0 && que < QueObjeto.values.length) {
+          return c.objeto((que: QueObjeto.values[que], id: datos[3] ~/ 100, n: datos[3] % 100, x: (datos[4] / 1000).clamp(-medioRing, medioRing), z: (datos[5] / 1000).clamp(-medioRing, medioRing)), delRival: true);
+        }
+        if (datos[2] < 0 || datos[2] >= Golpe.values.length) return;
         c.golpeDelRival(datos[1], Golpe.values[datos[2]], datos[3] == 1, datos[4] / 100);
       case MensajeResultado(:final datos):
         if (datos.length < 6 || datos[2] < 0 || datos[2] >= Golpe.values.length || datos[4] < 0 || datos[4] >= Resultado.values.length) return;
@@ -223,11 +238,15 @@ class Enlace {
       c.sucesos.add(Suceso('habilidad', habilidad: r.habilidad));
     }
     r.guardiaBaja = d.length > 22 && d[22] == 1;
-    final heridas = d.length > 23 ? d[23] & 3 : 0;
-    for (final cual in const [heridaFrente, heridaOjo]) {
+    final heridas = d.length > 23 ? d[23] & 7 : 0;
+    for (final cual in const [heridaFrente, heridaOjo, heridaVientre]) {
       if (heridas & cual != 0 && r.heridas & cual == 0) c.sucesos.add(Suceso('herida', numero: cual));
     }
-    r.heridas = heridas;
+    final sangra = d.length > 29 ? d[29] : 0;
+    r
+      ..heridas = heridas
+      ..cerradas = heridas
+      ..ponerSangre(sangra & 1 != 0, sangra & 2 != 0);
     r
       ..agarro = agarra
       ..agotado = agotado;

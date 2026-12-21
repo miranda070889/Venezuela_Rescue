@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'boxeo/pantalla_inicio.dart';
 import 'boxeo_conexion.dart';
@@ -12,21 +11,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]));
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
-  final (yo, _) = await (quienJuega(), iniciarNube()).wait;
-  runApp(Aplicacion(conexion: ConexionDuelo(RedFirebase(), nombre: yo.nombre, sexo: yo.sexo)));
-}
-
-/// El nombre con que lo ve el rival: el del perfil que tenía en este teléfono, si lo tenía.
-Future<({String nombre, String sexo})> quienJuega() async {
-  var nombre = '', sexo = '';
-  try {
-    final p = await SharedPreferences.getInstance();
-    nombre = p.getString('nombre') ?? '';
-    sexo = p.getString('sexo') ?? '';
-  } catch (e) {
-    debugPrint('Perfil: $e');
-  }
-  return (nombre: nombre.isEmpty ? 'Boxeador' : nombre, sexo: sexo == 'f' ? 'f' : 'm');
+  await iniciarNube();
+  // Al rival le llega el apodo. El nombre del perfil de Venezuela Rescue sigue guardado en algunos
+  // teléfonos, pero ya no hay dónde cambiarlo: no se manda.
+  runApp(Aplicacion(conexion: ConexionDuelo(RedFirebase(), nombre: 'Boxeador')));
 }
 
 /// Abre en la pantalla donde se escoge entre el boxeo y la pelea callejera.

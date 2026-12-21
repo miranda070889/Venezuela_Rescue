@@ -22,6 +22,14 @@ void main() {
     for (final m in Modalidad.values) {
       await t.tap(find.byKey(Key('modo_${m.name}')));
       await t.pump();
+      // Mientras se arman los boxeadores, la tarjeta lo dice; y la otra no abre nada.
+      expect(find.descendant(of: find.byKey(Key('modo_${m.name}')), matching: find.byType(CircularProgressIndicator)), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await t.tap(find.byKey(Key('modo_${Modalidad.values.firstWhere((o) => o != m).name}')));
+      for (var i = 0; i < 400 && find.byType(PantallaBoxeo).evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump(const Duration(milliseconds: 20));
+      }
       await t.pump(const Duration(seconds: 1));
       expect(t.widget<PantallaBoxeo>(find.byType(PantallaBoxeo)).modalidad, m);
       expect(find.text(m.valeTodo ? 'ESCOGE TU PELEADOR' : 'ESCOGE TU BOXEADOR'), findsOneWidget);
@@ -29,16 +37,9 @@ void main() {
       await t.pump();
       await t.pump(const Duration(seconds: 1));
       expect(find.byType(PantallaBoxeo), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
     }
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
-  });
-
-  test('en línea sale el nombre que ya tenía, o uno cualquiera', () async {
-    SharedPreferences.setMockInitialValues({'nombre': 'Ana', 'sexo': 'f'});
-    expect(await quienJuega(), (nombre: 'Ana', sexo: 'f'));
-    SharedPreferences.setMockInitialValues({});
-    SharedPreferences.resetStatic();
-    expect(await quienJuega(), (nombre: 'Boxeador', sexo: 'm'));
   });
 }

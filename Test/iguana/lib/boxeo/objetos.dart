@@ -1,0 +1,155 @@
+/// Las cajas de madera de la pelea callejera y lo que traen adentro: dónde están, qué contienen y
+/// quién lleva qué. Las reglas (agarrar, lanzar, pegar) están en combate_objetos.dart.
+///
+/// Todo sale de una semilla: con la misma, dos teléfonos tienen las mismas cajas en el mismo sitio.
+/// Nada de aquí supone que sean dos peleadores.
+library;
+
+import 'dart:math';
+
+/// Lo que se puede llevar en la mano. [rapido] y [fuerte]: cuánta vida quita cada golpe, de 100 (ver
+/// [topeArma]). [largo]: cuánto más lejos llega (m), lo mismo para brazos cortos o largos.
+///
+/// Por la red solo viaja el número del objeto, y cuál arma es sale de la semilla: cambiar esta lista
+/// o el sorteo obliga a cambiar de sala (ver salaDe).
+enum Arma {
+  estaca('Estaca', metal: false, rapido: 1.7, fuerte: 2.1, largo: .08),
+  bate('Bate', metal: false, rapido: 2.0, fuerte: 2.4, largo: .18, dosManos: true),
+  escoba('Palo', metal: false, rapido: 1.8, fuerte: 2.2, largo: .22, dosManos: true),
+  navaja('Navaja', metal: true, rapido: 1.6, fuerte: 2.0, largo: .03),
+  llave('Llave', metal: true, rapido: 1.8, fuerte: 2.3, largo: .08),
+
+  /// Van enrolladas en los dos puños: se pega con los puños de siempre, un poco más duro.
+  cadenas('Cadenas', metal: true, rapido: 0, fuerte: 0, largo: 0);
+
+  const Arma(this.nombre, {required this.metal, required this.rapido, required this.fuerte, required this.largo, this.dosManos = false});
+  final String nombre;
+  final bool metal, dosManos;
+  final double rapido, fuerte, largo;
+}
+
+/// Ningún golpe con un objeto quita más que [topeArma]. Tapada, la madera no quita nada; el metal, un
+/// punto. Y lo que quita una caja o un arma lanzada.
+const topeArma = 2.5, danoTapado = 1.0, danoCaja = 2.0, danoLanzada = 2.0;
+
+/// Cuántos golpes que toquen al otro aguanta un objeto.
+const usosArma = 5;
+
+/// Con cadenas, cuánto más duro pegan los puños.
+const premioCadenas = 1.25;
+
+/// La cortada de un objeto: con qué frecuencia sale, cada cuánto quita [puntosSangre] y cuánto dura (s).
+/// También se detiene al empezar el siguiente asalto.
+const puntosSangre = 2.0, duraSangre = 90.0;
+double chanceCorte(Arma a) => a.metal ? .15 : .10;
+double cadaSangre(Arma a) => a.metal ? 10 : 15;
+
+/// Cajas: con cuántas empieza la pelea, cuántas llegan a salir (una en cada descanso) y cuántas puede
+/// haber a la vez; y cuántas armas caben en el piso.
+const cajasAlEmpezar = 3, cajasEnTotal = 8, cajasALaVez = 5, armasEnElPiso = 7;
+
+/// El tamaño de una caja (m) y lo cerca que se le puede parar uno.
+const ladoCaja = .46, radioCaja = .44;
+
+/// Dónde está un objeto: todavía no sale (o va dentro de su caja), en el piso, en la mano de alguien,
+/// volando, o ya no existe.
+enum Sitio { guardado, piso, mano, vuela, roto }
+
+class Objeto {
+  Objeto(this.id, this.arma, {this.x = 0, this.z = 0, this.giro = 0, this.nivel = 0}) : casaX = x, casaZ = z;
+  final int id;
+
+  /// null: es una caja.
+  final Arma? arma;
+  bool get caja => arma == null;
+  double x, z, giro;
+
+  /// Donde salió: ahí vuelve si suena la campana con la caja en las manos.
+  final double casaX, casaZ;
+
+  /// 1: apilada encima de otra.
+  int nivel;
+  Sitio sitio = Sitio.guardado;
+  int usos = usosArma;
+
+  /// Hace cuánto que está así (s), para dibujarlo cayendo.
+  double t = 9;
+
+  /// Lo que trae la caja.
+  final dentro = <Objeto>[];
+}
+
+class Objetos {
+  Objetos(int semilla) {
+    final azar = Random(semilla);
+    // Alrededor, por donde se camina poco, y lejos de donde empieza cada uno.
+    final puestos = [(-2.25, 2.0), (-.55, 2.38), (.95, 2.32), (2.30, 1.75), (2.36, -1.55), (1.05, -2.36), (-.65, -2.34), (-2.30, -1.75)]..shuffle(azar);
+    final pila = azar.nextBool();
+    // Como barajar: hasta que no salen todas las armas, no se repite ninguna.
+    final mazo = <Arma>[];
+    Arma saca() {
+      if (mazo.isEmpty) mazo.addAll([Arma.bate, Arma.escoba, Arma.navaja, Arma.llave, Arma.cadenas]..shuffle(azar));
+      return mazo.removeLast();
+    }
+
+    for (var i = 0; i < cajasEnTotal; i++) {
+      final encima = i == 1 && pila;
+      final (x, z) = encima ? (lista[0].x, lista[0].z) : puestos[i];
+      final c = Objeto(i, null, x: x, z: z, giro: (azar.nextDouble() - .5) * 1.4, nivel: encima ? 1 : 0);
+      lista.add(c);
+      // Vacía 25 %, un objeto 45 %, dos 22 %, tres 8 %.
+      final r = azar.nextDouble(), cuantos = r < .25 ? 0 : (r < .70 ? 1 : (r < .92 ? 2 : 3));
+      for (var k = 0; k < cuantos; k++) {
+        c.dentro.add(Objeto(_idDe(i, k), saca(), giro: azar.nextDouble() * 2 * pi));
+      }
+      // Y a veces, de la propia caja queda un trozo con punta.
+      if (azar.nextDouble() < .25) c.dentro.add(Objeto(_idDe(i, 3), Arma.estaca, giro: azar.nextDouble() * 2 * pi));
+    }
+    // Que las primeras no salgan todas vacías.
+    if (lista.take(cajasAlEmpezar).every((c) => c.dentro.isEmpty)) lista[0].dentro.add(Objeto(_idDe(0, 0), saca(), giro: 1));
+    for (final c in [...lista]) {
+      if (c.id < cajasAlEmpezar) c.sitio = Sitio.piso;
+      lista.addAll(c.dentro);
+    }
+  }
+
+  static int _idDe(int caja, int k) => cajasEnTotal + caja * 4 + k;
+
+  /// Primero las cajas.
+  final lista = <Objeto>[];
+  Objeto? por(int id) => lista.where((o) => o.id == id).firstOrNull;
+  Iterable<Objeto> get enPiso => lista.where((o) => o.sitio == Sitio.piso);
+
+  /// Las cajas que siguen enteras.
+  int get cajas => lista.where((o) => o.caja && o.sitio != Sitio.guardado && o.sitio != Sitio.roto).length;
+
+  /// Encima tiene otra: primero hay que quitar esa.
+  bool tapada(Objeto o) => o.caja && enPiso.any((k) => k.caja && k.nivel > o.nivel && k.x == o.x && k.z == o.z);
+
+  /// A dónde cae la cosa número [k] de una caja que se rompe en ([x], [z]): repartidas para todos
+  /// lados, que ninguno las tenga siempre más a mano.
+  static (double, double) riega(Objeto caja, int k, double x, double z) {
+    final a = caja.giro * 3 + k * 2.4, d = .62 + .27 * ((caja.id * 7 + k * 5) % 4);
+    return ((x + sin(a) * d).clamp(-2.4, 2.4), (z + cos(a) * d).clamp(-2.4, 2.4));
+  }
+}
+
+/// Lo que le pasa a un objeto y tiene que saber el otro teléfono (viaja el número: lo nuevo, al final).
+/// En el piso manda el anfitrión: si dos quieren lo mismo, él dice de quién es ([toma]). En la mano
+/// manda quien lo lleva: él dice cuándo se le cae o se rompe.
+enum QueObjeto { aparece, pide, toma, suelta, rompe }
+
+/// [n]: en [QueObjeto.toma], de quién (0: el anfitrión); en [QueObjeto.suelta], los usos que le quedan;
+/// en [QueObjeto.rompe], cuántas cosas salen de la caja.
+typedef AvisoObjeto = ({QueObjeto que, int id, int n, double x, double z});
+
+/// Algo que va por el aire.
+class Vuelo<B> {
+  Vuelo(this.de, this.o, this.serie, this.x0, this.z0, this.x1, this.z1, this.dura);
+  final B de;
+  final Objeto o;
+  final int serie;
+  final double x0, z0, x1, z1, dura;
+  double t = 0;
+  double get k => (t / dura).clamp(0.0, 1.0);
+}

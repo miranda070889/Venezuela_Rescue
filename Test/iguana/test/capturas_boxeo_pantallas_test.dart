@@ -118,6 +118,37 @@ void main() {
     await pasa(7.2);
     await foto('bp2_pelea');
     final c = llave.currentState!.combate!;
+    // Con una caja al alcance, cargándola, y con un arma apuntando al cuerpo; también en pantalla chica.
+    for (final chica in [false, true]) {
+      if (chica) t.view.physicalSize = const Size(1136, 640);
+      final m = c.objetos!, o = m.lista.first;
+      c.restante = 90;
+      c.yo
+        ..lleva = null
+        ..x = o.casaX * .8
+        ..z = o.casaZ * .8;
+      o
+        ..sitio = Sitio.piso
+        ..x = o.casaX
+        ..z = o.casaZ;
+      m.lista.where((k) => k.nivel > 0).forEach((k) => k.sitio = Sitio.guardado);
+      await pasa(.4);
+      await foto('bp6_agarrar${chica ? '_chica' : ''}');
+      final arma = Objeto(901, Arma.bate)..sitio = Sitio.mano;
+      c.yo
+        ..lleva = arma
+        ..ultimaArma = Arma.bate;
+      final d = await t.startGesture(t.getCenter(find.byKey(const Key('palanca'))));
+      await d.moveBy(const Offset(20, 40));
+      c.rival.ponerSangre(true, false);
+      await pasa(.3);
+      await foto('bp6_arma${chica ? '_chica' : ''}');
+      await d.up();
+      c.yo.lleva = null;
+      arma.sitio = Sitio.roto;
+    }
+    t.view.physicalSize = const Size(1600, 720);
+    await pasa(.2);
     // El botón de esquivar sostenido, y suelto.
     c.rival.x = c.yo.x < 0 ? 2.4 : -2.4;
     final dedo = await t.startGesture(t.getCenter(find.byKey(const Key('esquiva'))));
