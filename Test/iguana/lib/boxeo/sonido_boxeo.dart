@@ -80,6 +80,36 @@ class SonidoBoxeo {
     }());
   }
 
+  // --- La música de la pantalla de escoger: una por modalidad, con el público encima. ---------
+
+  static const _volumenMusica = .55;
+  AudioPlayer? _musica;
+  bool _quiereMusica = false;
+
+  /// Suena [cual] (assets/boxeo/musica_*.ogg) dando vueltas, o se calla (null). Al volver, sigue donde
+  /// iba.
+  void musica(String? cual) {
+    final si = cual != null;
+    if (!activo || _cerrado || si == _quiereMusica) return;
+    _quiereMusica = si;
+    unawaited(() async {
+      try {
+        var p = _musica;
+        if (p == null) {
+          if (!si) return;
+          p = _musica = AudioPlayer()..positionUpdater = null;
+          await p.setReleaseMode(ReleaseMode.loop);
+          await p.setSource(AssetSource('boxeo/musica_$cual.ogg'));
+          await p.setVolume(_volumenMusica);
+        }
+        // Lo último que se pidió es lo que vale.
+        _quiereMusica && !_cerrado ? await p.resume() : await p.pause();
+      } catch (x) {
+        debugPrint('Boxeo: $x');
+      }
+    }());
+  }
+
   /// El público se emociona ([cuanto]: 0..1) y después se va calmando.
   void animar(double cuanto) => _animo = (_animo + cuanto).clamp(0.0, 1.0);
 
@@ -96,10 +126,9 @@ class SonidoBoxeo {
 
   void cerrar() {
     _cerrado = true;
-    final f = _fondo;
-    _fondo = null;
-    if (f != null) unawaited(f.dispose().catchError((Object x) => debugPrint('Boxeo: $x')));
-    for (final p in _p.values.expand((l) => l)) {
+    final fondos = [?_fondo, ?_musica];
+    _fondo = _musica = null;
+    for (final p in [...fondos, ..._p.values.expand((l) => l)]) {
       unawaited(p.dispose().catchError((Object x) => debugPrint('Boxeo: $x')));
     }
     _p.clear();

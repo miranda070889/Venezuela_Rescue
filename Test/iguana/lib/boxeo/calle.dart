@@ -259,6 +259,9 @@ class Calle {
     V3 en(int k, double y) => V3(cam.o.x + sin(k / lados * 2 * pi) * r, y, cam.o.z + cos(k / lados * 2 * pi) * r);
     for (var i = 0; i < lados; i++) {
       _poner(_Cara(_plano.cielo, en(i, -9), en(i + 1, -9), en(i, 44), u0: i % (lados ~/ 2) / (lados / 2), u1: (i % (lados ~/ 2) + 1) / (lados / 2), siempre: true));
+      // Más arriba sigue el mismo cielo, volteado: con la cabeza echada atrás por una patada se veía
+      // el borde.
+      _poner(_Cara(_plano.cielo, en(i, 97), en(i + 1, 97), en(i, 44), u0: i % (lados ~/ 2) / (lados / 2), u1: (i % (lados ~/ 2) + 1) / (lados / 2), siempre: true));
     }
     _plano._fondo.forEach(_poner);
     _plano._suelo.forEach(_poner);

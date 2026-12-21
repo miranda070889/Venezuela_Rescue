@@ -48,8 +48,12 @@ const _poderCombo = {
   Combo.trueno: _Poder(Color(0xffffffff), Color(0xffcfa4ff), Color(0xff7a2cf0), rayos: true),
   Combo.tumbarobles: _Poder(Color(0xfff6ffc0), Color(0xff7be23a), Color(0xff128a2e)),
   Combo.rompecostillas: _Poder(Color(0xffffe6c8), Color(0xffff4f2a), Color(0xffb5121a)),
-  Combo.martillo: _Poder(Color(0xffffffff), Color(0xffb8d8e8), Color(0xff3f78a8), rayos: true),
   Combo.rompehigado: _Poder(Color(0xffe8fff8), Color(0xff34e0b8), Color(0xff0a7f78)),
+  Combo.latigo: _Poder(Color(0xffffffff), Color(0xffb8d8e8), Color(0xff3f78a8), rayos: true),
+  Combo.zarpazo: _Poder(Color(0xffffeccb), Color(0xffff7a3c), Color(0xff9c2a08)),
+  Combo.avalancha: _Poder(Color(0xffffffff), Color(0xff7fe8ff), Color(0xff1a7fc0)),
+  Combo.huracan: _Poder(Color(0xffffffff), Color(0xff6dffd0), Color(0xff0a9a6a), rayos: true),
+  Combo.derrumbe: _Poder(Color(0xffffe0f0), Color(0xffff5ab0), Color(0xffa0105a)),
 };
 
 /// Con qué pega: el guante o la bota.
@@ -276,7 +280,7 @@ class PintorBoxeo {
       // de golpe. Todos detienen la imagen un instante; los duros, más.
       if (s.aMi) _sacude = min(1.35, _sacude + .42 + .50 * s.fuerza + (duro ? .20 : 0));
       _empuje = min(1, _empuje + .45 * s.fuerza + (duro ? .25 : 0));
-      _quieto = s.golpe!.volado ? .26 : (duro ? .10 : .045);
+      _quieto = s.golpe!.volado ? .26 : (s.golpe!.patada ? .13 : (duro ? .10 : .045));
       if (s.golpe!.volado) {
         _empuje = 1;
         _fogonazo = 1;
@@ -405,7 +409,7 @@ class PintorBoxeo {
   final _estelaYo = <V3>[], _estelaRival = <V3>[];
   static void _seguir(List<V3> e, List<Marco> m, Boxeador b) {
     final g = b.golpe;
-    if (g != null && b.tGolpe > g.impacto * (g.volado ? .60 : .42) && b.tGolpe < g.impacto + (g.volado ? .10 : .05)) {
+    if (g != null && b.tGolpe > g.impacto * (g.volado ? .60 : .42) && b.tGolpe < g.impacto + (g.volado || g.patada ? .10 : .05)) {
       e.add(m[_marcoDe(g)].o);
       if (e.length > 7) e.removeAt(0);
     } else if (e.isNotEmpty) {
@@ -413,14 +417,15 @@ class PintorBoxeo {
     }
   }
 
-  void _estela(Canvas c, List<V3> e, int color) {
+  /// [pata]: lo que pasa es una pierna, más ancha y más visible.
+  void _estela(Canvas c, List<V3> e, int color, bool pata) {
     final p = Paint()..strokeCap = StrokeCap.round;
     for (var i = 1; i < e.length; i++) {
       final a = camara.ver(e[i - 1]), b = camara.ver(e[i]), f = i / e.length;
       if (a == null || b == null) continue;
       p
-        ..color = Color.lerp(Color(color), const Color(0xffffffff), .35)!.withValues(alpha: .24 * f * f)
-        ..strokeWidth = camara.foco * .105 * (.35 + .65 * f) / b.$3;
+        ..color = Color.lerp(Color(color), const Color(0xffffffff), .35)!.withValues(alpha: (pata ? .42 : .24) * f * f)
+        ..strokeWidth = camara.foco * (pata ? .17 : .105) * (.35 + .65 * f) / b.$3;
       c.drawLine(Offset(a.$1, a.$2), Offset(b.$1, b.$2), p);
     }
   }
@@ -595,8 +600,8 @@ class PintorBoxeo {
     }
     _sombras(c, ojos);
 
-    _estela(c, _estelaRival, rival.atuendo.colorGuante);
-    if (!ojos) _estela(c, _estelaYo, yo.atuendo.colorGuante);
+    _estela(c, _estelaRival, rival.atuendo.colorGuante, k.rival.golpe?.patada ?? false);
+    if (!ojos) _estela(c, _estelaYo, yo.atuendo.colorGuante, k.yo.golpe?.patada ?? false);
 
     // La luz viene de arriba y del lado de la cámara: así las caras siempre se leen.
     final m = camara.marco;

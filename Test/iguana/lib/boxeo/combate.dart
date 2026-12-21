@@ -44,6 +44,15 @@ enum Golpe {
   bool get gancho => this == ganchoIzq || this == ganchoDer;
   bool get patada => this == frontal || this == circular || this == salto;
 
+  /// Cuánto echa para atrás una patada (m); tapada, la mitad. Lo demás de la sacudida es solo dibujo: con
+  /// más, quien tiene los brazos cortos pierde demasiado tiempo volviendo a acercarse.
+  double get empuje => switch (this) {
+    frontal => .18,
+    circular => .12,
+    salto => .20,
+    _ => 0,
+  };
+
   /// Los que entran por el costado.
   bool get deLado => gancho || this == circular;
   bool get letal => this == letalDer || this == letalIzq;
@@ -95,7 +104,7 @@ const durEsquiva = .52, durAturdido = 1.5, segundoConteo = 1.1;
 const rindeEnergia = 2.8;
 
 /// Cuánta energía vuelve por segundo sin pegar (menos si está golpeado al cuerpo o bloqueando).
-const recargaEnergia = 25.3;
+const recargaEnergia = 22.8;
 
 /// Al quedarse en cero de energía, cuánto tarda en empezar a recuperarla. Mientras tanto no puede
 /// pegar: si ataca, se lanza a abrazar al otro.
@@ -148,8 +157,12 @@ enum Combo {
   trueno('Trueno', [Golpe.jab, Golpe.recto, Golpe.circular], 1.70),
   tumbarobles('Tumbarobles', [Golpe.ganchoIzq, Golpe.ganchoIzq, Golpe.salto], 1.70),
   rompecostillas('Rompecostillas', [Golpe.ganchoIzq, Golpe.ganchoIzq, Golpe.recto], 1.75, alCuerpo: true),
-  martillo('Martillo', [Golpe.frontal, Golpe.recto, Golpe.circular], 1.75),
-  rompehigado('Rompehígado', [Golpe.jab, Golpe.jab, Golpe.ganchoIzq], 1.85, alCuerpo: true);
+  rompehigado('Rompehígado', [Golpe.jab, Golpe.jab, Golpe.ganchoIzq], 1.85, alCuerpo: true),
+  latigo('Látigo', [Golpe.frontal, Golpe.frontal, Golpe.circular], 1.70),
+  zarpazo('Zarpazo', [Golpe.circular, Golpe.recto, Golpe.ganchoIzq], 1.70),
+  avalancha('Avalancha', [Golpe.ganchoIzq, Golpe.recto, Golpe.salto], 1.75),
+  huracan('Huracán', [Golpe.frontal, Golpe.circular, Golpe.salto], 1.85),
+  derrumbe('Derrumbe', [Golpe.jab, Golpe.frontal, Golpe.circular], 1.80, alCuerpo: true);
 
   const Combo(this.nombre, this.golpes, this.premio, {this.alCuerpo = false});
   final String nombre;
@@ -158,6 +171,7 @@ enum Combo {
 
   /// Todos los golpes tienen que ir al cuerpo.
   final bool alCuerpo;
+  bool get conPatadas => golpes.any((g) => g.patada);
 
   /// El que se completa con los últimos golpes de [cadena].
   static Combo? de(List<(Golpe, bool)> cadena) {
@@ -175,9 +189,6 @@ enum Combo {
     return null;
   }
 }
-
-/// Cuánto echa para atrás una patada frontal limpia (m).
-const empujeFrontal = .14;
 
 /// Entre un golpe y el siguiente, para que sigan siendo la misma combinación.
 const segundosCombo = 1.15;
@@ -970,7 +981,16 @@ class Combate {
     a.resuelto = true;
     final mio = identical(a, yo);
     final r = a.enPie ? juzgar(a, d, g, a.alCuerpo) : Resultado.falla;
-    if (r == Resultado.limpio || r == Resultado.bloqueado) a.cadenaToca = true;
+    if (r == Resultado.limpio || r == Resultado.bloqueado) {
+      a.cadenaToca = true;
+      if (g.patada && a.enCola != null && (mio || !remoto)) {
+        // Con otro golpe pedido, sigue al que empujó: así el combo no se queda corto.
+        final e = g.empuje * (r == Resultado.limpio ? .9 : .45) * _freno;
+        a
+          ..arrastreX = sin(a.giro) * e
+          ..arrastreZ = cos(a.giro) * e;
+      }
+    }
     if (mio && remoto) {
       llegadas = (llegadas << (a.serie - ultimaLlegada).clamp(0, 8) | (distancia <= _hastaDonde(a, g) ? 1 : 0)) & 255;
       ultimaLlegada = a.serie;
@@ -1030,11 +1050,12 @@ class Combate {
       if (g == Golpe.overhead || g == Golpe.circular || g == Golpe.salto) _herir(d, heridaFrente);
       if (g.gancho) _herir(d, heridaOjo);
     }
-    if (g == Golpe.frontal && r == Resultado.limpio) {
-      // Empuja: abre la distancia.
+    if (g.patada) {
+      // Una patada mueve a cualquiera, aunque la tape.
+      final e = g.empuje * (r == Resultado.limpio ? 1 : .5) * _freno;
       d
-        ..arrastreX = sin(a.giro) * empujeFrontal * _freno
-        ..arrastreZ = cos(a.giro) * empujeFrontal * _freno;
+        ..arrastreX = sin(a.giro) * e
+        ..arrastreZ = cos(a.giro) * e;
     }
     if (g.volado && r == Resultado.limpio) {
       // Lo echa para atrás; y a veces lo duerme ahí mismo.
@@ -1103,7 +1124,9 @@ class Combate {
   }
 
   void _mostrar(Boxeador d, Golpe g, bool cuerpo, Resultado r, double dano) {
-    final f = (dano / escalaDano / 12).clamp(.25, 1.4);
+    var f = (dano / escalaDano / 12).clamp(.25, 1.4);
+    // Una patada se siente más dura de lo que quita.
+    if (g.patada) f = max(f, (f * 1.5).clamp(.6, 1.05));
     if (r == Resultado.limpio || r == Resultado.bloqueado) {
       d
         ..tSacudida = 0
@@ -1236,6 +1259,9 @@ class Maquina {
     [(Golpe.circular, false)],
     [(Golpe.circular, true)],
     [(Golpe.salto, false)],
+    [(Golpe.circular, false), (Golpe.recto, false), (Golpe.ganchoIzq, false)],
+    [(Golpe.frontal, false), (Golpe.circular, false), (Golpe.salto, false)],
+    [(Golpe.jab, true), (Golpe.frontal, true), (Golpe.circular, true)],
     [(Golpe.ganchoIzq, true), (Golpe.ganchoIzq, true), (Golpe.recto, true)],
     [(Golpe.jab, false), (Golpe.ganchoDer, true)],
   ];

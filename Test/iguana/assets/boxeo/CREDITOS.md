@@ -14,3 +14,6 @@ Hechos con grabaciones reales de Wikimedia Commons, recortadas, filtradas y mezc
 | [Slow starting applause](https://commons.wikimedia.org/wiki/File:Slow_starting_applause.ogg) | stephan | Dominio público |
 | [Restaurant ambience](https://commons.wikimedia.org/wiki/File:Restaurant_ambience.ogg) | stephan | Dominio público |
 | [1 minute silvester at 2 30 am in berlin](https://commons.wikimedia.org/wiki/File:1_minute_silvester_at_2_30_am_in_berlin.ogg) | thore | Dominio público |
+
+La música (`musica_boxeo.ogg` y `musica_calle.ogg`) es propia: la compone `herramientas/musica_boxeo.py`.
+Lleva encima `ambiente.wav` y `ovacion.wav`; los silbidos y las palmas también se generan ahí.

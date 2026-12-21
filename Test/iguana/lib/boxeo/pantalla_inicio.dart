@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'conexion.dart';
+import 'fondo_arena.dart';
 import 'modalidad.dart';
 import 'pantalla_boxeo.dart';
 
@@ -15,10 +16,8 @@ class PantallaInicio extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: const Color(0xff0b0d14),
-    child: DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(center: Alignment(0, -.3), radius: 1.2, colors: [Color(0xff2a3350), Color(0xff12172a), Color(0xff07080e)]),
-      ),
+    child: FondoArena(
+      modalidad: Modalidad.boxeo,
       child: SafeArea(
         child: Stack(children: [Padding(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
@@ -46,7 +45,7 @@ class PantallaInicio extends StatelessWidget {
         ),
         Align(
           alignment: Alignment.bottomCenter,
-          child: IconButton(tooltip: 'Créditos de los sonidos', onPressed: () => _creditos(context), icon: const Icon(Icons.info_outline, color: Colors.white54)),
+          child: IconButton(tooltip: 'Créditos de los sonidos', onPressed: () => _creditos(context), icon: const Icon(Icons.info, color: Colors.white)),
         ),
         ]),
       ),
@@ -61,7 +60,7 @@ void _creditos(BuildContext context) => showDialog<void>(
     content: const SingleChildScrollView(
       child: Text(
         'Golpes: «Punch Flesh», «Punch Gut» y «Punch Damage», de Gravity Sound, y «Punch», de Bob Smaude. Licencia CC BY 4.0 (creativecommons.org/licenses/by/4.0). Se recortaron, filtraron y mezclaron.\n\n'
-        'Campana: IOII-IOIO-IIOI (CC0). Público: starlite, stephan y thore (dominio público).\n\nTodo viene de Wikimedia Commons.',
+        'Campana: IOII-IOIO-IIOI (CC0). Público: starlite, stephan y thore (dominio público).\n\nTodo viene de Wikimedia Commons. La música es propia.',
       ),
     ),
     actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('Cerrar'))],
@@ -80,8 +79,14 @@ class _Marca extends StatelessWidget {
       children: [
         Flexible(child: Image.asset('assets/boxeo/logo.webp', semanticLabel: 'Total Boxing', filterQuality: FilterQuality.medium)),
         const SizedBox(height: 10),
-        const FittedBox(
-          child: Text('¿Cómo quieres pelear?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white)),
+        DecoratedBox(
+          decoration: BoxDecoration(color: const Color(0xe6151c30), borderRadius: BorderRadius.circular(20)),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+            child: FittedBox(
+              child: Text('¿Cómo quieres pelear?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white)),
+            ),
+          ),
         ),
       ],
     ),

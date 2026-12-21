@@ -1,4 +1,5 @@
 // El boxeo y la pelea callejera: cada uno con lo suyo, y sin cruzarse en línea.
+import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -92,7 +93,33 @@ void main() {
     final c = pelea();
     c.lanzar(c.yo, Golpe.frontal, cuerpo: true);
     corre(c, 1.2);
-    expect(c.distancia, closeTo(.8 + empujeFrontal, .03));
+    expect(c.distancia, closeTo(.8 + Golpe.frontal.empuje, .03));
+    // Tapada no duele, pero también mueve.
+    final t = pelea();
+    t
+      ..bloquear(t.rival, true, abajo: true)
+      ..lanzar(t.yo, Golpe.frontal, cuerpo: true);
+    corre(t, 1.2);
+    expect((t.rival.recibido, t.distancia > .85), (0, true));
+    // Con el siguiente ya pedido, quien patea sigue al otro y todo el combo alcanza.
+    for (final k in Combo.values.where((k) => k.conPatadas)) {
+      final c = pelea(d: .72);
+      var i = 0;
+      for (var s = 0.0; s < 3; s += 1 / 60) {
+        if (i < k.golpes.length && c.yo.enCola == null) {
+          final antes = c.yo.serie;
+          c.lanzar(c.yo, k.golpes[i], cuerpo: k.alCuerpo);
+          if (c.yo.serie > antes || c.yo.enCola != null) i++;
+        }
+        c.rival
+          ..accion = Accion.libre
+          ..mareo = 0
+          ..cabeza = 100
+          ..cuerpo = 100;
+        c.paso(1 / 60);
+      }
+      expect(c.yo.conectados, k.golpes.length, reason: k.nombre);
+    }
     // Y los combos se pueden hacer con los botones que hay en la calle.
     for (final k in Combo.values) {
       expect(k.golpes, isNot(anyOf(contains(Golpe.upper), contains(Golpe.overhead))));
@@ -325,4 +352,13 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
   }
+
+  test('cada modalidad trae su música y su fondo', () {
+    for (final m in Modalidad.values) {
+      final musica = File('assets/boxeo/musica_${m.name}.ogg');
+      expect(String.fromCharCodes(musica.readAsBytesSync().take(4)), 'OggS');
+      expect(musica.lengthSync(), lessThan(1500000));
+      expect(File('assets/boxeo/fondo_${m.name}.webp').existsSync(), isTrue);
+    }
+  });
 }

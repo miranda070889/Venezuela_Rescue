@@ -1293,7 +1293,19 @@ class Postura {
   /// la punta del pie (rad) y cuánto pivotea el pie de apoyo.
   double pata = 0, punta = 0, pivote = 0;
   bool pataIzq = false;
+
+  /// La cadera al patear: cuánto se va hacia adelante y cuánto sube y se adelanta el lado de esa
+  /// pierna (m). [taconI]: lo que se levanta el talón del pie de adelante cuando es el de apoyo.
+  double empuja = 0, abreCadera = 0, taconI = 0;
+
+  /// Cuánto se echa atrás el tronco desde la cadera, lejos del rival, mire hacia donde mire el pecho (rad).
+  double echa = 0;
   V3 rodilla = V3.arriba;
+
+  /// Al patear, los brazos cuelgan del pecho, que gira y se inclina mucho: cuánto (0..1), dónde va la
+  /// mano desde el hombro (en los ejes del pecho, m) y hacia dónde el codo.
+  double sueltaI = 0, sueltaD = 0;
+  V3 brazoI = V3.cero, brazoD = V3.cero, poloI = V3.cero, poloD = V3.cero;
 
   /// 0: de pie; 1: tendido de espaldas en la lona.
   double caida = 0;
@@ -1333,7 +1345,7 @@ void _miembro(List<Marco> m, int base, List<(double, double, double)> filas, V3 
 /// Los marcos de todo el cuerpo para [q]. Devuelve la lista que usa la malla.
 List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
   final s = b.s, m = List<Marco>.filled(totalMarcos, Marco.base);
-  final cadera = V3(q.corre * .6, .92 - q.agacha, -.01);
+  final cadera = V3(q.corre * .6, .92 - q.agacha, -.01 + q.empuja);
   // La columna: cada fila se inclina y gira un poco más que la de abajo.
   final cintura = q.cintura ?? q.torsion * .55;
   var nuca = Marco.base;
@@ -1345,14 +1357,16 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
     final c = suave(.47, .60, y);
     // El encorvado dobla la parte alta de la espalda y echa el cuello adelante.
     final frente = q.frente * t * (1 - .35 * c) + b.p.joroba * (suave(.22, .46, y) - .25 * c), lado = q.lado * t * (1 - .4 * c);
-    final f = Marco.giro(pos, giro * (1 - .75 * c), frente, lado);
+    var f = Marco.giro(pos, giro * (1 - .75 * c), frente, lado);
+    final atras = q.echa == 0 ? null : Marco.giro(V3.cero, 0, -q.echa * t * (1 - .35 * c));
+    if (atras != null) f = Marco(atras.vector(f.ex), atras.vector(f.ey), atras.vector(f.ez), pos);
     if (i == filasTorso) {
       nuca = Marco(f.ex, f.ey, f.ez, f.o * s);
       break;
     }
     m[i] = f;
     final g = Marco.giro(V3.cero, 0, frente, lado), sube = (i + 1 < filasTorso ? _yTorso[i + 1] : .610) - y;
-    pos = pos + g.ey * sube + V3(q.corre * .4 * sube / .6, 0, 0);
+    pos = pos + (atras == null ? g.ey : atras.vector(g.ey)) * sube + V3(q.corre * .4 * sube / .6, 0, 0);
   }
   for (var i = 0; i < filasTorso; i++) {
     m[i] = Marco(m[i].ex, m[i].ey, m[i].ez, m[i].o * s);
@@ -1386,7 +1400,16 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
   for (final l in const [0, 1]) {
     final sg = l == 0 ? -1.0 : 1.0;
     final h = hombros.punto(V3(sg * .170 * b.p.cuerpo * s, -.006, -.004));
-    _ponerBrazo(b, m, l, h, l == 0 ? q.manoI : q.manoD, l == 0 ? q.codoI : q.codoD);
+    var mano = l == 0 ? q.manoI : q.manoD, codo = l == 0 ? q.codoI : q.codoD;
+    final suelta = l == 0 ? q.sueltaI : q.sueltaD;
+    if (suelta > 0) {
+      // De la guardia a su sitio da la vuelta por fuera: por el camino corto pasaría pegada al hombro y
+      // el codo saltaría.
+      final hasta = h + hombros.vector(l == 0 ? q.brazoI : q.brazoD) * s, vuelta = hombros.vector(V3(sg * .16, -.10, .20)) * (s * sin(suelta * pi));
+      mano = V3.mezcla(mano, hasta, suelta) + vuelta;
+      codo = V3.mezcla(codo, hombros.vector(l == 0 ? q.poloI : q.poloD), suelta);
+    }
+    _ponerBrazo(b, m, l, h, mano, codo);
     // Estas filas las acomoda estirarHombros, en los ejes de los hombros.
     for (var f = 0; f < CuerpoBoxeador._filaBrazo; f++) {
       m[(l == 0 ? mBrazoI : mBrazoD) + f] = hombros;
@@ -1396,20 +1419,38 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
   final pelvis = m[mPelvis];
   for (final l in const [0, 1]) {
     final sg = l == 0 ? -1.0 : 1.0, izq = l == 0;
-    final h = pelvis.punto(V3(sg * .088 * s, -.035 * s, 0));
+    final abre = izq == q.pataIzq ? q.abreCadera : 0.0;
+    final h = pelvis.punto(V3(sg * .088 * s, -.035 * s, 0)) + V3(0, abre * .8, abre) * s;
     final pie = izq ? q.pieI : q.pieD;
-    final tacon = izq ? 0.0 : q.taconD;
+    final tacon = izq ? q.taconI : q.taconD;
     final patea = izq == q.pataIzq ? q.pata : 0.0;
     final giroPie = (izq ? .18 : .85) + (izq == q.pataIzq ? 0 : q.pivote);
-    final tobillo = V3(pie.x * s, (pie.y + .088 + tacon * .06) * s, pie.z * s);
+    var tobillo = V3(pie.x * s, (pie.y + .088 + tacon * .06) * s, pie.z * s);
+    if (patea > 0) {
+      // La rodilla no se dobla más de lo que da: el pie recogido no llega a la cadera.
+      final d = tobillo - h, corto = .58 * s;
+      if (d.largo < corto) tobillo = h + d.unidad * corto;
+    }
     var polo = V3(sin(giroPie) * .9 + sg * .12, .1, cos(giroPie));
     if (patea > 0) polo = V3.mezcla(polo, q.rodilla, patea);
     final (rodilla, fin) = _dosHuesos(h, tobillo, .435 * s, .425 * s, polo);
-    _miembro(m, izq ? mPiernaI : mPiernaD, b.pierna, h, rodilla, fin, polo);
+    // Hacia donde apunta la rodilla, de través a la pierna: con [polo] a secas, una pierna muy doblada
+    // se torcía media vuelta en la rodilla y se veía cortada.
+    final eje = (fin - h).unidad, dobla = (polo - eje * polo.punto(eje)).unidad;
+    _miembro(m, izq ? mPiernaI : mPiernaD, b.pierna, h, rodilla, fin, dobla);
+    if (patea > 0) {
+      // Con el muslo arriba, la pata del short sale de la cadera hacia abajo y se va doblando: si no,
+      // queda como un tubo cortado.
+      final muslo = rodilla - h, largo = muslo.largo, sigue = muslo.unidad, cae = pelvis.ey * -1;
+      for (final (f, k) in const [(0, .62), (1, .40), (2, .12)]) {
+        final d = V3.mezcla(sigue, cae, k * patea).unidad;
+        m[(izq ? mPiernaI : mPiernaD) + f] = Marco.eje(h + d * (b.pierna[f].$1 * largo), d, dobla);
+      }
+    }
     var bota = Marco.giro(fin, giroPie, tacon);
     if (patea > 0) {
       // En el aire el pie va con la canilla: [d] a lo largo y [f] hacia adelante.
-      final d = (fin - rodilla).unidad, f = (polo - d * polo.punto(d)).unidad, c = cos(q.punta), v = sin(q.punta);
+      final d = (fin - rodilla).unidad, f = (dobla - d * dobla.punto(d)).unidad, c = cos(q.punta), v = sin(q.punta);
       bota = Marco.eje(fin, V3.mezcla(bota.ez, f * c + d * v, patea), V3.mezcla(bota.ey, f * v - d * c, patea));
     }
     m[izq ? mPieI : mPieD] = bota;

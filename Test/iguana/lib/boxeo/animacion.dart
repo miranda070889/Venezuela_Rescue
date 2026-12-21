@@ -15,9 +15,9 @@ double salida(Golpe g, double t) {
   if (t <= 0) return 0;
   if (g.patada) {
     // Toma impulso (para saltar, más), sube la rodilla y suelta la pierna.
-    final c = i * (g == Golpe.salto ? .38 : .22);
-    if (t < c) return -(g == Golpe.salto ? .9 : .35) * sin(t / c * pi);
-    if (t < i) return pow((t - c) / (i - c), 1.4).toDouble();
+    final c = i * (g == Golpe.salto ? .38 : .30);
+    if (t < c) return -(g == Golpe.salto ? .9 : .7) * sin(t / c * pi);
+    if (t < i) return pow((t - c) / (i - c), 1.55).toDouble();
     if (t < i + .07) return 1;
     return 1 - suave(i + .07, g.total, t);
   }
@@ -83,13 +83,26 @@ double salida(Golpe g, double t) {
 /// El pie en el camino del piso al blanco (m, en los ejes del boxeador), y hacia dónde va la rodilla.
 ({V3 pie, V3 rodilla}) caminoPie(Golpe g, double e, double t, V3 piso, V3 blanco) {
   final k = max(0.0, e), vuelve = t > g.impacto + .07;
-  final (control, rodilla) = switch (g) {
-    // La circular sale abierta y barre hacia adentro; al volver, se recoge por debajo.
-    Golpe.circular => (vuelve ? V3(.26, blanco.y * .45, blanco.z * .50) : V3(.62, blanco.y * .72, blanco.z * .55), V3.mezcla(const V3(.45, .7, .6), const V3(-.75, .75, .1), suave(.25, .95, k))),
-    // Las de frente: primero la rodilla arriba y después el empujón.
-    _ => (V3(piso.x * .7, max(blanco.y * .82, piso.y + .55), blanco.z * .22), V3(piso.x, 1, .45)),
-  };
-  final a = V3.mezcla(piso, control, k), b = V3.mezcla(control, blanco, k);
+  final V3 rodilla, recoge, control;
+  if (g == Golpe.circular) {
+    // Sale abierta, con la rodilla por delante y el talón recogido, y barre hacia adentro como un
+    // bate; al volver, se recoge por debajo.
+    rodilla = V3.mezcla(const V3(.55, .8, .5), const V3(-.90, .55, .05), suave(.30, .95, k));
+    recoge = V3(.52, blanco.y * .62, -.02);
+    control = V3(.66, blanco.y * .98, blanco.z * .62);
+  } else {
+    // De frente: primero la rodilla al pecho y después el empujón con la planta.
+    rodilla = V3(piso.x, 1, .45);
+    recoge = V3(piso.x * .7, max(blanco.y * .74, piso.y + .50), .16);
+    control = V3(piso.x * .4, max(blanco.y * .98, piso.y + .60), blanco.z * .45);
+  }
+  if (!vuelve) {
+    if (k < .36) return (pie: V3.mezcla(piso, recoge, k / .36), rodilla: rodilla);
+    final u = (k - .36) / .64;
+    return (pie: V3.mezcla(V3.mezcla(recoge, control, u), V3.mezcla(control, blanco, u), u), rodilla: rodilla);
+  }
+  final baja = g == Golpe.circular ? V3(.26, blanco.y * .45, blanco.z * .50) : recoge;
+  final a = V3.mezcla(piso, baja, k), b = V3.mezcla(baja, blanco, k);
   return (pie: V3.mezcla(a, b, k), rodilla: rodilla);
 }
 
@@ -107,12 +120,13 @@ double giroDe(Golpe g, double e) {
       return -1.80 * e;
     case Golpe.upper:
       return -1.40 * e;
+    // La cadera manda: en la circular da la vuelta completa hasta quedar de lado.
     case Golpe.frontal:
-      return .30 * e;
+      return .55 * e;
     case Golpe.circular:
-      return -2.0 * e;
+      return e < 0 ? -.75 * e : -2.25 * e;
     case Golpe.salto:
-      return -1.05 * e;
+      return e < 0 ? -.6 * e : -1.35 * e;
     case Golpe.overhead:
       return e < 0 ? -.75 * e : -1.60 * k;
     case Golpe.voladoDer || Golpe.voladoIzq || Golpe.letalDer || Golpe.letalIzq:
@@ -199,38 +213,57 @@ class Animador {
     final g = b.golpe;
     var zancada = 0.0;
     V3? blancoPie;
+
+    // Los dos brazos mientras patea: cuánto van con el pecho, la mano y el codo (ver [Postura.sueltaI]).
+    (double, V3, V3, double, V3, V3)? brazos;
+    var empuja = 0.0, abreCadera = 0.0, echa = 0.0, retro = 0.0, pasoAtras = 0.0;
     if (g != null && g.patada) {
       final e = salida(g, b.tGolpe), k = max(0.0, e), salta = g == Golpe.salto;
       final dx = otro.x - b.x, dz = otro.z - b.z, dist = sqrt(dx * dx + dz * dz);
-      final antes = agacha;
-      agacha += salta ? (e < 0 ? .20 * -e : -.30 * k) : (e < 0 ? .06 * -e : (b.alCuerpo ? 0 : -.09 * k));
+      final antes = agacha, carga = max(0.0, -e);
+      // Después del impacto la pierna sigue: el cuerpo termina de girar.
+      final sigue = campana(b.tGolpe - g.impacto - .07, .05);
+      agacha += salta ? .24 * carga - (b.alCuerpo ? .20 : .32) * k : .11 * carga - (b.alCuerpo ? .02 : .07) * k;
+      // La cadera se mete hacia el rival y el tronco se echa para el otro lado: de ahí sale la fuerza.
+      empuja = (g == Golpe.frontal ? .11 : (salta ? .09 : .09)) * k - .05 * carga;
+      abreCadera = (g == Golpe.circular ? .055 : .035) * k;
       // Lo que no dé la pierna, lo pone el paso (o se echa atrás, si está encima).
-      final cadera = (.92 - agacha) * s, pierna = .84 * s;
-      final alto = min(b.alCuerpo ? otro.p.estomago + (g.deLado ? .07 : 0) : otro.p.ojos - .10, cadera + pierna * .76);
-      final lejos = dist - (g.deLado ? .15 : .21) - corta, llega = sqrt(max(.04, pierna * pierna - (alto - cadera) * (alto - cadera)));
-      zancada = (lejos - llega - .05).clamp(-.16, .38) * k;
-      blancoPie = V3(g.deLado ? .11 : 0, alto, lejos - zancada);
-      torsion += giroDe(g, e) * (g.deLado ? .55 : .8);
-      cintura += giroDe(g, salida(g, b.tGolpe + g.impacto * .15));
+      final cadera = (.92 - agacha) * s, pierna = .85 * s, delante = (empuja + abreCadera) * s;
+      final alto = min(b.alCuerpo ? otro.p.estomago + (g.deLado ? .07 : 0) : otro.p.ojos - .10, cadera + pierna * .78);
+      final lejos = dist - (g.deLado ? .13 : .17) - corta, llega = sqrt(max(.04, pierna * pierna - (alto - cadera) * (alto - cadera)));
+      zancada = (lejos - llega - delante).clamp(-.34, .38) * k - .05 * carga;
+      blancoPie = V3(g.deLado ? .11 - .16 * sigue : 0, alto, lejos - zancada);
+      final ec = salida(g, b.tGolpe + g.impacto * .15);
+      torsion += giroDe(g, e) * (g.deLado ? .82 : (salta ? 1 : .15)) - (g.deLado ? .30 * sigue : 0);
+      cintura += giroDe(g, ec) - (g.deLado ? .25 * sigue : 0);
+      final antesF = frente, antesL = lado;
+      const guardaI = V3(.12, .08, .29), guardaD = V3(-.12, .08, .29), abajoI = V3(-.5, -1, .1), abajoD = V3(.5, -1, .1);
+      final suelta = suave(0, .85, k);
       switch (g) {
         case Golpe.circular:
-          // El tronco se va para el otro lado, y el brazo de esa pierna baja a compensar.
-          frente -= .16 * k;
-          lado -= .42 * k;
-          cabezaLado += .22 * k;
-          gd = V3.mezcla(gd, g3(.36, 1.02, -.02), .85 * k);
-          cd = V3.mezcla(cd, const V3(.8, -.2, -.8), k);
+          // Se inclina lejos del rival; el brazo de esa pierna baja como un remo y el otro tapa la cara.
+          echa = .56 * k;
+          frente += .16 * carga - .08 * k;
+          lado += .12 * carga - .10 * k;
+          cabezaLado += .12 * k;
+          cabezaBaja += .06 * k;
+          brazos = (suelta, guardaI, abajoI, suelta, const V3(.24, -.51, -.10), const V3(.5, -.1, -1));
         case Golpe.salto:
-          frente += e < 0 ? .22 * -e : -.20 * k;
-          gd = V3.mezcla(gd, g3(.34, 1.06, .02), .8 * k);
-          cd = V3.mezcla(cd, const V3(.8, -.2, -.8), k);
+          // Se agacha con los brazos abajo, y sube tirando de ellos.
+          echa = .30 * k;
+          frente += .30 * carga - .08 * k;
+          cabezaBaja += .14 * k;
+          brazos = e < 0
+              ? (.75 * carga, const V3(-.16, -.50, -.10), const V3(-.5, -.1, -1), .75 * carga, const V3(.16, -.50, -.10), const V3(.5, -.1, -1))
+              : (suelta, const V3(.06, .06, .36), abajoI, suelta, const V3(.26, -.49, -.12), const V3(.5, -.1, -1));
         default:
-          frente -= .42 * k;
-          cabezaBaja += .20 * k;
-          gi = V3.mezcla(gi, g3(-.27, 1.12, .20), .7 * k);
+          echa = .46 * k;
+          frente += .14 * carga - .08 * k;
+          cabezaBaja += .26 * k;
+          brazos = (suelta, const V3(-.20, -.47, .16), const V3(-.7, -.1, -.8), suelta, guardaD, abajoD);
       }
-      // Los brazos van con el pecho.
-      final m = V3(sin(lado) * .5 * s, -(agacha - antes) * .85 * s, sin(frente - .17) * .55 * s) * (e.abs().clamp(0.0, 1.0));
+      // Los brazos van con el pecho, para donde se incline.
+      final m = V3((sin(lado) - sin(antesL)) * .5 * s, (-(agacha - antes) * .85 - .5 * (1 - cos(echa))) * s, (sin(frente - echa) - sin(antesF)) * .5 * s + empuja * s);
       gi = gi + m;
       gd = gd + m;
       if (e.abs() > .12) {
@@ -337,12 +370,44 @@ class Animador {
     }
 
     // Sacudida de un golpe recibido.
-    final dura = .45 + .30 * b.fuerzaSacudida + (b.golpeSacudida.volado ? .30 : 0);
+    final dura = .45 + .30 * b.fuerzaSacudida + (b.golpeSacudida.volado ? .30 : (b.golpeSacudida.patada ? .22 : 0));
     if (b.tSacudida < dura) {
       final t = b.tSacudida / dura;
       final k = (t < .07 ? t / .07 : pow(1 - (t - .07) / .93, 1.7).toDouble()) * b.fuerzaSacudida * 1.18;
       final h = b.golpeSacudida, l = h.izquierda ? 1.0 : -1.0;
-      if (b.sacudidaCuerpo) {
+      if (h.patada) {
+        // Lo mueve entero: el cuerpo sale hacia atrás y da un paso para no caerse.
+        retro = (h == Golpe.circular ? .14 : .20) * k;
+        pasoAtras = sin(min(1, t / .55) * pi) * min(1, b.fuerzaSacudida);
+        final abre = .55 * k;
+        gi = gi + g3(-.10, -.16, .02) * abre;
+        gd = gd + g3(.12, -.18, .02) * abre;
+        if (b.sacudidaCuerpo && h.deLado) {
+          // Se dobla sobre el costado golpeado.
+          lado -= l * .34 * k;
+          frente += .26 * k;
+          torsion += l * .34 * k;
+          cintura += l * .22 * k;
+          agacha += .07 * k;
+          cabezaBaja += .20 * k;
+        } else if (b.sacudidaCuerpo) {
+          // Se cierra como una navaja, con la cadera atrás.
+          frente += .56 * k;
+          agacha += .09 * k;
+          cabezaBaja += .26 * k;
+        } else if (h.deLado) {
+          cabezaGiro += l * .95 * k;
+          cabezaLado += l * .38 * k;
+          lado += l * .30 * k;
+          frente -= .16 * k;
+          torsion += l * .42 * k;
+          cintura += l * .20 * k;
+        } else {
+          cabezaBaja -= .62 * k;
+          frente -= .46 * k;
+          agacha += .04 * k;
+        }
+      } else if (b.sacudidaCuerpo) {
         frente += .34 * k;
         agacha += .08 * k;
         cabezaBaja += .22 * k;
@@ -487,7 +552,27 @@ class Animador {
       ..taconD = .22 + .12 * bote;
     if (g != null && !g.patada && !g.izquierda) q.taconD += .45 * max(0, salida(g, b.tGolpe));
 
-    q.pata = 0;
+    q
+      ..pata = 0
+      ..taconI = 0
+      ..empuja = empuja
+      ..abreCadera = abreCadera
+      ..echa = echa
+      ..sueltaI = brazos?.$1 ?? 0
+      ..sueltaD = brazos?.$4 ?? 0;
+    if (brazos case final v?) {
+      q
+        ..brazoI = v.$2
+        ..poloI = v.$3
+        ..brazoD = v.$5
+        ..poloD = v.$6;
+    }
+    if (pasoAtras > 0) {
+      // El pie de atrás busca apoyo y el de adelante se arrastra.
+      q
+        ..pieD = q.pieD + V3(.02, .08, -.15) * pasoAtras
+        ..pieI = q.pieI + V3(0, .02, .09) * pasoAtras;
+    }
     if (g != null && blancoPie != null && _cae < .01) {
       final e = salida(g, b.tGolpe), k = max(0.0, e), izq = g.izquierda;
       final p0 = izq ? q.pieI : q.pieD, tacon = izq ? 0.0 : q.taconD;
@@ -499,14 +584,16 @@ class Animador {
         ..rodilla = r.rodilla
         ..punta = g.deLado ? 1.05 * suave(.2, .9, k) : .10
         // El de apoyo pivotea para abrir la cadera.
-        ..pivote = (g.deLado ? -1.15 : (izq ? .25 : -.2)) * k;
+        ..pivote = (g.deLado ? -1.95 : (izq ? .35 : -.35)) * k;
       if (izq) {
         q.pieI = pie;
       } else {
         q.pieD = pie;
-        // La de adelante: en el salto se recoge; si no, se empina.
-        final sube = g == Golpe.salto ? .36 : (b.alCuerpo ? 0.0 : .06);
-        q.pieI = V3(-.12, q.pieI.y * (1 - q.pata) + sube * k, .20 - (g == Golpe.salto ? .34 : .10) * k);
+        // La de adelante: en el salto se recoge; si no, se empina sobre la punta, debajo de la cadera.
+        final salta = g == Golpe.salto;
+        q
+          ..pieI = V3(-.12 + (salta ? 0 : .07) * k, q.pieI.y * (1 - q.pata) + (salta ? .38 : 0) * k, .20 - (salta ? .36 : .12) * k)
+          ..taconI = .35 * k;
       }
     }
 
@@ -529,8 +616,8 @@ class Animador {
         ..trenzaZ = _tz.abs().clamp(0.0, .10);
     }
     q
-      ..x = b.x + sg * zancada
-      ..z = b.z + cg * zancada
+      ..x = b.x + sg * (zancada - retro)
+      ..z = b.z + cg * (zancada - retro)
       ..giro = b.giro
       ..agacha = agacha
       ..corre = corre

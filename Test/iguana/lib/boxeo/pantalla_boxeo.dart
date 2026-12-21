@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'atuendo.dart';
 import 'combate.dart';
 import 'conexion.dart';
+import 'fondo_arena.dart';
 import 'modalidad.dart';
 import 'peleadores.dart';
 import 'pintor_boxeo.dart';
@@ -19,7 +20,13 @@ import 'registro.dart';
 import 'sonido_boxeo.dart';
 import 'vibracion.dart';
 
-const _oro = Color(0xffffc43a), _fondo = Color(0xff0b0d14), _panel = Color(0xcc10141f), _rojo = Color(0xffd2262b), _azul = Color(0xff2a62d8), _fucsia = Color(0xffff2fa8), _verde = Color(0xff1fd13f);
+const _oro = Color(0xffffc43a), _fondo = Color(0xff0b0d14), _panel = Color(0xcc10141f), _rojo = Color(0xffd2262b), _azul = Color(0xff2a62d8), _fucsia = Color(0xffd92a7c), _verde = Color(0xff16a457);
+
+/// El filo de la ficha del peleador y sus barras: un turquesa que resalta la piel y los guantes.
+const _vivo = Color(0xff2ec9bd);
+
+/// Sobre el fondo de la arena todo va en paneles de color casi sólidos: si no, el público tapa las letras.
+const _barra = Color(0xe6151c30), _paneles = [Color(0xf0263452), Color(0xf0121a2d)];
 
 const _letraGrande = TextStyle(
   fontSize: 46,
@@ -143,6 +150,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _sonido.musica(widget.modalidad.name);
     unawaited(_sonido.cargar());
     unawaited(
       _registro.cargar().then((_) {
@@ -203,12 +211,15 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _seFue = DateTime.now();
-      _sonido.ambiente(false);
+      _sonido
+        ..ambiente(false)
+        ..musica(null);
       if (_etapa == _Etapa.pelea && _enlace == null) setState(() => _pausa = true);
     } else if (state == AppLifecycleState.resumed) {
       final t = _seFue;
       _seFue = null;
       if (_etapa == _Etapa.pelea) _sonido.ambiente(true);
+      if (_etapa == _Etapa.escoger || _etapa == _Etapa.buscando) _sonido.musica(widget.modalidad.name);
       if (t != null && _enlace != null && DateTime.now().difference(t).inSeconds >= 9) {
         _c?.terminar(Final.pierde, 'Saliste de la pelea');
       }
@@ -399,6 +410,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     _lugar = lugar;
     _maquina = enlace == null ? Maquina(c) : null;
     setState(() => _etapa = _Etapa.cargando);
+    _sonido.musica(null);
     // Antes de abrir la pelea, para no tener las dos cosas en memoria.
     _soltarRetratos();
     final p = await PintorBoxeo.crear(c.yo.p, c.rival.p, miRopa: _miRopa, suRopa: _suRopa, escenario: lugar);
@@ -431,6 +443,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   void _volverAEscoger() {
     _soltarPelea();
     setState(() => _etapa = _Etapa.escoger);
+    _sonido.musica(widget.modalidad.name);
     unawaited(_cargarRetratos());
   }
 
@@ -727,10 +740,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   Widget _verEscoger() {
     final buscando = _etapa == _Etapa.buscando, enLinea = widget.conexion?.disponible ?? false, valeTodo = widget.modalidad.valeTodo;
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(center: Alignment(0, -.3), radius: 1.2, colors: [Color(0xff2a3350), Color(0xff12172a), Color(0xff07080e)]),
-      ),
+    return FondoArena(
+      modalidad: widget.modalidad,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
@@ -742,34 +753,39 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                   children: [
                     Expanded(
                       flex: 44,
-                      child: Row(
-                        children: [
-                          // Si es lo primero de la app, no hay a dónde volver.
-                          if (widget.alSalir != null || Navigator.of(context).canPop())
-                            IconButton(
-                              tooltip: 'Volver',
-                              onPressed: buscando ? null : _salir,
-                              icon: const Icon(Icons.arrow_back, color: Colors.white),
-                            ),
-                          Expanded(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                valeTodo ? 'ESCOGE TU PELEADOR' : 'ESCOGE TU BOXEADOR',
-                                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: _oro, letterSpacing: 1),
+                      child: Container(
+                        height: double.infinity,
+                        padding: const EdgeInsets.only(left: 12, right: 4),
+                        decoration: BoxDecoration(color: _barra, borderRadius: BorderRadius.circular(14)),
+                        child: Row(
+                          children: [
+                            // Si es lo primero de la app, no hay a dónde volver.
+                            if (widget.alSalir != null || Navigator.of(context).canPop())
+                              IconButton(
+                                tooltip: 'Volver',
+                                onPressed: buscando ? null : _salir,
+                                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                              ),
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  valeTodo ? 'ESCOGE TU PELEADOR' : 'ESCOGE TU BOXEADOR',
+                                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: _oro, letterSpacing: 1),
+                                ),
                               ),
                             ),
-                          ),
-                          if (valeTodo)
-                            TextButton.icon(
-                              key: const Key('boxeo_combos'),
-                              onPressed: () => showDialog<void>(context: context, builder: (_) => const _DialogoCombos()),
-                              style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
-                              icon: const Icon(Icons.bolt, size: 20),
-                              label: const Text('Combos', style: TextStyle(fontWeight: FontWeight.w900)),
-                            ),
-                        ],
+                            if (valeTodo)
+                              TextButton.icon(
+                                key: const Key('boxeo_combos'),
+                                onPressed: () => showDialog<void>(context: context, builder: (_) => const _DialogoCombos()),
+                                style: TextButton.styleFrom(foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                                icon: const Icon(Icons.bolt, size: 20),
+                                label: const Text('Combos', style: TextStyle(fontWeight: FontWeight.w900)),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -809,9 +825,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                         padding: const EdgeInsets.fromLTRB(10, 8, 6, 0),
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
-                          color: const Color(0x33202840),
+                          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: _paneles),
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0x33ffffff), width: 1.5),
+                          border: Border.all(color: Colors.white, width: 2),
                         ),
                         child: _Ropero(
                           ropa: _ropa[_cual],
@@ -835,30 +851,38 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    _error!,
-                    style: const TextStyle(color: Color(0xffff9a8a), fontSize: 15, fontWeight: FontWeight.w700),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    decoration: BoxDecoration(color: _rojo, borderRadius: BorderRadius.circular(14)),
+                    child: Text(
+                      _error!,
+                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
               if (buscando)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3, color: _oro)),
-                    const SizedBox(width: 12),
-                    const Flexible(
-                      child: Text(
-                        'Esperando a que otro jugador entre a pelear…',
-                        style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  decoration: BoxDecoration(color: _barra, borderRadius: BorderRadius.circular(16)),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3, color: _oro)),
+                      const SizedBox(width: 12),
+                      const Flexible(
+                        child: Text(
+                          'Esperando a que otro jugador entre a pelear…',
+                          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
-                      onPressed: _cancelar,
-                      child: const Text('Cancelar'),
-                    ),
-                  ],
+                      const SizedBox(width: 14),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+                        onPressed: _cancelar,
+                        child: const Text('Cancelar'),
+                      ),
+                    ],
+                  ),
                 )
               else
                 Row(
@@ -984,35 +1008,41 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   Widget _verBotones(double u) {
     Widget b(String llave, String texto, double r, Color color, VoidCallback f, {IconData? icono}) => _BotonGolpe(key: Key(llave), texto: texto, icono: icono, r: r * u, color: color, alTocar: f);
-    // Los golpes a la derecha; la defensa, hacia el centro. En la calle, tres patadas en vez del
-    // uppercut y el overhead.
+    // Tres grupos en arco, siguiendo el dedo pulgar. De derecha a izquierda: las patadas (en el boxeo,
+    // el uppercut y el overhead), los puños y la defensa; y arriba de todo, el volado. Los puños, el
+    // volado y la defensa están en el mismo sitio en las dos modalidades.
     final calle = widget.modalidad.valeTodo;
-    const pie = Icons.sports_martial_arts, morado = Color(0xff8f3fb0);
+    const rojo = Color(0xffd2262b), morado = Color(0xff8f3fb0), naranja = Color(0xffc25a12);
+    // [x], [y]: el centro, desde la esquina de abajo a la derecha.
+    Widget en(double x, double y, double r, Widget hijo) => Positioned(right: (x - r) * u, bottom: (y - r) * u, child: hijo);
+    Widget puesto(double x, double y, String llave, String texto, Color color, VoidCallback f, [IconData? icono]) => en(x, y, 35, b(llave, texto, 35, color, f, icono: icono));
+    const pie = Icons.sports_martial_arts;
     return SizedBox(
       width: 292 * u,
-      height: 272 * u,
+      height: 304 * u,
       child: Stack(
         children: [
-          Positioned(right: 82 * u, bottom: 0, child: b('golpe_jab', 'JAB', 38, const Color(0xffd2262b), () => _golpe(Golpe.jab))),
-          Positioned(right: 0, bottom: 26 * u, child: b('golpe_recto', 'RECTO', 38, const Color(0xffd2262b), () => _golpe(Golpe.recto))),
-          Positioned(right: 88 * u, bottom: 84 * u, child: b('golpe_gancho', 'GANCHO', 38, const Color(0xffc25a12), _gancho)),
+          puesto(120, 35, 'golpe_jab', 'JAB', rojo, () => _golpe(Golpe.jab)),
+          puesto(124, 113, 'golpe_recto', 'RECTO', rojo, () => _golpe(Golpe.recto)),
+          puesto(138, 190, 'golpe_gancho', 'GANCHO', rojo, _gancho),
           if (calle) ...[
-            Positioned(right: 4 * u, bottom: 112 * u, child: b('golpe_frontal', 'FRONTAL', 38, morado, () => _golpe(Golpe.frontal), icono: pie)),
-            Positioned(right: 0, bottom: 196 * u, child: b('golpe_circular', 'CIRCULAR', 38, morado, () => _golpe(Golpe.circular), icono: pie)),
-            Positioned(right: 168 * u, bottom: 172 * u, child: b('golpe_salto', 'SALTO', 36, morado, () => _golpe(Golpe.salto), icono: pie)),
+            puesto(36, 52, 'golpe_frontal', 'FRONTAL', morado, () => _golpe(Golpe.frontal), pie),
+            puesto(40, 130, 'golpe_circular', 'CIRCULAR', morado, () => _golpe(Golpe.circular), pie),
+            puesto(54, 207, 'golpe_salto', 'SALTO', morado, () => _golpe(Golpe.salto), pie),
           ] else ...[
-            Positioned(right: 6 * u, bottom: 112 * u, child: b('golpe_upper', 'UPPER', 38, const Color(0xffc25a12), () => _golpe(Golpe.upper))),
-            Positioned(right: 0, bottom: 194 * u, child: b('golpe_overhead', 'OVERHEAD', 36, morado, () => _golpe(Golpe.overhead), icono: Icons.gavel)),
+            puesto(36, 52, 'golpe_upper', 'UPPER', naranja, () => _golpe(Golpe.upper)),
+            puesto(40, 130, 'golpe_overhead', 'OVERHEAD', naranja, () => _golpe(Golpe.overhead)),
           ],
           // El golpe especial, con los que quedan.
-          Positioned(
-            right: 84 * u,
-            bottom: 186 * u,
-            child: ListenableBuilder(
+          en(
+            112,
+            268,
+            35,
+            ListenableBuilder(
               listenable: _tablero,
               builder: (_, _) {
                 final n = _c?.yo.volados ?? 0, si = _c?.yo.puedeVolado ?? false;
-                return Opacity(opacity: si ? 1 : .45, child: b('golpe_volado', 'VOLADO ×$n', 36, si ? const Color(0xffe0a010) : const Color(0xff555b66), _volado, icono: Icons.bolt));
+                return Opacity(opacity: si ? 1 : .45, child: b('golpe_volado', 'VOLADO ×$n', 35, si ? const Color(0xffe0a010) : const Color(0xff555b66), _volado, icono: Icons.bolt));
               },
             ),
           ),
@@ -1352,7 +1382,10 @@ class _CarruselState extends State<_Carrusel> {
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints.tightFor(width: 40, height: 72),
     onPressed: widget.alCambiar == null ? null : () => _pasa(d),
-    icon: Icon(icono, color: widget.alCambiar == null ? Colors.white24 : _oro, size: 40),
+    icon: DecoratedBox(
+      decoration: const BoxDecoration(color: _barra, shape: BoxShape.circle),
+      child: Icon(icono, color: widget.alCambiar == null ? Colors.white24 : _oro, size: 36),
+    ),
   );
 
   @override
@@ -1381,7 +1414,7 @@ class _CarruselState extends State<_Carrusel> {
                     width: i == widget.cual ? 20 : 7,
                     height: 7,
                     margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(color: i == widget.cual ? _oro : Colors.white30, borderRadius: BorderRadius.circular(4)),
+                    decoration: BoxDecoration(color: i == widget.cual ? _vivo : Colors.white, borderRadius: BorderRadius.circular(4)),
                   ),
               ],
             ),
@@ -1488,7 +1521,7 @@ class _Ficha extends StatelessWidget {
               style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
-          SizedBox(width: 74, child: _Barra(v, _oro, 7)),
+          SizedBox(width: 74, child: _Barra(v, _vivo, 7)),
         ],
       ),
     );
@@ -1503,8 +1536,9 @@ class _Ficha extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            color: escogido ? const Color(0x55394a7a) : const Color(0x33202840),
-            border: Border.all(color: escogido ? _oro : const Color(0x33ffffff), width: escogido ? 3 : 1.5),
+            // Oscuro, con una luz detrás del peleador.
+            gradient: const RadialGradient(center: Alignment(-.5, -.1), radius: 1.0, colors: [Color(0xff3d5673), Color(0xff1a2740), Color(0xff0b1120)], stops: [0, .55, 1]),
+            border: Border.all(color: escogido ? _vivo : Colors.white, width: escogido ? 3 : 1.5),
           ),
           child: LayoutBuilder(
             builder: (_, t) => TweenAnimationBuilder<double>(
@@ -1616,7 +1650,7 @@ class _Selector extends StatelessWidget {
     final nombre = Flexible(
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(_grupos[g], style: const TextStyle(color: Colors.white60, fontSize: 13, fontWeight: FontWeight.w700)),
+        child: Text(_grupos[g], style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
       ),
     );
     return Expanded(
@@ -1638,43 +1672,46 @@ class _Selector extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      _lado(-1),
-      Expanded(
-        flex: 4,
-        child: Semantics(
-          button: true,
-          label: 'Escogiendo: ${_grupos[grupo]}',
-          excludeSemantics: true,
-          child: GestureDetector(
-            key: Key('ropero_$grupo'),
-            onTap: alCambiar == null ? null : () => alCambiar!(_vecino(grupos, grupo, 1)),
-            child: Container(
-              height: 38,
-              margin: const EdgeInsets.symmetric(horizontal: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: _oro, borderRadius: BorderRadius.circular(12)),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  children: [
-                    Icon(_iconosGrupo[grupo], color: const Color(0xff1a1408), size: 20),
-                    const SizedBox(width: 6),
-                    Text(
-                      _grupos[grupo].toUpperCase(),
-                      style: const TextStyle(color: Color(0xff1a1408), fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1),
-                    ),
-                  ],
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(color: _barra, borderRadius: BorderRadius.circular(14)),
+    child: Row(
+      children: [
+        _lado(-1),
+        Expanded(
+          flex: 4,
+          child: Semantics(
+            button: true,
+            label: 'Escogiendo: ${_grupos[grupo]}',
+            excludeSemantics: true,
+            child: GestureDetector(
+              key: Key('ropero_$grupo'),
+              onTap: alCambiar == null ? null : () => alCambiar!(_vecino(grupos, grupo, 1)),
+              child: Container(
+                height: 38,
+                margin: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: _oro, borderRadius: BorderRadius.circular(12)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      Icon(_iconosGrupo[grupo], color: const Color(0xff1a1408), size: 20),
+                      const SizedBox(width: 6),
+                      Text(
+                        _grupos[grupo].toUpperCase(),
+                        style: const TextStyle(color: Color(0xff1a1408), fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-      _lado(1),
-    ],
+        _lado(1),
+      ],
+    ),
   );
 }
 
@@ -1776,7 +1813,7 @@ class _RoperoState extends State<_Ropero> {
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
-            color: const Color(0x33202840),
+            color: const Color(0x30ffffff),
             border: Border.all(color: puesta ? _oro : const Color(0x44ffffff), width: puesta ? 3 : 1),
           ),
           child: dibujo,
@@ -2295,6 +2332,7 @@ class _MiRegistro extends StatelessWidget {
   Widget build(BuildContext context) => OutlinedButton.icon(
     key: const Key('apodo'),
     style: OutlinedButton.styleFrom(
+      backgroundColor: _barra,
       foregroundColor: Colors.white,
       side: const BorderSide(color: _oro, width: 1.5),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
@@ -2365,31 +2403,30 @@ class _BotonAncho extends StatelessWidget {
   final VoidCallback? alTocar;
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    // Como un caramelo: brillante arriba, con borde blanco.
+    // Color profundo con un filo claro: se distingue sin chillar.
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(30),
-      gradient: alTocar == null ? null : LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(color, Colors.white, .38)!, color, Color.lerp(color, Colors.black, .14)!], stops: const [0, .45, 1]),
-      border: Border.all(color: alTocar == null ? Colors.white24 : Colors.white, width: 2.5),
-      boxShadow: alTocar == null ? null : [BoxShadow(color: color.withValues(alpha: .45), blurRadius: 10, offset: const Offset(0, 2))],
+      borderRadius: BorderRadius.circular(16),
+      gradient: alTocar == null ? null : LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(color, Colors.white, .16)!, Color.lerp(color, Colors.black, .12)!]),
+      border: Border.all(color: alTocar == null ? Colors.white24 : Color.lerp(color, Colors.white, .45)!, width: 1.5),
+      boxShadow: alTocar == null ? null : const [BoxShadow(color: Color(0x88000000), blurRadius: 8, offset: Offset(0, 3))],
     ),
     child: FilledButton.icon(
       style: FilledButton.styleFrom(
         backgroundColor: Colors.transparent,
         shadowColor: Colors.transparent,
         foregroundColor: Colors.white,
-        disabledBackgroundColor: const Color(0xff39404e),
-        disabledForegroundColor: Colors.white60,
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        disabledBackgroundColor: const Color(0xff3a4152),
+        disabledForegroundColor: Colors.white70,
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
         textStyle: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: .5, shadows: const [Shadow(blurRadius: 3, color: Color(0x99000000), offset: Offset(0, 1))]),
       ),
       onPressed: alTocar,
       icon: Icon(icono, size: 26, shadows: const [Shadow(blurRadius: 3, color: Color(0x99000000))]),
-      label: Text(texto, maxLines: 1, overflow: TextOverflow.ellipsis),
+      label: FittedBox(fit: BoxFit.scaleDown, child: Text(texto, maxLines: 1)),
     ),
   );
 }
 
-/// Responde en el instante en que se toca (no al soltar), y varios a la vez.
 /// La lista de combinaciones, con los botones que hay que tocar.
 class _DialogoCombos extends StatelessWidget {
   const _DialogoCombos();
@@ -2403,34 +2440,84 @@ class _DialogoCombos extends StatelessWidget {
     _ => 'GANCHO',
   };
 
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Combos'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+  static Widget _pastilla(String s, Color color) => Container(
+    margin: const EdgeInsets.only(right: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+    child: Text(s, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
+  );
+
+  /// Con el color de cada botón, para encontrarlos rápido.
+  static Widget _fila(Combo c) => SizedBox(
+    height: 27,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
         children: [
-          const Text('Tócalos seguidos. Si alguno de los primeros hace contacto, el último pega mucho más fuerte.'),
-          for (final c in Combo.values)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(text: '${c.nombre}: ', style: const TextStyle(fontWeight: FontWeight.w900)),
-                    TextSpan(text: '${c.golpes.map(_boton).join(' → ')}${c.alCuerpo ? ' (todo AL CUERPO)' : ''}'),
-                  ],
-                ),
-              ),
-            ),
+          SizedBox(width: 104, child: Text(c.nombre, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))),
+          for (final g in c.golpes) _pastilla(_boton(g), g.patada ? const Color(0xffa04ad0) : const Color(0xffe0303a)),
+          if (c.alCuerpo) const Text('al cuerpo', style: TextStyle(color: _oro, fontSize: 12, fontWeight: FontWeight.w900)),
         ],
       ),
     ),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar'))],
+  );
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    backgroundColor: const Color(0xff151c30),
+    insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Colors.white, width: 2)),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 760),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 10, 12, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('COMBOS', style: TextStyle(color: _oro, fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  child: const Text('Cerrar', style: TextStyle(fontWeight: FontWeight.w900)),
+                ),
+              ],
+            ),
+            const Text('Tócalos seguidos. Si alguno de los primeros hace contacto, el último pega mucho más fuerte.', style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600)),
+            for (final patea in const [false, true]) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 2),
+                child: Text(patea ? 'PUÑOS Y PATADAS' : 'SOLO PUÑOS', style: const TextStyle(color: _oro, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1)),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final lado in const [0, 1])
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final (i, c) in Combo.values.where((c) => c.conPatadas == patea).indexed)
+                            if (i % 2 == lado) _fila(c),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
   );
 }
 
+/// Responde en el instante en que se toca (no al soltar), y varios a la vez.
 class _BotonGolpe extends StatefulWidget {
   const _BotonGolpe({super.key, required this.texto, required this.r, required this.color, required this.alTocar, this.alSoltar, this.icono});
   final String texto;

@@ -69,6 +69,13 @@ void main() {
     await hasta(() => find.byType(CircularProgressIndicator).evaluate().isEmpty);
     await pasa(.5);
     await foto('bp1_escoger');
+    await t.tap(find.byKey(const Key('boxeo_combos')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await foto('bp1_combos');
+    await t.tap(find.text('Cerrar'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
     // El ropero: cada grupo, con algo puesto.
     for (final (i, toca) in const [['short_16'], ['guante_3', 'diseno_3'], ['tatuaje_1', 'lugar_2'], ['venda_1', 'venda_2', 'venda_4'], ['zapato_1', 'colorzapato_2'], ['media_3'], ['poder_letal'], ['cabezal_4', 'colorcabezal_4', 'cabezal_2']].indexed) {
       await verGrupo(t, i);
