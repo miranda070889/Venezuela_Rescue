@@ -1,0 +1,328 @@
+// El boxeo y la pelea callejera: cada uno con lo suyo, y sin cruzarse en línea.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iguana/boxeo/atuendo.dart';
+import 'package:iguana/boxeo/combate.dart';
+import 'package:iguana/boxeo/conexion.dart';
+import 'package:iguana/boxeo/modalidad.dart';
+import 'package:iguana/boxeo/pantalla_boxeo.dart';
+import 'package:iguana/boxeo/peleadores.dart';
+import 'package:iguana/boxeo/pintor_boxeo.dart';
+import 'package:iguana/boxeo_conexion.dart';
+import 'package:iguana/duelo.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'ayuda_boxeo.dart';
+
+void main() {
+  test('sin combos los golpes salen igual de rápido, pero sin premio', () {
+    (List<double>, int, double) tira({required bool combos}) {
+      final c = Combate(mio: peleadores[0], suyo: peleadores[1], combos: combos)..cambiarFase(Fase.pelea, 1, 90);
+      c.yo.x = -.35;
+      c.rival.x = .35;
+      final salen = <double>[];
+      var vistos = 0;
+      const serie = [Golpe.jab, Golpe.recto, Golpe.ganchoIzq];
+      for (var t = 0.0; t < 3 && c.yo.serie < 3; t += 1 / 60) {
+        // Como quien toca seguido: el que sigue siempre está pedido.
+        if (c.yo.enCola == null) c.lanzar(c.yo, serie[c.yo.serie]);
+        if (c.yo.serie < 3) c.paso(1 / 60);
+        for (final s in c.sucesos) {
+          if (s.tipo == 'lanza') salen.add(t);
+          if (s.tipo == 'combo') vistos++;
+        }
+        c.sucesos.clear();
+      }
+      expect(c.yo.serie, 3);
+      return (salen, vistos, c.yo.potencia);
+    }
+
+    final con = tira(combos: true), sin = tira(combos: false);
+    expect((con.$2, sin.$2), (1, 0));
+    expect(sin.$1, con.$1);
+    expect(sin.$3, lessThan(con.$3));
+  });
+
+  test('las patadas: a la cabeza o al cuerpo, solo en la calle', () {
+    Combate pelea({bool patadas = true, bool remoto = false, double d = .8}) {
+      final c = Combate(mio: peleadores[0], suyo: peleadores[1], patadas: patadas, remoto: remoto, semilla: 5)..cambiarFase(Fase.pelea, 1, 90);
+      c.yo.x = -d / 2;
+      c.rival.x = d / 2;
+      return c;
+    }
+
+    void corre(Combate c, double s) {
+      for (var t = 0.0; t < s; t += 1 / 60) {
+        c.paso(1 / 60);
+      }
+    }
+
+    final todas = Golpe.values.where((g) => g.patada).toList();
+    expect(todas, [Golpe.frontal, Golpe.circular, Golpe.salto]);
+    expect(todas.first.index, Golpe.letalIzq.index + 1, reason: 'por la red viaja el número: van al final');
+    for (final g in todas) {
+      for (final cuerpo in [false, true]) {
+        final c = pelea();
+        expect(c.lanzar(c.yo, g, cuerpo: cuerpo), isTrue);
+        corre(c, .6);
+        expect((c.rival.cabeza < 100, c.rival.cuerpo < 100), (!cuerpo, cuerpo), reason: '$g');
+      }
+      // Llegan más lejos que cualquier puño.
+      expect(Golpe.values.where((x) => !x.patada).every((x) => x.alcance < g.alcance), isTrue);
+      // En el boxeo no salen, ni las del rival.
+      final c = pelea(patadas: false, remoto: true);
+      expect(c.lanzar(c.yo, g), isFalse);
+      c.golpeDelRival(1, g, false, 1);
+      expect((c.yo.golpe, c.rival.golpe), (null, null));
+    }
+    // Cada una se esquiva a su manera.
+    bool evita(Golpe g, Esquiva e) {
+      final c = pelea();
+      c.rival
+        ..accion = Accion.esquiva
+        ..esquiva = e
+        ..tAccion = .2;
+      return c.rival.evita(g, false);
+    }
+
+    expect([for (final g in todas) (evita(g, Esquiva.izquierda), evita(g, Esquiva.abajo), evita(g, Esquiva.atras))], [(true, true, true), (false, true, true), (true, false, true)]);
+    // La frontal empuja.
+    final c = pelea();
+    c.lanzar(c.yo, Golpe.frontal, cuerpo: true);
+    corre(c, 1.2);
+    expect(c.distancia, closeTo(.8 + empujeFrontal, .03));
+    // Y los combos se pueden hacer con los botones que hay en la calle.
+    for (final k in Combo.values) {
+      expect(k.golpes, isNot(anyOf(contains(Golpe.upper), contains(Golpe.overhead))));
+    }
+  });
+
+  test('en línea, los golpes que llegan juntos: en el boxeo guardan su pausa; en la calle salen en ráfaga', () {
+    for (final (g, otro) in const [(Golpe.jab, Golpe.jab), (Golpe.jab, Golpe.recto)]) {
+      // Lo que tarda quien los tira de verdad, y lo que se ve si llegan todos de golpe.
+      List<double> pega({required bool juntos, required bool rafagas}) {
+        final c = Combate(mio: peleadores[0], suyo: peleadores[1], remoto: juntos, rafagas: rafagas)..cambiarFase(Fase.pelea, 1, 90);
+        c.yo
+          ..x = -.35
+          ..intocable = 99;
+        c.rival.x = .35;
+        if (juntos) {
+          for (var i = 0; i < 4; i++) {
+            c.golpeDelRival(i + 1, i.isEven ? g : otro, false, 1);
+          }
+        }
+        final salen = <double>[];
+        for (var t = 0.0; t < 3; t += 1 / 60) {
+          if (!juntos && c.rival.serie < 4 && c.rival.enCola == null) c.lanzar(c.rival, c.rival.serie.isEven ? g : otro);
+          if (!juntos) c.rival.energia = 100;
+          c.paso(1 / 60);
+          for (final s in c.sucesos) {
+            if (s.tipo == 'lanza' && s.aMi) salen.add(t);
+          }
+          c.sucesos.clear();
+        }
+        return [for (var i = 1; i < 4; i++) salen[i] - salen[i - 1]];
+      }
+
+      final deVerdad = pega(juntos: false, rafagas: true), boxeo = pega(juntos: true, rafagas: false), calle = pega(juntos: true, rafagas: true);
+      for (var i = 0; i < 3; i++) {
+        expect(boxeo[i], closeTo(deVerdad[i], .035));
+        expect(calle[i], lessThan(deVerdad[i] - .04));
+      }
+    }
+  });
+
+  test('en línea solo se encuentran los de la misma modalidad', () async {
+    final s = ServidorLocal();
+    ConexionDuelo de(String u) => ConexionDuelo(RedLocal(s, u), nombre: u);
+    final a = de('a'), b = de('b'), c = de('c');
+    Encuentro? ea, eb;
+    unawaited(a.buscar(modalidad: Modalidad.boxeo, peleador: 'joseluis').then((e) => ea = e));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    unawaited(b.buscar(modalidad: Modalidad.calle, peleador: 'yovanny').then((e) => eb = e));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect((ea, eb), (null, null));
+    final ec = await c.buscar(modalidad: Modalidad.boxeo, peleador: 'arnaldo');
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect((ec!.peleador, ea!.peleador, eb), ('joseluis', 'arnaldo', null));
+    // Cancelar quita la sala de su modalidad.
+    expect(s.salas.values.single['mision'], salaDe(Modalidad.calle));
+    await b.cancelar();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(s.salas, isEmpty);
+    expect(salaDe(Modalidad.calle), isNot(1001), reason: 'ahí quedan las versiones sin patadas');
+  });
+
+  Future<void> hasta(WidgetTester t, bool Function() f) async {
+    for (var i = 0; i < 150 && !f(); i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    expect(f(), isTrue);
+  }
+
+  void prepara(WidgetTester t, Map<String, Object> guardado) {
+    t.view
+      ..physicalSize = const Size(1600, 720)
+      ..devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    addTearDown(PantallaBoxeoState.olvidar);
+    PantallaBoxeoState.olvidar();
+    SharedPreferences.setMockInitialValues(guardado);
+  }
+
+  bool hay(String k) => find.byKey(Key(k)).evaluate().isNotEmpty;
+
+  testWidgets('el boxeo: solo lo del boxeo, aunque en la calle tenga otra cosa puesta', (t) async {
+    // En la calle: guantes de muay thai, cabezal y el Letal.
+    final deCalle = const Atuendo(4, 3, tipoGuante: 2, cabezal: 3);
+    prepara(t, {'boxeo_ficha_yovanny': '${deCalle.codigo}|letal'});
+    final llave = GlobalKey<PantallaBoxeoState>();
+    await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, modalidad: Modalidad.boxeo, sonido: false)));
+    await t.pump();
+    await t.pump();
+    expect(hay('boxeo_combos'), isFalse);
+    // Con el botón de la opción se pasa por todas, y vuelve a la primera.
+    final vistos = <int>[];
+    for (var i = 0; i < 6; i++) {
+      final g = [for (var k = 0; k < 9; k++) if (hay('ropero_$k')) k].single;
+      vistos.add(g);
+      await t.tap(find.byKey(Key('ropero_$g')));
+      await t.pump();
+    }
+    expect(vistos, [0, 1, 2, 3, 4, 5], reason: 'ni cabezal, ni poder, ni lugar');
+    expect(hay('ropero_0'), isTrue);
+    await verGrupo(t, 1);
+    await t.pump();
+    expect((hay('tipoguante_0'), hay('guante_3')), (false, true));
+    await irA(t, 'yovanny');
+    await t.tap(find.byKey(const Key('boxeo_practicar')));
+    await hasta(t, () => hay('golpe_jab'));
+    final st = llave.currentState!, c = st.combate!;
+    expect((c.yo.p.id, c.yo.habilidad, c.rival.habilidad), ('yovanny', null, null));
+    expect((c.yo.conCombos, c.rival.conCombos, st.lugar), (false, false, Escenario.estadio));
+    final (mia, suya) = st.ropas;
+    expect((mia.pantalon, mia.guante, mia.tipoGuante, mia.cabezal), (4, 3, 0, 0));
+    expect((suya.tipoGuante, suya.cabezal), (0, 0));
+    expect(hay('habilidad'), isFalse);
+    expect(hay('golpe_volado'), isTrue);
+    expect((hay('golpe_upper'), hay('golpe_overhead'), hay('golpe_frontal'), hay('golpe_circular'), hay('golpe_salto')), (true, true, false, false, false));
+    // Lo de la calle queda como estaba.
+    final p = await SharedPreferences.getInstance();
+    expect(p.getString('boxeo_ficha_yovanny'), '${deCalle.codigo}|letal');
+    expect(p.getString('boxeo_ficha_ring_yovanny'), '${deCalle.deBoxeo.codigo}|');
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('la calle: tres patadas en vez del uppercut y el overhead, sin botones encimados', (t) async {
+    prepara(t, {});
+    final llave = GlobalKey<PantallaBoxeoState>();
+    await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, modalidad: Modalidad.calle, sonido: false, conexion: ConexionDuelo(RedLocal(ServidorLocal(), 'a'), nombre: 'Ana'))));
+    await t.pump();
+    await t.pump();
+    // Abajo: el apodo a la izquierda, y a la derecha las dos maneras de pelear.
+    expect((find.text('Vs com').evaluate().length, find.text('PVP').evaluate().length), (1, 1));
+    Rect donde(String k) => t.getRect(find.byKey(Key(k)));
+    expect(donde('apodo').left, lessThan(40));
+    expect(donde('boxeo_practicar').left, greaterThan(350));
+    expect(donde('boxeo_linea').left, greaterThan(donde('boxeo_practicar').right));
+    await t.tap(find.byKey(const Key('boxeo_practicar')));
+    await hasta(t, () => hay('golpe_jab'));
+    const todos = ['golpe_jab', 'golpe_recto', 'golpe_gancho', 'golpe_volado', 'golpe_frontal', 'golpe_circular', 'golpe_salto', 'bloqueo', 'esquiva'];
+    expect((hay('golpe_upper'), hay('golpe_overhead')), (false, false));
+    for (final a in todos) {
+      for (final b in todos.where((b) => b != a)) {
+        final x = donde(a), y = donde(b);
+        expect((x.center - y.center).distance, greaterThan((x.width + y.width) / 2 + 3), reason: '$a y $b');
+      }
+    }
+    final c = llave.currentState!.combate!;
+    c.cambiarFase(Fase.pelea, 1, 90);
+    c.yo.x = -.4;
+    c.rival.x = .4;
+    await t.tap(find.byKey(const Key('al_cuerpo')));
+    await t.pump();
+    for (final (k, g) in const [('golpe_frontal', Golpe.frontal), ('golpe_circular', Golpe.circular), ('golpe_salto', Golpe.salto)]) {
+      c.yo.golpe = null;
+      await t.tap(find.byKey(Key(k)));
+      expect((c.yo.golpe, c.yo.alCuerpo), (g, true));
+    }
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('el boxeo en línea: ni el rival trae ropa, poder o lugar de la calle', (t) async {
+    prepara(t, {});
+    final s = ServidorLocal(), llave = GlobalKey<PantallaBoxeoState>();
+    final otro = ConexionDuelo(RedLocal(s, 'b'), nombre: 'Beto');
+    Encuentro? e;
+    unawaited(otro.buscar(modalidad: Modalidad.boxeo, peleador: 'arnaldo', atuendo: const Atuendo(1, 1, tipoGuante: 3, cabezal: 2).codigo, escenario: 'calle', habilidad: 'letal').then((x) => e = x));
+    await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, modalidad: Modalidad.boxeo, sonido: false, conexion: ConexionDuelo(RedLocal(s, 'a'), nombre: 'Ana'))));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.byKey(const Key('boxeo_linea')));
+    await hasta(t, () => e != null && hay('golpe_jab'));
+    final st = llave.currentState!, c = st.combate!;
+    expect((c.anfitrion, c.rival.p.id, c.rival.habilidad, c.rival.conCombos, st.lugar), (false, 'arnaldo', null, false, Escenario.estadio));
+    expect((st.ropas.$2.tipoGuante, st.ropas.$2.cabezal), (0, 0));
+    expect((e!.escenario, e!.habilidad), ('estadio', ''));
+    await t.pumpWidget(const SizedBox());
+    await t.runAsync(e!.canal.salir);
+    await t.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('el carrusel: con el dedo o las flechas, el que se ve es el escogido', (t) async {
+    prepara(t, {});
+    await t.pumpWidget(const MaterialApp(home: PantallaBoxeo(modalidad: Modalidad.calle, sonido: false)));
+    await t.pump();
+    Future<void> asienta() async {
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    expect(hay('boxeador_joseluis'), isTrue);
+    expect((hay('lugar_calle'), hay('lugar_vistaHermosa'), hay('lugar_estadio')), (true, true, false), reason: 'el ring es solo del boxeo');
+    await t.fling(find.byKey(const Key('boxeadores')), const Offset(-200, 0), 1200);
+    await asienta();
+    expect((hay('boxeador_joseluis'), hay('boxeador_yovanny')), (false, true));
+    // Hacia atrás da la vuelta: antes del primero está el último.
+    for (var i = 0; i < 2; i++) {
+      await t.tap(find.byKey(const Key('boxeador_antes')));
+      await asienta();
+    }
+    expect(hay('boxeador_${peleadores.last.id}'), isTrue);
+    // Lo del lado: con las flechas o pasando el dedo por los ítems.
+    await t.tap(find.byKey(const Key('ropero_despues')));
+    await t.pump();
+    expect((hay('ropero_0'), hay('short_0')), (true, true));
+    await t.fling(find.byKey(const Key('short_9')), const Offset(150, 0), 1200);
+    await asienta();
+    expect((hay('ropero_8'), hay('lugar_calle')), (true, true));
+    await t.tap(find.byKey(const Key('ropero_antes')));
+    await t.pump();
+    expect(hay('poder_letal'), isTrue);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  for (final tam in const [Size(568, 320), Size(640, 360), Size(1280, 800)]) {
+    testWidgets('cabe en ${tam.width.round()}x${tam.height.round()}', (t) async {
+      prepara(t, {'boxeo_ganadas': 123, 'boxeo_perdidas': 45, 'boxeo_apodo': 'Brazos de águil'});
+      t.view
+        ..physicalSize = tam
+        ..devicePixelRatio = 1;
+      for (final m in Modalidad.values) {
+        await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: ValueKey(m), modalidad: m, sonido: false)));
+        for (var i = 0; i < 9; i++) {
+          await t.pump(const Duration(milliseconds: 50));
+          await t.tap(find.byKey(const Key('ropero_despues')));
+        }
+        await t.pump();
+        expect(t.takeException(), isNull);
+      }
+      await t.pumpWidget(const SizedBox());
+    });
+  }
+}

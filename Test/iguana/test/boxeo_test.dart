@@ -10,6 +10,7 @@ import 'package:iguana/boxeo/atuendo.dart';
 import 'package:iguana/boxeo/combate.dart';
 import 'package:iguana/boxeo/conexion.dart';
 import 'package:iguana/boxeo/pancartas.dart';
+import 'package:iguana/boxeo/modalidad.dart';
 import 'package:iguana/boxeo/pantalla_boxeo.dart';
 import 'package:iguana/boxeo/peleadores.dart';
 import 'package:iguana/boxeo/cuerpo.dart';
@@ -19,6 +20,8 @@ import 'package:iguana/boxeo/rostro.dart';
 import 'package:iguana/boxeo_conexion.dart';
 import 'package:iguana/duelo.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'ayuda_boxeo.dart';
 
 final jose = peleadores[0], yovanny = peleadores[1], arnaldo = peleadores[2];
 
@@ -183,8 +186,8 @@ void main() {
 
       expect(cae(false, 100), 0);
       expect(cae(false, 1), closeTo(.12, .03));
-      expect(cae(true, 100), closeTo(.13, .03));
-      expect(cae(true, 1), closeTo(.25, .04));
+      expect(cae(true, 100), closeTo(.08, .03));
+      expect(cae(true, 1), closeTo(.20, .04));
     });
 
     test('el overhead abre la frente y el gancho la ceja, 3 % de las veces; sangrar quita 1 % cada 15 s', () {
@@ -248,7 +251,7 @@ void main() {
         expect(v.$1, greaterThan(o.$1 * 1.8));
         expect(v.$2, greaterThan(o.$2 * 1.5));
       }
-      expect((voladosPorPelea, chanceNocaut), (5, .13));
+      expect((voladosPorPelea, chanceNocaut), (5, .08));
       final c = pelea(2);
       for (var i = 0; i < voladosPorPelea; i++) {
         expect(c.yo.volados, voladosPorPelea - i);
@@ -285,7 +288,7 @@ void main() {
       }
     });
 
-    test('el volado limpio noquea cerca del 13 % de las veces; bloqueado, nunca', () {
+    test('el volado limpio noquea cerca del 8 % de las veces; bloqueado, nunca', () {
       var ko = 0;
       const n = 2000;
       for (var i = 0; i < n; i++) {
@@ -306,17 +309,38 @@ void main() {
       expect(ko / (n - 400), closeTo(chanceNocaut, .025));
     });
 
-    test('bloquear quita casi todo el daño', () {
-      double dano(bool tapa) {
-        final c = pelea();
-        c.bloquear(c.rival, tapa);
-        c.lanzar(c.yo, Golpe.recto);
-        corre(c, .7);
-        return 100 - c.rival.cabeza;
+    test('bien tapado no duele ningún golpe, ni sin aire; por el lado abierto, sí', () {
+      for (final g in Golpe.values.where((g) => !g.letal)) {
+        for (final cuerpo in [false, if (!g.volado) true]) {
+          for (final energia in [100.0, 1.0]) {
+            double recibe({required bool abajo}) {
+              final c = pelea(.7);
+              final (a, d) = g == c.yo.suVolado || !g.volado ? (c.yo, c.rival) : (c.rival, c.yo);
+              d.energia = energia;
+              c
+                ..bloquear(d, true, abajo: abajo)
+                ..lanzar(a, g, cuerpo: cuerpo);
+              corre(c, .6);
+              expect(a.lanzados, 1);
+              return d.recibido;
+            }
+
+            expect(recibe(abajo: cuerpo), 0, reason: '$g cuerpo $cuerpo');
+            expect(recibe(abajo: !cuerpo), greaterThan(0), reason: '$g cuerpo $cuerpo');
+          }
+        }
+      }
+    });
+
+    test('el mismo golpe duele menos al cuerpo que a la cabeza', () {
+      double quita({required bool cuerpo}) {
+        final c = pelea(.7);
+        c.lanzar(c.yo, Golpe.recto, cuerpo: cuerpo);
+        corre(c, .6);
+        return c.rival.recibido;
       }
 
-      expect(dano(true), lessThan(dano(false) * .25));
-      expect(dano(true), greaterThan(0));
+      expect(quita(cuerpo: true), inExclusiveRange(0, quita(cuerpo: false)));
     });
 
     test('sosteniendo la esquiva hace sombras para todos lados, y es más difícil tumbarlo', () {
@@ -605,18 +629,6 @@ void main() {
       expect(tira(Combo.rompecostillas.golpes), isNull, reason: 'ese va al cuerpo');
     });
 
-    test('el overhead entra mejor por encima de la guardia que el recto', () {
-      double dano(Golpe g) {
-        final c = pelea(.75);
-        c.bloquear(c.rival, true);
-        c.lanzar(c.yo, g);
-        corre(c, .7);
-        return c.rival.recibido;
-      }
-
-      expect(dano(Golpe.overhead), greaterThan(dano(Golpe.recto) * 2));
-    });
-
     test('tres caídas en un asalto: nocaut técnico', () {
       final c = pelea();
       for (var i = 0; i < 3; i++) {
@@ -782,9 +794,9 @@ void main() {
     Future<(Combate, Enlace, Combate, Enlace)> dos() async {
       final s = ServidorLocal();
       final ca = ConexionDuelo(RedLocal(s, 'a'), nombre: 'Ana'), cb = ConexionDuelo(RedLocal(s, 'b'), nombre: 'Beto');
-      final fa = ca.buscar(peleador: 'joseluis');
+      final fa = ca.buscar(modalidad: Modalidad.calle, peleador: 'joseluis');
       await Future<void>.delayed(Duration.zero);
-      final eb = (await cb.buscar(peleador: 'yovanny'))!, ea = (await fa)!;
+      final eb = (await cb.buscar(modalidad: Modalidad.calle, peleador: 'yovanny'))!, ea = (await fa)!;
       expect((ea.nombre, ea.peleador, ea.anfitrion), ('Beto', 'yovanny', true));
       expect((eb.nombre, eb.peleador, eb.anfitrion), ('Ana', 'joseluis', false));
       final a = Combate(mio: jose, suyo: peleadorDe(ea.peleador), anfitrion: true, remoto: true, semilla: 3);
@@ -841,7 +853,7 @@ void main() {
         b.bloquear(b.yo, true);
         if (a.yo.golpe == null && a.yo.lanzados < 2) a.lanzar(a.yo, Golpe.jab);
       });
-      expect(antes - b.yo.cabeza, inInclusiveRange(.1, .9));
+      expect(b.yo.cabeza, antes);
       expect(b.yo.accion, Accion.bloqueo);
       expect(a.rival.accion, Accion.bloqueo);
 
@@ -943,9 +955,9 @@ void main() {
     test('el apodo y el récord llegan al otro teléfono, limpios', () async {
       final s = ServidorLocal();
       final ca = ConexionDuelo(RedLocal(s, 'a'), nombre: 'Ana'), cb = ConexionDuelo(RedLocal(s, 'b'), nombre: 'Beto');
-      final fa = ca.buscar(peleador: 'joseluis', apodo: 'Manos de acero', marca: const Marca(12, 3));
+      final fa = ca.buscar(modalidad: Modalidad.calle, peleador: 'joseluis', apodo: 'Manos de acero', marca: const Marca(12, 3));
       await Future<void>.delayed(Duration.zero);
-      final eb = (await cb.buscar(peleador: 'arnaldo', apodo: 'Pecho "frío" larguísimo'))!, ea = (await fa)!;
+      final eb = (await cb.buscar(modalidad: Modalidad.calle, peleador: 'arnaldo', apodo: 'Pecho "frío" larguísimo'))!, ea = (await fa)!;
       expect((eb.apodo, eb.marca?.codigo), ('Manos de acero', '12-3'));
       expect((ea.apodo, ea.marca), ('Pecho frío larg', null));
       expect(conApodo('José Luis', eb.apodo), 'José Luis "Manos de acero"');
@@ -994,7 +1006,7 @@ void main() {
       expect((a.resultado, a.motivo), (Final.gana, 'Tu rival se retiró'));
 
       final s = ServidorLocal(), c = ConexionDuelo(RedLocal(s, 'x'), nombre: 'X');
-      final f = c.buscar(peleador: 'joseluis');
+      final f = c.buscar(modalidad: Modalidad.calle, peleador: 'joseluis');
       await Future<void>.delayed(Duration.zero);
       expect(s.salas, hasLength(1));
       await c.cancelar();
@@ -1126,9 +1138,9 @@ void main() {
     test('en línea viaja y la semilla es la misma', () async {
       final s = ServidorLocal();
       final ca = ConexionDuelo(RedLocal(s, 'a'), nombre: 'Ana'), cb = ConexionDuelo(RedLocal(s, 'b'), nombre: 'Beto');
-      final fa = ca.buscar(peleador: 'joseluis', atuendo: '2.5');
+      final fa = ca.buscar(modalidad: Modalidad.calle, peleador: 'joseluis', atuendo: '2.5');
       await Future<void>.delayed(Duration.zero);
-      final eb = (await cb.buscar(peleador: 'yovanny', atuendo: '7.5'))!, ea = (await fa)!;
+      final eb = (await cb.buscar(modalidad: Modalidad.calle, peleador: 'yovanny', atuendo: '7.5'))!, ea = (await fa)!;
       expect((ea.atuendo, eb.atuendo), ('7.5', '2.5'));
       expect(ea.semilla, eb.semilla);
       await ea.canal.salir();
@@ -1219,7 +1231,7 @@ void main() {
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({'boxeo_ganadas': 7, 'boxeo_perdidas': 1});
     final llave = GlobalKey<PantallaBoxeoState>();
-    await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, sonido: false)));
+    await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, modalidad: Modalidad.calle, sonido: false)));
     Future<void> hasta(Finder f) async {
       for (var i = 0; i < 100 && f.evaluate().isEmpty; i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
@@ -1228,13 +1240,12 @@ void main() {
       expect(f, findsOneWidget);
     }
 
+    // Uno solo en pantalla, y ese es el escogido.
     expect(find.text('José Luis'), findsOneWidget);
-    expect(find.text('Yovanny'), findsOneWidget);
-    expect(find.text('Arnaldo'), findsOneWidget);
+    expect(find.text('Yovanny'), findsNothing);
     expect(find.text('Sin conexión'), findsOneWidget);
-    await t.tap(find.byKey(const Key('boxeador_yovanny')));
-    await t.pump();
-    // Tocarlo otra vez acerca el rostro (se van los datos), y otra más lo aleja.
+    await irA(t, 'yovanny');
+    // Tocarlo acerca el rostro (se van los datos), y otra vez lo aleja.
     final datos = find.descendant(of: find.byKey(const Key('boxeador_yovanny')), matching: find.text('Aguante'));
     expect(datos, findsOneWidget);
     await t.tap(find.byKey(const Key('boxeador_yovanny')));
@@ -1245,9 +1256,10 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));
     expect(datos, findsOneWidget);
+    await verGrupo(t, 0);
     await t.tap(find.byKey(const Key('short_5')));
     await t.pump();
-    await t.tap(find.byKey(const Key('ropero_1')));
+    await verGrupo(t, 1);
     await t.pump();
     await t.tap(find.byKey(const Key('guante_3')));
     await t.pump();
@@ -1338,13 +1350,12 @@ void main() {
     await pasa(.5);
     await t.tap(find.text('Dejarla'));
     await pasa(.5);
-    expect(find.text('ESCOGE TU BOXEADOR'), findsOneWidget);
+    expect(find.byKey(const Key('boxeadores')), findsOneWidget);
     expect(llave.currentState!.registro.marca.codigo, '7-1', reason: 'dejar la práctica no cuenta');
 
     // Ganar una y perder otra, con boxeadores distintos: el récord es del jugador.
     for (final (quien, f, va) in [('joseluis', Final.gana, '8-1'), ('arnaldo', Final.pierde, '8-2')]) {
-      await t.tap(find.byKey(Key('boxeador_$quien')));
-      await t.pump();
+      await irA(t, quien);
       await t.tap(find.byKey(const Key('boxeo_practicar')));
       await hasta(find.byKey(const Key('golpe_jab')));
       final c = llave.currentState!.combate!;
@@ -1371,7 +1382,7 @@ void main() {
     PantallaBoxeoState.olvidar();
     Future<GlobalKey<PantallaBoxeoState>> abre() async {
       final llave = GlobalKey<PantallaBoxeoState>();
-      await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, sonido: false)));
+      await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, modalidad: Modalidad.calle, sonido: false)));
       await t.pump();
       await t.pump();
       return llave;
@@ -1395,17 +1406,17 @@ void main() {
     // Dos boxeadores, cada uno con lo suyo; Arnaldo se cambia, pero no pelea.
     for (final (quien, short, poder) in [('joseluis', 4, Habilidad.letal), ('yovanny', 6, Habilidad.energizer)]) {
       final llave = await abre();
-      await toca('boxeador_$quien');
-      await toca('ropero_0');
+      await irA(t, quien);
+      await verGrupo(t, 0);
       await toca('short_$short');
-      await toca('ropero_6');
+      await verGrupo(t, 6);
       await toca('poder_${poder.name}');
       expect((await pelea(llave)).yo.habilidad, poder);
       await t.pumpWidget(const SizedBox());
     }
     final otra = await abre();
-    await toca('boxeador_arnaldo');
-    await toca('ropero_0');
+    await irA(t, 'arnaldo');
+    await verGrupo(t, 0);
     await toca('short_5');
     expect(otra.currentState, isNotNull);
     await t.pumpWidget(const SizedBox());
@@ -1414,7 +1425,7 @@ void main() {
     for (final (quien, short, poder) in [('joseluis', 4, Habilidad.letal), ('yovanny', 6, Habilidad.energizer), ('arnaldo', 4, Habilidad.recuperacion)]) {
       PantallaBoxeoState.olvidar();
       final llave = await abre();
-      await toca('boxeador_$quien');
+      await irA(t, quien);
       final c = await pelea(llave);
       expect((c.yo.p.id, c.yo.habilidad, llave.currentState!.ropas.$1.pantalon), (quien, poder, short));
       await t.pumpWidget(const SizedBox());
@@ -1430,7 +1441,7 @@ void main() {
       SharedPreferences.setMockInitialValues({'boxeo_ganadas': 7, 'boxeo_perdidas': 1});
       final s = ServidorLocal(), llave = GlobalKey<PantallaBoxeoState>();
       final otro = ConexionDuelo(RedLocal(s, 'b'), nombre: 'Beto');
-      Future<Encuentro?> entra() => otro.buscar(peleador: 'yovanny', apodo: 'El Rayo', escenario: 'calle', marca: const Marca(12, 3));
+      Future<Encuentro?> entra() => otro.buscar(modalidad: Modalidad.calle, peleador: 'yovanny', apodo: 'El Rayo', escenario: 'vistaHermosa', marca: const Marca(12, 3));
       Future<void> hasta(bool Function() f) async {
         for (var i = 0; i < 150 && !f(); i++) {
           await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
@@ -1439,7 +1450,7 @@ void main() {
         expect(f(), isTrue);
       }
 
-      await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, sonido: false, conexion: ConexionDuelo(RedLocal(s, 'a'), nombre: 'Ana'))));
+      await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, modalidad: Modalidad.calle, sonido: false, conexion: ConexionDuelo(RedLocal(s, 'a'), nombre: 'Ana'))));
       Encuentro? e;
       if (!primero) unawaited(entra().then((x) => e = x));
       await hasta(() => find.byKey(const Key('boxeo_linea')).evaluate().isNotEmpty);
@@ -1448,8 +1459,8 @@ void main() {
       await t.pump(const Duration(milliseconds: 50));
       if (primero) unawaited(entra().then((x) => e = x));
       await hasta(() => e != null && find.byKey(const Key('golpe_jab')).evaluate().isNotEmpty);
-      expect((e!.anfitrion, e!.escenario, e!.marca?.codigo), (!primero, 'estadio', '7-1'));
-      expect(llave.currentState!.lugar, primero ? Escenario.estadio : Escenario.calle);
+      expect((e!.anfitrion, e!.escenario, e!.marca?.codigo), (!primero, 'calle', '7-1'));
+      expect(llave.currentState!.lugar, primero ? Escenario.calle : Escenario.vistaHermosa);
 
       final c = Combate(mio: peleadorDe('yovanny'), suyo: peleadorDe(e!.peleador), anfitrion: e!.anfitrion, remoto: true);
       final enlace = Enlace(c, e!.canal);

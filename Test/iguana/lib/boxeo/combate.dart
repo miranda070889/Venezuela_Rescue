@@ -21,12 +21,19 @@ enum Golpe {
   voladoIzq('Volado de izquierda', izquierda: true, impacto: .400, total: .98, dano: 26, gasto: 22, alcance: 1),
 
   /// El overhead: la derecha sube por encima de la cabeza y cae como un martillo. Más lento que el
-  /// recto, pero entra por arriba de la guardia.
+  /// recto, y puede abrirle la frente.
   overhead('Overhead', izquierda: false, impacto: .310, total: .76, dano: 14, gasto: 13, alcance: .98),
 
   /// El de la habilidad Letal: se tira como un volado, pero no gasta nada y solo sale una vez.
   letalDer('Letal', izquierda: false, impacto: .400, total: .98, dano: 12, gasto: 0, alcance: 1),
-  letalIzq('Letal', izquierda: true, impacto: .400, total: .98, dano: 12, gasto: 0, alcance: 1);
+  letalIzq('Letal', izquierda: true, impacto: .400, total: .98, dano: 12, gasto: 0, alcance: 1),
+
+  /// Las patadas de la pelea callejera, de muay thai: llegan más lejos que las manos, pero tardan más.
+  /// Van a la cabeza o al cuerpo, como los puños: nunca a las piernas. La frontal, con la de adelante,
+  /// empuja; la circular, con la de atrás, entra por el costado; y la del salto es la más fuerte.
+  frontal('Patada frontal', izquierda: true, impacto: .250, total: .66, dano: 6, gasto: 8.5, alcance: 1.14),
+  circular('Patada circular', izquierda: false, impacto: .310, total: .80, dano: 10, gasto: 12.5, alcance: 1.08),
+  salto('Patada en salto', izquierda: false, impacto: .370, total: .92, dano: 11.5, gasto: 14, alcance: 1.18);
 
   const Golpe(this.nombre, {required this.izquierda, required this.impacto, required this.total, required this.dano, required this.gasto, required this.alcance});
   final String nombre;
@@ -35,6 +42,10 @@ enum Golpe {
   /// Segundos hasta que llega y hasta que la mano vuelve.
   final double impacto, total, dano, gasto, alcance;
   bool get gancho => this == ganchoIzq || this == ganchoDer;
+  bool get patada => this == frontal || this == circular || this == salto;
+
+  /// Los que entran por el costado.
+  bool get deLado => gancho || this == circular;
   bool get letal => this == letalDer || this == letalIzq;
 
   /// Los que salen de atrás, con todo el cuerpo.
@@ -99,14 +110,14 @@ const escalaDano = .22;
 
 /// El volado: cuántos trae cada uno (al empezar un asalto sin ninguno, le dan otro: siempre hay al
 /// menos uno por asalto), y con qué frecuencia noquea si llega limpio.
-const voladosPorPelea = 5, chanceNocaut = .13;
+const voladosPorPelea = 5, chanceNocaut = .08;
 
 /// Con el cuerpo castigado se aguanta menos un golpe de poder: con el cuerpo en cero, hasta esto más
 /// de chance de que un volado limpio noquee o de que el golpe que cierra un combo lo tumbe.
 const chancePorCuerpo = .12;
 
 /// Cuánto quita un golpe al cuerpo frente al mismo golpe a la cabeza.
-const _danoCuerpo = 1.50;
+const _danoCuerpo = .75;
 
 /// Y cuánta energía le saca al otro, por cada punto de daño: la de ahora, y la que puede volver a tener.
 const _ahogaCuerpo = 2.5, _fondoCuerpo = .60;
@@ -129,15 +140,15 @@ const _freno = 8.0;
 const chancePararse = [.90, .80, .65, .40, .30];
 
 /// Combinaciones con premio: el último golpe sale más fuerte, si alguno de los de antes hizo
-/// contacto (al aire no vale). El gancho vale con cualquier mano.
+/// contacto (al aire no vale). El gancho vale con cualquier mano. Son solo de la pelea callejera.
 enum Combo {
   unoDosTres('Uno-dos-tres', [Golpe.jab, Golpe.recto, Golpe.ganchoIzq], 1.60),
   metralleta('Metralleta', [Golpe.jab, Golpe.jab, Golpe.jab, Golpe.recto], 1.70),
-  relampago('Relámpago', [Golpe.jab, Golpe.upper, Golpe.ganchoIzq], 1.65),
-  trueno('Trueno', [Golpe.jab, Golpe.recto, Golpe.overhead], 1.70),
-  tumbarobles('Tumbarobles', [Golpe.ganchoIzq, Golpe.ganchoIzq, Golpe.upper], 1.70),
+  relampago('Relámpago', [Golpe.jab, Golpe.jab, Golpe.frontal], 1.65),
+  trueno('Trueno', [Golpe.jab, Golpe.recto, Golpe.circular], 1.70),
+  tumbarobles('Tumbarobles', [Golpe.ganchoIzq, Golpe.ganchoIzq, Golpe.salto], 1.70),
   rompecostillas('Rompecostillas', [Golpe.ganchoIzq, Golpe.ganchoIzq, Golpe.recto], 1.75, alCuerpo: true),
-  martillo('Martillo', [Golpe.upper, Golpe.ganchoIzq, Golpe.overhead], 1.75),
+  martillo('Martillo', [Golpe.frontal, Golpe.recto, Golpe.circular], 1.75),
   rompehigado('Rompehígado', [Golpe.jab, Golpe.jab, Golpe.ganchoIzq], 1.85, alCuerpo: true);
 
   const Combo(this.nombre, this.golpes, this.premio, {this.alCuerpo = false});
@@ -164,6 +175,9 @@ enum Combo {
     return null;
   }
 }
+
+/// Cuánto echa para atrás una patada frontal limpia (m).
+const empujeFrontal = .14;
 
 /// Entre un golpe y el siguiente, para que sigan siendo la misma combinación.
 const segundosCombo = 1.15;
@@ -261,6 +275,9 @@ class Boxeador {
   bool cadenaToca = false;
   Combo? combo;
 
+  /// En el boxeo no hay combos: los golpes se encadenan igual, pero sin premio.
+  bool conCombos = true;
+
   void encadenar(Golpe g, bool cuerpo) {
     if (sinGolpear > segundosCombo) {
       cadena.clear();
@@ -268,7 +285,7 @@ class Boxeador {
     }
     cadena.add((g, cuerpo));
     if (cadena.length > 6) cadena.removeAt(0);
-    combo = cadenaToca ? Combo.de(cadena) : null;
+    combo = conCombos && cadenaToca ? Combo.de(cadena) : null;
     if (combo != null) {
       // El siguiente empieza de cero.
       cadena.clear();
@@ -323,14 +340,14 @@ class Boxeador {
     // La mano izquierda del otro cae en su lado derecho.
     final lado = g.izquierda ? 0 : 1;
     if (cuerpo) {
-      suma(3 + lado, g.gancho ? .022 : .007);
-      suma(5, g.gancho ? .006 : .017);
+      suma(3 + lado, g.deLado ? .022 : .007);
+      suma(5, g.deLado ? .006 : .017);
     } else if (g == Golpe.upper) {
       suma(2, .020);
       suma(lado, .005);
     } else {
-      suma(lado, g.gancho ? .017 : .010);
-      suma(2, g.gancho ? .003 : .008);
+      suma(lado, g.deLado ? .017 : .010);
+      suma(2, g.deLado ? .003 : .008);
     }
   }
 
@@ -356,19 +373,21 @@ class Boxeador {
     if (esquiva == Esquiva.atras) return true;
     if (cuerpo) return false;
     return switch (esquiva) {
-      Esquiva.abajo => g != Golpe.upper,
-      _ => !g.gancho,
+      // Al que salta de frente no se le pasa por debajo; al que entra por el costado, no se le va de lado.
+      Esquiva.abajo => g != Golpe.upper && g != Golpe.salto,
+      _ => !g.deLado,
     };
   }
 }
 
 class Combate {
-  Combate({required Peleador mio, required Peleador suyo, this.anfitrion = true, this.remoto = false, int? semilla, Habilidad? miHabilidad, Habilidad? suHabilidad})
+  Combate({required Peleador mio, required Peleador suyo, this.anfitrion = true, this.remoto = false, int? semilla, Habilidad? miHabilidad, Habilidad? suHabilidad, bool combos = true, this.rafagas = true, this.patadas = true})
     : yo = Boxeador(mio, anfitrion ? -1.0 : 1.0, 0),
       rival = Boxeador(suyo, anfitrion ? 1.0 : -1.0, 0),
       _azar = Random(semilla ?? (remoto ? null : 1)) {
     yo.habilidad = miHabilidad;
     rival.habilidad = suHabilidad;
+    yo.conCombos = rival.conCombos = combos;
     _mirarse(9);
   }
 
@@ -376,6 +395,13 @@ class Combate {
 
   /// Quien lleva el reloj y da la decisión.
   final bool anfitrion;
+
+  /// En línea, si la red se tranca, los golpes del rival llegan juntos. Con ráfagas salen pegados, uno
+  /// tras otro; sin ellas, cada uno guarda la misma pausa que tuvo que guardar quien los tiró.
+  final bool rafagas;
+
+  /// Se vale patear (en el boxeo no).
+  final bool patadas;
 
   /// El rival es otra persona: sus golpes y su estado llegan por la red.
   final bool remoto;
@@ -540,7 +566,11 @@ class Combate {
   /// El golpe Letal del rival ya llegó: otro no cuenta.
   bool _letalVisto = false;
 
+  /// Lo que hay que esperar desde que un golpe cae hasta que sale el otro: con la otra mano, menos.
+  static double _pausa(Golpe a, Golpe b) => a.izquierda != b.izquierda ? .07 : .17;
+
   bool lanzar(Boxeador b, Golpe g, {bool cuerpo = false}) {
+    if (g.patada && !patadas) return false;
     if (g.letal && (b.habilidad != Habilidad.letal || !b.habilidadLista)) return false;
     if (peleando && b.sombra && b.accion == Accion.esquiva) {
       // Haciendo sombras, el golpe sale apenas termina la esquiva.
@@ -557,7 +587,7 @@ class Combate {
     final ya = b.golpe;
     if (ya != null) {
       // Combinaciones: después del impacto, la otra mano ya puede salir.
-      final libre = b.tGolpe > ya.impacto + (ya.izquierda != g.izquierda ? .07 : .17);
+      final libre = b.tGolpe > ya.impacto + _pausa(ya, g);
       if (!libre) {
         b.enCola = (g, cuerpo);
         return false;
@@ -641,7 +671,7 @@ class Combate {
     if (remoto) {
       _rastro.add((yo.x, yo.z));
       if (_rastro.length > cuadrosRastro) _rastro.removeAt(0);
-      if (_enEspera.isNotEmpty && (rival.golpe == null || rival.resuelto)) {
+      if (_enEspera.isNotEmpty && _puedeSalir(_enEspera.first.$2)) {
         final (serie, g, cuerpo, potencia) = _enEspera.removeAt(0);
         _saleDelRival(serie, g, cuerpo, potencia);
       }
@@ -928,7 +958,7 @@ class Combate {
       _cae(a, d, g);
     }
     final cola = a.enCola;
-    if (cola != null && a.resuelto && a.tGolpe > g.impacto + (g.izquierda != cola.$1.izquierda ? .07 : .17)) {
+    if (cola != null && a.resuelto && a.tGolpe > g.impacto + _pausa(g, cola.$1)) {
       a.enCola = null;
       if (lanzar(a, cola.$1, cuerpo: cola.$2)) return;
     }
@@ -964,7 +994,7 @@ class Combate {
     // Aunque el otro diga que alcanzó, de muy lejos no puede ser.
     if (si == false || _lejos(a, d) > _hastaDonde(a, g) + (si == null ? 0 : holguraRed)) return Resultado.falla;
     if (d.evita(g, cuerpo) || d.intocable > 0) return Resultado.esquivado;
-    if (d.accion == Accion.bloqueo && (g.letal || (d.energia > 3 && cuerpo == d.guardiaBaja))) return Resultado.bloqueado;
+    if (d.accion == Accion.bloqueo && (g.letal || cuerpo == d.guardiaBaja)) return Resultado.bloqueado;
     return Resultado.limpio;
   }
 
@@ -977,8 +1007,8 @@ class Combate {
     }
     var dano = g.dano * potencia * escalaDano / d.p.defensa;
     if (r == Resultado.bloqueado) {
-      // El uppercut se cuela entre los guantes, y el overhead les cae por encima.
-      dano *= cuerpo ? .14 : (g == Golpe.upper ? .40 : (g == Golpe.overhead ? .30 : .14));
+      // Bien tapado no duele: solo cansa un poco.
+      dano = 0;
       d.energia = max(0, d.energia - g.gasto * .9 / rindeEnergia);
     } else {
       a.conectados++;
@@ -997,8 +1027,14 @@ class Combate {
     }
     d.recibido += dano;
     if (r == Resultado.limpio && !cuerpo) {
-      if (g == Golpe.overhead) _herir(d, heridaFrente);
+      if (g == Golpe.overhead || g == Golpe.circular || g == Golpe.salto) _herir(d, heridaFrente);
       if (g.gancho) _herir(d, heridaOjo);
+    }
+    if (g == Golpe.frontal && r == Resultado.limpio) {
+      // Empuja: abre la distancia.
+      d
+        ..arrastreX = sin(a.giro) * empujeFrontal * _freno
+        ..arrastreZ = cos(a.giro) * empujeFrontal * _freno;
     }
     if (g.volado && r == Resultado.limpio) {
       // Lo echa para atrás; y a veces lo duerme ahí mismo.
@@ -1091,13 +1127,22 @@ class Combate {
 
   // --- Lo que llega de la red -----------------------------------------------------------------
 
+  /// El golpe de antes del rival ya cayó y, sin ráfagas, también pasó la pausa entre los dos: la de
+  /// [lanzar], con un cuadro de gracia para no irse atrasando.
+  bool _puedeSalir(Golpe g) {
+    final ya = rival.golpe;
+    if (ya == null) return true;
+    return rival.resuelto && (rafagas || rival.tGolpe > ya.impacto + _pausa(ya, g) - .02);
+  }
+
   /// El golpe empieza a verse cuando llega el aviso: los dos tienen el mismo tiempo para taparse,
   /// sin importar la hora de cada teléfono ni quién entró primero.
   void golpeDelRival(int serie, Golpe g, bool cuerpo, double potencia) {
+    if (g.patada && !patadas) return;
     if (fase != Fase.pelea || !rival.enPie) return;
     // Si los avisos llegan pegados (la red se trancó), ninguno se pierde ni cae sin verse venir:
     // esperan su turno.
-    if (_enEspera.length < 6 && (_enEspera.isNotEmpty || (rival.golpe != null && !rival.resuelto))) {
+    if (_enEspera.length < 6 && (_enEspera.isNotEmpty || !_puedeSalir(g))) {
       _enEspera.add((serie, g, cuerpo, potencia));
       return;
     }
@@ -1176,6 +1221,25 @@ class Maquina {
     [(Golpe.jab, false), (Golpe.ganchoDer, true)],
   ];
 
+  /// En la calle: patadas en vez de uppercut y overhead.
+  static const _combosCalle = [
+    [(Golpe.jab, false)],
+    [(Golpe.jab, false), (Golpe.jab, false)],
+    [(Golpe.jab, false), (Golpe.recto, false)],
+    [(Golpe.jab, false), (Golpe.recto, false), (Golpe.ganchoIzq, false)],
+    [(Golpe.jab, true), (Golpe.recto, false)],
+    [(Golpe.ganchoIzq, true), (Golpe.ganchoDer, false)],
+    [(Golpe.recto, true)],
+    [(Golpe.frontal, true)],
+    [(Golpe.frontal, false), (Golpe.recto, false)],
+    [(Golpe.jab, false), (Golpe.recto, false), (Golpe.circular, false)],
+    [(Golpe.circular, false)],
+    [(Golpe.circular, true)],
+    [(Golpe.salto, false)],
+    [(Golpe.ganchoIzq, true), (Golpe.ganchoIzq, true), (Golpe.recto, true)],
+    [(Golpe.jab, false), (Golpe.ganchoDer, true)],
+  ];
+
   void paso(double dt) {
     final b = _b, yo = c._otro(b);
     if (b.accion == Accion.caido) {
@@ -1208,9 +1272,10 @@ class Maquina {
     if (yo.golpe != null && !yo.resuelto && yo.serie != _vistos && yo.tGolpe > .07) {
       _vistos = yo.serie;
       final r = c.azar();
-      if (c.distancia < yo.p.alcance + .15 && b.golpe == null) {
+      final viene = yo.golpe!;
+      if (c.distancia < yo.p.alcance * (viene.patada ? viene.alcance : 1) + .15 && b.golpe == null) {
         if (r < .30 * nivel + .06) {
-          c.esquivar(b, yo.golpe!.gancho ? (c.azar() < .5 ? Esquiva.abajo : Esquiva.atras) : Esquiva.values[c.alAzar(4)]);
+          c.esquivar(b, viene.deLado ? (c.azar() < .5 ? Esquiva.abajo : Esquiva.atras) : Esquiva.values[c.alAzar(4)]);
         } else if (r < .85 * nivel + .06) {
           _cubre = .45 + c.azar() * .4;
           // Casi siempre adivina por dónde viene; mejor mientras más difícil.
@@ -1243,9 +1308,10 @@ class Maquina {
       return;
     }
     if (_piensa <= 0 && !huye && _cubre <= 0 && d < alcance + .18) {
+      final todos = c.patadas ? _combosCalle : _combos;
       // El volado lo guarda: casi siempre para cuando el otro está tocado.
       final volado = b.puedeVolado && b.energia > 45 && c.azar() < (yo.accion == Accion.aturdido ? .75 : .06);
-      _combo.addAll(volado ? [(b.suVolado, false)] : _combos[c.alAzar(_combos.length)]);
+      _combo.addAll(volado ? [(b.suVolado, false)] : todos[c.alAzar(todos.length)]);
       _piensa = 1.5 - nivel + c.azar() * 1.1;
     }
   }

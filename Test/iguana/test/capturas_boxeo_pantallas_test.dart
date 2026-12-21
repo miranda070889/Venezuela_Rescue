@@ -7,8 +7,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iguana/boxeo/combate.dart';
+import 'package:iguana/boxeo/modalidad.dart';
 import 'package:iguana/boxeo/pantalla_boxeo.dart';
+import 'package:iguana/boxeo_conexion.dart';
+import 'package:iguana/duelo.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'ayuda_boxeo.dart';
 
 void main() {
   testWidgets('pantallas del boxeo', (t) async {
@@ -34,7 +39,7 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: ThemeData(fontFamily: 'Segoe UI'),
-          home: PantallaBoxeo(key: llave, sonido: false),
+          home: PantallaBoxeo(key: llave, modalidad: Modalidad.calle, sonido: false, conexion: ConexionDuelo(RedLocal(ServidorLocal(), 'a'), nombre: 'Ana')),
         ),
       ),
     );
@@ -66,7 +71,7 @@ void main() {
     await foto('bp1_escoger');
     // El ropero: cada grupo, con algo puesto.
     for (final (i, toca) in const [['short_16'], ['guante_3', 'diseno_3'], ['tatuaje_1', 'lugar_2'], ['venda_1', 'venda_2', 'venda_4'], ['zapato_1', 'colorzapato_2'], ['media_3'], ['poder_letal'], ['cabezal_4', 'colorcabezal_4', 'cabezal_2']].indexed) {
-      await t.tap(find.byKey(Key('ropero_$i')));
+      await verGrupo(t, i);
       await t.pump();
       for (final k in toca) {
         await t.ensureVisible(find.byKey(Key(k)));
@@ -80,11 +85,9 @@ void main() {
       await foto('bp1_ropero_$i');
     }
     for (final q in ['joseluis', 'yovanny', 'arnaldo', 'jesusdaniel', 'darianny']) {
-      for (var k = q == 'joseluis' ? 1 : 0; k < 2; k++) {
-        await t.ensureVisible(find.byKey(Key('boxeador_$q')));
-        await t.tap(find.byKey(Key('boxeador_$q')));
-        await t.pump();
-      }
+      await irA(t, q);
+      await t.tap(find.byKey(Key('boxeador_$q')));
+      await t.pump();
       for (var k = 0; k < 8; k++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await pasa(.1);
@@ -96,15 +99,10 @@ void main() {
       await pasa(.1);
     }
     await foto('bp1_menu_fin');
-    await t.ensureVisible(find.byKey(const Key('boxeador_joseluis')));
-    await t.tap(find.byKey(const Key('boxeador_joseluis')));
-    await t.pump();
-    await t.tap(find.byKey(const Key('boxeo_escenario')));
-    await t.pump();
-    expect(find.text('Escenario: Calle Páez'), findsOneWidget);
-    await t.tap(find.byKey(const Key('boxeo_escenario')));
-    await t.pump();
-    expect(find.text('Escenario: Vista Hermosa'), findsOneWidget);
+    await irA(t, 'joseluis');
+    await verGrupo(t, 8);
+    await t.tap(find.byKey(const Key('lugar_vistaHermosa')));
+    await pasa(.5);
     await foto('bp1_escenario');
     await t.tap(find.byKey(const Key('boxeo_practicar')));
     await hasta(() => find.byKey(const Key('golpe_jab')).evaluate().isNotEmpty);
@@ -135,5 +133,5 @@ void main() {
     await pasa(3);
     await foto('bp4_final');
     await t.pumpWidget(const SizedBox());
-  }, timeout: const Timeout(Duration(minutes: 2)));
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }

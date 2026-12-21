@@ -52,6 +52,9 @@ const _poderCombo = {
   Combo.rompehigado: _Poder(Color(0xffe8fff8), Color(0xff34e0b8), Color(0xff0a7f78)),
 };
 
+/// Con qué pega: el guante o la bota.
+int _marcoDe(Golpe g) => g.patada ? (g.izquierda ? mPieI : mPieD) : (g.izquierda ? mGuanteI : mGuanteD);
+
 /// Solo llevan poder el volado y el golpe que cierra un combo.
 _Poder? _poderDe(Golpe g, Combo? k) => g.letal ? _poderLetal : g.volado ? _poderVolado : _poderCombo[k];
 
@@ -257,7 +260,7 @@ class PintorBoxeo {
     final limpio = s.resultado == Resultado.limpio;
     if (s.resultado == Resultado.esquivado) return;
     if (s.aMi && !limpio) _sacude = min(1, _sacude + .22);
-    final p = s.resultado == Resultado.bloqueado ? V3.mezcla(m[mGuanteI].o, m[mGuanteD].o, .5) : (s.cuerpo ? m[mBarriga].punto(const V3(0, 0, .13)) : m[mCabeza].punto(V3(s.golpe!.gancho ? (s.golpe!.izquierda ? .07 : -.07) : 0, -.05, .09)));
+    final p = s.resultado == Resultado.bloqueado ? V3.mezcla(m[mGuanteI].o, m[mGuanteD].o, .5) : (s.cuerpo ? m[mBarriga].punto(const V3(0, 0, .13)) : m[mCabeza].punto(V3(s.golpe!.deLado ? (s.golpe!.izquierda ? .07 : -.07) : 0, -.05, .09)));
     final poder = limpio ? _poderDe(s.golpe!, s.combo) : null;
     _destellos.add(_Destello(p, s.fuerza, s.resultado!, guante: limpio && s.golpe!.volado ? (!s.aMi, s.golpe!.izquierda ? mGuanteI : mGuanteD) : null, poder: poder));
     if (poder != null) {
@@ -301,6 +304,7 @@ class PintorBoxeo {
     _golpeado = max(0, _golpeado - dt * 1.7);
     final fin = c.fase == Fase.fin;
     _animYo.cuadro(c.yo, c.rival, dt, festeja: fin && c.resultado == Final.gana);
+    _animRival.corta = vista == Vista.ojos ? .20 : 0;
     _animRival.cuadro(c.rival, c.yo, dt, festeja: fin && c.resultado == Final.pierde);
     _mYo = esqueleto(yo, _animYo.q);
     _mRival = esqueleto(rival, _animRival.q);
@@ -355,7 +359,8 @@ class PintorBoxeo {
     final k = _poderDe(g, b.combo);
     if (k == null) return;
     final fuerza = g.volado ? .35 + .65 * suave(.03, g.impacto * .75, b.tGolpe) : 1.0;
-    final o = m[g.izquierda ? mGuanteI : mGuanteD].punto(const V3(0, 0, .01));
+    // Con la vista de los ojos, los pies salen del cuerpo entero.
+    final o = (g.patada && identical(m, _mios) ? _mYo! : m)[_marcoDe(g)].punto(const V3(0, 0, .01));
     _cargados.add((o, k, fuerza));
     _debe += dt * (k.rayos ? 55 : 150) * fuerza;
     for (; _debe >= 1; _debe -= 1) {
@@ -401,7 +406,7 @@ class PintorBoxeo {
   static void _seguir(List<V3> e, List<Marco> m, Boxeador b) {
     final g = b.golpe;
     if (g != null && b.tGolpe > g.impacto * (g.volado ? .60 : .42) && b.tGolpe < g.impacto + (g.volado ? .10 : .05)) {
-      e.add(m[g.izquierda ? mGuanteI : mGuanteD].o);
+      e.add(m[_marcoDe(g)].o);
       if (e.length > 7) e.removeAt(0);
     } else if (e.isNotEmpty) {
       e.removeAt(0);
@@ -512,15 +517,22 @@ class PintorBoxeo {
 
   static double _entre(double a, double b, double t) => a + (b - a) * t;
 
+  /// Cuánto se abre la cámara porque alguien patea (0..1): que se vean las piernas.
+  double _pateando = 0;
+
   void _moverCamara(Combate c, double dt) {
     final a = c.yo, b = c.rival;
+    bool patea(Boxeador k) => k.golpe?.patada ?? false;
+    final abre = patea(a) || patea(b);
+    _pateando += ((abre ? 1 : 0) - _pateando) * (1 - exp(-(abre ? 11 : 4) * dt));
     if (vista == Vista.ojos) {
       final m = _mYo![mCabeza];
-      final cae = _animYo.cae;
+      // Al patear se echa atrás y mira hacia abajo: así se ve la pierna propia.
+      final cae = _animYo.cae, pata = _animYo.q.pata;
       camara
-        ..o = V3(a.x, 0, a.z) + (m.o - V3(a.x, 0, a.z)) * 1.0 + m.ez * .03 + V3(0, .05 * (1 - cae) + .10 * cae, 0)
+        ..o = V3(a.x, 0, a.z) + (m.o - V3(a.x, 0, a.z)) * 1.0 + m.ez * .03 - V3(sin(a.giro), 0, cos(a.giro)) * (.24 * pata) + V3(0, .05 * (1 - cae) + .10 * cae, 0)
         ..giro = a.giro + _animYo.q.cabezaGiro * .22
-        ..baja = cae > 0 ? -.75 * suave(.2, 1, cae) : atan2(a.p.ojos - (b.p.ojos - .20), max(.7, c.distancia)) * .75 + (_animYo.q.cabezaBaja - .12) * .30
+        ..baja = cae > 0 ? -.75 * suave(.2, 1, cae) : atan2(a.p.ojos - (b.p.ojos - .20), max(.7, c.distancia)) * .75 + (_animYo.q.cabezaBaja - .12) * .30 + (a.alCuerpo ? .27 : .14) * pata
         ..lado = _animYo.q.lado * .28 + (a.accion == Accion.aturdido ? .07 * sin(_t * 4) : 0);
       _primera = true;
       return;
@@ -546,8 +558,8 @@ class PintorBoxeo {
     V3 donde(Boxeador k, List<Marco> m) => k.enPie ? V3(k.x, 0, k.z) : V3(m[mPecho].o.x, 0, m[mPecho].o.z);
     final medio = _medio += (V3.mezcla(donde(a, _mYo!), donde(b, _mRival!), .5) - _medio) * (nueva ? 1 : 1 - exp(-9 * dt));
     final tiembla = _sacude * _sacude * .030;
-    final dist = _distCam * (1 - _cerca);
-    final mira = caido ? .72 : _parejo - .30;
+    final dist = _distCam * (1 - _cerca) * (1 + .30 * _pateando);
+    final mira = caido ? .72 : _parejo - .30 - .20 * _pateando;
     final baja = caido ? .24 : .075;
     final f = Marco.giro(V3.cero, _giroCam, baja);
     camara
@@ -599,6 +611,7 @@ class PintorBoxeo {
     if (ojos) {
       _escena.agregar(yo.brazos, mios, camara, adelanto: adelantos, bultos: bultos, quien: yo.n, grupos: grupos);
       _accesorios(yo, yo.accesoriosBrazos, mios, bultos);
+      if (k.yo.golpe case final g? when g.patada) _escena.agregar(yo.piernas[g.izquierda ? 0 : 1], _mYo!, camara, adelanto: adelantos, bultos: bultos, quien: yo.n, grupos: grupos);
     } else {
       _agregar(yo, _mYo!, _animYo, k.yo, bultos);
     }
@@ -631,7 +644,7 @@ class PintorBoxeo {
     var gi = V3.mezcla(V3(-.195, -.235 + bob, .47), V3(-.105 - .03 * ab, -.115 - .17 * ab, .40), cu), gd = V3.mezcla(V3(.205, -.245 - bob, .42), V3(.105 + .03 * ab, -.115 - .17 * ab, .39), cu);
     var ci = const V3(-.7, -1, -.2), cd = const V3(.7, -1, -.2);
     final g = b.golpe;
-    if (g != null) {
+    if (g != null && !g.patada) {
       final e = salida(g, b.tGolpe);
       final otro = _mRival!;
       final p = b.alCuerpo ? otro[mBarriga].punto(const V3(0, 0, .12)) : otro[mCabeza].punto(V3(0, g == Golpe.upper ? -.11 : -.04, .08));
@@ -1012,10 +1025,10 @@ class PintorBoxeo {
       p.dispose();
     }
 
-    texto('RIVAS', -34, 74, 0);
+    texto('TOTAL', -34, 74, 0);
     texto('BOXING', 42, 74, 0);
     for (var i = 0; i < 4; i++) {
-      texto('RIVAS BOXING', -388, 46, i * pi / 2);
+      texto('TOTAL BOXING', -388, 46, i * pi / 2);
     }
     // Roces y manchas del uso.
     for (var i = 0; i < 160; i++) {

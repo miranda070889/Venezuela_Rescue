@@ -4,7 +4,7 @@
 ///   flutter test herramientas/simular_boxeo_test.dart
 ///
 /// Se ajusta con variables de entorno: PELEAS (por pareja y retardo), REDES (retardos en ms, con
-/// comas) y ESTILOS (nivel de las máquinas, con comas).
+/// comas), ESTILOS (nivel de las máquinas, con comas) y MODO (calle, o boxeo: sin combos ni ráfagas).
 library;
 
 import 'dart:async';
@@ -102,13 +102,13 @@ class Persona {
       final x = azar.nextDouble();
       if (x < combos) {
         final l = Combo.values.where((k) => k.alCuerpo == abajo).toList();
-        _cola.addAll([for (final g in l[azar.nextInt(l.length)].golpes) (g, abajo)]);
+        _cola.addAll([for (final g in l[azar.nextInt(l.length)].golpes) (_calle || !g.patada ? g : (g == Golpe.frontal ? Golpe.upper : Golpe.overhead), abajo)]);
       } else if (yo.puedeVolado && x > .95) {
         _cola.add((yo.suVolado, false));
       } else {
-        const sueltos = [Golpe.jab, Golpe.recto, Golpe.ganchoIzq, Golpe.ganchoDer, Golpe.upper, Golpe.overhead];
+        final sueltos = [Golpe.jab, Golpe.recto, Golpe.ganchoIzq, Golpe.ganchoDer, if (_calle) ...[Golpe.frontal, Golpe.circular, Golpe.salto] else ...[Golpe.upper, Golpe.overhead]];
         for (var i = azar.nextInt(3); i >= 0; i--) {
-          _cola.add((sueltos[azar.nextInt(6)], abajo));
+          _cola.add((sueltos[azar.nextInt(sueltos.length)], abajo));
         }
       }
       _pausa = .9 + azar.nextDouble() * .8;
@@ -119,8 +119,10 @@ class Persona {
   }
 }
 
+final _calle = Platform.environment['MODO'] != 'boxeo';
+
 class Cuenta {
-  int peleas = 0, nocauts = 0;
+  int peleas = 0, nocauts = 0, primerAsalto = 0;
   double gana = 0, dura = 0;
 
   /// Golpes que a quien pega le parecieron buenos, y de esos, los que el otro teléfono dio por fallados.
@@ -132,8 +134,8 @@ void pelear(Peleador p, Peleador q, {required double retardo, required double ni
   final ca = CanalLento(retardo, azar), cb = CanalLento(retardo, azar);
   ca.otro = cb;
   cb.otro = ca;
-  final a = Combate(mio: p, suyo: q, anfitrion: primero, remoto: true, semilla: semilla * 2 + 1, miHabilidad: ha, suHabilidad: hb);
-  final b = Combate(mio: q, suyo: p, anfitrion: !primero, remoto: true, semilla: semilla * 2 + 2, miHabilidad: hb, suHabilidad: ha);
+  final a = Combate(mio: p, suyo: q, anfitrion: primero, remoto: true, semilla: semilla * 2 + 1, miHabilidad: ha, suHabilidad: hb, combos: _calle, rafagas: _calle, patadas: _calle);
+  final b = Combate(mio: q, suyo: p, anfitrion: !primero, remoto: true, semilla: semilla * 2 + 2, miHabilidad: hb, suHabilidad: ha, combos: _calle, rafagas: _calle, patadas: _calle);
   final ea = Enlace(a, ca), eb = Enlace(b, cb);
   // El nivel -1 es gente; el de la izquierda puede pegar más al cuerpo o tirar más combos.
   final pa = Persona(a, Random(semilla + 5), cuerpo: cuerpo ?? .2, combos: combos ?? .3), pb = Persona(b, Random(semilla + 99));
@@ -162,7 +164,8 @@ void pelear(Peleador p, Peleador q, {required double retardo, required double ni
     ..peleas += 1
     ..dura += t
     ..gana += a.resultado == Final.gana ? 1 : (a.resultado == Final.empate ? .5 : 0)
-    ..nocauts += a.motivo.startsWith('Nocaut') ? 1 : 0;
+    ..nocauts += a.motivo.startsWith('Nocaut') ? 1 : 0
+    ..primerAsalto += a.asalto == 1 ? 1 : 0;
   unawaited(ea.cerrar());
   unawaited(eb.cerrar());
 }
@@ -211,7 +214,7 @@ void main() {
         pelear(p, p, retardo: .1, nivel: -1, semilla: s * 17 + 3, primero: s ~/ 4 % 2 == 0, k: k, cuerpo: cuerpo, combos: combos, ha: ha, hb: hb);
       }
       // ignore: avoid_print
-      print('$que: gana ${(100 * k.gana / k.peleas).round()} % · ${(k.dura / k.peleas).round()} s · nocauts ${(100 * k.nocauts / k.peleas).round()} %');
+      print('$que: gana ${(100 * k.gana / k.peleas).round()} % · ${(k.dura / k.peleas).round()} s · nocauts ${(100 * k.nocauts / k.peleas).round()} % · acaban en el primer asalto ${(100 * k.primerAsalto / k.peleas).round()} %');
     }
 
     mide('todo a la cabeza', cuerpo: 0);

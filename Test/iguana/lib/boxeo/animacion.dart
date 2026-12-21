@@ -13,6 +13,14 @@ import 'rostro.dart';
 double salida(Golpe g, double t) {
   final i = g.impacto;
   if (t <= 0) return 0;
+  if (g.patada) {
+    // Toma impulso (para saltar, más), sube la rodilla y suelta la pierna.
+    final c = i * (g == Golpe.salto ? .38 : .22);
+    if (t < c) return -(g == Golpe.salto ? .9 : .35) * sin(t / c * pi);
+    if (t < i) return pow((t - c) / (i - c), 1.4).toDouble();
+    if (t < i + .07) return 1;
+    return 1 - suave(i + .07, g.total, t);
+  }
   if (g.volado || g == Golpe.overhead) {
     // Carga todo el cuerpo atrás, se ve venir, y suelta de golpe; después la mano sigue de largo.
     if (t < i * .62) return -sin(pow(t / (i * .62), .8) * pi * .5) * .95;
@@ -39,7 +47,8 @@ double salida(Golpe g, double t) {
   final vuelve = t > g.impacto + .055;
   V3 control, codo;
   switch (g) {
-    case Golpe.jab || Golpe.recto:
+    // Las patadas van aparte, con [caminoPie]: aquí no llegan.
+    case Golpe.jab || Golpe.recto || Golpe.frontal || Golpe.circular || Golpe.salto:
       control = V3.mezcla(guardia, blanco, .5);
       codo = V3(lado * .75, -.8, -.1);
     case Golpe.ganchoIzq || Golpe.ganchoDer:
@@ -71,6 +80,19 @@ double salida(Golpe g, double t) {
   return (mano: V3.mezcla(a, b, e), codo: V3.mezcla(codoG, codo, f));
 }
 
+/// El pie en el camino del piso al blanco (m, en los ejes del boxeador), y hacia dónde va la rodilla.
+({V3 pie, V3 rodilla}) caminoPie(Golpe g, double e, double t, V3 piso, V3 blanco) {
+  final k = max(0.0, e), vuelve = t > g.impacto + .07;
+  final (control, rodilla) = switch (g) {
+    // La circular sale abierta y barre hacia adentro; al volver, se recoge por debajo.
+    Golpe.circular => (vuelve ? V3(.26, blanco.y * .45, blanco.z * .50) : V3(.62, blanco.y * .72, blanco.z * .55), V3.mezcla(const V3(.45, .7, .6), const V3(-.75, .75, .1), suave(.25, .95, k))),
+    // Las de frente: primero la rodilla arriba y después el empujón.
+    _ => (V3(piso.x * .7, max(blanco.y * .82, piso.y + .55), blanco.z * .22), V3(piso.x, 1, .45)),
+  };
+  final a = V3.mezcla(piso, control, k), b = V3.mezcla(control, blanco, k);
+  return (pie: V3.mezcla(a, b, k), rodilla: rodilla);
+}
+
 /// Cuánto gira el cuerpo con el golpe (positivo: el lado izquierdo adelante); [e]: ver [salida].
 double giroDe(Golpe g, double e) {
   final k = max(0.0, e);
@@ -85,6 +107,12 @@ double giroDe(Golpe g, double e) {
       return -1.80 * e;
     case Golpe.upper:
       return -1.40 * e;
+    case Golpe.frontal:
+      return .30 * e;
+    case Golpe.circular:
+      return -2.0 * e;
+    case Golpe.salto:
+      return -1.05 * e;
     case Golpe.overhead:
       return e < 0 ? -.75 * e : -1.60 * k;
     case Golpe.voladoDer || Golpe.voladoIzq || Golpe.letalDer || Golpe.letalIzq:
@@ -101,6 +129,9 @@ class Animador {
   double _t = Random().nextDouble() * 9, _paso = 0, _anda = 0, _cubre = 0, _abajo = 0, _cae = 0, _celebra = 0, _busca = 0, _abraza = 0, _sujeto = 0, _vx = 0, _vz = 0;
   double _parpadeo = 2, _boca = 0, _dolor = 0;
   bool _rendido = false;
+
+  /// En primera persona, cuánto antes se detiene la patada del rival (m): si no, la bota tapa la pantalla.
+  double corta = 0;
 
   /// La trenza: dónde va la punta, con qué velocidad, y cómo estaba el cuerpo un instante antes.
   double _tx = 0, _tz = 0, _tvx = 0, _tvz = 0, _bx = 0, _bz = 0;
@@ -167,7 +198,47 @@ class Animador {
     // Golpe.
     final g = b.golpe;
     var zancada = 0.0;
-    if (g != null) {
+    V3? blancoPie;
+    if (g != null && g.patada) {
+      final e = salida(g, b.tGolpe), k = max(0.0, e), salta = g == Golpe.salto;
+      final dx = otro.x - b.x, dz = otro.z - b.z, dist = sqrt(dx * dx + dz * dz);
+      final antes = agacha;
+      agacha += salta ? (e < 0 ? .20 * -e : -.30 * k) : (e < 0 ? .06 * -e : (b.alCuerpo ? 0 : -.09 * k));
+      // Lo que no dé la pierna, lo pone el paso (o se echa atrás, si está encima).
+      final cadera = (.92 - agacha) * s, pierna = .84 * s;
+      final alto = min(b.alCuerpo ? otro.p.estomago + (g.deLado ? .07 : 0) : otro.p.ojos - .10, cadera + pierna * .76);
+      final lejos = dist - (g.deLado ? .15 : .21) - corta, llega = sqrt(max(.04, pierna * pierna - (alto - cadera) * (alto - cadera)));
+      zancada = (lejos - llega - .05).clamp(-.16, .38) * k;
+      blancoPie = V3(g.deLado ? .11 : 0, alto, lejos - zancada);
+      torsion += giroDe(g, e) * (g.deLado ? .55 : .8);
+      cintura += giroDe(g, salida(g, b.tGolpe + g.impacto * .15));
+      switch (g) {
+        case Golpe.circular:
+          // El tronco se va para el otro lado, y el brazo de esa pierna baja a compensar.
+          frente -= .16 * k;
+          lado -= .42 * k;
+          cabezaLado += .22 * k;
+          gd = V3.mezcla(gd, g3(.36, 1.02, -.02), .85 * k);
+          cd = V3.mezcla(cd, const V3(.8, -.2, -.8), k);
+        case Golpe.salto:
+          frente += e < 0 ? .22 * -e : -.20 * k;
+          gd = V3.mezcla(gd, g3(.34, 1.06, .02), .8 * k);
+          cd = V3.mezcla(cd, const V3(.8, -.2, -.8), k);
+        default:
+          frente -= .42 * k;
+          cabezaBaja += .20 * k;
+          gi = V3.mezcla(gi, g3(-.27, 1.12, .20), .7 * k);
+      }
+      // Los brazos van con el pecho.
+      final m = V3(sin(lado) * .5 * s, -(agacha - antes) * .85 * s, sin(frente - .17) * .55 * s) * (e.abs().clamp(0.0, 1.0));
+      gi = gi + m;
+      gd = gd + m;
+      if (e.abs() > .12) {
+        gesto = Gesto.esfuerzo;
+        boca = .06 + .36 * k;
+        dolor = .35 * k;
+      }
+    } else if (g != null) {
       final e = salida(g, b.tGolpe), k = max(0.0, e);
       final dx = otro.x - b.x, dz = otro.z - b.z;
       if (g.volado || g == Golpe.overhead) zancada = .15 * k - .07 * max(0, -e);
@@ -215,6 +286,7 @@ class Animador {
           frente += e < 0 ? .12 * e : .36 * k;
           lado += l * (e < 0 ? .16 * e : .20 * k);
           cabezaBaja += .12 * k;
+        case Golpe.frontal || Golpe.circular || Golpe.salto:
       }
       if (b.alCuerpo) {
         agacha += .13 * e.abs();
@@ -288,7 +360,7 @@ class Animador {
         torsion += l * .40 * k;
         cintura += l * .18 * k;
         agacha += .05 * k;
-      } else if (h.gancho) {
+      } else if (h.deLado) {
         cabezaGiro += l * .85 * k;
         cabezaLado += l * .30 * k;
         lado += l * .16 * k;
@@ -305,7 +377,7 @@ class Animador {
       // Al cuerpo se le va el aire de golpe; a la cara, la boca se afloja con el impacto.
       boca = max(boca, b.sacudidaCuerpo ? 1.05 * pow(k, .6) : (h == Golpe.upper ? .25 : .62) * k);
       if (!b.sacudidaCuerpo) {
-        final p = campana(b.tSacudida - .045, .045) * (.35 + .75 * duro) * (h.gancho ? 1 : .55);
+        final p = campana(b.tSacudida - .045, .045) * (.35 + .75 * duro) * (h.deLado ? 1 : .55);
         h.izquierda ? hundeD = p : hundeI = p;
       }
     } else if (b.tSacudida < dura + .9 * b.fuerzaSacudida && b.fuerzaSacudida > .55 && g == null) {
@@ -413,7 +485,30 @@ class Animador {
       ..pieI = V3(-.12 + nx * amp * p1, .055 * _anda * max(0, cos(_paso)), .20 + nz * amp * p1)
       ..pieD = V3(.15 + nx * amp * p2, .055 * _anda * max(0, cos(_paso + pi)), -.20 + nz * amp * p2)
       ..taconD = .22 + .12 * bote;
-    if (g != null && !g.izquierda) q.taconD += .45 * max(0, salida(g, b.tGolpe));
+    if (g != null && !g.patada && !g.izquierda) q.taconD += .45 * max(0, salida(g, b.tGolpe));
+
+    q.pata = 0;
+    if (g != null && blancoPie != null && _cae < .01) {
+      final e = salida(g, b.tGolpe), k = max(0.0, e), izq = g.izquierda;
+      final p0 = izq ? q.pieI : q.pieD, tacon = izq ? 0.0 : q.taconD;
+      final r = caminoPie(g, e, b.tGolpe, V3(p0.x, p0.y + .088 + tacon * .06, p0.z) * s, blancoPie);
+      final pie = V3(r.pie.x / s, r.pie.y / s - .088 - tacon * .06, r.pie.z / s);
+      q
+        ..pata = suave(0, .30, k)
+        ..pataIzq = izq
+        ..rodilla = r.rodilla
+        ..punta = g.deLado ? 1.05 * suave(.2, .9, k) : .10
+        // El de apoyo pivotea para abrir la cadera.
+        ..pivote = (g.deLado ? -1.15 : (izq ? .25 : -.2)) * k;
+      if (izq) {
+        q.pieI = pie;
+      } else {
+        q.pieD = pie;
+        // La de adelante: en el salto se recoge; si no, se empina.
+        final sube = g == Golpe.salto ? .36 : (b.alCuerpo ? 0.0 : .06);
+        q.pieI = V3(-.12, q.pieI.y * (1 - q.pata) + sube * k, .20 - (g == Golpe.salto ? .34 : .10) * k);
+      }
+    }
 
     if (b.p.rostro.trenza && dt > 0) {
       // Se queda atrás cuando el cuerpo arranca y sigue de largo cuando se detiene, como un péndulo.

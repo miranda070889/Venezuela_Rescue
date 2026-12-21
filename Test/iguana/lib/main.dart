@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'boxeo/pantalla_boxeo.dart';
+import 'boxeo/pantalla_inicio.dart';
 import 'boxeo_conexion.dart';
 import 'duelo.dart';
 
@@ -29,7 +29,7 @@ Future<({String nombre, String sexo})> quienJuega() async {
   return (nombre: nombre.isEmpty ? 'Boxeador' : nombre, sexo: sexo == 'f' ? 'f' : 'm');
 }
 
-/// Abre de una vez en la pantalla donde se escoge y se viste al boxeador.
+/// Abre en la pantalla donde se escoge entre el boxeo y la pelea callejera.
 class Aplicacion extends StatelessWidget {
   const Aplicacion({super.key, this.conexion, this.sonido = true});
   final ConexionDuelo? conexion;
@@ -37,9 +37,9 @@ class Aplicacion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Rivas Boxing',
+    title: 'Total Boxing',
     debugShowCheckedModeBanner: false,
     theme: ThemeData.dark(),
-    home: PantallaBoxeo(conexion: conexion, sonido: sonido),
+    home: PantallaInicio(conexion: conexion, sonido: sonido),
   );
 }

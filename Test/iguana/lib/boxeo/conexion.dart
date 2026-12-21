@@ -6,14 +6,15 @@ import 'dart:async';
 import 'dart:math';
 
 import 'combate.dart';
+import 'modalidad.dart';
 import 'registro.dart';
 
 /// Busca a alguien que también esté buscando pelea.
 abstract class ConexionBoxeo {
   bool get disponible;
 
-  /// Espera hasta que haya rival. null: se canceló la búsqueda.
-  Future<Encuentro?> buscar({required String peleador, String atuendo = '', String apodo = '', String escenario = '', String habilidad = '', Marca? marca});
+  /// Espera hasta que haya rival de la misma modalidad. null: se canceló la búsqueda.
+  Future<Encuentro?> buscar({required Modalidad modalidad, required String peleador, String atuendo = '', String apodo = '', String escenario = '', String habilidad = '', Marca? marca});
 
   /// Deja de buscar.
   Future<void> cancelar();

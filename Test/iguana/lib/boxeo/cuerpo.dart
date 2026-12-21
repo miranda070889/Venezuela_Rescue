@@ -188,6 +188,11 @@ class CuerpoBoxeador {
   late final MallaViva viva;
   late final Malla brazos;
 
+  /// Una sola pierna (0: la izquierda), para verse patear en primera persona.
+  late final piernas = [
+    for (final (base, pie) in const [(mPiernaI, mPieI), (mPiernaD, mPieD)]) viva.malla.solo((k) => k == pie || k >= base && k < base + filasPierna),
+  ];
+
   /// Los vértices que cambian con la ropa, en cada malla.
   var _anota = _Partes();
   late final List<(Malla, _Partes)> _mallas;
@@ -1284,6 +1289,12 @@ class Postura {
   V3 pieI = const V3(-.11, 0, .18), pieD = const V3(.13, 0, -.18);
   double taconD = .25;
 
+  /// La patada: cuánto manda (0..1) y con qué pierna; hacia dónde apunta la rodilla, cuánto se estira
+  /// la punta del pie (rad) y cuánto pivotea el pie de apoyo.
+  double pata = 0, punta = 0, pivote = 0;
+  bool pataIzq = false;
+  V3 rodilla = V3.arriba;
+
   /// 0: de pie; 1: tendido de espaldas en la lona.
   double caida = 0;
 
@@ -1388,12 +1399,20 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
     final h = pelvis.punto(V3(sg * .088 * s, -.035 * s, 0));
     final pie = izq ? q.pieI : q.pieD;
     final tacon = izq ? 0.0 : q.taconD;
-    final giroPie = izq ? .18 : .85;
+    final patea = izq == q.pataIzq ? q.pata : 0.0;
+    final giroPie = (izq ? .18 : .85) + (izq == q.pataIzq ? 0 : q.pivote);
     final tobillo = V3(pie.x * s, (pie.y + .088 + tacon * .06) * s, pie.z * s);
-    final polo = V3(sin(giroPie) * .9 + sg * .12, .1, cos(giroPie));
+    var polo = V3(sin(giroPie) * .9 + sg * .12, .1, cos(giroPie));
+    if (patea > 0) polo = V3.mezcla(polo, q.rodilla, patea);
     final (rodilla, fin) = _dosHuesos(h, tobillo, .435 * s, .425 * s, polo);
     _miembro(m, izq ? mPiernaI : mPiernaD, b.pierna, h, rodilla, fin, polo);
-    m[izq ? mPieI : mPieD] = Marco.giro(fin, giroPie, tacon);
+    var bota = Marco.giro(fin, giroPie, tacon);
+    if (patea > 0) {
+      // En el aire el pie va con la canilla: [d] a lo largo y [f] hacia adelante.
+      final d = (fin - rodilla).unidad, f = (polo - d * polo.punto(d)).unidad, c = cos(q.punta), v = sin(q.punta);
+      bota = Marco.eje(fin, V3.mezcla(bota.ez, f * c + d * v, patea), V3.mezcla(bota.ey, f * v - d * c, patea));
+    }
+    m[izq ? mPieI : mPieD] = bota;
   }
   // Al mundo (y, si cae, todo el cuerpo rueda hacia atrás sobre los talones).
   final raiz = Marco.giro(V3(q.x, 0, q.z), q.giro);

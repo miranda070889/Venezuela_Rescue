@@ -36,7 +36,8 @@ class Registro {
   int _ganadas = 0, _perdidas = 0;
   SharedPreferences? _p;
 
-  /// La última configuración con la que peleó cada boxeador (por su id): su ropa y su habilidad.
+  /// La última configuración con la que peleó cada boxeador (por su id; en el boxeo,
+  /// con «ring_» delante): su ropa y su habilidad.
   final fichas = <String, String>{};
   static const _ficha = 'boxeo_ficha_';
 

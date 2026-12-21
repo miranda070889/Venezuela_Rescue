@@ -1,3 +1,3 @@
-# Venezuela Rescue
+# Total Boxing
 
-¡Se fue la luz! Juego de plataformas.
+Juego de boxeo y pelea callejera, para practicar o pelear en línea.

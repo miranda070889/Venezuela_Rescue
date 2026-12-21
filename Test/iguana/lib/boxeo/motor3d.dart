@@ -95,6 +95,11 @@ class Malla {
   final Uint16List tri;
   int get vertices => marco.length;
 
+  /// La misma malla (comparte los vértices), pero dibujando solo lo que cuelga de ciertos marcos.
+  Malla solo(bool Function(int marco) cuales) => Malla._(pos, nor, uv, col, brillo, marco, Uint16List.fromList([
+    for (var i = 0; i < tri.length; i += 3)
+      if (cuales(marco[tri[i]]) && cuales(marco[tri[i + 1]]) && cuales(marco[tri[i + 2]])) ...[tri[i], tri[i + 1], tri[i + 2]],
+  ]));
 }
 
 /// Una deformación de la malla: hacia dónde va cada vértice con el peso en 1, y cuánto se marca la

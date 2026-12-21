@@ -641,7 +641,7 @@ void _vBusAtras(Canvas c, double w, double h) {
   c
     ..drawRect(_b(.84, y(1.04), 1.36, y(.80)), _p(0xff701c4c))
     ..drawRect(_b(.92, y(1.01), 1.28, y(.83)), _p(0xffc8ccca));
-  _letra(c, 'RIVAS', Offset(1.10, y(.92)), .11, 0xff2c3440);
+  _letra(c, 'TOTAL', Offset(1.10, y(.92)), .11, 0xff2c3440);
   final a = _b(0, 0, .12, h), b = _b(w - .12, 0, w, h);
   c
     ..drawRect(a, _cruza(a, const [0x44302838, 0x00302838]))

@@ -1,5 +1,5 @@
-/// Une lib/boxeo/ con la red (duelo.dart). El número de sala es el de siempre: así se encuentran
-/// también los que no han actualizado.
+/// Une lib/boxeo/ con la red (duelo.dart). Cada modalidad tiene su sala, para que no se crucen. La
+/// callejera usa la de siempre: quien no ha actualizado pelea con todo, igual que en ella.
 library;
 
 import 'dart:async';
@@ -7,10 +7,16 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'boxeo/conexion.dart';
+import 'boxeo/modalidad.dart';
 import 'boxeo/registro.dart';
 import 'duelo.dart';
 
-const salaBoxeo = 1001;
+/// La de la calle era la 1001: cambió con las patadas, porque una versión sin ellas no las ve venir y
+/// la pelea saldría dispareja. Quien no haya actualizado solo se encuentra con otros iguales.
+int salaDe(Modalidad m) => switch (m) {
+  Modalidad.calle => 1003,
+  Modalidad.boxeo => 1002,
+};
 
 class ConexionDuelo implements ConexionBoxeo {
   ConexionDuelo(this.red, {required this.nombre, this.sexo = 'm'});
@@ -19,6 +25,7 @@ class ConexionDuelo implements ConexionBoxeo {
 
   static const _tope = Duration(seconds: 15);
   String? _sala;
+  int _numero = 0;
   Completer<Encuentro?>? _espera;
   StreamSubscription<Jugador>? _sub;
 
@@ -26,18 +33,18 @@ class ConexionDuelo implements ConexionBoxeo {
   bool get disponible => red.disponible;
 
   @override
-  Future<Encuentro?> buscar({required String peleador, String atuendo = '', String apodo = '', String escenario = '', String habilidad = '', Marca? marca}) async {
+  Future<Encuentro?> buscar({required Modalidad modalidad, required String peleador, String atuendo = '', String apodo = '', String escenario = '', String habilidad = '', Marca? marca}) async {
     await cancelar();
-    final espera = _espera = Completer<Encuentro?>();
+    final espera = _espera = Completer<Encuentro?>(), numero = salaDe(modalidad);
     final uid = await red.conectar().timeout(_tope);
     if (espera.isCompleted) return null;
     // El boxeador escogido viaja donde los demás llevan su ropa.
     final yo = Jugador(uid: uid, nombre: nombre, sexo: sexo, puesto: ['boxeador:$peleador', if (atuendo.isNotEmpty) 'atuendo:$atuendo', if (apodo.isNotEmpty) 'apodo:$apodo', if (escenario.isNotEmpty) 'escenario:$escenario', if (habilidad.isNotEmpty) 'habilidad:$habilidad', if (marca != null) 'marca:${marca.codigo}']);
-    final r = await red.buscarSala(salaBoxeo, yo).timeout(_tope);
+    final r = await red.buscarSala(numero, yo).timeout(_tope);
     final rival = r.rival;
     if (espera.isCompleted) {
       if (rival == null) {
-        _cuidar(red.cancelarSala(salaBoxeo, r.sala));
+        _cuidar(red.cancelarSala(numero, r.sala));
       } else {
         // Se canceló justo al encontrar a alguien: que el otro no se quede esperando.
         _cuidar(red.partida(r.sala, rival.uid).salir());
@@ -49,7 +56,8 @@ class ConexionDuelo implements ConexionBoxeo {
       return _encuentro(r.sala, rival, anfitrion: false);
     }
     _sala = r.sala;
-    _sub = red.esperarRival(salaBoxeo, r.sala).listen((j) {
+    _numero = numero;
+    _sub = red.esperarRival(numero, r.sala).listen((j) {
       _sala = null;
       if (!espera.isCompleted) espera.complete(_encuentro(r.sala, j, anfitrion: true));
     }, onError: (Object e) {
@@ -83,7 +91,7 @@ class ConexionDuelo implements ConexionBoxeo {
     if (e != null && !e.isCompleted) e.complete(null);
     unawaited(_sub?.cancel());
     _sub = null;
-    if (s != null) _cuidar(red.cancelarSala(salaBoxeo, s));
+    if (s != null) _cuidar(red.cancelarSala(_numero, s));
   }
 }
 

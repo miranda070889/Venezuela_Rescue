@@ -176,6 +176,9 @@ class Atuendo {
     colorCabezal: colorCabezal ?? this.colorCabezal,
   );
 
+  /// Lo mismo, pero como se sube uno al ring: con guantes de boxeo y sin cabezal.
+  Atuendo get deBoxeo => con(tipoGuante: 0, cabezal: 0);
+
   /// Para la pelea: de lado, la cámara solo le ve un costado a cada uno. El tatuaje y las vendas del
   /// otro costado se pasan al que se ve ([izquierda]: el izquierdo), para que no queden escondidos.
   Atuendo deLado(bool izquierda) {
@@ -650,7 +653,7 @@ void _rotuloGuante(Canvas c, double y, double tam, double ancho, Color k) {
     ..save()
     ..translate(ladoGuante / 4, y)
     ..scale(-1, -1);
-  _escribe(c, 'RIVAS', Offset.zero, tam, ancho, k);
+  _escribe(c, 'TOTAL', Offset.zero, tam, ancho, k);
   c.restore();
 }
 
@@ -824,7 +827,7 @@ void pintarCabezal(Canvas c, Atuendo a) {
     ..save()
     ..translate(anchoCabezal / 2, 32)
     ..scale(.56, 1);
-  _escribe(c, 'RIVAS', Offset.zero, 34, 130, detalle);
+  _escribe(c, 'TOTAL', Offset.zero, 34, 130, detalle);
   c
     ..restore()
     ..drawRect(const Rect.fromLTWH(9, 11, 110, 42), costura());

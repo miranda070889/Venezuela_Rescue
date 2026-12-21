@@ -3,7 +3,7 @@
 ///
 /// Realtime Database (en el proyecto tutoria-a7fe5; todo bajo venezuela_rescue/, el nombre con que
 /// nació: si se cambia, quien no haya actualizado deja de encontrar rivales):
-///   salas/m1001/{sala}         {estado: 'espera'|'lista', creada, a: jugador, b: jugador}
+///   salas/m{1002|1003}/{sala}         {estado: 'espera'|'lista', creada, a: jugador, b: jugador}
 ///   partidas/{sala}/pos/{uid}           lo último que hace cada uno
 ///   partidas/{sala}/tiros/{uid}/{push}  los golpes que lanza
 ///   partidas/{sala}/balas/{uid}/{push}  en qué terminó cada golpe

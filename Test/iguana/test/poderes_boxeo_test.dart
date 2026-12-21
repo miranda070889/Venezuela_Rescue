@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iguana/boxeo/combate.dart';
+import 'package:iguana/boxeo/modalidad.dart';
 import 'package:iguana/boxeo/pantalla_boxeo.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,7 +15,7 @@ void main() {
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({});
     final llave = GlobalKey<PantallaBoxeoState>();
-    await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, sonido: false)));
+    await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, modalidad: Modalidad.calle, sonido: false)));
     Future<void> hasta(String k) async {
       for (var i = 0; i < 150 && find.byKey(Key(k)).evaluate().isEmpty; i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));

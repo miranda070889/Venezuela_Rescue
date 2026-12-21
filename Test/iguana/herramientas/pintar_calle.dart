@@ -923,7 +923,7 @@ void _tiza(Canvas c, double w, double h) {
   c
     ..saveLayer(_b(0, 0, w, h), Paint())
     ..translate(w / 2, h / 2);
-  for (final (s, y) in const [('RIVAS', -.50), ('BOXING', .00)]) {
+  for (final (s, y) in const [('TOTAL', -.50), ('BOXING', .00)]) {
     final p =
         (ParagraphBuilder(ParagraphStyle(textAlign: TextAlign.center, fontSize: 44, fontWeight: FontWeight.w900))
               ..pushStyle(TextStyle(color: const Color(0xd8f4f2ea), letterSpacing: 2, fontFamily: 'Segoe UI'))

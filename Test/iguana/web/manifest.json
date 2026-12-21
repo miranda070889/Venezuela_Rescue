@@ -1,11 +1,11 @@
 {
-    "name": "Rivas Boxing",
-    "short_name": "Rivas Boxing",
+    "name": "Total Boxing",
+    "short_name": "Total Boxing",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#172A35",
-    "theme_color": "#172A35",
-    "description": "¡Se fue la luz! Juego de plataformas.",
+    "background_color": "#101418",
+    "theme_color": "#101418",
+    "description": "Juego de boxeo y pelea callejera.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
