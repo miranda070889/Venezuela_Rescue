@@ -122,7 +122,11 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   String? _error;
 
   /// Los boxeadores de la pantalla de escoger, de dos en dos (vacía: cargando).
-  List<PintorBoxeo> _retratos = [];
+  /// Los boxeadores de la pantalla de escoger, de dos en dos; los que aún no se armaron, null (su
+  /// tarjeta muestra el círculo girando).
+  List<PintorBoxeo?> _retratos = [];
+  static int get _pares => (peleadores.length + 1) ~/ 2;
+  PintorBoxeo? _retrato(int i) => i ~/ 2 < _retratos.length ? _retratos[i ~/ 2] : null;
   bool _cargandoRetratos = false;
   PintorBoxeo? _pintor;
   Combate? _c;
@@ -179,39 +183,57 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       }),
     );
     final listos = widget.retratos;
-    listos == null ? unawaited(_cargarRetratos()) : _ponerRetratos(listos);
+    if (listos != null) _ponerRetratos(listos);
+    unawaited(_cargarRetratos());
     _ticker.start();
   }
 
-  /// Arma los boxeadores de la pantalla de escoger. La entrada los pide antes de abrirla.
-  static Future<List<PintorBoxeo>> prepararRetratos(Modalidad m) async {
-    final l = <PintorBoxeo>[], ropa = _ropas[m]!;
-    for (var i = 0; i < peleadores.length; i += 2) {
-      final j = min(i + 1, peleadores.length - 1);
-      l.add(await PintorBoxeo.crear(peleadores[i], peleadores[j], miRopa: ropa[i], suRopa: ropa[j], soloRetrato: true));
-    }
-    return l;
+  /// Arma la pareja [par] de boxeadores de la pantalla de escoger.
+  static Future<PintorBoxeo> _armarPar(Modalidad m, int par) {
+    final ropa = _ropas[m]!, i = par * 2, j = min(i + 1, peleadores.length - 1);
+    return PintorBoxeo.crear(peleadores[i], peleadores[j], miRopa: ropa[i], suRopa: ropa[j], soloRetrato: true);
   }
 
+  /// La entrada pide antes de abrir la pantalla solo la primera pareja (la del que se ve primero):
+  /// las demás se arman ya con la pantalla abierta (ver [_cargarRetratos]).
+  static Future<List<PintorBoxeo>> prepararRetratos(Modalidad m) async => [await _armarPar(m, 0)];
+
+  /// Arma las parejas que falten, una por una, empezando por la del boxeador que se está viendo.
   Future<void> _cargarRetratos() async {
-    if (_cargandoRetratos || _retratos.isNotEmpty) return;
+    if (_cargandoRetratos) return;
     _cargandoRetratos = true;
-    final l = await prepararRetratos(widget.modalidad);
-    _cargandoRetratos = false;
-    // En la pelea no hacen falta: se vuelven a cargar al regresar.
-    if (!mounted || _etapa == _Etapa.cargando || _etapa == _Etapa.pelea) {
-      for (final p in l) {
-        p.soltar();
+    try {
+      while (mounted && _etapa != _Etapa.cargando && _etapa != _Etapa.pelea) {
+        if (_retratos.length != _pares) _retratos = List<PintorBoxeo?>.generate(_pares, (k) => _retrato(k * 2));
+        final faltan = [for (var k = 0; k < _pares; k++) if (_retratos[k] == null) k];
+        if (faltan.isEmpty) break;
+        final par = faltan.contains(_cual ~/ 2) ? _cual ~/ 2 : faltan.first;
+        final p = await _armarPar(widget.modalidad, par);
+        // En la pelea no hacen falta: se vuelven a cargar al regresar.
+        if (!mounted || _etapa == _Etapa.cargando || _etapa == _Etapa.pelea || _retratos.length != _pares || _retratos[par] != null) {
+          p.soltar();
+          break;
+        }
+        setState(() => _ponerPar(par, p));
       }
-      return;
+    } catch (e) {
+      debugPrint('Boxeo, retratos: $e');
+    } finally {
+      _cargandoRetratos = false;
     }
-    setState(() => _ponerRetratos(l));
   }
 
   void _ponerRetratos(List<PintorBoxeo> l) {
-    _retratos = l;
-    for (var i = 0; i < peleadores.length; i++) {
-      unawaited(l[i ~/ 2].vestir(i % 2, _ropa[i]));
+    _retratos = List<PintorBoxeo?>.filled(_pares, null);
+    for (final (k, p) in l.indexed) {
+      _ponerPar(k, p);
+    }
+  }
+
+  void _ponerPar(int par, PintorBoxeo p) {
+    _retratos[par] = p;
+    for (var i = par * 2; i < min(par * 2 + 2, peleadores.length); i++) {
+      unawaited(p.vestir(i % 2, _ropa[i]));
     }
     _enfocar();
     _acercar();
@@ -220,7 +242,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   void _soltarRetratos() {
     _cerca = false;
     for (final p in _retratos) {
-      p.soltar();
+      p?.soltar();
     }
     _retratos = [];
   }
@@ -287,6 +309,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   void _acercar() {
     for (final (k, p) in _retratos.indexed) {
+      if (p == null) continue;
       unawaited(p.acercar(_cerca && k == _cual ~/ 2 ? _cual % 2 : null).catchError((Object e) => debugPrint('Boxeo: $e')));
     }
   }
@@ -299,7 +322,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       final a = Atuendo.leer(partes.first, _ropa[i]);
       _ropa[i] = _permitido(a);
       if (widget.modalidad.valeTodo) _habilidad[i] = Habilidad.leer(partes.last) ?? _habilidad[i];
-      if (_retratos.isNotEmpty) unawaited(_retratos[i ~/ 2].vestir(i % 2, _ropa[i]));
+      if (_retrato(i) case final r?) unawaited(r.vestir(i % 2, _ropa[i]));
     }
   }
 
@@ -325,7 +348,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       _tocados.add((widget.modalidad, _cual));
       _ropa[_cual] = a;
       _vistiendo = true;
-      if (_retratos.isNotEmpty) unawaited(_retratos[_cual ~/ 2].vestir(_cual % 2, a));
+      if (_retrato(_cual) case final r?) unawaited(r.vestir(_cual % 2, a));
     });
     _guardarFicha();
     _enfocar();
@@ -362,8 +385,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
             },
             _ => Enfoque.piernas,
           };
-    for (var i = 0; i < peleadores.length && _retratos.isNotEmpty; i++) {
-      _retratos[i ~/ 2].enfocar(i % 2, i == _cual ? e : Enfoque.busto);
+    for (var i = 0; i < peleadores.length; i++) {
+      _retrato(i)?.enfocar(i % 2, i == _cual ? e : Enfoque.busto);
     }
   }
 
@@ -624,7 +647,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     _antes = t;
     if (_etapa == _Etapa.escoger || _etapa == _Etapa.buscando) {
       for (final p in _retratos) {
-        p.pasarRetratos(dt);
+        p?.pasarRetratos(dt);
       }
       _cuadro.value++;
       return;
@@ -976,7 +999,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                           key: Key('boxeador_${peleadores[i].id}'),
                           p: peleadores[i],
                           escogido: i == _cual,
-                          retratos: _retratos.isEmpty ? null : _retratos[i ~/ 2],
+                          retratos: _retrato(i),
                           n: i % 2,
                           cuadro: _cuadro,
                           cerca: _cerca && i == _cual,
