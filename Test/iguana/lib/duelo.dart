@@ -529,17 +529,78 @@ class _PartidaFirebase implements Partida {
   @override
   Stream<Evento> get eventos => _salida.stream;
 
-  @override
-  void enviarPose(List<int> datos) => _cuidar(_ref.child('pos/$_yo').set(datos));
+  // Cómo se manda, para que nada espere de más:
+  //
+  // - Todo lo que sale en el mismo instante (la pose, un golpe, la respuesta a otro) va en un solo
+  //   envío. La conexión de Firebase no manda un paquete pequeño mientras el anterior no se haya
+  //   confirmado: mandados uno por uno, el golpe se quedaba esperando detrás de su propia pose.
+  // - La pose sola (va 12 veces por segundo) no sale si ya hay [_maxEnViaje] sin confirmar: se guarda
+  //   la última y sale al confirmarse una, o junto con el próximo golpe. Con la red lenta se
+  //   amontonaban poses viejas, y los golpes hacían fila detrás de ellas.
+
+  /// La última pose sin mandar, y los golpes y respuestas de este instante (por su ruta).
+  List<int>? _pose;
+  final _juntos = <String, Object?>{};
+  bool _citado = false, _cerrada = false;
+
+  /// Poses solas que el servidor todavía no confirma, y cuándo salió la última (ms).
+  int _enViaje = 0, _ultimaPose = 0;
+  final _reloj = Stopwatch()..start();
+  static const _maxEnViaje = 2, _esperaPose = 1000;
+
+  void _cita() {
+    if (_citado || _cerrada) return;
+    _citado = true;
+    scheduleMicrotask(_despacha);
+  }
+
+  void _despacha() {
+    _citado = false;
+    if (_cerrada) return;
+    final pose = _pose;
+    if (_juntos.isNotEmpty) {
+      // Las claves de los golpes salen en orden: llegan en el orden en que se dieron.
+      final todo = {..._juntos, 'pos/$_yo': ?pose};
+      _juntos.clear();
+      _pose = null;
+      return _cuidar(_ref.update(todo));
+    }
+    if (pose == null) return;
+    final ahora = _reloj.elapsedMilliseconds;
+    // Si una nunca se confirma, tampoco se queda callado para siempre.
+    if (_enViaje >= _maxEnViaje && ahora - _ultimaPose < _esperaPose) return;
+    _pose = null;
+    _enViaje++;
+    _ultimaPose = ahora;
+    _cuidar(
+      _ref.child('pos/$_yo').set(pose).whenComplete(() {
+        _enViaje--;
+        if (_pose != null) _cita();
+      }),
+    );
+  }
 
   @override
-  void enviarTiro(List<int> datos) => _cuidar(_ref.child('tiros/$_yo').push().set(datos));
+  void enviarPose(List<int> datos) {
+    _pose = datos;
+    _cita();
+  }
 
   @override
-  void enviarBala(List<int> datos) => _cuidar(_ref.child('balas/$_yo').push().set(datos));
+  void enviarTiro(List<int> datos) {
+    _juntos['tiros/$_yo/${_ref.child('tiros/$_yo').push().key}'] = datos;
+    _cita();
+  }
+
+  @override
+  void enviarBala(List<int> datos) {
+    _juntos['balas/$_yo/${_ref.child('balas/$_yo').push().key}'] = datos;
+    _cita();
+  }
 
   @override
   Future<void> salir() async {
+    _cerrada = true;
     for (final s in _subs) {
       await s.cancel();
     }

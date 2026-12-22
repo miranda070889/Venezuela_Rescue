@@ -223,6 +223,10 @@ const cuadrosRastro = 8;
 /// En línea, cuánto espera un golpe a que el otro teléfono diga si alcanzó, y cuánto se le cree de más (m).
 const segundosLlegada = .15, holguraRed = .45;
 
+/// En línea, cuánto se sigue mostrando el daño que a quien pegó le pareció hacer, si el otro teléfono
+/// no responde.
+const segundosPrevisto = 2.5;
+
 /// Lo más cerca que pueden estar los dos.
 const distanciaMinima = .64;
 
@@ -263,6 +267,28 @@ class Boxeador {
   /// Lo que todavía lo arrastra el empujón de un volado (metros por segundo; se frena solo).
   double arrastreX = 0, arrastreZ = 0;
   double cabeza = 100, cuerpo = 100, energia = 100;
+
+  /// La vida que se muestra en pantalla. En línea, la de un rival la dice su teléfono, y llega tarde:
+  /// mientras tanto, quien le pegó la ve bajar ya con lo que parece que le quitó (ver
+  /// [Combate._prever]). Es solo lo que se dibuja: las reglas siguen usando [cabeza] y [cuerpo].
+  double get cabezaVista => _vista(false);
+  double get cuerpoVisto => _vista(true);
+
+  /// Los golpes de este teléfono que parecieron entrarle limpios y todavía no tienen respuesta: cuál,
+  /// dónde, cuánto parece que quitó y hace cuánto. Y la vida que tenía al primero de ellos.
+  final _previstos = <({int serie, bool cuerpo, double dano, double t})>[];
+  final _base = [0.0, 0.0];
+
+  double _vista(bool abajo) {
+    final real = abajo ? cuerpo : cabeza;
+    if (_previstos.isEmpty || !enPie) return real;
+    var falta = 0.0;
+    for (final p in _previstos) {
+      if (p.cuerpo == abajo) falta += p.dano;
+    }
+    // Nunca en cero por adelantado: si cae o no, lo dice su teléfono.
+    return falta <= 0 ? real : min(real, max(1.0, _base[abajo ? 1 : 0] - falta));
+  }
 
   /// Hasta dónde puede volver la energía: baja de a poco con cada golpe lanzado o recibido en el
   /// cuerpo, y en la esquina recupera una parte.
@@ -930,6 +956,7 @@ class Combate {
     if (!nueva) return;
     for (final b in otros) {
       b._enEspera.clear();
+      b._previstos.clear();
     }
     sucesos.add(Suceso(f == Fase.pelea ? 'asalto' : 'campana', numero: a));
     for (final b in todos) {
@@ -1002,6 +1029,17 @@ class Combate {
       ..contra = max(0, b.contra - dt)
       ..intocable = max(0, b.intocable - dt)
       ..mareo = max(0, b.mareo - 9 * dt);
+    if (b._previstos.isNotEmpty) {
+      // Lo adelantado que nadie respondió (se perdió el aviso) no se queda para siempre.
+      for (var i = b._previstos.length - 1; i >= 0; i--) {
+        final p = b._previstos[i];
+        if (p.t + dt > segundosPrevisto || !b.enPie) {
+          b._previstos.removeAt(i);
+        } else {
+          b._previstos[i] = (serie: p.serie, cuerpo: p.cuerpo, dano: p.dano, t: p.t + dt);
+        }
+      }
+    }
     if (manda) {
       b
         ..x = (b.x + (b.vx + b.arrastreX) * dt).clamp(-medioRing, medioRing)
@@ -1223,6 +1261,7 @@ class Combate {
       _mostrados[a.serie] = r;
       _mostrados.remove(a.serie - 12);
       if (r != Resultado.falla) _mostrar(d, g, a.alCuerpo, r, g.dano * a.potencia * escalaDano, de: a);
+      if (r == Resultado.limpio) _prever(d, a.serie, a.alCuerpo, _cuanto(a, d, g, a.alCuerpo, r, a.potencia));
     } else {
       final dano = _aplicar(a, d, g, a.alCuerpo, r, a.potencia);
       if (r != Resultado.falla) _mostrar(d, g, a.alCuerpo, r, dano, de: a);
@@ -1244,21 +1283,14 @@ class Combate {
     return Resultado.limpio;
   }
 
-  /// Le aplica a [d] el golpe y devuelve el daño.
-  double _aplicar(Boxeador a, Boxeador d, Golpe g, bool cuerpo, Resultado r, double potencia, {Objeto? lanzado}) {
-    if (r == Resultado.falla) return 0;
-    if (r == Resultado.esquivado) {
-      d.contra = .8;
-      return 0;
-    }
+  /// Cuánto le quita a [d] un golpe que le llega tapado o limpio. No cambia nada: solo la cuenta.
+  double _cuanto(Boxeador a, Boxeador d, Golpe g, bool cuerpo, Resultado r, double potencia, {Objeto? lanzado}) {
     final arma = lanzado == null ? armaDe(a, g) : lanzado.arma;
     var dano = (g.conArma && arma != null ? (g.armaFuerte ? arma.fuerte : arma.rapido) : g.dano * escalaDano) * potencia / d.p.defensa;
     if (r == Resultado.bloqueado) {
       // Bien tapado no duele: solo cansa un poco. El metal sí se siente.
       dano = arma?.metal ?? false ? danoTapado : 0;
-      d.energia = max(0, d.energia - g.gasto * .9 / rindeEnergia);
     } else {
-      a.conectados++;
       if (d.accion == Accion.aturdido) dano *= 1.25;
       if (lanzado != null) {
         dano = arma == null ? danoCaja : minimoDe(arma);
@@ -1268,10 +1300,45 @@ class Combate {
       } else if (arma != null) {
         dano = min(topeDe(arma), dano);
       }
-      _estorba(d, g);
     }
     if (cuerpo && r == Resultado.limpio) dano *= _danoCuerpo;
     if (r == Resultado.limpio && lanzado == null && arma != null) dano = max(dano, minimoDe(arma));
+    return dano;
+  }
+
+  /// En línea, al que pega le pareció que su golpe [serie] le entró limpio a [d]: su barra baja ya, sin
+  /// esperar la respuesta. El daño de verdad lo sigue decidiendo el teléfono de [d] (ver
+  /// [respuestaDelRival]): esto es solo lo que se ve mientras tanto.
+  void _prever(Boxeador d, int serie, bool cuerpo, double dano) {
+    if (dano <= 0 || !d.enPie) return;
+    if (!d._previstos.any((p) => p.cuerpo == cuerpo)) d._base[cuerpo ? 1 : 0] = cuerpo ? d.cuerpo : d.cabeza;
+    d._previstos.add((serie: serie, cuerpo: cuerpo, dano: dano, t: 0.0));
+  }
+
+  /// Llegó la respuesta del golpe [serie]: lo adelantado se quita, y queda lo que diga su teléfono.
+  void _resolver(Boxeador d, int serie, Resultado r, double dano) {
+    final i = d._previstos.indexWhere((p) => p.serie == serie);
+    if (i < 0) return;
+    final p = d._previstos.removeAt(i);
+    // Si quedan otros por responder, se cuentan desde lo que este quitó de verdad.
+    if (r == Resultado.limpio) d._base[p.cuerpo ? 1 : 0] -= dano;
+  }
+
+  /// Le aplica a [d] el golpe y devuelve el daño.
+  double _aplicar(Boxeador a, Boxeador d, Golpe g, bool cuerpo, Resultado r, double potencia, {Objeto? lanzado}) {
+    if (r == Resultado.falla) return 0;
+    if (r == Resultado.esquivado) {
+      d.contra = .8;
+      return 0;
+    }
+    final arma = lanzado == null ? armaDe(a, g) : lanzado.arma;
+    final dano = _cuanto(a, d, g, cuerpo, r, potencia, lanzado: lanzado);
+    if (r == Resultado.bloqueado) {
+      d.energia = max(0, d.energia - g.gasto * .9 / rindeEnergia);
+    } else {
+      a.conectados++;
+      _estorba(d, g);
+    }
     if (cuerpo) {
       d
         ..cuerpo = max(0, d.cuerpo - dano)
@@ -1492,6 +1559,7 @@ class Combate {
   /// La respuesta de [de] (sin decirlo, el rival) a un golpe de este jugador.
   void respuestaDelRival(int serie, Golpe g, bool cuerpo, Resultado r, double dano, {Boxeador? de}) {
     final d = de ?? rival;
+    _resolver(d, serie, r, dano);
     final visto = _mostrados.remove(serie);
     if (r == Resultado.limpio) yo.conectados++;
     if (r == Resultado.limpio || r == Resultado.bloqueado) _gastar(yo, g);

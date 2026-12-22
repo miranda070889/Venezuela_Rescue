@@ -112,6 +112,9 @@ class _Otro {
   final Boxeador b;
   double rx = 0, rz = 0, rvx = 0, rvz = 0, hace = 0, silencio = 0;
   bool llego = false;
+
+  /// Cuánto tarda en llegar lo que manda (ms, suavizado; null: no se sabe).
+  double? retraso;
 }
 
 /// Une un [Combate] con el de los otros teléfonos.
@@ -166,14 +169,34 @@ class Enlace {
       c.blancoDe(y).puesto, gano == null ? 0 : gano.puesto + 1,
       // Lo que lleva en la mano (+1; 0: nada): si a otro teléfono no le llegó que lo agarró, así se entera.
       (y.lleva?.id ?? -1) + 1,
+      // La hora común al mandarlo (sus últimos 100 s, +1; 0: no se sabe): el otro mide cuánto tardó.
+      _horaCorta(),
     ];
+  }
+
+  static const _vuelta = 100000;
+
+  int _horaCorta() {
+    final h = canal.hora;
+    return h == null ? 0 : h % _vuelta + 1;
+  }
+
+  /// Cuánto tarda en llegar lo de los rivales (ms; el peor de ellos). null: no se sabe.
+  int? get retraso {
+    double? peor;
+    for (final o in _otros.values) {
+      final r = o.retraso;
+      if (r != null && !o.b.desconectado && (peor == null || r > peor)) peor = r;
+    }
+    return peor?.round();
   }
 
   void cuadro(double dt) {
     if (_cerrado) return;
     _ms += (dt * 1000).round();
-    // Antes de un golpe va el estado: quien lo recibe sabe desde dónde salió.
-    final cambio = c.golpesPorMandar.isNotEmpty || c.ultimaLlegada != _llegadaAntes || c.yo.habilidadLista != _habilidadAntes || c.yo.accion != _antes || c.fase.index != _faseAntes || c.yo.esquivas != _esquivasAntes;
+    // Antes de un golpe va el estado: quien lo recibe sabe desde dónde salió. Y con la respuesta a un
+    // golpe recibido: lleva la vida que quedó, que el otro no tenga que esperarla aparte.
+    final cambio = c.golpesPorMandar.isNotEmpty || c.resultadosPorMandar.isNotEmpty || c.ultimaLlegada != _llegadaAntes || c.yo.habilidadLista != _habilidadAntes || c.yo.accion != _antes || c.fase.index != _faseAntes || c.yo.esquivas != _esquivasAntes;
     _falta -= dt;
     if (_falta <= 0 || cambio) {
       _falta = paso;
@@ -284,6 +307,12 @@ class Enlace {
     if (d.length > 27) c.llegadasDelRival(d[26], d[27], de: r);
     r.sitio = (o.rx, o.rz);
     if (d.length > 32 && d[32] > 0) c.llevaDeRed(r, d[32] - 1);
+    final ahora = canal.hora;
+    if (d.length > 33 && d[33] > 0 && ahora != null) {
+      // Si los relojes no cuadran y sale negativo, no se cuenta.
+      final tardo = (ahora % _vuelta - (d[33] - 1)) % _vuelta;
+      if (tardo < _vuelta ~/ 2) o.retraso = o.retraso == null ? tardo.toDouble() : o.retraso! + (tardo - o.retraso!) * .08;
+    }
     if (c.trio && d.length > 30) {
       final mira = _puesto(d[30]);
       if (mira != null && !identical(mira, r)) r.blanco = mira;

@@ -1367,6 +1367,13 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                         'Asalto ${c.asalto} de $asaltos',
                         style: TextStyle(color: _oro, fontSize: 10 * u, fontWeight: FontWeight.w700),
                       ),
+                      // En línea: cuánto tarda en llegar lo de los rivales. Así se sabe si es la red.
+                      if (_enlace?.retraso case final ms?)
+                        Text(
+                          'Red $ms ms',
+                          key: const Key('boxeo_red'),
+                          style: TextStyle(color: ms < 200 ? const Color(0xff7fd97a) : (ms < 450 ? const Color(0xffffb52e) : const Color(0xffff5a4a)), fontSize: 8.5 * u, fontWeight: FontWeight.w700),
+                        ),
                     ],
                   ),
                 ),
@@ -2637,7 +2644,9 @@ class _Barras extends StatelessWidget {
       );
     }
 
-    final vida = b.cabeza > vidaVerde ? const Color(0xff5fd35a) : (b.cabeza > vidaRoja ? const Color(0xffffb52e) : const Color(0xffff4a3a));
+    // La de un rival en línea va adelantada con lo que este jugador le acaba de pegar (ver cabezaVista).
+    final cabeza = b.cabezaVista, cuerpo = b.cuerpoVisto;
+    final vida = cabeza > vidaVerde ? const Color(0xff5fd35a) : (cabeza > vidaRoja ? const Color(0xffffb52e) : const Color(0xffff4a3a));
     return Column(
       crossAxisAlignment: derecha ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
@@ -2665,8 +2674,8 @@ class _Barras extends StatelessWidget {
             ),
           ],
         ),
-        fila('Cabeza', b.cabeza, vida, 9, numero: true, sangra: b.sangraCabeza),
-        fila('Cuerpo', b.cuerpo, b.cuerpo > vidaRoja ? const Color(0xff48b0e8) : const Color(0xffff4a3a), 9, numero: true, sangra: b.sangraCuerpo),
+        fila('Cabeza', cabeza, vida, 9, numero: true, sangra: b.sangraCabeza),
+        fila('Cuerpo', cuerpo, cuerpo > vidaRoja ? const Color(0xff48b0e8) : const Color(0xffff4a3a), 9, numero: true, sangra: b.sangraCuerpo),
         if (!corta) fila('Energía', b.energia, b.cansado ? const Color(0xffff6a3a) : _oro, 6.5, tope: b.fondo),
       ],
     );

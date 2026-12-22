@@ -299,6 +299,7 @@ extension CombateObjetos on Combate {
       _mostrados[v.serie] = r;
       _mostrados.remove(v.serie - 12);
       if (r != Resultado.falla) _mostrar(d, Golpe.lanza, false, r, danoCaja, de: a);
+      if (r == Resultado.limpio) _prever(d, v.serie, false, _cuanto(a, d, Golpe.lanza, false, r, 1, lanzado: v.o));
     } else if (!remoto || identical(d, yo)) {
       final dano = _aplicar(a, d, Golpe.lanza, false, r, 1, lanzado: v.o);
       if (r != Resultado.falla) _mostrar(d, Golpe.lanza, false, r, dano, de: a);
