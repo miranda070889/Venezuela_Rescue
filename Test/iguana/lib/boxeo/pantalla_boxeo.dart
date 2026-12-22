@@ -2983,7 +2983,7 @@ class _BotonGolpeState extends State<_BotonGolpe> {
 /// La palanca aparece donde se apoya el dedo.
 /// Los dos botones que dicen a dónde van los golpes: el encendido es el que vale.
 /// A dónde van los golpes: dos arcos alrededor de la palanca, en la diagonal de arriba, con un
-/// espacio para no tocarlos sin querer. Solo con su dibujo: el busto con la cabeza o el torso
+/// buen espacio para no tocarlos sin querer al mover la palanca. Solo con su dibujo: el busto con la cabeza o el torso
 /// marcado. El escogido se ve dorado y transparente.
 class _Apunta extends StatelessWidget {
   const _Apunta({required this.u, required this.alCuerpo});
@@ -2994,9 +2994,9 @@ class _Apunta extends StatelessWidget {
   static Offset centro(double u) => Offset(54 * u * 1.75, 54 * u * 1.45);
 
   /// Los arcos: cabeza arriba, cuerpo más a la derecha (ángulos con y hacia abajo).
-  static const arcos = [(-1.92, -1.22), (-1.12, -.42)];
-  static double adentro(double u) => 54 * u + 16 * u;
-  static double grosor(double u) => 27 * u;
+  static const arcos = [(-1.80, -1.13), (-1.04, -.37)];
+  static double adentro(double u) => 54 * u + 30 * u;
+  static double grosor(double u) => 36 * u;
 
   /// Lo que ocupa todo: el centro de la palanca, en el sistema del cuadro.
   static Size tamano(double u) {
@@ -3057,7 +3057,7 @@ class _PintaApunta extends CustomPainter {
   /// Qué arco queda en [p] (0: la cabeza; 1: el cuerpo), con un poco de margen; null: ninguno.
   static int? cual(Offset p, Offset c, double u) {
     final d = p - c, r = d.distance, a = d.direction, de = _Apunta.adentro(u);
-    if (r < de - 6 * u || r > de + _Apunta.grosor(u) + 8 * u) return null;
+    if (r < de - 2 * u || r > de + _Apunta.grosor(u) + 8 * u) return null;
     for (final (i, (a0, a1)) in _Apunta.arcos.indexed) {
       if (a >= a0 - .06 && a <= a1 + .06) return i;
     }

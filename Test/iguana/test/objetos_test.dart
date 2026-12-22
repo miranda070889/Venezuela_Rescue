@@ -121,9 +121,9 @@ void main() {
         }
       }
     }
-    // La caja médica va aparte: una por pelea como mucho, y no en todas.
+    // La caja médica va aparte: dos por pelea como mucho, una en promedio, y no en todas.
     final medicas = cuenta.remove(Arma.botiquin)!;
-    expect(medicas / 400, closeTo(chanceBotiquin, .07));
+    expect(medicas / 400, closeTo(chanceBotiquin * (1 + chanceOtroBotiquin), .08));
     final madera = Arma.values.where((a) => !a.metal && a != Arma.botiquin).fold(0, (n, a) => n + cuenta[a]!), metal = Arma.values.where((a) => a.metal).fold(0, (n, a) => n + cuenta[a]!);
     // Variado: todas salen parecido (ninguna casi nunca, ninguna domina); hay más de acero que de madera
     // porque hay más armas de acero.
@@ -389,14 +389,65 @@ void main() {
     }
   });
 
-  test('en el descanso aparece otra caja, y la que se estaba cargando vuelve a su sitio', () {
+  test('en cada descanso salen cajas nuevas, y la que se estaba cargando vuelve a su sitio', () {
     final c = pelea(), o = da(c, c.yo, null);
-    for (var a = 1; a < 5; a++) {
+    // Sin romper ninguna: igual sale al menos una nueva cada vez, hasta el tope.
+    final hay = <int>[];
+    for (var a = 1; a < asaltos; a++) {
       c.cambiarFase(Fase.descanso, a, 1);
-      expect(c.objetos!.cajas, min(cajasAlEmpezar + a * cajasPorDescanso, cajasALaVez));
+      hay.add(c.objetos!.cajas);
       c.cambiarFase(Fase.pelea, a + 1, 100);
     }
+    expect(hay, [7, 8, 9, 9, 9]);
     expect((c.yo.lleva, o.sitio, o.x, o.z), (null, Sitio.piso, o.casaX, o.casaZ));
+    // Rompiéndolas todas en cada asalto: cada asalto vuelve a tener cinco, cada una en un sitio libre.
+    for (var s = 0; s < 30; s++) {
+      final d = pelea(objetos: s);
+      for (var a = 1; a < asaltos; a++) {
+        for (final k in d.objetos!.enPiso.where((k) => k.caja).toList()) {
+          k.sitio = Sitio.roto;
+        }
+        d.cambiarFase(Fase.descanso, a, 1);
+        final enteras = d.objetos!.enPiso.where((k) => k.caja).toList();
+        expect(enteras.length, cajasPorRound, reason: 'semilla $s, descanso $a');
+        expect({for (final k in enteras) (k.x, k.z, k.nivel)}.length, enteras.length, reason: 'dos en el mismo sitio');
+        d.cambiarFase(Fase.pelea, a + 1, 100);
+      }
+    }
+  });
+
+  test('lo que sale de una caja nunca cae donde va otra caja ni contra la cuerda', () {
+    for (var s = 0; s < 200; s++) {
+      final m = Objetos(s);
+      for (final caja in m.lista.where((o) => o.caja)) {
+        for (var k = 0; k < 5; k++) {
+          final (x, z) = m.riega(caja, k, caja.x, caja.z);
+          expect(max(x.abs(), z.abs()), lessThanOrEqualTo(orillaArmas));
+          for (final otra in m.lista.where((o) => o.caja && (o.casaX != caja.casaX || o.casaZ != caja.casaZ))) {
+            expect(sqrt(pow(otra.casaX - x, 2) + pow(otra.casaZ - z, 2)), greaterThan(radioCaja), reason: 'semilla $s, caja ${caja.id}');
+          }
+        }
+      }
+    }
+  });
+
+  test('agarrar: primero la caja médica, después las armas y por último las cajas', () {
+    final c = pelea(d: 1.6), caja = c.objetos!.lista.first;
+    caja
+      ..sitio = Sitio.piso
+      ..x = c.yo.x
+      ..z = c.yo.z + .2
+      ..t = 9;
+    final bate = Objeto(960, Arma.bate, x: c.yo.x, z: c.yo.z + .6)
+      ..sitio = Sitio.piso
+      ..t = 9;
+    c.objetos!.lista.add(bate);
+    expect(c.alcanzable(c.yo), bate, reason: 'la caja está más cerca, pero va el arma');
+    final kit = Objeto(961, Arma.botiquin, x: c.yo.x, z: c.yo.z + .7)
+      ..sitio = Sitio.piso
+      ..t = 9;
+    c.objetos!.lista.add(kit);
+    expect(c.alcanzable(c.yo), kit);
   });
 
   test('las cajas no se atraviesan ni encierran a nadie', () {
@@ -490,6 +541,31 @@ void main() {
     expect((a.rival.lleva, a.objetos!.por(90)!.sitio, b.objetos!.por(90)!.sitio), (null, Sitio.roto, Sitio.roto));
   });
 
+  test('en línea: si a un teléfono no le llegó que el otro agarró el arma, igual pega con ella y se entera', () {
+    final (a, b, pasa) = enLinea();
+    for (final c in [a, b]) {
+      c.objetos!.lista.add(Objeto(90, Arma.extintor)..sitio = Sitio.piso);
+    }
+    b.yo
+      ..x = .4
+      ..z = 0;
+    a.yo
+      ..x = -.4
+      ..z = 0;
+    pasa(.6);
+    expect(b.agarrar(b.yo), isTrue);
+    pasa(1);
+    // Se pierde el aviso en el teléfono del anfitrión.
+    final o = a.objetos!.por(90)!;
+    a.rival.lleva = null;
+    o.sitio = Sitio.piso;
+    a.yo.accion = Accion.bloqueo;
+    b.lanzar(b.yo, Golpe.jab);
+    pasa(1);
+    expect(a.yo.cabeza, closeTo(100 - danoTapado, .01), reason: 'tapado, el metal quita 1');
+    expect(a.rival.lleva?.arma, Arma.extintor, reason: 'lo supo por el estado del otro');
+  });
+
   test('la caja médica: devuelve 60 (primero a lo más golpeado), no se lleva, y se agarra con un arma en la mano', () {
     final c = pelea(d: 1.6), bate = da(c, c.yo, Arma.bate);
     final kit = Objeto(950, Arma.botiquin, x: c.yo.x, z: c.yo.z + .3)
@@ -520,10 +596,11 @@ void main() {
     expect(d.agarrar(d.yo), isTrue);
     corre(d, 3);
     expect((d.yo.cabeza, d.yo.cuerpo), (100.0, 100.0));
-    // No sale siempre, y nunca más de una.
+    // No sale siempre, y nunca más de dos (en cajas distintas): sin exagerar.
     final cuantas = [for (var s = 0; s < 300; s++) Objetos(s).lista.where((o) => o.arma == Arma.botiquin).length];
-    expect(cuantas.every((n) => n <= 1), isTrue);
-    expect(cuantas.where((n) => n == 1).length / 300, closeTo(chanceBotiquin, .08));
+    expect(cuantas.every((n) => n <= 2), isTrue);
+    expect(cuantas.where((n) => n >= 1).length / 300, closeTo(chanceBotiquin, .08));
+    expect(cuantas.where((n) => n == 2).length / 300, closeTo(chanceBotiquin * chanceOtroBotiquin, .07));
   });
 
   test('en el boxeo no hay nada de esto', () {

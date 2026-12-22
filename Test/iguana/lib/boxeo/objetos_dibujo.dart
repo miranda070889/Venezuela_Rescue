@@ -39,7 +39,7 @@ double puntaDe(Arma a) => switch (a) {
   Arma.llave => .27,
   Arma.cadenas => 0,
   Arma.hacha => .58,
-  Arma.mangual => .55,
+  Arma.mangual => .76,
   Arma.extintor => .38,
   Arma.golf => .88,
   Arma.botiquin => 0,
@@ -71,7 +71,7 @@ Marco enElPiso(Objeto o, double y) {
   final alto = switch (a) {
     Arma.bate => .034,
     Arma.cadenas => .010,
-    Arma.mangual => .045,
+    Arma.mangual => .075,
     Arma.extintor => .060,
     Arma.botiquin => .085,
     _ => .018,
@@ -317,10 +317,11 @@ void _bolaConPuas(ConstructorMalla m, V3 o, double r) {
 
 Malla _mangual() {
   final m = ConstructorMalla();
-  _vara(m, const [(-.13, .0005), (-.129, .017), (-.10, .018), (.20, .0160), (.24, .0185), (.255, .0005)], (z, u) => z < -.08 ? const (.18, .12, .10) : (z > .225 ? const (.60, .63, .68) : _por(const (.62, .40, .22), .92 + .08 * sin(u * 6.3 + z * 23))), cols: 8, brillo: .25);
+  // Un palo largo, con la punta de acero, y una bola grande: que se vea pesado.
+  _vara(m, const [(-.13, .0005), (-.129, .019), (-.10, .020), (.31, .0175), (.35, .0205), (.37, .0005)], (z, u) => z < -.08 ? const (.18, .12, .10) : (z > .33 ? const (.60, .63, .68) : _por(const (.62, .40, .22), .92 + .08 * sin(u * 6.3 + z * 23))), cols: 8, brillo: .25);
   // La cadena cuelga derecha, en la misma línea: así se ve igual en la mano, en el piso y volando.
-  _cadena(m, 9, (v) => V3(0, 0, .262 + .17 * v), (_) => const V3(1, 0, 0));
-  _bolaConPuas(m, const V3(0, 0, .49), .045);
+  _cadena(m, 10, (v) => V3(0, 0, .378 + .19 * v), (_) => const V3(1, 0, 0));
+  _bolaConPuas(m, const V3(0, 0, .640), .070);
   return m.lista();
 }
 

@@ -896,7 +896,8 @@ class PintorBoxeo {
       gd = gd + V3(-.06, -.30, .10) * k;
     }
     // El arma, un poco más arriba y a un lado: que se vea sin tapar al otro.
-    if (b.lleva?.arma case final arma? when arma != Arma.cadenas) gd = gd + V3(.05, arma.dosManos ? .02 : .07, .02);
+    // Con una sola mano, más afuera y más abajo: que no parezca que la agarra con las dos.
+    if (b.lleva?.arma case final arma? when arma != Arma.cadenas) gd = gd + (arma.dosManos ? const V3(.05, .02, .02) : const V3(.13, -.04, .02));
     final g = caja ? null : b.golpe;
     if (g != null && !g.patada) {
       final e = salida(g, b.tGolpe);

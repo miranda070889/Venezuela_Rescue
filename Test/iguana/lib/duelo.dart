@@ -487,12 +487,14 @@ class _PartidaFirebase implements Partida {
           final d = _enteros(e.snapshot.value, 4);
           if (d != null) sale(PoseRival(d));
         }),
-        // Solo los últimos: en una pelea larga son muchos, y el teléfono los guardaba todos.
-        _ref.child('tiros/$rival').limitToLast(30).onChildAdded.listen((e) {
+        // Solo los últimos: en una pelea larga son muchos, y el teléfono los guardaba todos. Pero no
+        // tan pocos: si la conexión se traba unos segundos, al volver solo llegan los de la ventana, y
+        // con 30 se perdían avisos (de cajas y armas sobre todo).
+        _ref.child('tiros/$rival').limitToLast(200).onChildAdded.listen((e) {
           final d = _enteros(e.snapshot.value, 6);
           if (d != null) sale(TiroRival(d));
         }),
-        _ref.child('balas/$rival').limitToLast(60).onChildAdded.listen((e) {
+        _ref.child('balas/$rival').limitToLast(200).onChildAdded.listen((e) {
           final d = _enteros(e.snapshot.value, 7);
           if (d != null) sale(BalaRival(d));
         }),

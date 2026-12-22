@@ -171,7 +171,7 @@ class Animador {
   Animador(this.cuerpo);
   final CuerpoBoxeador cuerpo;
   final q = Postura();
-  double _t = Random().nextDouble() * 9, _paso = 0, _guia = 1, _anda = 0, _cubre = 0, _abajo = 0, _cae = 0, _celebra = 0, _busca = 0, _abraza = 0, _sujeto = 0, _carga = 0, _dos = 0, _vx = 0, _vz = 0;
+  double _t = Random().nextDouble() * 9, _paso = 0, _guia = 1, _anda = 0, _cubre = 0, _abajo = 0, _cae = 0, _celebra = 0, _busca = 0, _abraza = 0, _sujeto = 0, _carga = 0, _dos = 0, _una = 0, _vx = 0, _vz = 0;
   double _parpadeo = 2, _boca = 0, _dolor = 0;
   bool _rendido = false, _lanzaCaja = false;
 
@@ -208,6 +208,8 @@ class Animador {
     if (b.golpe != Golpe.lanza) _lanzaCaja = b.conCaja;
     _carga = hacia(_carga, b.conCaja || (_lanzaCaja && b.golpe == Golpe.lanza) ? 1 : 0, b.conCaja ? 14 : 9);
     _dos = hacia(_dos, b.lleva?.arma?.dosManos ?? false ? 1 : 0, 12);
+    final una = b.lleva?.arma;
+    _una = hacia(_una, una != null && !una.dosManos && una != Arma.cadenas && una != Arma.botiquin ? 1 : 0, 12);
 
     final agarrado = otro.agarra && !b.agarra && b.enPie;
     _busca = hacia(_busca, b.accion == Accion.abrazo ? 1 : 0, 11);
@@ -241,6 +243,11 @@ class Animador {
     var gi = V3.mezcla(g3(-.105, 1.405 - baja + bob, .40), V3.mezcla(g3(-.070, 1.475, .285), g3(-.085, 1.130, .285), _abajo), _cubre);
     var gd = V3.mezcla(g3(.115, 1.395 - baja + bob, .285), V3.mezcla(g3(.078, 1.475, .275), g3(.090, 1.105, .265), _abajo), _cubre);
     var ci = const V3(-.5, -1, -.1), cd = const V3(.5, -1, -.1);
+    if (_una > .01) {
+      // Un arma de una mano: esa mano baja a un costado, con el arma lista; la otra cuida la cara.
+      gd = V3.mezcla(gd, g3(.25, 1.18 + bob, .24), _una * (1 - _cubre * .7));
+      cd = V3.mezcla(cd, const V3(.9, -.8, -.2), _una);
+    }
     if (_carga > .01) {
       // La caja contra el pecho, con una mano a cada lado.
       gi = V3.mezcla(gi, V3(-ladoCaja * .60, 1.10 * s + bob, .40), _carga);

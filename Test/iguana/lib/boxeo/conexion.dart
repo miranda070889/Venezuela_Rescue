@@ -164,6 +164,8 @@ class Enlace {
       (y.sangraCabeza ? 1 : 0) + (y.sangraCuerpo ? 2 : 0),
       // A quién mira, y quién ganó (su puesto + 1; 0: nadie todavía). Solo los usa la pelea de tres.
       c.blancoDe(y).puesto, gano == null ? 0 : gano.puesto + 1,
+      // Lo que lleva en la mano (+1; 0: nada): si a otro teléfono no le llegó que lo agarró, así se entera.
+      (y.lleva?.id ?? -1) + 1,
     ];
   }
 
@@ -189,7 +191,8 @@ class Enlace {
     }
     c.objetosPorMandar.clear();
     for (final g in c.golpesPorMandar) {
-      canal.golpe([_ms, g.serie, g.golpe.index, g.cuerpo ? 1 : 0, (g.potencia * 100).round(), canal.hora ?? 0, g.blanco]);
+      // Al final, con qué arma (+1; 0: sin nada): una versión vieja no lo lee.
+      canal.golpe([_ms, g.serie, g.golpe.index, g.cuerpo ? 1 : 0, (g.potencia * 100).round(), canal.hora ?? 0, g.blanco, (g.arma?.index ?? -1) + 1]);
     }
     for (final r in c.resultadosPorMandar) {
       canal.resultado([_ms, r.serie, r.golpe.index, r.cuerpo ? 1 : 0, r.resultado.index, (r.dano * 100).round(), r.de + 1]);
@@ -249,7 +252,8 @@ class Enlace {
         // En la de dos, siempre a este jugador.
         final a = c.trio && datos.length > 6 ? _puesto(datos[6]) : null;
         if (c.trio && (a == null || identical(a, r))) return;
-        c.golpeDelRival(datos[1], Golpe.values[datos[2]], datos[3] == 1, datos[4] / 100, de: r, a: a);
+        final arma = datos.length > 7 && datos[7] > 0 && datos[7] <= Arma.values.length ? Arma.values[datos[7] - 1] : null;
+        c.golpeDelRival(datos[1], Golpe.values[datos[2]], datos[3] == 1, datos[4] / 100, de: r, a: a, arma: arma);
       case MensajeResultado(:final datos):
         if (datos.length < 6 || datos[2] < 0 || datos[2] >= Golpe.values.length || datos[4] < 0 || datos[4] >= Resultado.values.length) return;
         final g = Golpe.values[datos[2]], cuerpo = datos[3] == 1, res = Resultado.values[datos[4]], dano = datos[5] / 100;
@@ -279,6 +283,7 @@ class Enlace {
     // Una versión vieja no lo manda: se calcula aquí.
     if (d.length > 27) c.llegadasDelRival(d[26], d[27], de: r);
     r.sitio = (o.rx, o.rz);
+    if (d.length > 32 && d[32] > 0) c.llevaDeRed(r, d[32] - 1);
     if (c.trio && d.length > 30) {
       final mira = _puesto(d[30]);
       if (mira != null && !identical(mira, r)) r.blanco = mira;

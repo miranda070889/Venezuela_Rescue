@@ -27,7 +27,7 @@ enum Arma {
   hacha('Hacha', metal: true, rapido: 4.0, fuerte: 4.3, largo: .16, dosManos: true),
 
   /// Un palo con una bola de púas colgando de una cadena corta.
-  mangual('Mangual', metal: true, rapido: 4.0, fuerte: 4.3, largo: .14),
+  mangual('Mangual', metal: true, rapido: 4.0, fuerte: 4.3, largo: .18),
 
   /// Pesado y corto: se agarra del cuello y se pega con el tanque.
   extintor('Extintor', metal: true, rapido: 4.0, fuerte: 4.3, largo: .06, dosManos: true),
@@ -55,7 +55,7 @@ double topeDe(Arma a) => minimoDe(a) + .5;
 
 /// La caja médica: cuánta vida devuelve en total (primero a lo más golpeado, cabeza o cuerpo), y en
 /// cuántas peleas de cada cien viene una. Nunca hay más de una por pelea.
-const puntosBotiquin = 60.0, chanceBotiquin = .70;
+const puntosBotiquin = 60.0, chanceBotiquin = .85, chanceOtroBotiquin = .20;
 
 /// En la calle, en cada descanso se recupera esto más de cabeza y de cuerpo: repone lo de los objetos.
 const recargaCalle = 10.0;
@@ -76,10 +76,15 @@ double cadaSangre(Arma a) => 10;
 
 /// Cajas: con cuántas empieza la pelea, cuántas llegan a salir ([cajasPorDescanso] en cada descanso) y
 /// cuántas puede haber a la vez; y cuántas armas caben en el piso.
-const cajasAlEmpezar = 4, cajasEnTotal = 12, cajasALaVez = 6, cajasPorDescanso = 2, armasEnElPiso = 8;
+/// En cada descanso salen las que hagan falta para volver a tener [cajasPorRound] (al menos
+/// [cajasPorDescanso]): 4 o 5 en cada asalto, para que ninguno se quede sin.
+const cajasAlEmpezar = 5, cajasEnTotal = 30, cajasALaVez = 9, cajasPorDescanso = 2, cajasPorRound = 5, armasEnElPiso = 10;
 
 /// El tamaño de una caja (m) y lo cerca que se le puede parar uno.
 const ladoCaja = .46, radioCaja = .44;
+
+/// Lo más lejos del centro que cae un arma: más afuera quedaba contra la cuerda.
+const orillaArmas = 2.3;
 
 /// Dónde está un objeto: todavía no sale (o va dentro de su caja), en el piso, en la mano de alguien,
 /// volando, o ya no existe.
@@ -124,7 +129,8 @@ class Objetos {
 
     for (var i = 0; i < cajasEnTotal; i++) {
       final encima = i == 1 && pila;
-      final (x, z) = encima ? (lista[0].x, lista[0].z) : puestos[i];
+      // Hay más cajas que sitios: los sitios se repiten (nunca dos a la vez, ver CombateObjetos).
+      final (x, z) = encima ? (lista[0].x, lista[0].z) : puestos[i % puestos.length];
       final c = Objeto(i, null, x: x, z: z, giro: (azar.nextDouble() - .5) * 1.4, nivel: encima ? 1 : 0);
       lista.add(c);
       // Vacía 25 %, un objeto 45 %, dos 22 %, tres 8 %.
@@ -137,10 +143,15 @@ class Objetos {
     }
     // Que las primeras no salgan todas vacías.
     if (lista.take(cajasAlEmpezar).every((c) => c.dentro.isEmpty)) lista[0].dentro.add(Objeto(_idDe(0, 0), saca(), giro: 1));
-    // La caja médica: no siempre, y una sola. Va de primera en su caja, para que siempre salga.
+    // La caja médica: no siempre, y a lo sumo dos, en cajas distintas. Va de primera en su caja,
+    // para que siempre salga.
     if (azar.nextDouble() < chanceBotiquin) {
       final i = azar.nextInt(cajasEnTotal);
       lista[i].dentro.insert(0, Objeto(_idDe(i, 4), Arma.botiquin, giro: azar.nextDouble() * 2 * pi));
+      if (azar.nextDouble() < chanceOtroBotiquin) {
+        final j = (i + 1 + azar.nextInt(cajasEnTotal - 1)) % cajasEnTotal;
+        lista[j].dentro.insert(0, Objeto(_idDe(j, 4), Arma.botiquin, giro: azar.nextDouble() * 2 * pi));
+      }
     }
     for (final c in [...lista]) {
       if (c.id < cajasAlEmpezar) c.sitio = Sitio.piso;
@@ -162,10 +173,22 @@ class Objetos {
   bool tapada(Objeto o) => o.caja && enPiso.any((k) => k.caja && k.nivel > o.nivel && k.x == o.x && k.z == o.z);
 
   /// A dónde cae la cosa número [k] de una caja que se rompe en ([x], [z]): repartidas para todos
-  /// lados, que ninguno las tenga siempre más a mano.
-  static (double, double) riega(Objeto caja, int k, double x, double z) {
-    final a = caja.giro * 3 + k * 2.4, d = .62 + .27 * ((caja.id * 7 + k * 5) % 4);
-    return ((x + sin(a) * d).clamp(-2.4, 2.4), (z + cos(a) * d).clamp(-2.4, 2.4));
+  /// lados, que ninguno las tenga siempre más a mano. Nunca encima de donde va una caja (quedaba
+  /// escondida, y al ir a agarrarla se agarraba la caja) ni pegada a la cuerda: se gira hasta un
+  /// sitio libre. Solo cuenta dónde van las cajas, no dónde están: así todos los teléfonos dan lo mismo.
+  (double, double) riega(Objeto caja, int k, double x, double z) {
+    final a0 = caja.giro * 3 + k * 2.4, d0 = .62 + .27 * ((caja.id * 7 + k * 5) % 4);
+    bool libre(double px, double pz) => lista.every((o) => !o.caja || (o.id == caja.id && o.nivel == caja.nivel) || pow(o.casaX - px, 2) + pow(o.casaZ - pz, 2) >= pow(radioCaja + .16, 2));
+    (double, double) en(double a, double d) => ((x + sin(a) * d).clamp(-orillaArmas, orillaArmas), (z + cos(a) * d).clamp(-orillaArmas, orillaArmas));
+    for (var i = 0; i < 24; i++) {
+      // Primero girando; después, también más hacia el centro.
+      final a = a0 + (i % 12) * .52, d = i < 12 ? d0 : d0 * .6;
+      final (px, pz) = en(a, d);
+      if (libre(px, pz)) return (px, pz);
+    }
+    // Rodeado de cajas: hacia el centro del ring, que ahí no hay.
+    final l = max(.01, sqrt(x * x + z * z)), h = min(1.2, l);
+    return en(atan2(-x / l, -z / l), h);
   }
 }
 

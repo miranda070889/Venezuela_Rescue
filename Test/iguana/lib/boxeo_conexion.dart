@@ -15,10 +15,10 @@ import 'duelo.dart';
 /// la pelea saldría dispareja; y la 1003, con las cajas, por lo mismo. Quien no haya actualizado solo se
 /// encuentra con otros iguales.
 int salaDe(Modalidad m, {int jugadores = 2}) => switch (m) {
-  // Cambió lo que traen las cajas (y el daño de los objetos): sala nueva, que no se crucen versiones.
+  // Cambió cuántas cajas salen y dónde cae lo que traen: sala nueva, que no se crucen versiones.
   // Y la del boxeo, porque ahora quien espera avisa que sigue ahí (ver duelo.dart): una versión vieja
   // no avisa, y su sala se daría por abandonada.
-  Modalidad.calle => jugadores == 3 ? 1010 : 1009,
+  Modalidad.calle => jugadores == 3 ? 1013 : 1012,
   Modalidad.boxeo => 1011,
 };
 

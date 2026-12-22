@@ -84,7 +84,7 @@ extension CombateObjetos on Combate {
           ..x = a.x
           ..z = a.z;
         for (final (k, d) in o.dentro.take(a.n).indexed) {
-          final (x, z) = Objetos.riega(o, k, a.x, a.z);
+          final (x, z) = objetos!.riega(o, k, a.x, a.z);
           d
             ..sitio = Sitio.piso
             ..x = x
@@ -93,6 +93,25 @@ extension CombateObjetos on Combate {
         }
         sucesos.add(Suceso('rompe', objeto: o));
     }
+  }
+
+  /// El teléfono de [b] dice que lleva el objeto [id] en la mano: si aquí no se supo (se perdió el
+  /// aviso), se le pone. Solo hacia ese lado: soltarlo o lanzarlo siempre llega con su propio aviso.
+  void llevaDeRed(Boxeador b, int id) {
+    final o = objetos?.por(id);
+    if (o == null || identical(b.lleva, o) || o.arma == Arma.botiquin || o.sitio == Sitio.roto || o.sitio == Sitio.vuela) return;
+    // Recién soltado: ese estado salió antes de soltarlo y llegó tarde.
+    if (o.sitio == Sitio.piso && o.t < 1.5) return;
+    for (final k in todos) {
+      if (identical(k.lleva, o)) k.lleva = null;
+    }
+    o
+      ..sitio = Sitio.mano
+      ..t = 0;
+    b
+      ..lleva = o
+      .._pide = -1;
+    if (o.arma case final arma?) b.ultimaArma = arma;
   }
 
   void _rompe(Objeto o, double x, double z) {
@@ -109,17 +128,20 @@ extension CombateObjetos on Combate {
     _avisa(QueObjeto.suelta, o, n: o.usos, x: (b.x + sin(a) * lejos).clamp(-2.4, 2.4), z: (b.z + cos(a) * lejos).clamp(-2.4, 2.4));
   }
 
-  /// Lo que [b] tiene al alcance de la mano (null: nada).
+  /// Lo que [b] tiene al alcance de la mano (null: nada). Primero la caja médica, después las armas y
+  /// por último las cajas: con una caja al lado, antes no se podía agarrar lo que estaba junto a ella.
   Objeto? alcanzable(Boxeador b) {
     final m = objetos;
     if (m == null) return null;
     Objeto? mejor;
     var d = 9.0;
+    int orden(Objeto o) => o.arma == Arma.botiquin ? 0 : (o.caja ? 2 : 1);
     for (final o in m.enPiso) {
       final k = sqrt(pow(o.x - b.x, 2) + pow(o.z - b.z, 2)) / (o.caja ? _alcanceCaja : _alcanceArma);
       // Con algo en la mano, solo la caja médica: esa no se lleva.
       if (b.lleva != null && o.arma != Arma.botiquin) continue;
-      if (k <= 1 && k < d && o.t > .35 && !m.tapada(o)) {
+      if (k > 1 || o.t <= .35 || m.tapada(o)) continue;
+      if (mejor == null || orden(o) < orden(mejor) || (orden(o) == orden(mejor) && k < d)) {
         mejor = o;
         d = k;
       }
@@ -227,8 +249,9 @@ extension CombateObjetos on Combate {
   /// Con qué le pega [a] si tira [g] (null: con el puño o el pie). Las cadenas no hacen más fuerte un
   /// volado: ya es el golpe más duro.
   Arma? armaDe(Boxeador a, Golpe g) {
-    if (g.conArma) return a.lleva?.arma ?? a.ultimaArma;
-    return a.lleva?.arma == Arma.cadenas && !g.patada && !g.volado && g != Golpe.lanza ? Arma.cadenas : null;
+    final lleva = a.armaRed ?? a.lleva?.arma;
+    if (g.conArma) return lleva ?? a.ultimaArma;
+    return lleva == Arma.cadenas && !g.patada && !g.volado && g != Golpe.lanza ? Arma.cadenas : null;
   }
 
   /// Tocó al otro: al arma le queda un golpe menos.
@@ -354,9 +377,17 @@ extension CombateObjetos on Combate {
       }
     }
     if (f == Fase.descanso && _reparte && a < asaltos) {
-      for (var i = 0; i < cajasPorDescanso && m.cajas < cajasALaVez; i++) {
-        final nueva = m.lista.where((o) => o.caja && o.sitio == Sitio.guardado).firstOrNull;
-        if (nueva != null) _avisa(QueObjeto.aparece, nueva);
+      // Las que hagan falta para volver a tener cajasPorRound; al menos cajasPorDescanso, o una si
+      // ya hay muchas: siempre sale alguna nueva (sin pasar de cajasALaVez). Solo donde no haya ya
+      // otra: los sitios se repiten.
+      final salen = max(m.cajas < cajasPorRound + 2 ? cajasPorDescanso : 1, cajasPorRound - m.cajas).clamp(0, max(0, cajasALaVez - m.cajas));
+      var puestas = 0;
+      for (final nueva in m.lista.where((o) => o.caja && o.sitio == Sitio.guardado)) {
+        if (puestas >= salen) break;
+        final ocupado = m.lista.any((k) => k.caja && k.sitio != Sitio.guardado && k.sitio != Sitio.roto && k.casaX == nueva.casaX && k.casaZ == nueva.casaZ && k.nivel == nueva.nivel);
+        if (ocupado) continue;
+        _avisa(QueObjeto.aparece, nueva);
+        puestas++;
       }
     }
   }

@@ -318,12 +318,16 @@ class Boxeador {
   int _ultimaRed = -1, _llegadasRed = 0;
   double _esperaLlegada = 0;
   (double, double)? sitio;
-  final _enEspera = <(int, Golpe, bool, double, Boxeador)>[];
+  final _enEspera = <(int, Golpe, bool, double, Boxeador, Arma?)>[];
   bool _letalVisto = false;
 
   /// Lo que carga (null: nada), y la última arma que tuvo.
   Objeto? lleva;
   Arma? ultimaArma;
+
+  /// En otro teléfono: con qué arma dice que va el golpe que está tirando (null: no lo dijo o va sin
+  /// nada). Manda sobre lo que aquí se crea que lleva: si se perdió un aviso, igual pega con ella.
+  Arma? armaRed;
   bool get conCaja => lleva?.caja ?? false;
 
   /// Lo que está agarrando (-1: nada), y cuánto más se espera la respuesta del anfitrión.
@@ -596,7 +600,7 @@ class Combate {
   final vuelos = <Vuelo<Boxeador>>[];
 
   /// Lo que hay que mandarle al rival: golpes que salen y resultados de los suyos.
-  final golpesPorMandar = <({int serie, Golpe golpe, bool cuerpo, double potencia, int blanco})>[];
+  final golpesPorMandar = <({int serie, Golpe golpe, bool cuerpo, double potencia, int blanco, Arma? arma})>[];
   final objetosPorMandar = <AvisoObjeto>[];
   /// [de]: el puesto de quien tiró el golpe (en la de tres lo leen los dos rivales).
   final resultadosPorMandar = <({int serie, Golpe golpe, bool cuerpo, Resultado resultado, double dano, int de})>[];
@@ -812,7 +816,7 @@ class Combate {
     final mio = identical(b, yo), a = b.objetivo;
     sucesos.add(Suceso('lanza', aMi: identical(a, yo), golpe: g, quien: a, de: b));
     if (b.combo != null) sucesos.add(Suceso('combo', aMi: identical(a, yo), golpe: g, combo: b.combo, quien: a, de: b));
-    if (mio && remoto) golpesPorMandar.add((serie: b.serie, golpe: g, cuerpo: cuerpo, potencia: b.potencia, blanco: a?.puesto ?? 0));
+    if (mio && remoto) golpesPorMandar.add((serie: b.serie, golpe: g, cuerpo: cuerpo, potencia: b.potencia, blanco: a?.puesto ?? 0, arma: armaDe(b, g)));
     return true;
   }
 
@@ -860,8 +864,8 @@ class Combate {
       if (_rastro.length > cuadrosRastro) _rastro.removeAt(0);
       for (final b in otros) {
         if (b._enEspera.isNotEmpty && _puedeSalir(b, b._enEspera.first.$2)) {
-          final (serie, g, cuerpo, potencia, a) = b._enEspera.removeAt(0);
-          _saleDelRival(serie, g, cuerpo, potencia, b, a);
+          final (serie, g, cuerpo, potencia, a, arma) = b._enEspera.removeAt(0);
+          _saleDelRival(serie, g, cuerpo, potencia, b, a, arma);
         }
       }
     }
@@ -1446,20 +1450,20 @@ class Combate {
   /// El golpe empieza a verse cuando llega el aviso: los dos tienen el mismo tiempo para taparse,
   /// sin importar la hora de cada teléfono ni quién entró primero. [de]: quien lo tira (sin decirlo, el
   /// rival); [a]: a quién (sin decirlo, a este jugador).
-  void golpeDelRival(int serie, Golpe g, bool cuerpo, double potencia, {Boxeador? de, Boxeador? a}) {
+  void golpeDelRival(int serie, Golpe g, bool cuerpo, double potencia, {Boxeador? de, Boxeador? a, Arma? arma}) {
     final b = de ?? rival, blanco = a ?? yo;
     if (g.patada && !patadas) return;
     if (fase != Fase.pelea || !b.enPie || b.fuera) return;
     // Si los avisos llegan pegados (la red se trancó), ninguno se pierde ni cae sin verse venir:
     // esperan su turno.
     if (b._enEspera.length < 6 && (b._enEspera.isNotEmpty || !_puedeSalir(b, g))) {
-      b._enEspera.add((serie, g, cuerpo, potencia, blanco));
+      b._enEspera.add((serie, g, cuerpo, potencia, blanco, arma));
       return;
     }
-    _saleDelRival(serie, g, cuerpo, potencia, b, blanco);
+    _saleDelRival(serie, g, cuerpo, potencia, b, blanco, arma);
   }
 
-  void _saleDelRival(int serie, Golpe g, bool cuerpo, double potencia, Boxeador b, Boxeador a) {
+  void _saleDelRival(int serie, Golpe g, bool cuerpo, double potencia, Boxeador b, Boxeador a, [Arma? arma]) {
     if (fase != Fase.pelea || !b.enPie || !a.enPie || (g.volado && !g.letal && b.volados <= 0)) return;
     if (g.letal) {
       if (b._letalVisto || b.habilidad != Habilidad.letal) return;
@@ -1468,6 +1472,7 @@ class Combate {
       b.volados--;
     }
     b
+      ..armaRed = arma
       ..encadenar(g, cuerpo)
       ..golpe = g
       ..tGolpe = 0
