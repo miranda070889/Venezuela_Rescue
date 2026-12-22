@@ -118,13 +118,13 @@ class Objetos {
       final (x, z) = encima ? (lista[0].x, lista[0].z) : puestos[i];
       final c = Objeto(i, null, x: x, z: z, giro: (azar.nextDouble() - .5) * 1.4, nivel: encima ? 1 : 0);
       lista.add(c);
-      // Vacía 15 %, un objeto 45 %, dos 30 %, tres 10 %: con nueve armas, que en cada pelea salgan varias.
-      final r = azar.nextDouble(), cuantos = r < .15 ? 0 : (r < .60 ? 1 : (r < .90 ? 2 : 3));
+      // Vacía 25 %, un objeto 45 %, dos 22 %, tres 8 %.
+      final r = azar.nextDouble(), cuantos = r < .25 ? 0 : (r < .70 ? 1 : (r < .92 ? 2 : 3));
       for (var k = 0; k < cuantos; k++) {
         c.dentro.add(Objeto(_idDe(i, k), saca(), giro: azar.nextDouble() * 2 * pi));
       }
       // Y a veces, de la propia caja queda un trozo con punta.
-      if (azar.nextDouble() < .25) c.dentro.add(Objeto(_idDe(i, 3), Arma.estaca, giro: azar.nextDouble() * 2 * pi));
+      if (azar.nextDouble() < .14) c.dentro.add(Objeto(_idDe(i, 3), Arma.estaca, giro: azar.nextDouble() * 2 * pi));
     }
     // Que las primeras no salgan todas vacías.
     if (lista.take(cajasAlEmpezar).every((c) => c.dentro.isEmpty)) lista[0].dentro.add(Objeto(_idDe(0, 0), saca(), giro: 1));

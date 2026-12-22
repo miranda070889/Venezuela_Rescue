@@ -122,10 +122,11 @@ void main() {
       }
     }
     final madera = Arma.values.where((a) => !a.metal).fold(0, (n, a) => n + cuenta[a]!), metal = Arma.values.where((a) => a.metal).fold(0, (n, a) => n + cuenta[a]!);
-    // Variado: mitad y mitad, y ninguna domina.
-    expect(madera / metal, inInclusiveRange(.8, 1.4));
+    // Variado: todas salen parecido (ninguna casi nunca, ninguna domina); hay más de acero que de madera
+    // porque hay más armas de acero.
+    expect(madera / metal, inInclusiveRange(.30, .60));
     final todas = madera + metal;
-    expect(cuenta.values.every((n) => n / todas > .12 && n / todas < .24), isTrue, reason: '$cuenta');
+    expect(cuenta.values.every((n) => n / todas > .07 && n / todas < .18), isTrue, reason: '$cuenta');
     expect(vacias / cajas, inInclusiveRange(.08, .25));
   });
 

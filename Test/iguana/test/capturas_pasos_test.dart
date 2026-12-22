@@ -50,6 +50,32 @@ void main() {
     }
   });
 
+  test('si la patada se corta a medias, el pie de apoyo vuelve a mirar al frente', () {
+    final p = peleadores[4], cuerpo = CuerpoBoxeador(p, 0, const Atuendo(0, 0));
+    for (final g in [Golpe.circular, Golpe.frontal, Golpe.salto]) {
+      final c = Combate(mio: p, suyo: peleadores[1])..cambiarFase(Fase.pelea, 1, 100);
+      c.yo.x = -.5;
+      c.rival.x = .5;
+      final a = Animador(cuerpo);
+      a.cuadro(c.yo, c.rival, 1 / 60);
+      final antes = esqueleto(cuerpo, a.q)[mPieI].ez;
+      expect(c.lanzar(c.yo, g), isTrue);
+      while (c.yo.tGolpe < g.impacto * .8) {
+        c.paso(1 / 60);
+        a.cuadro(c.yo, c.rival, 1 / 60);
+      }
+      // Se corta: lo tumban, lo empujan o suena la campana.
+      c.yo.golpe = null;
+      for (var i = 0; i < 30; i++) {
+        c.paso(1 / 60);
+        a.cuadro(c.yo, c.rival, 1 / 60);
+      }
+      expect(a.q.pivote, 0, reason: '$g');
+      final ya = esqueleto(cuerpo, a.q)[mPieI].ez;
+      expect(ya.x * antes.x + ya.y * antes.y + ya.z * antes.z, greaterThan(.95), reason: '$g: el pie de adelante sigue de lado');
+    }
+  });
+
   testWidgets('capturas de los pasos', (tester) async {
     await tester.runAsync(() async {
       Directory('build/capturas').createSync(recursive: true);

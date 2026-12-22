@@ -39,7 +39,7 @@ double puntaDe(Arma a) => switch (a) {
   Arma.cadenas => 0,
   Arma.hacha => .58,
   Arma.mangual => .55,
-  Arma.extintor => .44,
+  Arma.extintor => .38,
   Arma.golf => .88,
 };
 
@@ -325,23 +325,23 @@ Malla _mangual() {
 Malla _extintor() {
   final m = ConstructorMalla();
   const rojo = (.78, .10, .08);
-  _vara(m, const [(-.04, .0005), (-.039, .020), (-.01, .028), (.02, .050), (.05, .056), (.38, .056), (.40, .050), (.415, .0005)], (z, u) => z > .30 && z < .33 ? (.92, .92, .90) : _por(rojo, .90 + .10 * cos(u * 6.3)), cols: 12, brillo: .45);
+  _vara(m, const [(-.04, .0005), (-.039, .022), (-.01, .032), (.025, .066), (.06, .078), (.31, .078), (.335, .068), (.35, .0005)], (z, u) => z > .25 && z < .275 ? (.92, .92, .90) : _por(rojo, .90 + .10 * cos(u * 6.3)), cols: 12, brillo: .45);
   // La válvula y el asa, donde se agarra.
   _bloque(m, const V3(0, 0, -.06), const V3(.012, .012, .022), const (.70, .72, .76), .8);
   _bloque(m, const V3(0, .020, -.075), const V3(.010, .024, .006), const (.14, .14, .15), .3);
   _bloque(m, const V3(0, 0, -.085), const V3(.040, .008, .006), const (.70, .72, .76), .8);
   // La manguera.
-  _bloque(m, const V3(.060, 0, .10), const V3(.008, .008, .13), const (.10, .10, .11), .25);
-  _bloque(m, const V3(.040, 0, -.045), const V3(.022, .007, .007), const (.10, .10, .11), .25);
+  _bloque(m, const V3(.082, 0, .09), const V3(.009, .009, .12), const (.10, .10, .11), .25);
+  _bloque(m, const V3(.052, 0, -.030), const V3(.032, .008, .008), const (.10, .10, .11), .25);
   return m.lista();
 }
 
 /// Un hierro: la vara fina de acero, el mango negro y la cabeza inclinada en la punta.
 Malla _golf() {
   final m = ConstructorMalla();
-  _vara(m, const [(-.16, .0005), (-.159, .0135), (.10, .0115), (.14, .0070), (.80, .0050), (.85, .0062), (.855, .0005)], (z, u) => z < .11 ? _por(const (.12, .12, .13), .9 + .1 * (sin(z * 160) > 0 ? 1 : 0)) : _por(const (.80, .82, .86), .9 + .1 * cos(u * 6.3)), cols: 7, brillo: .7);
-  _bloque(m, const V3(.032, -.004, .862), const V3(.038, .011, .020), const (.74, .76, .80), .9);
-  _bloque(m, const V3(.032, -.0155, .862), const V3(.034, .0005, .016), const (.40, .42, .46), .6);
+  _vara(m, const [(-.16, .0005), (-.159, .0165), (.10, .0140), (.14, .0095), (.80, .0080), (.85, .0090), (.855, .0005)], (z, u) => z < .11 ? _por(const (.12, .12, .13), .9 + .1 * (sin(z * 160) > 0 ? 1 : 0)) : _por(const (.80, .82, .86), .9 + .1 * cos(u * 6.3)), cols: 7, brillo: .7);
+  _bloque(m, const V3(.040, -.004, .862), const V3(.048, .015, .026), const (.74, .76, .80), .9);
+  _bloque(m, const V3(.040, -.0195, .862), const V3(.044, .0005, .021), const (.40, .42, .46), .6);
   return m.lista();
 }
 

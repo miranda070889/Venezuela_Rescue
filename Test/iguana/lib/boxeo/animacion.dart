@@ -708,6 +708,9 @@ class Animador {
 
     q
       ..pata = 0
+      // Si la patada se cortó a medias (la taparon, le pegaron, sonó la campana), el pie de apoyo no se
+      // queda girado de lado: se vuelve a calcular en cada cuadro.
+      ..pivote = 0
       ..taconI = talonI
       ..empuja = empuja
       ..abreCadera = abreCadera
