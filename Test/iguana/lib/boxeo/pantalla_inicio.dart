@@ -1,4 +1,4 @@
-/// Lo primero de la app: escoger entre el boxeo y la pelea callejera.
+/// Lo primero de la app: escoger entre el boxeo, la pelea callejera y lo demás que traiga la app.
 library;
 
 import 'dart:async';
@@ -11,10 +11,20 @@ import 'modalidad.dart';
 import 'pantalla_boxeo.dart';
 import 'pintor_boxeo.dart';
 
+/// Otra manera de jugar que no es del boxeo: la pone quien arma la app, con su portada y su pantalla.
+class ModoExtra {
+  const ModoExtra({required this.id, required this.nombre, required this.lema, required this.reglas, required this.color, required this.portada, required this.abrir});
+  final String id, nombre, lema, reglas;
+  final Color color;
+  final WidgetBuilder portada;
+  final Future<void> Function(BuildContext) abrir;
+}
+
 class PantallaInicio extends StatefulWidget {
-  const PantallaInicio({super.key, this.conexion, this.sonido = true});
+  const PantallaInicio({super.key, this.conexion, this.sonido = true, this.extras = const []});
   final ConexionBoxeo? conexion;
   final bool sonido;
+  final List<ModoExtra> extras;
   @override
   State<PantallaInicio> createState() => _PantallaInicioState();
 }
@@ -22,6 +32,7 @@ class PantallaInicio extends StatefulWidget {
 class _PantallaInicioState extends State<PantallaInicio> {
   /// La que se tocó: mientras se arman sus boxeadores se ve marcada y con el círculo girando.
   Modalidad? _abriendo;
+  var _enExtra = false;
 
   Future<void> _abrir(Modalidad m) async {
     if (_abriendo != null) return;
@@ -43,6 +54,26 @@ class _PantallaInicioState extends State<PantallaInicio> {
     if (mounted) setState(() => _abriendo = null);
   }
 
+  Future<void> _abrirExtra(ModoExtra e) async {
+    if (_abriendo != null || _enExtra) return;
+    _enExtra = true;
+    await e.abrir(context);
+    _enExtra = false;
+  }
+
+  Widget _tarjeta(Modalidad m) => _Tarjeta(
+    key: Key('modo_${m.name}'),
+    nombre: m.nombre,
+    lema: m.lema,
+    reglas: m.reglas,
+    color: m.valeTodo ? const Color(0xffe8641a) : const Color(0xffd2262b),
+    // La dibuja herramientas/portadas_inicio_test.dart.
+    portada: Image.asset('assets/boxeo/portada_${m.name}.webp', fit: BoxFit.cover, alignment: const Alignment(0, -.5)),
+    abriendo: _abriendo == m,
+    apagada: _abriendo != null && _abriendo != m,
+    alTocar: () => unawaited(_abrir(m)),
+  );
+
   @override
   Widget build(BuildContext context) => Material(
     color: const Color(0xff0b0d14),
@@ -53,19 +84,29 @@ class _PantallaInicioState extends State<PantallaInicio> {
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
           child: Column(
             children: [
+              // Con más de dos maneras de jugar, el logo sube y las tarjetas van en fila.
+              if (widget.extras.isNotEmpty) const SizedBox(height: 62, child: _Marca(acostada: true)),
+              if (widget.extras.isNotEmpty) const SizedBox(height: 8),
               Expanded(
                 child: Row(
                   children: [
                     for (final m in Modalidad.values) ...[
-                      if (m.index > 0) const Expanded(flex: 30, child: _Marca()),
+                      if (m.index > 0) widget.extras.isEmpty ? const Expanded(flex: 30, child: _Marca()) : const SizedBox(width: 12),
+                      Expanded(flex: 35, child: _tarjeta(m)),
+                    ],
+                    for (final e in widget.extras) ...[
+                      const SizedBox(width: 12),
                       Expanded(
                         flex: 35,
                         child: _Tarjeta(
-                          key: Key('modo_${m.name}'),
-                          m: m,
-                          abriendo: _abriendo == m,
-                          apagada: _abriendo != null && _abriendo != m,
-                          alTocar: () => unawaited(_abrir(m)),
+                          key: Key('modo_${e.id}'),
+                          nombre: e.nombre,
+                          lema: e.lema,
+                          reglas: e.reglas,
+                          color: e.color,
+                          portada: Builder(builder: e.portada),
+                          apagada: _abriendo != null,
+                          alTocar: () => unawaited(_abrirExtra(e)),
                         ),
                       ),
                     ],
@@ -76,7 +117,8 @@ class _PantallaInicioState extends State<PantallaInicio> {
           ),
         ),
         Align(
-          alignment: Alignment.bottomCenter,
+          // Con tres tarjetas no queda hueco abajo: va arriba, en la esquina.
+          alignment: widget.extras.isEmpty ? Alignment.bottomCenter : Alignment.topRight,
           child: IconButton(tooltip: 'Créditos de los sonidos', onPressed: () => _creditos(context), icon: const Icon(Icons.info, color: Colors.white)),
         ),
         ]),
@@ -101,16 +143,20 @@ void _creditos(BuildContext context) => showDialog<void>(
 
 /// El logo, en medio de las dos tarjetas.
 class _Marca extends StatelessWidget {
-  const _Marca();
+  const _Marca({this.acostada = false});
+
+  /// El logo y la pregunta uno al lado del otro, para la franja de arriba.
+  final bool acostada;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 10),
-    child: Column(
+    child: Flex(
+      direction: acostada ? Axis.horizontal : Axis.vertical,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Flexible(child: Image.asset('assets/boxeo/logo.webp', semanticLabel: 'Total Boxing', filterQuality: FilterQuality.medium)),
-        const SizedBox(height: 10),
+        const SizedBox(height: 10, width: 14),
         DecoratedBox(
           decoration: BoxDecoration(color: const Color(0xe6151c30), borderRadius: BorderRadius.circular(20)),
           child: const Padding(
@@ -126,8 +172,10 @@ class _Marca extends StatelessWidget {
 }
 
 class _Tarjeta extends StatelessWidget {
-  const _Tarjeta({super.key, required this.m, required this.alTocar, this.abriendo = false, this.apagada = false});
-  final Modalidad m;
+  const _Tarjeta({super.key, required this.nombre, required this.lema, required this.reglas, required this.color, required this.portada, required this.alTocar, this.abriendo = false, this.apagada = false});
+  final String nombre, lema, reglas;
+  final Color color;
+  final Widget portada;
 
   /// Se tocó y está cargando; o se tocó la otra.
   final bool abriendo, apagada;
@@ -135,10 +183,10 @@ class _Tarjeta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = abriendo ? const Color(0xffffd83a) : (m.valeTodo ? const Color(0xffe8641a) : const Color(0xffd2262b));
+    final color = abriendo ? const Color(0xffffd83a) : this.color;
     return Semantics(
       button: true,
-      label: '${m.nombre}: ${m.reglas}${abriendo ? '. Cargando' : ''}',
+      label: '$nombre: $reglas${abriendo ? '. Cargando' : ''}',
       liveRegion: abriendo,
       excludeSemantics: true,
       child: GestureDetector(
@@ -155,8 +203,7 @@ class _Tarjeta extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // La dibuja herramientas/portadas_inicio_test.dart.
-              Image.asset('assets/boxeo/portada_${m.name}.webp', fit: BoxFit.cover, alignment: const Alignment(0, -.5)),
+              portada,
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [.35, .72, 1], colors: [Color(0x00000000), Color(0xd0080a12), Color(0xf5080a12)]),
@@ -171,13 +218,13 @@ class _Tarjeta extends StatelessWidget {
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        m.nombre.toUpperCase(),
+                        nombre.toUpperCase(),
                         style: const TextStyle(color: Colors.white, fontSize: 36, height: 1.1, fontWeight: FontWeight.w900, letterSpacing: 1.5, shadows: [Shadow(blurRadius: 10)]),
                       ),
                     ),
-                    Text(m.lema, style: const TextStyle(color: Color(0xffffc43a), fontSize: 16, fontWeight: FontWeight.w900)),
+                    Text(lema, style: const TextStyle(color: Color(0xffffc43a), fontSize: 16, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 2),
-                    Text(m.reglas, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                    Text(reglas, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),
