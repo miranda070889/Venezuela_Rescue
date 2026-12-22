@@ -13,27 +13,31 @@ import 'dart:math';
 /// Por la red solo viaja el número del objeto, y cuál arma es sale de la semilla: cambiar esta lista
 /// o el sorteo obliga a cambiar de sala (ver salaDe).
 enum Arma {
-  estaca('Estaca', metal: false, rapido: 2.7, fuerte: 3.1, largo: .08),
-  bate('Bate', metal: false, rapido: 3.0, fuerte: 3.4, largo: .18, dosManos: true),
-  escoba('Palo', metal: false, rapido: 2.8, fuerte: 3.2, largo: .22, dosManos: true),
-  navaja('Navaja', metal: true, rapido: 2.6, fuerte: 3.0, largo: .03),
-  llave('Llave', metal: true, rapido: 2.8, fuerte: 3.3, largo: .08),
+  estaca('Estaca', metal: false, rapido: 3.0, fuerte: 3.3, largo: .08),
+  bate('Bate', metal: false, rapido: 3.0, fuerte: 3.3, largo: .18, dosManos: true),
+  escoba('Palo', metal: false, rapido: 3.0, fuerte: 3.3, largo: .22, dosManos: true),
+  navaja('Navaja', metal: true, rapido: 4.0, fuerte: 4.3, largo: .03),
+  llave('Llave', metal: true, rapido: 4.0, fuerte: 4.3, largo: .08),
 
   /// Van enrolladas en los dos puños: se pega con los puños de siempre, un poco más duro (ver
   /// [premioCadenas]).
   cadenas('Cadenas', metal: true, rapido: 0, fuerte: 0, largo: 0),
 
   /// Se pega con el lado plano de la cabeza, no con el filo.
-  hacha('Hacha', metal: true, rapido: 3.0, fuerte: 3.4, largo: .16, dosManos: true),
+  hacha('Hacha', metal: true, rapido: 4.0, fuerte: 4.3, largo: .16, dosManos: true),
 
   /// Un palo con una bola de púas colgando de una cadena corta.
-  mangual('Mangual', metal: true, rapido: 3.0, fuerte: 3.5, largo: .14),
+  mangual('Mangual', metal: true, rapido: 4.0, fuerte: 4.3, largo: .14),
 
   /// Pesado y corto: se agarra del cuello y se pega con el tanque.
-  extintor('Extintor', metal: true, rapido: 3.0, fuerte: 3.5, largo: .06, dosManos: true),
+  extintor('Extintor', metal: true, rapido: 4.0, fuerte: 4.3, largo: .06, dosManos: true),
 
   /// El más largo: la cabeza de acero en la punta.
-  golf('Palo de golf', metal: true, rapido: 2.9, fuerte: 3.3, largo: .30, dosManos: true);
+  golf('Palo de golf', metal: true, rapido: 4.0, fuerte: 4.3, largo: .30, dosManos: true),
+
+  /// La caja médica: no es un arma. Quien la agarra recupera [puntosBotiquin] y ahí se gasta: no se
+  /// lleva en la mano ni se lanza.
+  botiquin('Caja médica', metal: false, rapido: 0, fuerte: 0, largo: 0);
 
   const Arma(this.nombre, {required this.metal, required this.rapido, required this.fuerte, required this.largo, this.dosManos = false});
   final String nombre;
@@ -41,13 +45,17 @@ enum Arma {
   final double rapido, fuerte, largo;
 }
 
-/// Ningún golpe con un objeto quita más que [topeArma]. Tapada, la madera no quita nada; el metal, un
-/// punto. Y lo que quita una caja o un arma lanzada.
-const topeArma = 3.5, danoTapado = 1.0, danoCaja = 3.0, danoLanzada = 3.0;
+/// Lo que pidió el usuario: la madera quita 3 puntos y el hierro 4. Un golpe limpio nunca quita menos
+/// que eso ([minimoDe]), aunque quien pega esté cansado o pegue al cuerpo; y ninguno pasa de medio
+/// punto más ([topeDe]). Tapada, la madera no quita nada; el metal, un punto. Lanzada, lo mismo que
+/// en la mano; y una caja lanzada, como la madera.
+const minimoMadera = 3.0, minimoAcero = 4.0, danoTapado = 1.0, danoCaja = 3.0;
+double minimoDe(Arma a) => a.metal ? minimoAcero : minimoMadera;
+double topeDe(Arma a) => minimoDe(a) + .5;
 
-/// Un golpe limpio con acero (navaja, llave, cadenas) nunca quita menos que esto, aunque el que pega
-/// esté cansado o pegue al cuerpo.
-const minimoAcero = 3.0;
+/// La caja médica: cuánta vida devuelve en total (primero a lo más golpeado, cabeza o cuerpo), y en
+/// cuántas peleas de cada cien viene una. Nunca hay más de una por pelea.
+const puntosBotiquin = 60.0, chanceBotiquin = .70;
 
 /// En la calle, en cada descanso se recupera esto más de cabeza y de cuerpo: repone lo de los objetos.
 const recargaCalle = 10.0;
@@ -59,15 +67,16 @@ const usosArma = 5;
 /// suma. Medio punto y no uno entero, porque con ellas también el jab, que sale seguido, pega más.
 const premioCadenas = 1.25, sumaCadenas = .5;
 
-/// La cortada de un objeto: con qué frecuencia sale, cada cuánto quita [puntosSangre] y cuánto dura (s).
-/// También se detiene al empezar el siguiente asalto.
-const puntosSangre = 2.0, duraSangre = 90.0;
+/// La cortada de un objeto: con qué frecuencia sale, cada cuánto quita [puntosSangre] y cuánto dura (s):
+/// un minuto, 5 puntos cada 10 segundos, igual con madera que con hierro. También se detiene al empezar
+/// el siguiente asalto, o con la caja médica.
+const puntosSangre = 5.0, duraSangre = 60.0;
 double chanceCorte(Arma a) => a.metal ? .30 : .20;
-double cadaSangre(Arma a) => a.metal ? 10 : 15;
+double cadaSangre(Arma a) => 10;
 
-/// Cajas: con cuántas empieza la pelea, cuántas llegan a salir (una en cada descanso) y cuántas puede
-/// haber a la vez; y cuántas armas caben en el piso.
-const cajasAlEmpezar = 3, cajasEnTotal = 8, cajasALaVez = 5, armasEnElPiso = 7;
+/// Cajas: con cuántas empieza la pelea, cuántas llegan a salir ([cajasPorDescanso] en cada descanso) y
+/// cuántas puede haber a la vez; y cuántas armas caben en el piso.
+const cajasAlEmpezar = 4, cajasEnTotal = 12, cajasALaVez = 6, cajasPorDescanso = 2, armasEnElPiso = 8;
 
 /// El tamaño de una caja (m) y lo cerca que se le puede parar uno.
 const ladoCaja = .46, radioCaja = .44;
@@ -104,12 +113,12 @@ class Objetos {
   Objetos(int semilla) {
     final azar = Random(semilla);
     // Alrededor, por donde se camina poco, y lejos de donde empieza cada uno.
-    final puestos = [(-2.25, 2.0), (-.55, 2.38), (.95, 2.32), (2.30, 1.75), (2.36, -1.55), (1.05, -2.36), (-.65, -2.34), (-2.30, -1.75)]..shuffle(azar);
+    final puestos = [(-2.25, 2.0), (-.55, 2.38), (.95, 2.32), (2.30, 1.75), (2.36, -1.55), (1.05, -2.36), (-.65, -2.34), (-2.30, -1.75), (2.42, .10), (-2.42, .20), (-1.45, 2.30), (1.75, -2.22)]..shuffle(azar);
     final pila = azar.nextBool();
     // Como barajar: hasta que no salen todas las armas, no se repite ninguna.
     final mazo = <Arma>[];
     Arma saca() {
-      if (mazo.isEmpty) mazo.addAll([for (final a in Arma.values) if (a != Arma.estaca) a]..shuffle(azar));
+      if (mazo.isEmpty) mazo.addAll([for (final a in Arma.values) if (a != Arma.estaca && a != Arma.botiquin) a]..shuffle(azar));
       return mazo.removeLast();
     }
 
@@ -128,13 +137,18 @@ class Objetos {
     }
     // Que las primeras no salgan todas vacías.
     if (lista.take(cajasAlEmpezar).every((c) => c.dentro.isEmpty)) lista[0].dentro.add(Objeto(_idDe(0, 0), saca(), giro: 1));
+    // La caja médica: no siempre, y una sola. Va de primera en su caja, para que siempre salga.
+    if (azar.nextDouble() < chanceBotiquin) {
+      final i = azar.nextInt(cajasEnTotal);
+      lista[i].dentro.insert(0, Objeto(_idDe(i, 4), Arma.botiquin, giro: azar.nextDouble() * 2 * pi));
+    }
     for (final c in [...lista]) {
       if (c.id < cajasAlEmpezar) c.sitio = Sitio.piso;
       lista.addAll(c.dentro);
     }
   }
 
-  static int _idDe(int caja, int k) => cajasEnTotal + caja * 4 + k;
+  static int _idDe(int caja, int k) => cajasEnTotal + caja * 5 + k;
 
   /// Primero las cajas.
   final lista = <Objeto>[];

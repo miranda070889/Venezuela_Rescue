@@ -696,28 +696,29 @@ void main() {
       return c;
     }
 
-    test('Recuperación: solo en rojo, 40 puntos rápido, queda en verde, y una sola vez', () {
+    test('Recuperación: solo en rojo, 70 puntos rápido, queda en verde, y una sola vez', () {
       final c = con(Habilidad.recuperacion);
       c.yo.cabeza = 26;
       expect(c.usarHabilidad(c.yo), isFalse, reason: 'todavía no está en rojo');
       c.yo.cabeza = 20;
       expect(c.usarHabilidad(c.yo), isTrue);
-      corre(c, 1.1);
-      expect(c.yo.cabeza, closeTo(60, .01));
+      corre(c, 1.7);
+      expect(c.yo.cabeza, closeTo(90, .01));
       expect(c.yo.cuerpo, 100);
       c.yo.cuerpo = 4;
       expect(c.usarHabilidad(c.yo), isFalse, reason: 'ya la usó');
 
-      // Con el cuerpo en rojo cura el cuerpo; muy abajo, lo que falte para quedar en verde.
+      // Con el cuerpo en rojo cura el cuerpo: con 70 puntos, aun desde muy abajo queda en verde.
       final d = con(Habilidad.recuperacion);
       d.yo.cuerpo = 4;
       d.usarHabilidad(d.yo);
-      corre(d, 1.3);
+      corre(d, 1.7);
       expect(d.yo.cabeza, 100);
-      expect(d.yo.cuerpo, closeTo(vidaVerde + 1, .01));
+      expect(d.yo.cuerpo, closeTo(74, .01));
+      expect(d.yo.cuerpo, greaterThan(vidaVerde));
     });
 
-    test('Resurrección: se para siempre, aunque no le tocara, hasta el conteo de 5', () {
+    test('Resurrección: se para siempre, aunque no le tocara, en cualquier momento del conteo', () {
       for (var s = 1; s < 12; s++) {
         final c = con(Habilidad.resurreccion, semilla: s);
         expect(c.usarHabilidad(c.yo), isFalse, reason: 'de pie no sirve');
@@ -736,14 +737,17 @@ void main() {
       }
       final tarde = con(Habilidad.resurreccion);
       tarde.derribar(tarde.yo);
-      corre(tarde, segundoConteo * 6.1);
-      expect(tarde.usarHabilidad(tarde.yo), isFalse);
+      tarde.yo.sePara = false;
+      corre(tarde, segundoConteo * 9.1);
+      expect((tarde.yo.conteo, tarde.usarHabilidad(tarde.yo)), (9, true));
+      corre(tarde, .1);
+      expect(tarde.yo.enPie, isTrue);
       final ko = con(Habilidad.resurreccion);
       ko.noquear(ko.yo);
       expect(ko.usarHabilidad(ko.yo), isFalse, reason: 'sin conteo no sirve');
     });
 
-    test('Letal: sin energía, tumba 20 % de las veces si entra, con conteo; tapado o esquivado, nunca', () {
+    test('Letal: sin energía, tumba 60 % de las veces si entra, con conteo; tapado o esquivado, nunca', () {
       var tumba = 0;
       const n = 1500;
       for (var s = 0; s < n; s++) {
@@ -1299,7 +1303,7 @@ void main() {
     expect(c.yo.p.id, 'yovanny');
     expect(c.rival.p.id, isNot('yovanny'));
     final (mia, suya) = llave.currentState!.ropas;
-    expect(mia, const Atuendo(5, 3));
+    expect(mia, const Atuendo(5, 3).deCalle, reason: 'en la calle no hay guantes de boxeo');
     expect(suya.guante, isNot(3));
     Future<void> pasa(double s) async {
       for (var i = 0.0; i < s; i += .05) {
@@ -1349,10 +1353,10 @@ void main() {
     libre();
     await t.tap(find.byKey(const Key('golpe_volado')));
     expect((c.yo.golpe, c.yo.volados), (null, 4));
-    // Se apunta con la misma palanca, sin soltarla: avanzando hacia abajo, al cuerpo; de frente, como
-    // estaba; hacia arriba, a la cabeza.
-    for (final (mueve, abajo) in const [(Offset(-20, 40), true), (Offset(10, -40), true), (Offset(-5, -40), false), (Offset(5, 40), false)]) {
+    // Se apunta con los dos botones de encima de la palanca; la palanca solo mueve, vaya para donde vaya.
+    for (final (mueve, toca, abajo) in const [(Offset(-20, 40), 'al_cuerpo', true), (Offset(10, -40), null, true), (Offset(-5, -40), 'a_cabeza', false), (Offset(5, 40), null, false)]) {
       await dedo.moveBy(mueve);
+      if (toca != null) await t.tap(find.byKey(Key(toca)));
       await pasa(.1);
       libre();
       await t.tap(find.byKey(const Key('golpe_jab')));
@@ -1435,7 +1439,7 @@ void main() {
       return llave.currentState!.combate!;
     }
 
-    // Dos boxeadores, cada uno con lo suyo; Arnaldo se cambia, pero no pelea.
+    // Dos boxeadores, cada uno con lo suyo; Arnaldo se cambia, y aunque no pelea queda guardado.
     for (final (quien, short, poder) in [('joseluis', 4, Habilidad.letal), ('yovanny', 6, Habilidad.energizer)]) {
       final llave = await abre();
       await irA(t, quien);
@@ -1454,7 +1458,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
 
     // Se cierra la app y se abre de nuevo.
-    for (final (quien, short, poder) in [('joseluis', 4, Habilidad.letal), ('yovanny', 6, Habilidad.energizer), ('arnaldo', 4, Habilidad.recuperacion)]) {
+    for (final (quien, short, poder) in [('joseluis', 4, Habilidad.letal), ('yovanny', 6, Habilidad.energizer), ('arnaldo', 5, Habilidad.recuperacion)]) {
       PantallaBoxeoState.olvidar();
       final llave = await abre();
       await irA(t, quien);

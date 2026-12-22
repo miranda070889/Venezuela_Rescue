@@ -24,6 +24,7 @@ Malla mallaArma(Arma a) => _mallas[a] ??= switch (a) {
   Arma.mangual => _mangual(),
   Arma.extintor => _extintor(),
   Arma.golf => _golf(),
+  Arma.botiquin => _botiquin(),
 };
 
 /// La cadena enrollada en un puño. [chico]: con los guantes que dejan los dedos al aire.
@@ -41,6 +42,7 @@ double puntaDe(Arma a) => switch (a) {
   Arma.mangual => .55,
   Arma.extintor => .38,
   Arma.golf => .88,
+  Arma.botiquin => 0,
 };
 
 /// Hacia dónde apunta en reposo, en los ejes de quien la lleva: las largas, al hombro.
@@ -71,6 +73,7 @@ Marco enElPiso(Objeto o, double y) {
     Arma.cadenas => .010,
     Arma.mangual => .045,
     Arma.extintor => .060,
+    Arma.botiquin => .085,
     _ => .018,
   };
   return Marco.eje(V3(o.x, y + alto, o.z) - z * (puntaDe(a) * .38), z, V3.arriba);
@@ -322,6 +325,26 @@ Malla _mangual() {
 }
 
 /// Rojo, con la válvula arriba y la manguera negra pegada al costado.
+/// La caja médica: blanca, con la cruz roja por arriba y por los lados, y su asa.
+Malla _botiquin() {
+  final m = ConstructorMalla();
+  const blanco = (.95, .95, .93), rojo = (.86, .08, .08), gris = (.30, .31, .34);
+  _bloque(m, V3.cero, const V3(.090, .085, .135), blanco, .30);
+  // La cruz: arriba, y en las dos caras largas.
+  _bloque(m, const V3(0, .086, 0), const V3(.024, .002, .075), rojo, .25);
+  _bloque(m, const V3(0, .086, 0), const V3(.070, .002, .026), rojo, .25);
+  for (final s in const [1.0, -1.0]) {
+    _bloque(m, V3(.091 * s, 0, 0), const V3(.002, .058, .020), rojo, .25);
+    _bloque(m, V3(.091 * s, 0, 0), const V3(.002, .020, .058), rojo, .25);
+  }
+  // Los broches y el asa.
+  for (final z in const [-.085, .085]) {
+    _bloque(m, V3(0, .096, z), const V3(.010, .012, .006), gris, .6);
+  }
+  _bloque(m, const V3(0, .110, 0), const V3(.010, .005, .091), gris, .6);
+  return m.lista();
+}
+
 Malla _extintor() {
   final m = ConstructorMalla();
   const rojo = (.78, .10, .08);

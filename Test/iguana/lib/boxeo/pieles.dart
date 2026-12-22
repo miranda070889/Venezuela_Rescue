@@ -5,6 +5,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' show min;
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
@@ -127,11 +128,23 @@ class Pieles {
     _poner(brazo, origenBrazo(n), lado, lado);
     _poner(brazo, origenBrazoI(n), lado, lado);
     _poner(espalda, origenEspalda(n), _e(anchoEspalda), _e(altoEspalda));
-    await _pintar(origenShort(n), const Size(anchoShort, altoShort), (c) => pintarShort(c, a.corto, b.p.nombre, lema: b.p.lema, ajustado: b.p.mujer));
-    if (b.p.mujer) {
+    final mono = a.largo;
+    await _pintar(origenShort(n), const Size(anchoShort, altoShort), (c) => mono != null ? pintarMono(c, mono) : pintarShort(c, a.corto, b.p.nombre, lema: b.p.lema, ajustado: b.p.mujer));
+    // La ropa de la calle: con ella la malla va en blanco (ver CuerpoBoxeador.vestir), así que la
+    // piel que queda a la vista toma aquí su color.
+    if (a.tapaTorso) {
+      b.p.mujer ? await _pintar(origenTorso(n), _lado, b.pintarPielTorso, encima: true) : _multiplicar(origenTorso(n), _lado, b.pielTono);
+      await _pintar(origenTorso(n), _lado, b.pintarCamisa, encima: true);
+    } else if (b.p.mujer) {
       await _pintar(origenTorso(n), _lado, b.pintarCamiseta, encima: true);
-      for (final o in [origenBrazo(n), origenBrazoI(n)]) {
-        await _pintar(o, _lado, b.pintarManga);
+    }
+    for (final o in [origenBrazo(n), origenBrazoI(n)]) {
+      if (a.tapaBrazos) {
+        b.p.mujer ? await _pintar(o, _lado, b.pintarPielBrazo) : _multiplicar(o, _lado, b.pielTono);
+        await _pintar(o, _lado, b.pintarMangaCamisa, encima: true);
+      } else if (b.p.mujer) {
+        // Con la guardacamisa, los brazos al aire.
+        await _pintar(o, _lado, a.tapaTorso ? b.pintarPielBrazo : b.pintarManga);
       }
     }
     await _pintar(origenGuante(n), const Size(ladoGuante, ladoGuante), (c) => pintarGuante(c, a));
@@ -147,7 +160,21 @@ class Pieles {
     }
     if (b.adornaTorso) await _pintar(origenTorso(n), _lado, b.pintarAdornoTorso, encima: true);
     await _pintar(origenSangre(n), const Size(anchoEspalda, altoEspalda), pintarSangre);
-    if (a.tatuado(Lugar.espalda)) await _pintar(origenEspalda(n), const Size(anchoEspalda, altoEspalda), b.pintarAdornoEspalda, encima: true);
+    if (b.tatuajeEspalda) await _pintar(origenEspalda(n), const Size(anchoEspalda, altoEspalda), b.pintarAdornoEspalda, encima: true);
+  }
+
+  /// Multiplica el pedazo [t] en [o] por el color [k]: la piel del dibujo, que es gris, queda con
+  /// su color, como cuando lo pone la malla.
+  void _multiplicar(Offset o, Size t, (double, double, double) k) {
+    final x = _e(o.dx), y = _e(o.dy), w = _e(t.width), h = _e(t.height), s = [k.$1, k.$2, k.$3];
+    for (var f = 0; f < h; f++) {
+      var a = ((y + f) * ancho + x) * 4;
+      for (var i = 0; i < w; i++, a += 4) {
+        for (var e = 0; e < 3; e++) {
+          _px[a + e] = min(255, (_px[a + e] * s[e]).round());
+        }
+      }
+    }
   }
 
   /// Entre la última fila de piel y la primera de la venda, la malla va del color de la piel al

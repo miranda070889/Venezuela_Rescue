@@ -59,7 +59,9 @@ Tono _deColor(Color c) => (c.r, c.g, c.b);
 void _mano(ConstructorMalla m, CuerpoBoxeador b, TipoGuante tipo, int l) {
   final lado = l == 0 ? -1.0 : 1.0, marco = l == 0 ? mGuanteI : mGuanteD, pulgar = l == 0 ? mPulgarI : mPulgarD;
   final og = origenGuante(b.n), e = b.p.mujer ? 1.02 : 1.10, kick = tipo == TipoGuante.kickboxing, piel = b.pielTono;
-  final flaco = kick ? 0.0 : .0025;
+  // A puño limpio: la misma mano, con el dorso de piel y sin nada en el antebrazo.
+  final limpio = tipo == TipoGuante.ninguno;
+  final flaco = kick ? 0.0 : (limpio ? .0040 : .0025);
 
   // El dorso y la palma, de la muñequera a los nudillos.
   const ancho = [(-.135, .0385), (-.100, .0378), (-.072, .0368), (-.045, .0415), (-.015, .0465), (.015, .0485), (.036, .0455), (.050, .0350), (.054, .0005)];
@@ -82,10 +84,12 @@ void _mano(ConstructorMalla m, CuerpoBoxeador b, TipoGuante tipo, int l) {
     },
     (u, v) => V3(cos(u * 2 * pi), sin(u * 2 * pi), v > .97 ? 2 : 0),
     marco: (_) => marco,
-    brillo: kick ? .50 : .05,
-    uv: (u, v) => og + Offset(3 + u * (ladoGuante - 6), yGuante(zDe(v))),
+    brillo: kick ? .50 : (limpio ? .20 : .05),
+    uv: limpio ? null : (u, v) => og + Offset(3 + u * (ladoGuante - 6), yGuante(zDe(v))),
     color: (u, v) {
       final z = zDe(v), q = sin(u * 2 * pi);
+      // La piel: un poco más oscura en la palma y entre los nudillos.
+      if (limpio) return _por(piel, 1 - .10 * suave(0, 1, -q) - .10 * suave(.030, .052, z) * (.5 + .5 * cos(u * 2 * pi * 8)));
       final costura = kick ? 1 - .34 * suave(.1, .6, q) * max(campana(z + .029, .0035), campana(z - .004, .0035)) - .30 * campana(z + .066, .005) : 1 - .12 * suave(0, 1, -q);
       return (costura, costura, costura);
     },
@@ -151,7 +155,7 @@ void _mano(ConstructorMalla m, CuerpoBoxeador b, TipoGuante tipo, int l) {
     (v, u) => og + Offset(ladoGuante / 2, yGuante(-.036 + .06 * v)),
   );
 
-  if (kick) return;
+  if (kick || limpio) return;
   // La cuerda y la venda siguen por el antebrazo. Va en el marco del guante (el antebrazo es su
   // prolongación): así se dibuja por encima de la piel y no se mezcla con ella.
   final cuerda = tipo == TipoGuante.cuerda, desde = cuerda ? 1.42 : 1.68;

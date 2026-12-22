@@ -203,8 +203,8 @@ void main() {
   bool hay(String k) => find.byKey(Key(k)).evaluate().isNotEmpty;
 
   testWidgets('el boxeo: solo lo del boxeo, aunque en la calle tenga otra cosa puesta', (t) async {
-    // En la calle: guantes de muay thai, cabezal y el Letal.
-    final deCalle = const Atuendo(4, 3, tipoGuante: 2, cabezal: 3);
+    // En la calle: guantes de muay thai, cabezal, guardacamisa, mono y el Letal.
+    final deCalle = const Atuendo(4, 3, tipoGuante: 2, cabezal: 3, camisa: 2, mono: 3);
     prepara(t, {'boxeo_ficha_yovanny': '${deCalle.codigo}|letal'});
     final llave = GlobalKey<PantallaBoxeoState>();
     await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, modalidad: Modalidad.boxeo, sonido: false)));
@@ -231,7 +231,7 @@ void main() {
     expect((c.yo.p.id, c.yo.habilidad, c.rival.habilidad), ('yovanny', null, null));
     expect((c.yo.conCombos, c.rival.conCombos, st.lugar), (false, false, Escenario.estadio));
     final (mia, suya) = st.ropas;
-    expect((mia.pantalon, mia.guante, mia.tipoGuante, mia.cabezal), (4, 3, 0, 0));
+    expect((mia.pantalon, mia.guante, mia.tipoGuante, mia.cabezal, mia.camisa, mia.mono), (4, 3, 0, 0, 0, 0));
     expect((suya.tipoGuante, suya.cabezal), (0, 0));
     expect(hay('habilidad'), isFalse);
     expect(hay('golpe_volado'), isTrue);
@@ -240,6 +240,40 @@ void main() {
     final p = await SharedPreferences.getInstance();
     expect(p.getString('boxeo_ficha_yovanny'), '${deCalle.codigo}|letal');
     expect(p.getString('boxeo_ficha_ring_yovanny'), '${deCalle.deBoxeo.codigo}|');
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('la calle: la ropa queda guardada aunque se salga sin pelear', (t) async {
+    prepara(t, {});
+    var llave = GlobalKey<PantallaBoxeoState>();
+    Future<void> abrir() async {
+      llave = GlobalKey<PantallaBoxeoState>();
+      await t.pumpWidget(MaterialApp(home: PantallaBoxeo(key: llave, modalidad: Modalidad.calle, sonido: false, conexion: ConexionDuelo(RedLocal(ServidorLocal(), 'a'), nombre: 'Ana'))));
+      await t.pump();
+      await t.pump();
+    }
+
+    await abrir();
+    for (final (g, k) in const [(9, 'mono_4'), (10, 'camisa_7'), (0, 'short_3')]) {
+      await verGrupo(t, g);
+      await t.pump();
+      await t.ensureVisible(find.byKey(Key(k)));
+      await t.tap(find.byKey(Key(k)));
+      await t.pump();
+    }
+    await t.pumpWidget(const SizedBox());
+    final p = await SharedPreferences.getInstance();
+    final guardada = Atuendo.leer(p.getString('boxeo_ficha_joseluis')!.split('|').first, const Atuendo(0, 0));
+    expect((guardada.mono, guardada.camisa, guardada.pantalon), (4, 7, 3));
+    // Como si se cerrara la app y se volviera a abrir.
+    PantallaBoxeoState.olvidar();
+    await abrir();
+    await t.tap(find.byKey(const Key('boxeo_practicar')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('practica_1v1')));
+    await hasta(t, () => hay('golpe_jab'));
+    final mia = llave.currentState!.ropas.$1;
+    expect((mia.mono, mia.camisa, mia.pantalon), (4, 7, 3));
     await t.pumpWidget(const SizedBox());
   });
 
@@ -272,10 +306,8 @@ void main() {
     c.cambiarFase(Fase.pelea, 1, 90);
     c.yo.x = -.4;
     c.rival.x = .4;
-    final dedo = await t.startGesture(t.getBottomLeft(find.byKey(const Key('palanca'))) + const Offset(110, -100));
-    await dedo.moveBy(const Offset(0, 50));
-    await t.pump(const Duration(milliseconds: 50));
-    await dedo.up();
+    // Al cuerpo, con su botón de encima de la palanca.
+    await t.tap(find.byKey(const Key('al_cuerpo')));
     await t.pump(const Duration(milliseconds: 50));
     for (final (k, g) in const [('golpe_frontal', Golpe.frontal), ('golpe_circular', Golpe.circular), ('golpe_salto', Golpe.salto)]) {
       c.yo.golpe = null;
@@ -325,6 +357,32 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('buscando pelea: al salir de la aplicación deja la sala, y al volver busca otra vez', (t) async {
+    prepara(t, {});
+    final s = ServidorLocal();
+    await t.pumpWidget(MaterialApp(home: PantallaBoxeo(modalidad: Modalidad.calle, sonido: false, conexion: ConexionDuelo(RedLocal(s, 'a'), nombre: 'Ana'))));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.byKey(const Key('boxeo_trio')));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(s.salas.length, 1);
+    // Se va a escribir a otra parte: nadie debe encontrarse con quien no está mirando.
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pump(const Duration(milliseconds: 50));
+    expect(s.salas, isEmpty);
+    expect(find.text('Cancelar'), findsOneWidget, reason: 'sigue en la pantalla de espera');
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pump(const Duration(milliseconds: 50));
+    expect(s.salas.length, 1);
+    expect(find.text('En la sala: 1 de 3. Esperando a otros dos jugadores…'), findsOneWidget);
+    await t.tap(find.text('Cancelar'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pump(const Duration(milliseconds: 50));
+    expect(s.salas, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('la calle 1 vs 2 en línea: espera a los tres y pelean en el mismo escenario', (t) async {
     prepara(t, {});
     final s = ServidorLocal(), llave = GlobalKey<PantallaBoxeoState>();
@@ -332,7 +390,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 500));
     await t.tap(find.byKey(const Key('boxeo_trio')));
     await t.pump(const Duration(milliseconds: 100));
-    expect(find.text('Esperando a que entren otros dos jugadores…'), findsOneWidget);
+    expect(find.text('En la sala: 1 de 3. Esperando a otros dos jugadores…'), findsOneWidget);
     final es = <Encuentro?>[];
     for (final (u, p) in [('b', 'arnaldo'), ('c', 'darianny')]) {
       unawaited(ConexionDuelo(RedLocal(s, u), nombre: u).buscar(modalidad: Modalidad.calle, peleador: p, apodo: 'Apodo $u', escenario: 'vistaHermosa', jugadores: 3).then(es.add));
@@ -390,15 +448,19 @@ void main() {
     }
     expect(hay('boxeador_${peleadores.last.id}'), isTrue);
     // Lo del lado: con las flechas o pasando el dedo por los ítems.
+    // En la calle el orden es: lugar, poder, short, mono, camisa...
+    await t.tap(find.byKey(const Key('ropero_despues')));
+    await t.pump();
+    expect((hay('ropero_6'), hay('poder_letal')), (true, true));
     await t.tap(find.byKey(const Key('ropero_despues')));
     await t.pump();
     expect((hay('ropero_0'), hay('short_0')), (true, true));
     await t.fling(find.byKey(const Key('short_9')), const Offset(150, 0), 1200);
     await asienta();
-    expect((hay('ropero_8'), hay('lugar_calle')), (true, true));
+    expect((hay('ropero_6'), hay('poder_letal')), (true, true));
     await t.tap(find.byKey(const Key('ropero_antes')));
     await t.pump();
-    expect(hay('poder_letal'), isTrue);
+    expect((hay('ropero_8'), hay('lugar_calle')), (true, true));
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });

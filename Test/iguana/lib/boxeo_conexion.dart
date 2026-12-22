@@ -16,8 +16,10 @@ import 'duelo.dart';
 /// encuentra con otros iguales.
 int salaDe(Modalidad m, {int jugadores = 2}) => switch (m) {
   // Cambió lo que traen las cajas (y el daño de los objetos): sala nueva, que no se crucen versiones.
-  Modalidad.calle => jugadores == 3 ? 1008 : 1007,
-  Modalidad.boxeo => 1002,
+  // Y la del boxeo, porque ahora quien espera avisa que sigue ahí (ver duelo.dart): una versión vieja
+  // no avisa, y su sala se daría por abandonada.
+  Modalidad.calle => jugadores == 3 ? 1010 : 1009,
+  Modalidad.boxeo => 1011,
 };
 
 class ConexionDuelo implements ConexionBoxeo {
@@ -38,14 +40,14 @@ class ConexionDuelo implements ConexionBoxeo {
   bool get disponible => red.disponible;
 
   @override
-  Future<Encuentro?> buscar({required Modalidad modalidad, required String peleador, String atuendo = '', String apodo = '', String escenario = '', String habilidad = '', Marca? marca, int jugadores = 2}) async {
+  Future<Encuentro?> buscar({required Modalidad modalidad, required String peleador, String atuendo = '', String apodo = '', String escenario = '', String habilidad = '', Marca? marca, int jugadores = 2, void Function(int enSala)? alContar}) async {
     await cancelar();
     final espera = _espera = Completer<Encuentro?>(), numero = salaDe(modalidad, jugadores: jugadores);
     final uid = await red.conectar().timeout(_tope);
     if (espera.isCompleted) return null;
     // El boxeador escogido viaja donde los demás llevan su ropa.
     final yo = Jugador(uid: uid, nombre: nombre, sexo: sexo, puesto: ['boxeador:$peleador', if (atuendo.isNotEmpty) 'atuendo:$atuendo', if (apodo.isNotEmpty) 'apodo:$apodo', if (escenario.isNotEmpty) 'escenario:$escenario', if (habilidad.isNotEmpty) 'habilidad:$habilidad', if (marca != null) 'marca:${marca.codigo}']);
-    if (jugadores == 3) return _buscarTrio(numero, yo, espera);
+    if (jugadores == 3) return _buscarTrio(numero, yo, espera, alContar);
     final r = await red.buscarSala(numero, yo).timeout(_tope);
     final rival = r.rival;
     if (espera.isCompleted) {
@@ -73,12 +75,12 @@ class ConexionDuelo implements ConexionBoxeo {
   }
 
   /// Espera, sin límite de tiempo, a que estén los tres (el usuario lo pidió así: solo personas).
-  Future<Encuentro?> _buscarTrio(int numero, Jugador yo, Completer<Encuentro?> espera) async {
+  Future<Encuentro?> _buscarTrio(int numero, Jugador yo, Completer<Encuentro?> espera, void Function(int enSala)? alContar) async {
     final cancela = _trio = Completer<void>();
     unawaited(espera.future.then((_) {
       if (!cancela.isCompleted) cancela.complete();
     }));
-    final r = await red.buscarTrio(numero, yo, cancela.future);
+    final r = await red.buscarTrio(numero, yo, cancela.future, alContar: alContar);
     if (identical(_trio, cancela)) _trio = null;
     if (identical(_espera, espera)) _espera = null;
     if (r == null || espera.isCompleted) return null;

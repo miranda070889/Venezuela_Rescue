@@ -45,7 +45,10 @@ enum TipoGuante {
   boxeo('De boxeo', true),
   kickboxing('De kickboxing', true),
   cuerda('Muay thai: cuerda', false),
-  vendas('Muay thai: vendas', false);
+  vendas('Muay thai: vendas', false),
+
+  /// A puño limpio: la mano, sin nada. Solo en la pelea callejera. Va al final: por la red viaja el número.
+  ninguno('Sin guantes', false);
 
   const TipoGuante(this.nombre, this.conDiseno);
   final String nombre;
@@ -139,8 +142,64 @@ const shorts = [
   Short('Azul marino', Dibujo.ribete, 0xff222c4e, 0xff6f82b8, 0xff1b2442),
 ];
 
+// --- Ropa de la calle -------------------------------------------------------------------------
+
+/// Cómo es lo que lleva arriba: nada (el torso desnudo, como en el ring), una guardacamisa (los
+/// brazos al aire) o una chaqueta (con mangas hasta la muñeca).
+enum Corte { nada, guardacamisa, chaqueta }
+
+/// Una camisa de la calle. [manchas]: los colores del camuflaje, encima de [base].
+class Camisa {
+  const Camisa(this.nombre, this.corte, this.dibujo, this.base, this.detalle, {this.manchas = const []});
+  final String nombre;
+  final Corte corte;
+  final Dibujo dibujo;
+  final int base, detalle;
+  final List<int> manchas;
+}
+
+/// Solo en la calle (ver [Atuendo.deBoxeo]). La primera es no llevar nada.
+const camisas = [
+  Camisa('Sin camisa', Corte.nada, Dibujo.liso, 0, 0),
+  Camisa('Guardacamisa verde oliva', Corte.guardacamisa, Dibujo.liso, 0xff4f5a32, 0xff3c4526),
+  Camisa('Guardacamisa camuflaje', Corte.guardacamisa, Dibujo.camuflaje, 0xff5d6540, 0xff3c4526, manchas: [0xff2f3523, 0xff8a8a5c, 0xff4a3f2a]),
+  Camisa('Guardacamisa desierto', Corte.guardacamisa, Dibujo.camuflaje, 0xffc8b48a, 0xffa08a60, manchas: [0xff9c8055, 0xff7a6242, 0xffe2d3ad]),
+  Camisa('Guardacamisa negra', Corte.guardacamisa, Dibujo.liso, 0xff1c1d22, 0xff34363d),
+  Camisa('Guardacamisa blanca', Corte.guardacamisa, Dibujo.liso, 0xffefeeea, 0xffd3d2cc),
+  Camisa('Chaqueta de cuero', Corte.chaqueta, Dibujo.liso, 0xff1d1b1b, 0xffb9bcc2),
+  Camisa('Chaqueta de jean', Corte.chaqueta, Dibujo.ribete, 0xff3b5784, 0xffd2a24c),
+  Camisa('Chaqueta deportiva roja', Corte.chaqueta, Dibujo.franjas, 0xffa81c22, 0xfff1efea),
+  Camisa('Chaqueta deportiva negra', Corte.chaqueta, Dibujo.franjas, 0xff17181c, 0xffe3b02c),
+  Camisa('Chaqueta camuflaje', Corte.chaqueta, Dibujo.camuflaje, 0xff5d6540, 0xff2c3220, manchas: [0xff2f3523, 0xff8a8a5c, 0xff4a3f2a]),
+  Camisa('Chaqueta camuflaje urbano', Corte.chaqueta, Dibujo.camuflaje, 0xff8b8e93, 0xff2a2c30, manchas: [0xff3b3d42, 0xffc9cbcf, 0xff5f6268]),
+];
+
+/// Un mono (pantalón largo) de la calle: va de la faja al zapato. [Short.detalle]: las franjas o
+/// las costuras; [Short.faja]: la faja. Solo en la calle. El primero es no llevarlo (el short).
+class Mono {
+  const Mono(this.nombre, this.dibujo, this.base, this.detalle, this.faja, {this.manchas = const []});
+  final String nombre;
+  final Dibujo dibujo;
+  final int base, detalle, faja;
+  final List<int> manchas;
+}
+
+const monos = [
+  Mono('Sin mono: con el short', Dibujo.liso, 0, 0, 0),
+  Mono('Mono camuflaje', Dibujo.camuflaje, 0xff5d6540, 0xff3c4526, 0xff23271b, manchas: [0xff2f3523, 0xff8a8a5c, 0xff4a3f2a]),
+  Mono('Mono camuflaje urbano', Dibujo.camuflaje, 0xff8b8e93, 0xff4a4c51, 0xff26272a, manchas: [0xff3b3d42, 0xffc9cbcf, 0xff5f6268]),
+  Mono('Mono camuflaje desierto', Dibujo.camuflaje, 0xffc8b48a, 0xff9c8055, 0xff6b5a3c, manchas: [0xff9c8055, 0xff7a6242, 0xffe2d3ad]),
+  Mono('Mono camuflaje nocturno', Dibujo.camuflaje, 0xff262a33, 0xff40475a, 0xff111317, manchas: [0xff3b4150, 0xff111317, 0xff56607a]),
+  Mono('Mono negro de franjas', Dibujo.franjas, 0xff17181c, 0xfff3efe6, 0xff17181c),
+  Mono('Mono rojo de franjas', Dibujo.franjas, 0xffa81c22, 0xfff3efe6, 0xff1b1c21),
+  Mono('Mono azul de franjas', Dibujo.franjas, 0xff1d3a7a, 0xfff3efe6, 0xff14295a),
+  Mono('Mono cargo verde oliva', Dibujo.liso, 0xff4f5a32, 0xff3a4224, 0xff2b3119),
+  Mono('Mono cargo gris', Dibujo.liso, 0xff6f7278, 0xff505359, 0xff3a3c40),
+  Mono('Mono de jean', Dibujo.ribete, 0xff35507e, 0xffd2a24c, 0xff2a4068),
+];
+
 class Atuendo {
-  const Atuendo(this.pantalon, this.guante, {this.diseno = 0, this.tatuaje = 0, this.lugar = 0, this.vendas = 0, this.zapato = 0, this.colorZapato = 0, this.medias = 0, this.tipoGuante = 0, this.cabezal = 0, this.colorCabezal = 2});
+  const Atuendo(this.pantalon, this.guante, {this.diseno = 0, this.tatuaje = 0, this.lugar = 0, this.vendas = 0, this.zapato = 0, this.colorZapato = 0, this.medias = 0, this.tipoGuante = 0, this.cabezal = 0, this.colorCabezal = 2, this.camisa = 0, this.mono = 0});
 
   /// Puestos en [shorts], [guantes], [disenosGuante], [tatuajes], [Lugar], [modelosZapato],
   /// [coloresZapato] y [coloresMedias]. [vendas]: cuáles lleva, sumadas.
@@ -148,7 +207,19 @@ class Atuendo {
   /// [tipoGuante] y [cabezal]: puestos en [TipoGuante] y [cabezales]. [colorCabezal]: en [guantes].
   final int pantalon, guante, diseno, tatuaje, lugar, vendas, zapato, colorZapato, medias, tipoGuante, cabezal, colorCabezal;
 
+  /// Puestos en [camisas] y [monos]: solo en la calle (0: nada encima; el short).
+  final int camisa, mono;
+
   Short get corto => shorts[pantalon];
+  Camisa get prenda => camisas[camisa];
+
+  /// null: lleva el short.
+  Mono? get largo => mono == 0 ? null : monos[mono];
+
+  /// La camisa tapa el pecho y la espalda; la chaqueta, también los brazos; el mono, las piernas.
+  bool get tapaTorso => prenda.corte != Corte.nada;
+  bool get tapaBrazos => prenda.corte == Corte.chaqueta;
+  bool get tapaPiernas => mono > 0;
   int get colorGuante => guantes[guante].color;
   TipoGuante get tipo => TipoGuante.values[tipoGuante];
   int get colorDelCabezal => guantes[colorCabezal].color;
@@ -161,7 +232,7 @@ class Atuendo {
   /// null: sin medias.
   int? get colorMedia => coloresMedias[medias].color == 0 ? null : coloresMedias[medias].color;
 
-  Atuendo con({int? pantalon, int? guante, int? diseno, int? tatuaje, int? lugar, int? vendas, int? zapato, int? colorZapato, int? medias, int? tipoGuante, int? cabezal, int? colorCabezal}) => Atuendo(
+  Atuendo con({int? pantalon, int? guante, int? diseno, int? tatuaje, int? lugar, int? vendas, int? zapato, int? colorZapato, int? medias, int? tipoGuante, int? cabezal, int? colorCabezal, int? camisa, int? mono}) => Atuendo(
     pantalon ?? this.pantalon,
     guante ?? this.guante,
     diseno: diseno ?? this.diseno,
@@ -174,10 +245,16 @@ class Atuendo {
     tipoGuante: tipoGuante ?? this.tipoGuante,
     cabezal: cabezal ?? this.cabezal,
     colorCabezal: colorCabezal ?? this.colorCabezal,
+    camisa: camisa ?? this.camisa,
+    mono: mono ?? this.mono,
   );
 
-  /// Lo mismo, pero como se sube uno al ring: con guantes de boxeo y sin cabezal.
-  Atuendo get deBoxeo => con(tipoGuante: 0, cabezal: 0);
+  /// Lo mismo, pero como se sube uno al ring: con guantes de boxeo, sin cabezal y sin la ropa de la
+  /// calle.
+  Atuendo get deBoxeo => con(tipoGuante: 0, cabezal: 0, camisa: 0, mono: 0);
+
+  /// Lo mismo, pero para la calle: allí no hay guantes de boxeo (quien los traía, con los de kickboxing).
+  Atuendo get deCalle => tipo == TipoGuante.boxeo ? con(tipoGuante: TipoGuante.kickboxing.index) : this;
 
   /// Para la pelea: de lado, la cámara solo le ve un costado a cada uno. El tatuaje y las vendas del
   /// otro costado se pasan al que se ve ([izquierda]: el izquierdo), para que no queden escondidos.
@@ -194,7 +271,7 @@ class Atuendo {
     return con(lugar: pasa(donde).index, vendas: v);
   }
 
-  List<int> get _todo => [pantalon, guante, diseno, tatuaje, lugar, vendas, zapato, colorZapato, medias, tipoGuante, cabezal, colorCabezal];
+  List<int> get _todo => [pantalon, guante, diseno, tatuaje, lugar, vendas, zapato, colorZapato, medias, tipoGuante, cabezal, colorCabezal, camisa, mono];
 
   /// Como viaja en línea.
   String get codigo => _todo.join('.');
@@ -222,6 +299,8 @@ class Atuendo {
       tipoGuante: v(9, TipoGuante.values.length, si.tipoGuante),
       cabezal: v(10, cabezales.length, si.cabezal),
       colorCabezal: v(11, guantes.length, si.colorCabezal),
+      camisa: v(12, camisas.length, si.camisa),
+      mono: v(13, monos.length, si.mono),
     );
   }
 
@@ -559,6 +638,124 @@ void pintarShort(Canvas c, Short s, String nombre, {String lema = '', bool ajust
   final ribete = s.dibujo == Dibujo.ribete, rotulo = ribete ? (lema.isEmpty ? nombre : lema).toUpperCase() : (s.dibujo == Dibujo.nombre ? nombre.toUpperCase() : 'VENEZUELA');
   for (final x in const [0.0, 512.0, 1024.0]) {
     _escribe(c, rotulo, Offset(x, 36), 44, ribete ? 330 : 250, ribete ? detalle : letra);
+  }
+  c.restore();
+}
+
+// --- El mono y la camisa ------------------------------------------------------------------------
+
+/// Manchas de camuflaje de los colores [k] en [z]. [e]: el tamaño (1: el de la tela del short).
+void camuflaje(Canvas c, Rect z, List<int> k, Random azar, {double e = 1}) {
+  final n = (z.width * z.height / (12600 * e * e)).ceil();
+  for (final color in k) {
+    for (var i = 0; i < n; i++) {
+      final o = Offset(z.left + azar.nextDouble() * z.width, z.top + azar.nextDouble() * z.height), m = Path();
+      for (var j = 0; j < 4; j++) {
+        m.addOval(Rect.fromCenter(center: o + Offset((azar.nextDouble() * 60 - 30) * e, (azar.nextDouble() * 34 - 17) * e), width: (34 + azar.nextDouble() * 46) * e, height: (18 + azar.nextDouble() * 28) * e));
+      }
+      c.drawPath(m, Paint()..color = Color(color));
+    }
+  }
+}
+
+/// Costura pespunteada, vertical, en [x] (de [y0] a [y1]).
+void pespunte(Canvas c, double x, double y0, double y1, Color k, {double e = 1}) {
+  for (var y = y0; y < y1; y += 11 * e) {
+    c.drawRect(Rect.fromLTWH(x - 1.3 * e, y, 2.6 * e, 6 * e), Paint()..color = k);
+  }
+}
+
+/// La tela del mono en [z], ya pintada de su color: el camuflaje y, en cada costado de [afueras],
+/// las franjas o la costura. [e]: la escala (1 en el dibujo del short; en el de la pierna, la mitad).
+void _telaMono(Canvas c, Mono m, Rect z, List<double> afueras, Random azar, {double e = 1}) {
+  final detalle = Color(m.detalle);
+  if (m.dibujo == Dibujo.camuflaje) camuflaje(c, z, m.manchas, azar, e: e);
+  if (m.dibujo == Dibujo.ribete) {
+    // El jean: el tejido en diagonal.
+    for (var x = z.left - z.height; x < z.right; x += 7 * e) {
+      c.drawLine(Offset(x, z.bottom), Offset(x + z.height, z.top), Paint()
+        ..color = const Color(0x16ffffff)
+        ..strokeWidth = 1.6 * e);
+    }
+  }
+  for (final x in afueras) {
+    switch (m.dibujo) {
+      case Dibujo.franjas:
+        for (final d in const [-17.0, 0.0, 17.0]) {
+          c.drawRect(Rect.fromCenter(center: Offset(x + d * e, z.center.dy), width: 10 * e, height: z.height + 2), Paint()..color = detalle);
+        }
+      case Dibujo.ribete:
+        pespunte(c, x - 5 * e, z.top, z.bottom, detalle, e: e);
+        pespunte(c, x + 5 * e, z.top, z.bottom, detalle, e: e);
+      default:
+        c.drawRect(Rect.fromCenter(center: Offset(x, z.center.dy), width: 3 * e, height: z.height + 2), Paint()..color = detalle);
+    }
+  }
+}
+
+/// Pliegues verticales de tela floja en [z].
+void _plieguesLargos(Canvas c, Rect z, Random azar, int cuantos, {double e = 1}) {
+  for (var i = 0; i < cuantos; i++) {
+    final x = z.left + (i + azar.nextDouble()) / cuantos * z.width, oscuro = i.isEven;
+    final pliegue = Path()
+      ..moveTo(x, z.top - 10)
+      ..quadraticBezierTo(x + 14 * e * sin(i * 1.7), z.center.dy, x + 18 * e * sin(i * 2.3), z.bottom + 10);
+    for (final ancho in const [24.0, 17.0, 11.0, 5.0]) {
+      c.drawPath(
+        pliegue,
+        Paint()
+          ..color = (oscuro ? const Color(0xff000000) : const Color(0xffffffff)).withValues(alpha: oscuro ? .06 : .04)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = ancho * e,
+      );
+    }
+  }
+}
+
+/// El mono en el dibujo del short: la faja con su cordón, la cadera y el principio de las piernas
+/// (lo demás va en el dibujo de cada pierna, ver [pintarPierna]).
+void pintarMono(Canvas c, Mono m) {
+  final base = Color(m.base), azar = Random(9);
+  Paint p(Color k) => Paint()..color = k;
+  c
+    ..save()
+    ..clipRect(const Rect.fromLTWH(0, 0, anchoShort, altoShort))
+    ..drawRect(const Rect.fromLTWH(0, 0, anchoShort, altoShort), p(base));
+  for (final z in const [zonaCadera, zonaPiernaD, zonaPiernaI]) {
+    final pierna = z != zonaCadera, afuera = z == zonaPiernaD ? z.left + z.width * .25 : z.right - z.width * .25;
+    c
+      ..save()
+      ..clipRect(z);
+    _telaMono(c, m, z, pierna ? [afuera] : [z.left + z.width * .25, z.left + z.width * .75], azar);
+    if (pierna && m.dibujo == Dibujo.liso) {
+      // El bolsillo grande del cargo, en el muslo.
+      final b = Rect.fromLTWH(afuera - 62, z.top + 110, 124, 150), tapa = Color.lerp(base, const Color(0xff000000), .18)!;
+      c
+        ..drawRect(b, p(Color.lerp(base, const Color(0xff000000), .08)!))
+        ..drawRect(b, Paint()
+          ..color = Color(m.detalle)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4)
+        ..drawRect(Rect.fromLTWH(b.left - 4, b.top - 6, b.width + 8, 40), p(tapa))
+        ..drawCircle(Offset(b.center.dx, b.top + 22), 6, p(Color(m.detalle)));
+    }
+    _plieguesLargos(c, z, azar, 16);
+    c.restore();
+  }
+  // La faja elástica con su cordón al frente.
+  final faja = Color(m.faja), claro = contraste(faja);
+  c.drawRect(zonaFaja, p(faja));
+  for (final y in const [5.0, 66.0]) {
+    c.drawRect(Rect.fromLTWH(0, y, anchoShort, 2.5), p(claro.withValues(alpha: .30)));
+  }
+  final cordon = Paint()
+    ..color = claro.withValues(alpha: .9)
+    ..strokeWidth = 6
+    ..strokeCap = StrokeCap.round;
+  for (final d in const [-1.0, 1.0]) {
+    c
+      ..drawCircle(Offset(anchoShort / 2 + d * 16, 40), 6, p(const Color(0x66000000)))
+      ..drawLine(Offset(anchoShort / 2 + d * 16, 40), Offset(anchoShort / 2 + d * 26, 150), cordon);
   }
   c.restore();
 }
@@ -906,7 +1103,9 @@ void pintarPierna(Canvas c, Atuendo a, Color piel, {required bool venda, int lle
   c
     ..drawOval(Rect.fromCenter(center: rodilla, width: 92, height: 70), Paint()..shader = Gradient.radial(rodilla, 46, const [Color(0x22803c28), Color(0x00803c28)]))
     ..drawRect(Rect.fromLTRB(w * .25 - 26, yPierna(1.12), w * .25 + 26, yPierna(1.6)), Paint()..shader = Gradient.linear(Offset(w * .25 - 26, 0), Offset(w * .25 + 26, 0), const [Color(0x00ffffff), Color(0x16ffffff), Color(0x00ffffff)], const [0, .5, 1]));
-  if (lleva > 0) {
+  // Con el mono no se ven ni el tatuaje, ni la venda, ni las medias.
+  final mono = a.largo;
+  if (lleva > 0 && mono == null) {
     c
       ..save()
       ..translate(w * .54, yPierna(1.30))
@@ -914,9 +1113,9 @@ void pintarPierna(Canvas c, Atuendo a, Color piel, {required bool venda, int lle
     pintarTatuaje(c, lleva);
     c.restore();
   }
-  if (venda) pintarVenda(c, Rect.fromLTRB(0, yPierna(.80), w, yPierna(1.20)), paso: 15);
+  if (venda && mono == null) pintarVenda(c, Rect.fromLTRB(0, yPierna(.80), w, yPierna(1.20)), paso: 15);
 
-  final cana = yPierna(_cana[a.zapato]), bota = Color(a.colorBota), adorno = contraste(bota), media = a.colorMedia;
+  final cana = yPierna(_cana[a.zapato]), bota = Color(a.colorBota), adorno = contraste(bota), media = mono == null ? a.colorMedia : null;
   if (media != null) {
     final k = Color(media), y = yPierna(_media[a.zapato]), raya = contraste(k).withValues(alpha: .80);
     c.drawRect(Rect.fromLTRB(0, y, w, cana), p(k));
@@ -957,6 +1156,26 @@ void pintarPierna(Canvas c, Atuendo a, Color piel, {required bool venda, int lle
     c
       ..drawLine(Offset(x - 15, y), Offset(x + 15, y + 9), cordon)
       ..drawLine(Offset(x + 15, y), Offset(x - 15, y + 9), cordon);
+  }
+  if (mono != null) {
+    // El mono baja hasta el zapato y le monta un poco encima, con el ruedo arrugado.
+    final z = Rect.fromLTRB(0, 0, w, cana + 9), azar = Random(21);
+    c
+      ..save()
+      ..clipRect(z)
+      ..drawRect(z, p(Color(mono.base)));
+    _telaMono(c, mono, z, [w * .5], azar, e: .5);
+    _plieguesLargos(c, z, azar, 9, e: .5);
+    for (var i = 0; i < 5; i++) {
+      // Lo que se arruga sobre el zapato.
+      final y = cana - 34 + i * 8.0;
+      c.drawLine(Offset(0, y), Offset(w, y + 4 * sin(i * 2.1)), Paint()
+        ..color = const Color(0x1c000000)
+        ..strokeWidth = 3);
+    }
+    c
+      ..drawRect(Rect.fromLTRB(0, cana + 3, w, cana + 9), p(Color.lerp(Color(mono.base), const Color(0xff000000), .30)!))
+      ..restore();
   }
   c.restore();
 }

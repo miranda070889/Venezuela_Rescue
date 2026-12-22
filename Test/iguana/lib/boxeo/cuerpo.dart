@@ -150,6 +150,14 @@ const _piernaElla = [
 class _Partes {
   final vendaI = <int>[], vendaD = <int>[], espalda = <int>[], brazoI = <int>[];
 
+  /// La piel del torso con el cuello, y la de los dos brazos: con camisa o chaqueta, la malla va
+  /// en blanco y el color de la piel pasa al dibujo (ver Pieles.vestir).
+  final torso = <int>[], brazos = <int>[];
+
+  /// La pierna del short, con dónde va cada vértice (y su normal) cuando lleva mono: pegada a la
+  /// pierna y sin ondas en el ruedo.
+  final pierna = <(int, V3, V3)>[];
+
   /// La herida de la frente, la del ojo y la del estómago.
   final sangre = [<int>[], <int>[], <int>[]];
   final zapato = <(int, int)>[];
@@ -163,6 +171,7 @@ class CuerpoBoxeador {
     brazos = _armar(todo: false).lista();
     _mallas = [(viva.base, suyas), (viva.malla, suyas), (brazos, _anota)];
     _posEspalda = [for (final i in suyas.espalda) ...viva.base.pos.sublist(i * 3, i * 3 + 3)];
+    _posShort = [for (final (i, _, _) in suyas.pierna) ...[...viva.base.pos.sublist(i * 3, i * 3 + 3), ...viva.base.nor.sublist(i * 3, i * 3 + 3)]];
     _posSangre = [for (final l in suyas.sangre) [for (final i in l) ...viva.base.pos.sublist(i * 3, i * 3 + 3)]];
     _posGuante = [for (final (m, _) in _mallas) _guarda(m, (k) => k == mGuanteI || k == mGuanteD || k == mPulgarI || k == mPulgarD)];
     _posCabeza = _guarda(viva.base, (k) => k == mCabeza || k == mOreja);
@@ -207,6 +216,9 @@ class CuerpoBoxeador {
   var _anota = _Partes();
   late final List<(Malla, _Partes)> _mallas;
   late final List<double> _posEspalda;
+
+  /// Dónde va cada vértice de la pierna del short (y su normal) con el short puesto.
+  late final List<double> _posShort;
 
   /// Lo que lleva encima que no es boxeo clásico (null: nada), y lo mismo en primera persona.
   Malla? accesorios, accesoriosBrazos;
@@ -298,6 +310,10 @@ class CuerpoBoxeador {
   /// El color de la malla donde va la piel del torso y los brazos: con camiseta, todo viene ya con su
   /// color en el dibujo.
   Tono get _tinte => p.mujer ? const (1, 1, 1) : pielTono;
+
+  /// Lo mismo según lo que lleve puesto: bajo la camisa (o la chaqueta, en los brazos), blanco.
+  Tono get _tinteTorso => atuendo.tapaTorso ? const (1, 1, 1) : _tinte;
+  Tono get _tinteBrazo => atuendo.tapaBrazos ? const (1, 1, 1) : _tinte;
   Color get colorPiel => Color.from(alpha: 1, red: pielTono.$1, green: pielTono.$2, blue: pielTono.$3);
 
   /// Lo que cambia en la malla al vestirlo: el color de los zapatos, las muñecas vendadas y si se
@@ -305,7 +321,7 @@ class CuerpoBoxeador {
   void vestir(Atuendo a) {
     a = atuendo = p.mujer ? deMujer(a) : a;
     final bota = tono(a.colorBota), k = contraste(Color(a.colorBota)), puntera = a.zapato == 1 || a.zapato == 3 ? (k.r * .9 + bota.$1 * .1, k.g * .9 + bota.$2 * .1, k.b * .9 + bota.$3 * .1) : bota;
-    final espalda = a.tatuado(Lugar.espalda);
+    final espalda = tatuajeEspalda;
     _ponerAccesorios(a);
     for (final (m, q) in _mallas) {
       void pinta(int i, Tono t) {
@@ -314,13 +330,25 @@ class CuerpoBoxeador {
         m.col[i * 3 + 2] = t.$3;
       }
 
+      for (final i in q.torso) {
+        pinta(i, _tinteTorso);
+      }
+      for (final i in q.brazos) {
+        pinta(i, _tinteBrazo);
+      }
       for (final (l, venda) in [(q.vendaI, a.venda(vendaBrazoI)), (q.vendaD, a.venda(vendaBrazoD))]) {
         for (final i in l) {
-          pinta(i, venda ? const (1, 1, 1) : _tinte);
+          pinta(i, venda ? const (1, 1, 1) : _tinteBrazo);
         }
       }
       for (final (i, tipo) in q.zapato) {
         pinta(i, tipo == 0 ? const (.90, .88, .84) : (tipo == 2 ? puntera : bota));
+      }
+      for (final (j, (i, v, nv)) in q.pierna.indexed) {
+        for (final (e, (x, nx)) in [(v.x, nv.x), (v.y, nv.y), (v.z, nv.z)].indexed) {
+          m.pos[i * 3 + e] = a.tapaPiernas ? x : _posShort[j * 6 + e];
+          m.nor[i * 3 + e] = a.tapaPiernas ? nx : _posShort[j * 6 + 3 + e];
+        }
       }
       for (final (j, i) in q.espalda.indexed) {
         for (var e = 0; e < 3; e++) {
@@ -412,7 +440,10 @@ class CuerpoBoxeador {
             color: tela || faja ? (1, 1, 1) : piel,
             brillo: tela || faja || p.mujer ? .10 : .34,
           );
-          if (!tela && !faja) _moretones(m, i, a, y, nn);
+          if (!tela && !faja) {
+            _anota.torso.add(i);
+            _moretones(m, i, a, y, nn);
+          }
         }
       }
       for (var f = 0; f <= anillosCuello; f++) {
@@ -429,6 +460,7 @@ class CuerpoBoxeador {
           }
           final n0 = fin ? forma.normalUnion(a) : V3(sin(a), f == 0 ? .55 : (f == 1 ? .30 : .05), cos(a));
           final i = m.vertice(q, n0.unidad, marco: fin ? mCabeza : mCuello + f, uv: origen + Offset(_uTorso(a), vTorso(.51 + .10 * t) * ladoTorso), color: piel, brillo: .28 - .16 * t);
+          _anota.torso.add(i);
           // El borde acompaña a la quijada: si no, se abre una raya en la unión.
           if (fin) forma.acompana(m, i, a, FormaCabeza.corte * p.rostro.alto, escalaCabeza);
         }
@@ -436,7 +468,7 @@ class CuerpoBoxeador {
       // Un anillo más, metido en la cabeza: tapa la unión.
       for (var k = 0; k <= cols; k++) {
         final a = (k / cols * 2 - 1) * pi, q = forma.base(a) * escalaCabeza;
-        m.vertice(V3(q.x * .72, q.y + .012, q.z * .72), V3(sin(a), 0, cos(a)), marco: mCabeza, uv: origen + Offset(_uTorso(a), vTorso(.61) * ladoTorso), color: piel);
+        _anota.torso.add(m.vertice(V3(q.x * .72, q.y + .012, q.z * .72), V3(sin(a), 0, cos(a)), marco: mCabeza, uv: origen + Offset(_uTorso(a), vTorso(.61) * ladoTorso), color: piel));
       }
       // El short y la piel van aparte: la piel sale de adentro de la faja.
       m
@@ -468,9 +500,12 @@ class CuerpoBoxeador {
         for (var f = 0; f < 4; f++) {
           final (_, x, y) = pierna[f];
           final onda = p.mujer ? 0.0 : const [0.0, .006, .018, .030][f];
+          // Con el mono, la tela baja derecho hasta casi el grosor de la pierna.
+          final t = const [0.0, .3, .65, 1.0][f], xm = x + (pierna[4].$2 * 1.01 - x) * t, ym = y + (pierna[4].$3 * 1.01 - y) * t;
           for (var c = 0; c <= vueltas; c++) {
             final b = pi / 2 + (c / vueltas * 2 - 1) * pi, o = 1 + onda * 1.6 * sin(b * 6 + l) + onda, cb = cos(b), sb = sin(b);
             final u = .5 + lado * (b - pi / 2) / (2 * pi);
+            _anota.pierna.add((m.cuantos, V3(lado * cb * xm * k, sb * ym * k, 0), V3(lado * cb / xm, sb / ym, f == 0 ? -4 : 0).unidad));
             m.vertice(
               V3(lado * cb * x * k * o, sb * y * k * o, 0),
               V3(lado * cb / x - lado * .9 * onda * cos(b * 6 + l) * 60 * sb, sb / y + .9 * onda * cos(b * 6 + l) * 60 * cb, f == 0 ? -4 : 0).unidad,
@@ -566,6 +601,7 @@ class CuerpoBoxeador {
           if (nn.x * p3.x + nn.y * p3.y < 0) nn = nn * -1;
           final i = m.vertice(V3(p3.x, p3.y, 0), nn, marco: base + f, uv: suya + Offset((.004 + .992 * k / cols) * ladoTorso, vBrazo(t) * ladoTorso), color: piel, brillo: p.mujer ? .10 : .36);
           if (l == 0) _anota.brazoI.add(i);
+          _anota.brazos.add(i);
           if (f >= _filaVenda) venda.add(i);
         }
       }
@@ -740,17 +776,21 @@ class CuerpoBoxeador {
   bool _tatuado(int l) => atuendo.tatuado(l == 0 ? Lugar.brazoIzq : Lugar.brazoDer);
 
   /// El brazo [l] (0: el izquierdo) lleva algo encima de la piel.
-  bool adornaBrazo(int l) => _vendado(l) || _tatuado(l);
-  bool get adornaTorso => atuendo.tatuado(Lugar.pecho);
+  bool adornaBrazo(int l) => _vendado(l) || _tatuajeBrazo(l);
+  bool get adornaTorso => atuendo.tatuado(Lugar.pecho) && !atuendo.tapaTorso;
+
+  /// Los tatuajes que la ropa de la calle no tapa.
+  bool _tatuajeBrazo(int l) => _tatuado(l) && !atuendo.tapaBrazos;
+  bool get tatuajeEspalda => atuendo.tatuado(Lugar.espalda) && !atuendo.tapaTorso;
 
   /// De dónde a dónde (de arriba abajo del dibujo del brazo, 0..1) la piel va pasando del color
   /// de la piel al blanco de la venda: ahí el dibujo se oscurece lo justo para que siga pareciendo
   /// piel y la venda empiece de golpe. null: ese brazo no lleva venda.
-  (double, double)? degradeVenda(int l) => _vendado(l) && !p.mujer ? (vBrazo(_brazo[_filaVenda - 1].$1), vBrazo(_brazo[_filaVenda].$1)) : null;
+  (double, double)? degradeVenda(int l) => _vendado(l) && !p.mujer && !atuendo.tapaBrazos ? (vBrazo(_brazo[_filaVenda - 1].$1), vBrazo(_brazo[_filaVenda].$1)) : null;
 
   /// El tatuaje y la venda del brazo [l], sobre el dibujo de su piel (lo demás, transparente).
   void pintarAdornoBrazo(Canvas c, int l) {
-    if (_tatuado(l)) {
+    if (_tatuajeBrazo(l)) {
       c
         ..save()
         // Del hombro a donde termina el bíceps, abrazando todo el costado.
@@ -811,6 +851,191 @@ class CuerpoBoxeador {
       ..restore();
   }
 
+  /// La camisa de la calle (ver [Atuendo.prenda]) en el dibujo del torso: del escote para abajo y,
+  /// en la guardacamisa, sin las sisas. Lo demás queda transparente.
+  void pintarCamisa(Canvas c) {
+    final k = atuendo.prenda, base = Color(k.base), detalle = Color(k.detalle), azar = Random(29), chaqueta = k.corte == Corte.chaqueta;
+    const l = ladoTorso, negro = Color(0xff000000);
+    Offset q(double a, double y) => Offset(_uTorso(a), vTorso(y) * l);
+    // La guardacamisa baja adelante; la chaqueta cierra alrededor del cuello.
+    double escote(double a) => chaqueta ? .548 - .010 * cos(a) : .512 - .052 * pow(max(0.0, cos(a)), 1.6);
+    final borde = Path();
+    for (var i = 0; i <= 64; i++) {
+      final a = (i / 32 - 1) * pi, o = q(a, escote(a));
+      i == 0 ? borde.moveTo(o.dx, o.dy) : borde.lineTo(o.dx, o.dy);
+    }
+    var tela = Path()
+      ..moveTo(0, q(-pi, escote(-pi)).dy)
+      ..addPath(borde, Offset.zero)
+      ..lineTo(l, q(pi, escote(pi)).dy)
+      ..lineTo(l, l)
+      ..lineTo(0, l)
+      ..close();
+    final sisas = <Path>[];
+    if (!chaqueta) {
+      for (final s in const [-1.0, 1.0]) {
+        final sisa = Path();
+        for (var i = 0; i <= 48; i++) {
+          final t = i / 48 * 2 * pi, o = q(s * (pi / 2 + .66 * cos(t)), .418 + .070 * sin(t));
+          i == 0 ? sisa.moveTo(o.dx, o.dy) : sisa.lineTo(o.dx, o.dy);
+        }
+        sisas.add(sisa..close());
+        tela = Path.combine(PathOperation.difference, tela, sisa);
+      }
+    }
+    Paint p(Color k) => Paint()..color = k;
+    c
+      ..save()
+      ..clipPath(tela)
+      ..drawRect(const Rect.fromLTWH(0, 0, l, l), p(base));
+    if (k.dibujo == Dibujo.camuflaje) camuflaje(c, const Rect.fromLTWH(0, 0, l, l), k.manchas, azar, e: .8);
+    final frente = _uTorso(0);
+    if (!chaqueta) {
+      // El tejido acanalado.
+      for (var x = 2.0; x < l; x += 6) {
+        c.drawRect(Rect.fromLTWH(x, 0, 1.6, l), p(const Color(0x12000000)));
+      }
+    } else {
+      if (k.dibujo == Dibujo.franjas) {
+        // La deportiva: franjas por los costados.
+        for (final s in const [-1.0, 1.0]) {
+          final x = _uTorso(s * pi / 2);
+          for (final d in const [-9.0, 9.0]) {
+            c.drawRect(Rect.fromCenter(center: Offset(x + d, l / 2), width: 7, height: l), p(detalle));
+          }
+        }
+      }
+      if (k.dibujo == Dibujo.ribete) {
+        // El jean: botones al frente, pespuntes y los bolsillos del pecho.
+        pespunte(c, frente - 15, 0, l, detalle);
+        pespunte(c, frente + 15, 0, l, detalle);
+        for (final y in const [.21, .28, .35, .42, .49]) {
+          c.drawCircle(Offset(frente + 8, q(0, y).dy), 5.5, p(detalle));
+        }
+        for (final s in const [-1.0, 1.0]) {
+          final b = Rect.fromPoints(q(s * .30, .455), q(s * .62, .385));
+          c.drawRect(b, Paint()
+            ..color = detalle
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.6);
+        }
+      } else {
+        // La cremallera.
+        c.drawRect(Rect.fromLTRB(frente - 4, 0, frente + 4, l), p(Color.lerp(base, negro, .45)!));
+        for (var y = 2.0; y < l; y += 6) {
+          c.drawRect(Rect.fromLTWH(frente - 3.5, y, 7, 2.6), p(detalle));
+        }
+        if (k.dibujo == Dibujo.liso) {
+          // El cuero: las solapas, con su brillo.
+          for (final s in const [-1.0, 1.0]) {
+            final solapa = Path()
+              ..moveTo(q(s * .10, .545).dx, q(s * .10, .545).dy)
+              ..lineTo(q(s * .62, .505).dx, q(s * .62, .505).dy)
+              ..lineTo(q(s * .30, .380).dx, q(s * .30, .380).dy)
+              ..lineTo(q(s * .05, .440).dx, q(s * .05, .440).dy)
+              ..close();
+            c
+              ..drawPath(solapa, p(Color.lerp(base, const Color(0xffffffff), .10)!))
+              ..drawPath(solapa, Paint()
+                ..color = Color.lerp(base, negro, .5)!
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 3);
+          }
+          for (var i = 0; i < 6; i++) {
+            final o = Offset(azar.nextDouble() * l, azar.nextDouble() * l);
+            c.drawOval(Rect.fromCenter(center: o, width: 90, height: 30), p(const Color(0x10ffffff)));
+          }
+        }
+      }
+      // Los bolsillos de los lados y el ruedo elástico.
+      for (final s in const [-1.0, 1.0]) {
+        c.drawLine(q(s * .62, .250), q(s * .80, .170), Paint()
+          ..color = Color.lerp(base, negro, .5)!
+          ..strokeWidth = 5
+          ..strokeCap = StrokeCap.round);
+      }
+      final ruedo = q(0, .150).dy;
+      c.drawRect(Rect.fromLTRB(0, ruedo, l, l), p(Color.lerp(base, negro, .22)!));
+      for (var x = 3.0; x < l; x += 7) {
+        c.drawRect(Rect.fromLTRB(x, ruedo, x + 2, l), p(const Color(0x18000000)));
+      }
+    }
+    _pliegues(c, azar, 12, tela: base);
+    c.restore();
+    if (chaqueta) {
+      // El cuello de la chaqueta, parado sobre el cuello; abierto adelante.
+      final cuello = Path();
+      for (var i = 0; i <= 64; i++) {
+        final a = (i / 32 - 1) * pi, o = q(a, escote(a));
+        i == 0 ? cuello.moveTo(o.dx, o.dy) : cuello.lineTo(o.dx, o.dy);
+      }
+      for (var i = 64; i >= 0; i--) {
+        final a = (i / 32 - 1) * pi, o = q(a, .574 - .010 * cos(a) - .02 * campana(a, .35));
+        cuello.lineTo(o.dx, o.dy);
+      }
+      c
+        ..drawPath(cuello..close(), p(Color.lerp(base, negro, .12)!))
+        ..drawPath(borde, Paint()
+          ..color = Color.lerp(base, negro, .45)!
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4);
+    } else {
+      // Los ribetes del escote y de las sisas.
+      final ribete = Paint()
+        ..color = detalle
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9;
+      c
+        ..save()
+        ..clipPath(Path()
+          ..moveTo(0, q(-pi, escote(-pi)).dy)
+          ..addPath(borde, Offset.zero)
+          ..lineTo(l, q(pi, escote(pi)).dy)
+          ..lineTo(l, l)
+          ..lineTo(0, l)
+          ..close())
+        ..drawPath(borde, ribete);
+      for (final s in sisas) {
+        c.drawPath(s, ribete);
+      }
+      c.restore();
+    }
+  }
+
+  /// La manga de la chaqueta en el dibujo de cada brazo: del hombro al puño. Lo de más abajo (la
+  /// muñeca) queda transparente.
+  void pintarMangaCamisa(Canvas c) {
+    final k = atuendo.prenda, base = Color(k.base), detalle = Color(k.detalle);
+    const l = ladoTorso;
+    final puno = vBrazo(1.62) * l, tela = Rect.fromLTRB(0, 0, l, puno + 14);
+    c
+      ..save()
+      ..clipRect(tela)
+      ..drawRect(tela, Paint()..color = base);
+    if (k.dibujo == Dibujo.camuflaje) camuflaje(c, tela, k.manchas, Random(31), e: .8);
+    switch (k.dibujo) {
+      case Dibujo.franjas:
+        // Por el lado de afuera, del hombro al puño.
+        for (final d in const [-13.0, 0.0, 13.0]) {
+          c.drawRect(Rect.fromCenter(center: Offset(l * .5 + d, tela.center.dy), width: 8, height: tela.height), Paint()..color = detalle);
+        }
+      case Dibujo.ribete:
+        pespunte(c, l * .75 - 5, 0, puno, detalle);
+        pespunte(c, l * .75 + 5, 0, puno, detalle);
+      default:
+        c.drawRect(Rect.fromLTRB(l * .75 - 3, 0, l * .75 + 3, puno), Paint()..color = Color.lerp(base, const Color(0xff000000), .35)!);
+    }
+    _pliegues(c, Random(17), 12, tela: base);
+    c
+      ..drawRect(Rect.fromLTWH(0, puno, l, 14), Paint()..color = Color.lerp(base, const Color(0xff000000), .25)!)
+      ..restore();
+  }
+
+  /// La piel lisa, para Darianny cuando no lleva su camiseta: el torso (sin tocar el cuello) o el
+  /// brazo entero.
+  void pintarPielTorso(Canvas c) => c.drawRect(Rect.fromLTRB(0, vTorso(.52) * ladoTorso, ladoTorso, ladoTorso), Paint()..color = colorPiel);
+  void pintarPielBrazo(Canvas c) => c.drawRect(const Rect.fromLTWH(0, 0, ladoTorso, ladoTorso), Paint()..color = colorPiel);
+
   /// La manga: va en el dibujo de cada brazo, hasta el guante.
   void pintarManga(Canvas c) {
     final tela = atuendo.corto, detalle = Paint()..color = Color(tela.detalle);
@@ -827,8 +1052,8 @@ class CuerpoBoxeador {
   }
 
   /// Arrugas suaves de la tela, atravesadas: trazos uno dentro de otro (desenfocar gasta memoria).
-  void _pliegues(Canvas c, Random azar, int cuantos) {
-    final claro = Color(atuendo.corto.base).computeLuminance() > .4;
+  void _pliegues(Canvas c, Random azar, int cuantos, {Color? tela}) {
+    final claro = (tela ?? Color(atuendo.corto.base)).computeLuminance() > .4;
     for (var i = 0; i < cuantos; i++) {
       final y = (i + azar.nextDouble()) / cuantos * ladoTorso, x = azar.nextDouble() * ladoTorso, w = 70 + azar.nextDouble() * 90, oscuro = i.isEven;
       final pliegue = Path()

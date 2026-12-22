@@ -354,7 +354,7 @@ const peleadores = [
     zurdo: true,
     axilas: true,
     velloPecho: .5,
-    largoShort: .675,
+    largoShort: .6075,
     rostro: Rostro(
       ancho: 1.0,
       alto: 1.0,

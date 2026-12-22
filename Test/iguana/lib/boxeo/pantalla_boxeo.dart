@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -82,7 +81,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   ///
   /// La ropa va aparte en cada modalidad; la habilidad solo existe en la callejera.
   static final _ropas = {
-    for (final m in Modalidad.values) m: [for (var i = 0; i < peleadores.length; i++) _ropaDeFabrica(i)],
+    for (final m in Modalidad.values) m: [for (var i = 0; i < peleadores.length; i++) m.valeTodo ? _ropaDeFabrica(i).deCalle : _ropaDeFabrica(i)],
   };
   List<Atuendo> get _ropa => _ropas[widget.modalidad]!;
   static final _habilidad = [for (final _ in peleadores) Habilidad.recuperacion];
@@ -132,8 +131,13 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   Enlace? _enlace;
   String _nombreRival = '', _apodoRival = '';
 
-  /// Lo que se está buscando es una pelea de tres.
+  /// Lo que se está buscando es una pelea de tres, y cuántos hay ya en la sala (0: no se sabe).
   bool _buscandoTrio = false;
+  int _enSala = 0;
+
+  /// Salió de la aplicación mientras buscaba: deja la sala (que nadie se encuentre con quien no está
+  /// mirando) y al volver busca otra vez, sin tocar nada.
+  bool _buscaAlVolver = false;
 
   /// El apodo y las peleas de quien usa este teléfono, y las del rival (null: la máquina).
   final _registro = Registro();
@@ -147,10 +151,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   bool _sinAire = false;
   bool _bloquea = false, _sombra = false, _pausa = false, _ganchoIzq = true;
 
-  /// A dónde van los golpes: al cuerpo, o a la cabeza. Lo dice la palanca, sin soltarla: hacia abajo o
-  /// hacia arriba, aunque también vaya avanzando. De lado, se queda como estaba.
+  /// A dónde van los golpes: al cuerpo, o a la cabeza. Lo dicen los dos botones de encima de la
+  /// palanca; la palanca solo mueve.
   final _alCuerpo = ValueNotifier<bool>(false);
-  static const _apunta = .42;
   final _teclas = <LogicalKeyboardKey>{};
   Duration _antes = Duration.zero;
   double _resto = 0, _avisoT = 0, _tFin = 0;
@@ -245,9 +248,15 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         ..ambiente(false)
         ..musica(null);
       if (_etapa == _Etapa.pelea && _enlace == null) setState(() => _pausa = true);
+      if (_etapa == _Etapa.buscando && widget.conexion != null) {
+        _buscaAlVolver = true;
+        unawaited(widget.conexion!.cancelar().catchError((Object e) => debugPrint('Boxeo: $e')));
+      }
     } else if (state == AppLifecycleState.resumed) {
       final t = _seFue;
       _seFue = null;
+      if (_buscaAlVolver && _etapa == _Etapa.buscando) unawaited(_enLinea(jugadores: _buscandoTrio ? 3 : 2));
+      _buscaAlVolver = false;
       if (_etapa == _Etapa.pelea) _sonido.ambiente(true);
       if (_etapa == _Etapa.escoger || _etapa == _Etapa.buscando) _sonido.musica(widget.modalidad.name);
       if (t != null && _enlace != null && DateTime.now().difference(t).inSeconds >= 9) {
@@ -296,15 +305,20 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   String _clave(Peleador p) => widget.modalidad.valeTodo ? p.id : 'ring_${p.id}';
 
-  /// En el boxeo solo se sube con guantes de boxeo y sin cabezal, también el rival.
-  Atuendo _permitido(Atuendo a) => widget.modalidad.valeTodo ? a : a.deBoxeo;
+  /// En el boxeo solo se sube con guantes de boxeo y sin cabezal, también el rival. Y en la calle no hay
+  /// guantes de boxeo.
+  Atuendo _permitido(Atuendo a) => widget.modalidad.valeTodo ? a.deCalle : a.deBoxeo;
 
   void _guardarFicha() => unawaited(_registro.guardarFicha(_clave(peleadores[_cual]), '${_ropa[_cual].codigo}|${_miHabilidad?.name ?? ''}'));
 
-  void _escogerHabilidad(Habilidad h) => setState(() {
-    _tocados.add((widget.modalidad, _cual));
-    _habilidad[_cual] = h;
-  });
+  // Se guarda con cada cambio: así sigue puesto aunque se salga sin pelear.
+  void _escogerHabilidad(Habilidad h) {
+    setState(() {
+      _tocados.add((widget.modalidad, _cual));
+      _habilidad[_cual] = h;
+    });
+    _guardarFicha();
+  }
 
   void _vestir(Atuendo a) {
     setState(() {
@@ -313,6 +327,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       _vistiendo = true;
       if (_retratos.isNotEmpty) unawaited(_retratos[_cual ~/ 2].vestir(_cual % 2, a));
     });
+    _guardarFicha();
     _enfocar();
   }
 
@@ -334,8 +349,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     final e = !_vistiendo
         ? Enfoque.busto
         : switch (_grupo) {
-            0 || 3 => Enfoque.cuerpo,
-            1 || _grupoPoder || _grupoLugar => Enfoque.busto,
+            0 || 3 || _grupoMono => Enfoque.cuerpo,
+            1 || _grupoPoder || _grupoLugar || _grupoCamisa => Enfoque.busto,
             _grupoCabezal => Enfoque.cabeza,
             2 => switch (a.donde) {
               Lugar.brazoIzq => Enfoque.brazoIzq,
@@ -419,10 +434,23 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     setState(() {
       _etapa = _Etapa.buscando;
       _buscandoTrio = jugadores == 3;
+      _enSala = 0;
       _error = null;
     });
     try {
-      final e = await red.buscar(modalidad: widget.modalidad, peleador: peleadores[_cual].id, atuendo: _ropa[_cual].codigo, apodo: _registro.apodo, escenario: _miLugar.name, habilidad: _miHabilidad?.name ?? '', marca: _registro.marca, jugadores: jugadores);
+      final e = await red.buscar(
+        modalidad: widget.modalidad,
+        peleador: peleadores[_cual].id,
+        atuendo: _ropa[_cual].codigo,
+        apodo: _registro.apodo,
+        escenario: _miLugar.name,
+        habilidad: _miHabilidad?.name ?? '',
+        marca: _registro.marca,
+        jugadores: jugadores,
+        alContar: (n) {
+          if (mounted && _etapa == _Etapa.buscando && n != _enSala) setState(() => _enSala = n);
+        },
+      );
       if (e == null) return;
       if (!mounted || _etapa != _Etapa.buscando) return unawaited(e.canal.salir());
       _guardarFicha();
@@ -491,6 +519,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   }
 
   Future<void> _cancelar() async {
+    _buscaAlVolver = false;
     setState(() => _etapa = _Etapa.escoger);
     try {
       await widget.conexion!.cancelar();
@@ -651,8 +680,6 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       // Bloqueando, arriba y abajo no caminan: escogen qué se tapa, la cabeza o el cuerpo.
       if (p.dy.abs() > .40 && p.dy.abs() >= p.dx.abs()) abajo = p.dy > 0;
       p = Offset(p.dx, 0);
-    } else if (p.dy.abs() > _apunta) {
-      _alCuerpo.value = p.dy > 0;
     }
     c.yo.quiereSombra = _sombra || _teclas.contains(LogicalKeyboardKey.keyO);
     c
@@ -723,6 +750,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       case 'toma':
         final o = s.objeto!;
         if (s.aMi) _di(o.caja ? '¡Lánzala!' : (o.arma == Arma.cadenas ? '¡Cadenas en los puños!' : '¡${o.arma!.nombre}!\nJab: rápido · Recto: fuerte'), 1.3);
+      case 'cura':
+        _sonido.suena('campana');
+        _di(s.aMi ? '¡Caja médica!\n+${puntosBotiquin.round()} de vida' : (c.trio ? '¡${_nombre(c, s.quien)} se curó!' : '¡Tu rival se curó!'), 1.5);
       case 'rompe':
         final o = s.objeto!;
         _sonido.suena(o.arma?.metal ?? false ? 'metal' : (o.caja ? 'rompe' : 'madera'));
@@ -785,7 +815,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   void _objeto() {
     final c = _c;
     if (c == null || _pausa) return;
-    c.yo.lleva == null ? c.agarrar(c.yo) : c.lanzarObjeto(c.yo);
+    // Con algo en la mano solo se puede agarrar la caja médica; si no hay una cerca, se lanza.
+    c.puedeAgarrar(c.yo) ? c.agarrar(c.yo) : c.lanzarObjeto(c.yo);
   }
 
   /// Sale la mano contraria a la del golpe de antes: así se encadena mejor.
@@ -1007,7 +1038,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                       const SizedBox(width: 12),
                       Flexible(
                         child: Text(
-                          _buscandoTrio ? 'Esperando a que entren otros dos jugadores…' : 'Esperando a que otro jugador entre a pelear…',
+                          !_buscandoTrio
+                              ? 'Esperando a que otro jugador entre a pelear…'
+                              : (_enSala >= 2 ? 'En la sala: 2 de 3. Falta un jugador…' : 'En la sala: 1 de 3. Esperando a otros dos jugadores…'),
                           style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -1103,7 +1136,17 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
               bottom: 0,
               width: t.maxWidth * .42,
               height: 152 * u,
-              child: _Palanca(u: u, alCuerpo: _alCuerpo, alMover: (o) => _palanca = o),
+              child: _Palanca(u: u, alMover: (o) => _palanca = o),
+            ),
+            // Alrededor de la palanca, a dónde van los golpes: a la cabeza o al cuerpo.
+            Positioned(
+              left: 0,
+              bottom: 0,
+              child: ListenableBuilder(
+                listenable: _tablero,
+                builder: (_, botones) => Opacity(opacity: _presentando(c) ? 0 : 1, child: botones),
+                child: _Apunta(u: u, alCuerpo: _alCuerpo),
+              ),
             ),
             // Encima de la palanca, la cámara y la habilidad.
             Positioned(
@@ -1182,6 +1225,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                   final c = _c, o = c?.yo.lleva;
                   if (c == null || !c.yo.enPie || (o == null && !c.puedeAgarrar(c.yo))) return const SizedBox();
                   final arma = o?.arma;
+                  // La caja médica al alcance: se agarra aunque lleve un arma.
+                  if (c.puedeAgarrar(c.yo) && c.alcanzable(c.yo)?.arma == Arma.botiquin) return b('objeto', 'CURAR', 35, const Color(0xffd32f2f), _objeto, icono: Icons.medical_services);
                   return Stack(
                     clipBehavior: Clip.none,
                     children: [
@@ -1821,12 +1866,12 @@ class _Ficha extends StatelessWidget {
 }
 
 /// Lo que se le puede cambiar al boxeador, por grupos.
-const _grupos = ['Short', 'Guantes', 'Tatuaje', 'Vendas', 'Zapatos', 'Medias', 'Poder', 'Cabezal', 'Lugar'];
-const _grupoPoder = 6, _grupoCabezal = 7, _grupoLugar = 8;
-const _iconosGrupo = [Icons.checkroom, Icons.sports_mma, Icons.brush, Icons.healing, Icons.directions_run, Icons.straighten, Icons.bolt, Icons.sports_motorsports, Icons.place];
+const _grupos = ['Short', 'Guantes', 'Tatuaje', 'Vendas', 'Zapatos', 'Medias', 'Poder', 'Cabezal', 'Lugar', 'Mono', 'Camisa'];
+const _grupoPoder = 6, _grupoCabezal = 7, _grupoLugar = 8, _grupoMono = 9, _grupoCamisa = 10;
+const _iconosGrupo = [Icons.checkroom, Icons.sports_mma, Icons.brush, Icons.healing, Icons.directions_run, Icons.straighten, Icons.bolt, Icons.sports_motorsports, Icons.place, Icons.accessibility_new, Icons.dry_cleaning];
 
 /// En qué orden se ven. En la calle, primero el lugar; el cabezal, junto a los guantes.
-const _gruposCalle = [_grupoLugar, 0, 1, _grupoCabezal, 2, 3, 4, 5, _grupoPoder], _gruposBoxeo = [0, 1, 2, 3, 4, 5];
+const _gruposCalle = [_grupoLugar, _grupoPoder, 0, _grupoMono, _grupoCamisa, 1, _grupoCabezal, 2, 3, 4, 5], _gruposBoxeo = [0, 1, 2, 3, 4, 5];
 
 /// El grupo que queda [d] puestos después de [g]; al final vuelve al principio.
 int _vecino(List<int> grupos, int g, int d) => grupos[(grupos.indexOf(g) + d) % grupos.length];
@@ -2039,6 +2084,9 @@ class _RoperoState extends State<_Ropero> {
   );
 
   /// Una habilidad, con lo que hace: se pelea con una sola.
+  /// Lo que mide el panel de ancho: las cuatro habilidades van de dos en dos, para que quepan todas.
+  double _ancho = 400;
+
   Widget _poder(Habilidad h) {
     final puesta = h == widget.habilidad;
     return Semantics(
@@ -2051,10 +2099,10 @@ class _RoperoState extends State<_Ropero> {
         onTap: widget.alHabilidad == null ? null : () => widget.alHabilidad!(h),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          width: 194,
-          height: 78,
+          width: ((_ancho - 12) / 2).floorToDouble().clamp(120.0, 260.0),
+          height: 96,
           margin: const EdgeInsets.only(right: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
             color: _colorHabilidad(h).withValues(alpha: puesta ? .55 : .18),
@@ -2069,8 +2117,12 @@ class _RoperoState extends State<_Ropero> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(h.nombre, maxLines: 1, style: TextStyle(color: puesta ? _oro : Colors.white, fontSize: 15, height: 1.2, fontWeight: FontWeight.w900)),
-                    Text(h.ayuda, maxLines: 3, style: const TextStyle(color: Colors.white, fontSize: 11, height: 1.15, fontWeight: FontWeight.w600)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(h.nombre, maxLines: 1, style: TextStyle(color: puesta ? _oro : Colors.white, fontSize: 15, height: 1.2, fontWeight: FontWeight.w900)),
+                    ),
+                    Flexible(child: Text(h.ayuda, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, height: 1.15, fontWeight: FontWeight.w600))),
                   ],
                 ),
               ),
@@ -2107,9 +2159,11 @@ class _RoperoState extends State<_Ropero> {
       case 1:
         return [
           for (final t in TipoGuante.values)
-            if (widget.valeTodo) _opcion(Key('tipoguante_${t.index}'), 'Guantes: ${t.nombre.toLowerCase()}', t == ropa.tipo, ropa.con(tipoGuante: t.index), de('tipoguante', '${ropa.guante}.${ropa.diseno}', TipoGuante.values.length, t.index, (c, k) => _pintarGuantecito(c, ropa.con(tipoGuante: k)))),
-          if (widget.valeTodo) _raya,
-          for (final (i, g) in guantes.indexed) _opcion(Key('guante_$i'), 'Guantes ${g.nombre.toLowerCase()}', i == ropa.guante, ropa.con(guante: i), _color(g.color)),
+            if (widget.valeTodo && t != TipoGuante.boxeo) _opcion(Key('tipoguante_${t.index}'), t == TipoGuante.ninguno ? t.nombre : 'Guantes: ${t.nombre.toLowerCase()}', t == ropa.tipo, ropa.con(tipoGuante: t.index), de('tipoguante', '${ropa.guante}.${ropa.diseno}', TipoGuante.values.length, t.index, (c, k) => _pintarGuantecito(c, ropa.con(tipoGuante: k)))),
+          // A puño limpio no hay color que escoger.
+          if (widget.valeTodo && ropa.tipo != TipoGuante.ninguno) _raya,
+          for (final (i, g) in guantes.indexed)
+            if (ropa.tipo != TipoGuante.ninguno) _opcion(Key('guante_$i'), 'Guantes ${g.nombre.toLowerCase()}', i == ropa.guante, ropa.con(guante: i), _color(g.color)),
           // La cuerda y las vendas no llevan diseño.
           if (ropa.tipo.conDiseno) _raya,
           for (final (i, d) in disenosGuante.indexed)
@@ -2146,6 +2200,26 @@ class _RoperoState extends State<_Ropero> {
         ];
       case _grupoPoder:
         return [for (final h in Habilidad.values) _poder(h)];
+      case _grupoMono:
+        final nombre = widget.nombre;
+        return [
+          for (final (i, m) in monos.indexed)
+            _opcion(
+              Key('mono_$i'),
+              m.nombre,
+              i == ropa.mono,
+              ropa.con(mono: i),
+              // El primero es quedarse con el short que tenga puesto.
+              i == 0
+                  ? de('short', nombre, shorts.length, ropa.pantalon, (c, k) => _pintarShortito(c, const Size(_lado, _lado), shorts[k], nombre))
+                  : de('mono', '', monos.length, i, (c, k) => _pintarMonito(c, const Size(_lado, _lado), monos[k])),
+            ),
+        ];
+      case _grupoCamisa:
+        return [
+          for (final (i, k) in camisas.indexed)
+            _opcion(Key('camisa_$i'), k.nombre, i == ropa.camisa, ropa.con(camisa: i), i == 0 ? _color(0) : de('camisa', '', camisas.length, i, (c, j) => _pintarCamisita(c, const Size(_lado, _lado), camisas[j]))),
+        ];
       default:
         return [
           for (final (i, k) in coloresMedias.indexed) _opcion(Key('media_$i'), k.color == 0 ? k.nombre : 'Medias ${k.nombre.toLowerCase()}', i == ropa.medias, ropa.con(medias: i), _color(k.color)),
@@ -2168,9 +2242,14 @@ class _RoperoState extends State<_Ropero> {
         : SingleChildScrollView(
             key: ValueKey('opciones_${widget.grupo}'),
             padding: const EdgeInsets.only(bottom: 6),
-            child: SizedBox(
-              width: double.infinity,
-              child: Wrap(runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: _opciones()),
+            child: LayoutBuilder(
+              builder: (_, t) {
+                _ancho = t.maxWidth;
+                return SizedBox(
+                  width: double.infinity,
+                  child: Wrap(runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: _opciones()),
+                );
+              },
             ),
           ),
   );
@@ -2202,7 +2281,8 @@ void _pintarGuantecito(Canvas canvas, Atuendo a) {
     // Del dibujo, la mitad del dorso, al revés: ahí la punta va abajo.
     ..translate(14, 94)
     ..scale(68 / (ladoGuante / 2), -90 / ladoGuante);
-  pintarGuante(canvas, a);
+  // A puño limpio: la mano, del color de los dedos.
+  a.tipo == TipoGuante.ninguno ? canvas.drawPaint(Paint()..color = const Color(0xffc98f6a)) : pintarGuante(canvas, a);
   canvas.restore();
 }
 
@@ -2335,6 +2415,97 @@ void _pintarShortito(Canvas canvas, Size size, Short s, String nombre) {
   pedazo(Rect.fromLTWH(zonaPiernaI.left + 126, zonaPiernaI.top, 290, 320), Rect.fromLTWH(w / 2, h * .20, w / 2, h * .8));
   pedazo(const Rect.fromLTWH(380, 0, 264, 72), Rect.fromLTWH(0, 0, w, h * .22));
   canvas.restore();
+}
+
+/// El mono, de frente: la faja y las dos piernas hasta abajo.
+void _pintarMonito(Canvas canvas, Size size, Mono m) {
+  final w = size.width, h = size.height;
+  final forma = Path()
+    ..moveTo(w * .22, 0)
+    ..lineTo(w * .78, 0)
+    ..lineTo(w * .84, h)
+    ..lineTo(w * .56, h)
+    ..lineTo(w * .5, h * .34)
+    ..lineTo(w * .44, h)
+    ..lineTo(w * .16, h)
+    ..close();
+  void pedazo(Rect de, Rect a) {
+    canvas
+      ..save()
+      ..clipRect(a)
+      ..translate(a.left, a.top)
+      ..scale(a.width / de.width, a.height / de.height)
+      ..translate(-de.left, -de.top);
+    pintarMono(canvas, m);
+    canvas.restore();
+  }
+
+  canvas
+    ..save()
+    ..clipPath(forma);
+  pedazo(Rect.fromLTWH(zonaPiernaD.left + 40, zonaPiernaD.top, 200, 320), Rect.fromLTWH(0, h * .14, w / 2, h * .86));
+  pedazo(Rect.fromLTWH(zonaPiernaI.left + 272, zonaPiernaI.top, 200, 320), Rect.fromLTWH(w / 2, h * .14, w / 2, h * .86));
+  pedazo(const Rect.fromLTWH(380, 0, 264, 72), Rect.fromLTWH(0, 0, w, h * .15));
+  canvas.restore();
+}
+
+/// La camisa, de frente: la guardacamisa sin mangas, la chaqueta con ellas.
+void _pintarCamisita(Canvas canvas, Size size, Camisa k) {
+  final w = size.width, h = size.height, chaqueta = k.corte == Corte.chaqueta, base = Color(k.base), detalle = Color(k.detalle);
+  final forma = chaqueta
+      ? (Path()
+          ..moveTo(w * .36, h * .04)
+          ..lineTo(w * .64, h * .04)
+          ..lineTo(w * .90, h * .14)
+          ..lineTo(w, h * .80)
+          ..lineTo(w * .85, h * .83)
+          ..lineTo(w * .78, h * .38)
+          ..lineTo(w * .78, h)
+          ..lineTo(w * .22, h)
+          ..lineTo(w * .22, h * .38)
+          ..lineTo(w * .15, h * .83)
+          ..lineTo(0, h * .80)
+          ..lineTo(w * .10, h * .14)
+          ..close())
+      : (Path()
+          ..moveTo(w * .30, h * .02)
+          ..lineTo(w * .40, h * .02)
+          ..quadraticBezierTo(w * .5, h * .30, w * .60, h * .02)
+          ..lineTo(w * .70, h * .02)
+          ..quadraticBezierTo(w * .70, h * .36, w * .82, h * .42)
+          ..lineTo(w * .82, h)
+          ..lineTo(w * .18, h)
+          ..lineTo(w * .18, h * .42)
+          ..quadraticBezierTo(w * .30, h * .36, w * .30, h * .02)
+          ..close());
+  canvas
+    ..save()
+    ..clipPath(forma)
+    ..drawRect(Offset.zero & size, Paint()..color = base);
+  if (k.dibujo == Dibujo.camuflaje) camuflaje(canvas, Offset.zero & size, k.manchas, Random(29), e: .22);
+  if (chaqueta) {
+    if (k.dibujo == Dibujo.franjas) {
+      for (final x in const [.05, .95]) {
+        canvas.drawLine(Offset(w * (x < .5 ? .12 : .88), h * .16), Offset(w * (x < .5 ? .06 : .94), h * .80), Paint()
+          ..color = detalle
+          ..strokeWidth = 3);
+      }
+    }
+    canvas.drawLine(Offset(w * .5, h * .06), Offset(w * .5, h), Paint()
+      ..color = k.dibujo == Dibujo.ribete ? detalle : Color.lerp(base, detalle, .7)!
+      ..strokeWidth = 2.5);
+    canvas.drawRect(Rect.fromLTWH(w * .22, h * .90, w * .56, h * .10), Paint()..color = Color.lerp(base, const Color(0xff000000), .25)!);
+  } else {
+    for (var x = 1.0; x < w; x += 3) {
+      canvas.drawRect(Rect.fromLTWH(x, 0, .8, h), Paint()..color = const Color(0x16000000));
+    }
+  }
+  canvas
+    ..restore()
+    ..drawPath(forma, Paint()
+      ..color = chaqueta ? const Color(0x55000000) : detalle
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = chaqueta ? 1.5 : 2.5);
 }
 
 /// Uno de los dibujos de una tira.
@@ -2787,12 +2958,145 @@ class _BotonGolpeState extends State<_BotonGolpe> {
 }
 
 /// La palanca aparece donde se apoya el dedo.
-class _Palanca extends StatefulWidget {
-  const _Palanca({required this.u, required this.alCuerpo, required this.alMover});
+/// Los dos botones que dicen a dónde van los golpes: el encendido es el que vale.
+/// A dónde van los golpes: dos arcos alrededor de la palanca, en la diagonal de arriba, con un
+/// espacio para no tocarlos sin querer. Solo con su dibujo: el busto con la cabeza o el torso
+/// marcado. El escogido se ve dorado y transparente.
+class _Apunta extends StatelessWidget {
+  const _Apunta({required this.u, required this.alCuerpo});
   final double u;
+  final ValueNotifier<bool> alCuerpo;
 
-  /// A dónde se está apuntando: se ve encendido arriba (la cabeza) o abajo (el cuerpo).
-  final ValueListenable<bool> alCuerpo;
+  /// Dónde queda el centro de la palanca quieta (ver _PalancaState), desde abajo a la izquierda.
+  static Offset centro(double u) => Offset(54 * u * 1.75, 54 * u * 1.45);
+
+  /// Los arcos: cabeza arriba, cuerpo más a la derecha (ángulos con y hacia abajo).
+  static const arcos = [(-1.92, -1.22), (-1.12, -.42)];
+  static double adentro(double u) => 54 * u + 16 * u;
+  static double grosor(double u) => 27 * u;
+
+  /// Lo que ocupa todo: el centro de la palanca, en el sistema del cuadro.
+  static Size tamano(double u) {
+    final c = centro(u), fuera = adentro(u) + grosor(u) + 8 * u;
+    return Size(c.dx + fuera, c.dy + fuera);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tamano(u), c0 = centro(u), c = Offset(c0.dx, t.height - c0.dy), medio = adentro(u) + grosor(u) / 2;
+    return SizedBox.fromSize(
+      size: t,
+      child: ValueListenableBuilder(
+        valueListenable: alCuerpo,
+        builder: (_, abajo, _) => Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.deferToChild,
+                onTapDown: (d) {
+                  final cual = _PintaApunta.cual(d.localPosition, c, u);
+                  if (cual != null) alCuerpo.value = cual == 1;
+                },
+                child: CustomPaint(painter: _PintaApunta(c, u, abajo ? 1 : 0)),
+              ),
+            ),
+            // Lo que se toca en las pruebas y lo que lee el lector de pantalla: el centro de cada arco.
+            for (final (i, (a0, a1)) in arcos.indexed)
+              Positioned(
+                left: c.dx + cos((a0 + a1) / 2) * medio - grosor(u) / 2,
+                top: c.dy + sin((a0 + a1) / 2) * medio - grosor(u) / 2,
+                width: grosor(u),
+                height: grosor(u),
+                child: Semantics(
+                  button: true,
+                  selected: abajo == (i == 1),
+                  label: i == 1 ? 'Golpes al cuerpo' : 'Golpes a la cabeza',
+                  child: GestureDetector(
+                    key: Key(i == 1 ? 'al_cuerpo' : 'a_cabeza'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (_) => alCuerpo.value = i == 1,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PintaApunta extends CustomPainter {
+  const _PintaApunta(this.c, this.u, this.escogido);
+  final Offset c;
+  final double u;
+  final int escogido;
+
+  /// Qué arco queda en [p] (0: la cabeza; 1: el cuerpo), con un poco de margen; null: ninguno.
+  static int? cual(Offset p, Offset c, double u) {
+    final d = p - c, r = d.distance, a = d.direction, de = _Apunta.adentro(u);
+    if (r < de - 6 * u || r > de + _Apunta.grosor(u) + 8 * u) return null;
+    for (final (i, (a0, a1)) in _Apunta.arcos.indexed) {
+      if (a >= a0 - .06 && a <= a1 + .06) return i;
+    }
+    return null;
+  }
+
+  @override
+  bool? hitTest(Offset position) => cual(position, c, u) != null;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const oro = Color(0xffffd23a);
+    final g = _Apunta.grosor(u), medio = _Apunta.adentro(u) + g / 2, caja = Rect.fromCircle(center: c, radius: medio);
+    for (final (i, (a0, a1)) in _Apunta.arcos.indexed) {
+      final si = i == escogido, borde = (si ? 2.2 : 1.5) * u.clamp(.8, 1.2);
+      // El borde y, encima, el relleno transparente (en su capa, para que no se sumen).
+      canvas
+        ..saveLayer(Rect.fromCircle(center: c, radius: medio + g), Paint())
+        ..drawArc(caja, a0, a1 - a0, false, Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = g
+          ..color = si ? oro : const Color(0x80ffffff))
+        // El relleno, un poco más corto: así el borde también cierra las puntas.
+        ..drawArc(caja, a0 + borde / medio, a1 - a0 - 2 * borde / medio, false, Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = g - 2 * borde
+          ..blendMode = BlendMode.src
+          ..color = si ? const Color(0x47ffd23a) : const Color(0x40000000))
+        ..restore();
+      final m = (a0 + a1) / 2;
+      _busto(canvas, c + Offset(cos(m), sin(m)) * medio, g * .40, cuerpo: i == 1, color: si ? const Color(0xfffff3c4) : const Color(0xd9ffffff));
+    }
+  }
+
+  /// El busto: cabeza, cuello y hombros, con [cuerpo] o la cabeza rellenos y lo otro en línea.
+  void _busto(Canvas canvas, Offset o, double s, {required bool cuerpo, required Color color}) {
+    final lleno = Paint()..color = color, linea = Paint()
+      ..color = color.withValues(alpha: .55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * .14;
+    final cabeza = Rect.fromCenter(center: o + Offset(0, -s * .52), width: s * .74, height: s * .86);
+    final torso = Path()
+      ..moveTo(o.dx - s * .18, o.dy - s * .08)
+      ..lineTo(o.dx + s * .18, o.dy - s * .08)
+      ..quadraticBezierTo(o.dx + s * .95, o.dy + s * .02, o.dx + s * .98, o.dy + s * .62)
+      ..lineTo(o.dx + s * .98, o.dy + s * .95)
+      ..lineTo(o.dx - s * .98, o.dy + s * .95)
+      ..lineTo(o.dx - s * .98, o.dy + s * .62)
+      ..quadraticBezierTo(o.dx - s * .95, o.dy + s * .02, o.dx - s * .18, o.dy - s * .08)
+      ..close();
+    canvas
+      ..drawOval(cabeza, cuerpo ? linea : lleno)
+      ..drawPath(torso, cuerpo ? lleno : linea);
+  }
+
+  @override
+  bool shouldRepaint(_PintaApunta o) => o.escogido != escogido || o.u != u || o.c != c;
+}
+
+class _Palanca extends StatefulWidget {
+  const _Palanca({required this.u, required this.alMover});
+  final double u;
   final ValueChanged<Offset> alMover;
   @override
   State<_Palanca> createState() => _PalancaState();
@@ -2850,23 +3154,6 @@ class _PalancaState extends State<_Palanca> {
                   ),
                 ),
               ),
-              for (final abajo in const [false, true])
-                Positioned(
-                  left: o.dx - r,
-                  width: r * 2,
-                  top: abajo ? o.dy + r + 1 : o.dy - r - 17 * widget.u,
-                  height: 16 * widget.u,
-                  child: ValueListenableBuilder(
-                    valueListenable: widget.alCuerpo,
-                    builder: (_, alCuerpo, _) => FittedBox(
-                      child: Text(
-                        abajo ? '▼ CUERPO' : '▲ CABEZA',
-                        key: Key(abajo ? 'al_cuerpo' : 'a_cabeza'),
-                        style: TextStyle(color: alCuerpo == abajo ? const Color(0xffffe02e) : const Color(0x66ffffff), fontSize: 12, fontWeight: FontWeight.w900, shadows: const [Shadow(blurRadius: 4)]),
-                      ),
-                    ),
-                  ),
-                ),
               Positioned(
                 left: o.dx + _v.dx * r * .7 - r * .42,
                 top: o.dy + _v.dy * r * .7 - r * .42,

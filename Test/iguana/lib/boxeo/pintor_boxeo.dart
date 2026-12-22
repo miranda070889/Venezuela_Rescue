@@ -236,12 +236,24 @@ class PintorBoxeo {
     final rec = PictureRecorder(), lienzo = Canvas(rec)
       ..drawColor(const Color(0xffffffff), BlendMode.src)
       ..drawImage(im, const Offset(0, 16), Paint());
-    if (b.p.mujer) {
-      // Con la camiseta que lleva puesta.
-      for (final (o, pinta) in [(origenTorso(0), b.pintarCamiseta), (origenBrazo(0), b.pintarManga)]) {
+    // Con la camiseta o la ropa de la calle que lleve puesta (como en Pieles.vestir): debajo de la
+    // ropa la malla va en blanco, y la piel que se ve lleva aquí su color.
+    final ropa = b.atuendo, piel = Paint()
+      ..color = b.colorPiel
+      ..blendMode = BlendMode.multiply;
+    void pielDe(Canvas c) => c.drawRect(const Rect.fromLTWH(0, 0, ladoTorso, ladoTorso), piel);
+    final torso = <void Function(Canvas)>[
+      if (ropa.tapaTorso) ...[b.p.mujer ? b.pintarPielTorso : pielDe, b.pintarCamisa] else if (b.p.mujer) b.pintarCamiseta,
+    ];
+    final brazo = <void Function(Canvas)>[
+      if (ropa.tapaBrazos) ...[b.p.mujer ? b.pintarPielBrazo : pielDe, b.pintarMangaCamisa] else if (b.p.mujer) ropa.tapaTorso ? b.pintarPielBrazo : b.pintarManga,
+    ];
+    for (final (o, pintas) in [(origenTorso(0), torso), (origenBrazo(0), brazo)]) {
+      for (final pinta in pintas) {
         lienzo
           ..save()
-          ..translate(o.dx, o.dy);
+          ..translate(o.dx, o.dy)
+          ..clipRect(const Rect.fromLTWH(0, 0, ladoTorso, ladoTorso));
         pinta(lienzo);
         lienzo.restore();
       }

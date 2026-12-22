@@ -77,15 +77,30 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));
     // El ropero: cada grupo, con algo puesto.
-    for (final (i, toca) in const [['short_16'], ['guante_3', 'diseno_3'], ['tatuaje_1', 'lugar_2'], ['venda_1', 'venda_2', 'venda_4'], ['zapato_1', 'colorzapato_2'], ['media_3'], ['poder_letal'], ['cabezal_4', 'colorcabezal_4', 'cabezal_2']].indexed) {
-      await verGrupo(t, i);
+    // Al final, la ropa de la calle: el mono y la camisa (grupos 9 y 10), y luego los dos juntos.
+    for (final (i, (g, toca)) in const [
+      (0, ['short_16']),
+      (1, ['tipoguante_4']),
+      (2, ['tatuaje_1', 'lugar_2']),
+      (3, ['venda_1', 'venda_2', 'venda_4']),
+      (4, ['zapato_1', 'colorzapato_2']),
+      (5, ['media_3']),
+      (6, ['poder_letal']),
+      (7, ['cabezal_4', 'colorcabezal_4', 'cabezal_2']),
+      (9, ['mono_1']),
+      (10, ['camisa_6']),
+      (10, ['camisa_2']),
+      (9, ['mono_5']),
+      (10, ['camisa_8']),
+    ].indexed) {
+      await verGrupo(t, g);
       await t.pump();
       for (final k in toca) {
         await t.ensureVisible(find.byKey(Key(k)));
         await t.tap(find.byKey(Key(k)));
         await t.pump();
       }
-      for (var k = 0; k < (i == 7 ? 25 : 10); k++) {
+      for (var k = 0; k < (g >= 7 ? 25 : 10); k++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await pasa(.1);
       }
@@ -106,6 +121,19 @@ void main() {
       await pasa(.1);
     }
     await foto('bp1_menu_fin');
+    // Darianny con la ropa de la calle: guardacamisa (los brazos al aire) y mono.
+    for (final (g, k) in const [(10, 'camisa_1'), (9, 'mono_9')]) {
+      await verGrupo(t, g);
+      await t.pump();
+      await t.ensureVisible(find.byKey(Key(k)));
+      await t.tap(find.byKey(Key(k)));
+      await t.pump();
+    }
+    for (var k = 0; k < 25; k++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await pasa(.1);
+    }
+    await foto('bp1_ropa_darianny');
     await irA(t, 'joseluis');
     await verGrupo(t, 8);
     await t.tap(find.byKey(const Key('lugar_vistaHermosa')));

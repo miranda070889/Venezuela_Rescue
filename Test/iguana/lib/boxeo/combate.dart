@@ -89,9 +89,9 @@ enum Esquiva { izquierda, derecha, abajo, atras }
 
 /// Lo especial de cada uno: escoge una antes de la pelea y la usa una sola vez.
 enum Habilidad {
-  recuperacion('Recuperación', 'En rojo, recupera 40 puntos de vida'),
-  resurreccion('Resurrección', 'En la lona, te para al instante (hasta el conteo de 5)'),
-  letal('Letal', 'Un golpe sin gastar energía: 20\u00a0% de tumbarlo'),
+  recuperacion('Recuperación', 'En rojo, recupera 70 puntos de vida'),
+  resurreccion('Resurrección', 'En la lona, te para al instante, en cualquier momento del conteo'),
+  letal('Letal', 'Un golpe sin gastar energía: 60\u00a0% de tumbarlo'),
   energizer('Energizer', 'La energía vuelve al 100\u00a0%, como al empezar');
 
   const Habilidad(this.nombre, this.ayuda);
@@ -104,10 +104,10 @@ enum Habilidad {
 const vidaRoja = 25.0, vidaVerde = 50.0;
 
 /// Recuperación: cuántos puntos devuelve (o los que falten para quedar en verde) y cuántos por segundo.
-const puntosRecuperacion = 40.0, _curaPorSegundo = 45.0;
+const puntosRecuperacion = 70.0, _curaPorSegundo = 45.0;
 
 /// Resurrección: hasta qué número del conteo sirve. Letal: con qué frecuencia tumba si entra limpio.
-const conteoResurreccion = 5, chanceLetal = .20;
+const conteoResurreccion = 9, chanceLetal = .60;
 
 enum Resultado { falla, esquivado, bloqueado, limpio }
 
@@ -1257,17 +1257,17 @@ class Combate {
       a.conectados++;
       if (d.accion == Accion.aturdido) dano *= 1.25;
       if (lanzado != null) {
-        dano = lanzado.caja ? danoCaja : danoLanzada;
+        dano = arma == null ? danoCaja : minimoDe(arma);
       } else if (arma == Arma.cadenas) {
         // Más duro, pero sin pasarse; el que cierra un combo ya venía más fuerte.
-        dano = max(dano, min(topeArma, dano * premioCadenas + sumaCadenas));
+        dano = max(dano, min(topeDe(arma!), dano * premioCadenas + sumaCadenas));
       } else if (arma != null) {
-        dano = min(topeArma, dano);
+        dano = min(topeDe(arma), dano);
       }
       _estorba(d, g);
     }
     if (cuerpo && r == Resultado.limpio) dano *= _danoCuerpo;
-    if (r == Resultado.limpio && lanzado == null && (arma?.metal ?? false)) dano = max(dano, minimoAcero);
+    if (r == Resultado.limpio && lanzado == null && arma != null) dano = max(dano, minimoDe(arma));
     if (cuerpo) {
       d
         ..cuerpo = max(0, d.cuerpo - dano)

@@ -58,8 +58,11 @@ class CanalLento implements CanalBoxeo {
 /// Alguien que pelea como la gente: no sabe hasta dónde llegan sus brazos, avanza y retrocede sin
 /// mucho orden, tira seguido y se tapa a veces. [cuerpo]: qué parte de sus golpes van al cuerpo.
 class Persona {
-  Persona(this.c, this.azar, {this.cuerpo = .2, this.combos = .3, this.objetos = true});
+  Persona(this.c, this.azar, {this.cuerpo = .2, this.combos = .3, this.objetos = true, this.patadas = false});
   final Combate c;
+
+  /// Solo patea, desde lejos, y no va por los objetos: lo que hacía el rival del usuario.
+  final bool patadas;
 
   /// Va por las cajas y las armas.
   final bool objetos;
@@ -83,7 +86,7 @@ class Persona {
     if (yo.habilidad == Habilidad.recuperacion || (yo.habilidad == Habilidad.energizer && yo.fondo < 70)) c.usarHabilidad(yo);
     if (yo.habilidad == Habilidad.letal && c.asalto > 1 && c.distancia < .9 && azar.nextDouble() < dt) c.usarHabilidad(yo);
     // Va por las cajas y las armas como la gente: sin mirar mucho si el otro está cerca.
-    if (c.objetos case final m? when objetos) {
+    if (c.objetos case final m? when objetos && !patadas) {
       if (yo.accion == Accion.recoge) return;
       if (yo.conCaja) {
         c.mover(yo, .5, 0);
@@ -107,7 +110,7 @@ class Persona {
     }
     if ((_cambia -= dt) <= 0) {
       _cambia = .4 + azar.nextDouble();
-      _meta = .68 + azar.nextDouble() * .42;
+      _meta = patadas ? yo.p.alcance * 1.02 + azar.nextDouble() * .16 : .68 + azar.nextDouble() * .42;
       if (yo.energia < 25) _meta = 1.6;
     }
     if (r.golpe != null && r.serie != _visto && r.tGolpe > .08) {
@@ -125,10 +128,15 @@ class Persona {
     _pausa -= dt;
     if (_tapa > 0 || (_espera -= dt) > 0 || yo.sinFuerza) return;
     if (_cola.isEmpty) {
-      if (_pausa > 0 || c.distancia > 1.12 || yo.energia < 12) return;
+      if (_pausa > 0 || c.distancia > (patadas ? yo.p.alcance * 1.18 + .04 : 1.12) || yo.energia < 12) return;
       final abajo = azar.nextDouble() < cuerpo;
       final x = azar.nextDouble();
-      if (x < combos) {
+      if (patadas) {
+        const l = [Golpe.frontal, Golpe.circular, Golpe.salto];
+        for (var i = azar.nextInt(2); i >= 0; i--) {
+          _cola.add((l[azar.nextInt(3)], abajo));
+        }
+      } else if (x < combos) {
         final l = Combo.values.where((k) => k.alCuerpo == abajo).toList();
         _cola.addAll([for (final g in l[azar.nextInt(l.length)].golpes) (_calle || !g.patada ? g : (g == Golpe.frontal ? Golpe.upper : Golpe.overhead), abajo)]);
       } else if (yo.puedeVolado && x > .95) {
@@ -163,7 +171,7 @@ class Cuenta {
   final vistos = <String, int>{}, perdidos = <String, int>{};
 }
 
-void pelear(Peleador p, Peleador q, {required double retardo, required double nivel, required int semilla, required bool primero, required Cuenta k, Habilidad? ha, Habilidad? hb, double? cuerpo, double? combos}) {
+void pelear(Peleador p, Peleador q, {required double retardo, required double nivel, required int semilla, required bool primero, required Cuenta k, Habilidad? ha, Habilidad? hb, double? cuerpo, double? combos, bool pateaA = false, bool pateaB = false}) {
   final azar = Random(semilla);
   final ca = CanalLento(retardo, azar), cb = CanalLento(retardo, azar);
   ca.otro = cb;
@@ -172,7 +180,7 @@ void pelear(Peleador p, Peleador q, {required double retardo, required double ni
   final b = Combate(mio: q, suyo: p, anfitrion: !primero, remoto: true, semilla: semilla * 2 + 2, miHabilidad: hb, suHabilidad: ha, combos: _calle, rafagas: _calle, patadas: _calle, objetos: _calle && _cajas ? Objetos(semilla) : null);
   final ea = Enlace(a, ca), eb = Enlace(b, cb);
   // El nivel -1 es gente; el de la izquierda puede pegar más al cuerpo o tirar más combos.
-  final pa = Persona(a, Random(semilla + 5), cuerpo: cuerpo ?? .2, combos: combos ?? .3), pb = Persona(b, Random(semilla + 99));
+  final pa = Persona(a, Random(semilla + 5), cuerpo: cuerpo ?? .2, combos: combos ?? .3, patadas: pateaA), pb = Persona(b, Random(semilla + 99), patadas: pateaB);
   final na = Maquina(a, nivel: nivel, quien: a.yo), nb = Maquina(b, nivel: nivel, quien: b.yo);
   final ma = nivel < 0 ? pa.paso : na.paso, mb = nivel < 0 ? pb.paso : nb.paso;
   var t = 0.0;
@@ -241,6 +249,24 @@ void main() {
           'nivel $nivel, red ${ms.round()} ms: ${total.entries.map((e) => '${e.key} ${(100 * e.value / (peleadores.length - 1)).round()} %').join(', ')}'
           ' · anfitrión ${(100 * primero / peleas).round()} % · ${(dura / peleas).round()} s · nocauts ${(100 * nocauts / peleas).round()} %\n${lineas.join('\n')}',
         );
+      }
+    }
+  }, timeout: const Timeout(Duration(minutes: 10)));
+
+  // Lo que vale pelear solo a patadas, desde lejos: cada pareja, con gente, uno pateando y el otro con todo.
+  test('patadas', () {
+    final quienes = (Platform.environment['QUIENES'] ?? 'joseluis,yovanny').split(',').map(peleadorDe).toList();
+    for (final p in quienes) {
+      for (final q in quienes) {
+        if (identical(p, q)) continue;
+        for (final (pa, pb) in const [(false, false), (false, true), (true, false)]) {
+          final k = Cuenta();
+          for (var s = 0; s < n; s++) {
+            pelear(p, q, retardo: .12, nivel: -1, semilla: s * 13 + 5, primero: s.isEven, k: k, pateaA: pa, pateaB: pb);
+          }
+          // ignore: avoid_print
+          print('${p.id}${pa ? ' (solo patadas)' : ''} contra ${q.id}${pb ? ' (solo patadas)' : ''}: gana ${(100 * k.gana / n).round()} % · ${(k.dura / n).round()} s · primer asalto ${(100 * k.primerAsalto / n).round()} % · golpes con arma ${(k.conArma / n).toStringAsFixed(1)}');
+        }
       }
     }
   }, timeout: const Timeout(Duration(minutes: 10)));

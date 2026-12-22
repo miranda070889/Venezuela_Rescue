@@ -44,12 +44,22 @@ extension CombateObjetos on Combate {
           ..t = 0;
       case QueObjeto.pide:
         final quien = de ?? rival;
-        if (delRival && _reparte && o.sitio == Sitio.piso && !objetos!.tapada(o) && quien.lleva == null && !quien.fuera) _avisa(QueObjeto.toma, o, n: quien.puesto);
+        if (delRival && _reparte && o.sitio == Sitio.piso && !objetos!.tapada(o) && (quien.lleva == null || o.arma == Arma.botiquin) && !quien.fuera) _avisa(QueObjeto.toma, o, n: quien.puesto);
       case QueObjeto.toma:
         final b = _numero(a.n);
-        if (delRival && identical(b, yo) && (!yo.enPie || yo._pide != o.id || yo.lleva != null)) {
+        if (delRival && identical(b, yo) && (!yo.enPie || yo._pide != o.id || (yo.lleva != null && o.arma != Arma.botiquin))) {
           // Llegó tarde: ya lo golpearon, o está en la lona. Se queda en el piso.
           return _avisa(QueObjeto.suelta, o, n: o.usos, x: o.x, z: o.z);
+        }
+        if (o.arma == Arma.botiquin) {
+          // La caja médica no se lleva: cura a quien la agarra, y se gasta.
+          o
+            ..sitio = Sitio.roto
+            ..t = 0;
+          b._pide = -1;
+          if (_manda(b)) _curar(b);
+          sucesos.add(Suceso('cura', aMi: identical(b, yo), objeto: o, quien: b));
+          return;
         }
         o
           ..sitio = Sitio.mano
@@ -107,6 +117,8 @@ extension CombateObjetos on Combate {
     var d = 9.0;
     for (final o in m.enPiso) {
       final k = sqrt(pow(o.x - b.x, 2) + pow(o.z - b.z, 2)) / (o.caja ? _alcanceCaja : _alcanceArma);
+      // Con algo en la mano, solo la caja médica: esa no se lleva.
+      if (b.lleva != null && o.arma != Arma.botiquin) continue;
       if (k <= 1 && k < d && o.t > .35 && !m.tapada(o)) {
         mejor = o;
         d = k;
@@ -115,7 +127,29 @@ extension CombateObjetos on Combate {
     return mejor;
   }
 
-  bool puedeAgarrar(Boxeador b) => objetos != null && peleando && b.puedeActuar && b.golpe == null && b.lleva == null && b._pide < 0 && !sujeto(b) && alcanzable(b) != null;
+  bool puedeAgarrar(Boxeador b) => objetos != null && peleando && b.puedeActuar && b.golpe == null && !b.conCaja && b._pide < 0 && !sujeto(b) && alcanzable(b) != null;
+
+  /// La caja médica: devuelve [puntosBotiquin] entre la cabeza y el cuerpo, primero a lo más golpeado, y
+  /// cierra las cortadas.
+  void _curar(Boxeador b) {
+    var queda = puntosBotiquin;
+    double da(double tiene) {
+      final x = min(queda, 100 - tiene);
+      queda -= x;
+      return x;
+    }
+
+    if (b.cabeza <= b.cuerpo) {
+      b._curaCabeza += da(b.cabeza);
+      b._curaCuerpo += da(b.cuerpo);
+    } else {
+      b._curaCuerpo += da(b.cuerpo);
+      b._curaCabeza += da(b.cabeza);
+    }
+    b
+      ..cerradas = b.heridas
+      .._sangra.fillRange(0, 2, 0);
+  }
 
   /// Se agacha a agarrar lo que tenga más cerca.
   bool agarrar(Boxeador b) {
@@ -319,9 +353,11 @@ extension CombateObjetos on Combate {
         b._sangra.fillRange(0, 2, 0);
       }
     }
-    if (f == Fase.descanso && _reparte && m.cajas < cajasALaVez && a < asaltos) {
-      final nueva = m.lista.where((o) => o.caja && o.sitio == Sitio.guardado).firstOrNull;
-      if (nueva != null) _avisa(QueObjeto.aparece, nueva);
+    if (f == Fase.descanso && _reparte && a < asaltos) {
+      for (var i = 0; i < cajasPorDescanso && m.cajas < cajasALaVez; i++) {
+        final nueva = m.lista.where((o) => o.caja && o.sitio == Sitio.guardado).firstOrNull;
+        if (nueva != null) _avisa(QueObjeto.aparece, nueva);
+      }
     }
   }
 }

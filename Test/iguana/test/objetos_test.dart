@@ -114,14 +114,17 @@ void main() {
         }
         cajas++;
         if (o.dentro.isEmpty) vacias++;
-        expect(o.dentro.length, lessThanOrEqualTo(4));
+        expect(o.dentro.length, lessThanOrEqualTo(5));
         expect(max(o.x.abs(), o.z.abs()), greaterThan(1.9), reason: 'el centro queda libre');
         for (final x in [-1.5, -1.0, 1.0, 1.5]) {
           expect(sqrt(pow(o.x - x, 2) + pow(o.z, 2)), greaterThan(radioCaja + .3), reason: 'ni donde arrancan');
         }
       }
     }
-    final madera = Arma.values.where((a) => !a.metal).fold(0, (n, a) => n + cuenta[a]!), metal = Arma.values.where((a) => a.metal).fold(0, (n, a) => n + cuenta[a]!);
+    // La caja médica va aparte: una por pelea como mucho, y no en todas.
+    final medicas = cuenta.remove(Arma.botiquin)!;
+    expect(medicas / 400, closeTo(chanceBotiquin, .07));
+    final madera = Arma.values.where((a) => !a.metal && a != Arma.botiquin).fold(0, (n, a) => n + cuenta[a]!), metal = Arma.values.where((a) => a.metal).fold(0, (n, a) => n + cuenta[a]!);
     // Variado: todas salen parecido (ninguna casi nunca, ninguna domina); hay más de acero que de madera
     // porque hay más armas de acero.
     expect(madera / metal, inInclusiveRange(.30, .60));
@@ -193,7 +196,7 @@ void main() {
   });
 
   test('ningún objeto quita más del tope; tapado, la madera nada y el metal 1; duran 5 golpes', () {
-    for (final a in Arma.values) {
+    for (final a in Arma.values.where((a) => a != Arma.botiquin)) {
       for (final g in [Golpe.jab, Golpe.recto]) {
         for (final (cuerpo, tapa) in [(false, false), (true, false), (false, true), (true, true)]) {
           final c = pelea(), o = da(c, c.yo, a);
@@ -223,7 +226,7 @@ void main() {
               expect(quita, a.metal ? danoTapado : 0, reason: '$a $g tapado');
             } else {
               // Las cadenas suben un puño flojo hasta el tope; el que ya pega más duro se queda como está.
-              expect(quita, inInclusiveRange(.5, a == Arma.cadenas ? max(topeArma, aPuno(g, cuerpo)) + 1e-9 : topeArma), reason: '$a $g');
+              expect(quita, inInclusiveRange(minimoDe(a), a == Arma.cadenas ? max(topeDe(a), aPuno(g, cuerpo)) + 1e-9 : topeDe(a)), reason: '$a $g');
             }
             corre(c, .6);
             expect((o.usos, o.sitio), i < usosArma ? (usosArma - i, Sitio.mano) : (0, Sitio.roto), reason: '$a $g golpe $i');
@@ -239,8 +242,8 @@ void main() {
     expect(o.usos, usosArma);
   });
 
-  test('el acero limpio quita al menos 3, aunque esté cansado o pegue al cuerpo; la madera no', () {
-    for (final a in Arma.values) {
+  test('limpio, la madera quita al menos 3 y el hierro al menos 4, aunque esté cansado o pegue al cuerpo', () {
+    for (final a in Arma.values.where((a) => a != Arma.botiquin)) {
       for (final (g, cuerpo) in [(Golpe.jab, false), (Golpe.jab, true), (Golpe.recto, true)]) {
         final c = pelea();
         da(c, c.yo, a);
@@ -251,11 +254,7 @@ void main() {
         expect(c.lanzar(c.yo, g, cuerpo: cuerpo), isTrue);
         corre(c, .45);
         final quita = 100 - (cuerpo ? c.rival.cuerpo : c.rival.cabeza);
-        if (a.metal) {
-          expect(quita, inInclusiveRange(minimoAcero, topeArma), reason: '$a $g');
-        } else {
-          expect(quita, lessThan(minimoAcero), reason: '$a $g');
-        }
+        expect(quita, inInclusiveRange(a.metal ? 4.0 : 3.0, a.metal ? 4.5 : 3.5), reason: '$a $g');
       }
     }
   });
@@ -324,7 +323,7 @@ void main() {
     expect((o.sitio, c.rival.lleva), (Sitio.piso, null));
   });
 
-  test('sangrar: 2 cada 15 s la madera y cada 10 s el metal, minuto y medio; se corta en el otro asalto y la marca queda', () {
+  test('sangrar: 5 cada 10 s, con madera o con metal, un minuto; se corta en el otro asalto y la marca queda', () {
     for (final (a, cuerpo) in [(Arma.bate, false), (Arma.navaja, true), (Arma.llave, false)]) {
       Combate? cortado;
       for (var s = 0; s < 200 && cortado == null; s++) {
@@ -339,12 +338,12 @@ void main() {
       expect(c.rival.heridas, cuerpo ? heridaVientre : heridaFrente);
       c.restante = 500;
       final antes = vida();
-      corre(c, a.metal ? 9 : 14);
+      corre(c, 9);
       expect(vida(), antes);
       corre(c, 1.2);
-      expect(vida(), closeTo(antes - 2, 1e-6));
-      corre(c, 90);
-      expect(vida(), closeTo(antes - (a.metal ? 18 : 12), 1e-6), reason: '$a');
+      expect(vida(), closeTo(antes - 5, 1e-6));
+      corre(c, 60);
+      expect(vida(), closeTo(antes - 30, 1e-6), reason: '$a');
       expect((c.rival.sangraCabeza, c.rival.sangraCuerpo), (false, false));
       expect(c.rival.heridas, isNot(0));
       // Nunca tumba por sí solo.
@@ -394,7 +393,7 @@ void main() {
     final c = pelea(), o = da(c, c.yo, null);
     for (var a = 1; a < 5; a++) {
       c.cambiarFase(Fase.descanso, a, 1);
-      expect(c.objetos!.cajas, min(cajasAlEmpezar + a, cajasALaVez));
+      expect(c.objetos!.cajas, min(cajasAlEmpezar + a * cajasPorDescanso, cajasALaVez));
       c.cambiarFase(Fase.pelea, a + 1, 100);
     }
     expect((c.yo.lleva, o.sitio, o.x, o.z), (null, Sitio.piso, o.casaX, o.casaZ));
@@ -489,6 +488,42 @@ void main() {
     }
     expect(pegados, usosArma);
     expect((a.rival.lleva, a.objetos!.por(90)!.sitio, b.objetos!.por(90)!.sitio), (null, Sitio.roto, Sitio.roto));
+  });
+
+  test('la caja médica: devuelve 60 (primero a lo más golpeado), no se lleva, y se agarra con un arma en la mano', () {
+    final c = pelea(d: 1.6), bate = da(c, c.yo, Arma.bate);
+    final kit = Objeto(950, Arma.botiquin, x: c.yo.x, z: c.yo.z + .3)
+      ..sitio = Sitio.piso
+      ..t = 9;
+    c.objetos!.lista.add(kit);
+    c.yo
+      ..cabeza = 30
+      ..cuerpo = 70;
+    // Sangrando: también la cierra.
+    c.yo.heridas = heridaFrente;
+    expect(c.yo.sangraCabeza, isTrue);
+    expect(c.puedeAgarrar(c.yo), isTrue, reason: 'aunque lleve el bate');
+    expect(c.agarrar(c.yo), isTrue);
+    corre(c, 3);
+    expect((kit.sitio, c.yo.lleva), (Sitio.roto, bate));
+    expect(c.yo.cabeza, closeTo(90, .1));
+    expect(c.yo.cuerpo, closeTo(70, .01));
+    expect(c.yo.sangraCabeza, isFalse);
+    // Con poco que curar arriba, lo que sobra va a lo otro; y nunca pasa de 100.
+    final d = pelea(d: 1.6), otro = Objeto(951, Arma.botiquin, x: d.yo.x, z: d.yo.z + .3)
+      ..sitio = Sitio.piso
+      ..t = 9;
+    d.objetos!.lista.add(otro);
+    d.yo
+      ..cabeza = 80
+      ..cuerpo = 85;
+    expect(d.agarrar(d.yo), isTrue);
+    corre(d, 3);
+    expect((d.yo.cabeza, d.yo.cuerpo), (100.0, 100.0));
+    // No sale siempre, y nunca más de una.
+    final cuantas = [for (var s = 0; s < 300; s++) Objetos(s).lista.where((o) => o.arma == Arma.botiquin).length];
+    expect(cuantas.every((n) => n <= 1), isTrue);
+    expect(cuantas.where((n) => n == 1).length / 300, closeTo(chanceBotiquin, .08));
   });
 
   test('en el boxeo no hay nada de esto', () {

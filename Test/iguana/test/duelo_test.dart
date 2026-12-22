@@ -34,4 +34,41 @@ void main() {
     expect(unirseASala(sala, ana).cambio.aborted, isTrue, reason: 'su propia sala');
     expect(unirseASala(entra.cambio.value, beto).cambio.aborted, isTrue, reason: 'ya está llena');
   });
+  test('salir de una sala la borra de verdad, aunque Firebase llame primero con null', () {
+    final sala = {'estado': 'espera', 'ta': 1000, 'a': ana.aMapa(), 'b': beto.aMapa(), 'tb': 1000};
+    // Antes se abandonaba aquí, y la sala quedaba para siempre con gente que ya se había ido.
+    expect(dejarSala(null, ana, 0).aborted, isFalse);
+    final dueno = dejarSala(sala, ana, 0);
+    expect((dueno.aborted, dueno.value), (false, null));
+    final segundo = dejarSala(sala, beto, 1);
+    expect(segundo.aborted, isFalse);
+    expect((segundo.value as Map).containsKey('b'), isFalse);
+    expect((segundo.value as Map)['a'], isNotNull);
+    expect(dejarSala(sala, beto, 0).aborted, isTrue, reason: 'no es suya');
+    expect(dejarSala({...sala, 'estado': 'lista'}, ana, 0).aborted, isTrue, reason: 'ya empezó');
+  });
+
+  test('a una sala cuyo dueño ya no da señales no entra nadie, y el segundo que calla pierde el puesto', () {
+    const caro = Jugador(uid: 'c', nombre: 'Caro', sexo: 'f', puesto: []);
+    const ahora = 100000;
+    final viva = {'estado': 'espera', 'ta': ahora - 5000, 'a': ana.aMapa()};
+    final muerta = {...viva, 'ta': ahora - caducaSala - 1};
+    expect((salaVencida(viva, ahora), salaVencida(muerta, ahora), salaVencida(null, ahora)), (false, true, true));
+    expect(unirseASala(muerta, beto, ahora: ahora).cambio.aborted, isTrue);
+    expect(unirseATrio(muerta, beto, ahora: ahora).cambio.aborted, isTrue);
+    // Entra de segundo, y el tercero completa la sala.
+    final dos = unirseATrio(viva, beto, ahora: ahora);
+    expect(dos.puesto, 1);
+    final tres = unirseATrio(dos.cambio.value, caro, ahora: ahora + 1000);
+    expect((tres.puesto, (tres.cambio.value as Map)['estado']), (2, 'lista'));
+    // Si el segundo dejó de dar señales, el que llega toma su puesto en vez de pelear con un fantasma.
+    final llega = unirseATrio({...(dos.cambio.value as Map), 'ta': ahora + caducaSala}, caro, ahora: ahora + caducaSala + 2000);
+    expect((llega.puesto, ((llega.cambio.value as Map)['b'] as Map)['uid'], (llega.cambio.value as Map)['estado']), (1, 'c', 'espera'));
+    // El dueño avisa que sigue ahí, y de paso saca al segundo que calló.
+    final late = latirSala({...(dos.cambio.value as Map)}, ana, 0, ahora + caducaSala + 2000);
+    expect(((late.value as Map)['ta'], (late.value as Map).containsKey('b')), (ahora + caducaSala + 2000, false));
+    expect(latirSala(viva, beto, 0, ahora).aborted, isTrue, reason: 'no es su sala');
+    // Una sala llena que nadie borró también caduca.
+    expect(salaVencida({...viva, 'estado': 'lista', 'llena': ahora}, ahora + caducaSala + 1), isTrue);
+  });
 }

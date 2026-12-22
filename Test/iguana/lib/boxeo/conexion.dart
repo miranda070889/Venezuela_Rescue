@@ -14,8 +14,9 @@ abstract class ConexionBoxeo {
   bool get disponible;
 
   /// Espera hasta que haya rival de la misma modalidad (con [jugadores] 3, dos rivales: la pelea de
-  /// tres). null: se canceló la búsqueda.
-  Future<Encuentro?> buscar({required Modalidad modalidad, required String peleador, String atuendo = '', String apodo = '', String escenario = '', String habilidad = '', Marca? marca, int jugadores = 2});
+  /// tres). null: se canceló la búsqueda. [alContar]: en la de tres, cada vez que cambia cuántos hay
+  /// ya en la sala (1 a 3).
+  Future<Encuentro?> buscar({required Modalidad modalidad, required String peleador, String atuendo = '', String apodo = '', String escenario = '', String habilidad = '', Marca? marca, int jugadores = 2, void Function(int enSala)? alContar});
 
   /// Deja de buscar.
   Future<void> cancelar();

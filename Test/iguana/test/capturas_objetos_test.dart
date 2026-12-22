@@ -76,7 +76,7 @@ void main() {
       });
 
       // Cada arma: en guardia, y los dos golpes, de este lado y del otro.
-      for (final a in Arma.values) {
+      for (final a in Arma.values.where((a) => a != Arma.botiquin)) {
         await hoja('arma_${a.name}', 5, 2, 620, 480, (k, i, j) {
           final c = pelea(), b = j == 0 ? c.yo : c.rival;
           da(c, b, a);
