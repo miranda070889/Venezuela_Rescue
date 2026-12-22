@@ -242,6 +242,21 @@ class Atuendo {
 
   /// Nunca los mismos guantes: si coinciden, los del invitado cambian a otro color al azar. Con la
   /// misma [semilla] los dos teléfonos llegan al mismo color.
+  /// Como [distintos], para la pelea de tres: [ropas] en el orden de los puestos (todos los teléfonos
+  /// hacen la misma cuenta). Cada uno conserva sus guantes si nadie antes los lleva.
+  static List<Atuendo> variosDistintos(List<Atuendo> ropas, int semilla) {
+    final usados = <int>{}, r = <Atuendo>[];
+    for (final (i, a) in ropas.indexed) {
+      var g = a.guante;
+      for (var k = 0; usados.contains(g) && k < guantes.length; k++) {
+        g = (a.guante + 1 + (semilla.abs() + i + k) % (guantes.length - 1)) % guantes.length;
+      }
+      usados.add(g);
+      r.add(g == a.guante ? a : a.con(guante: g));
+    }
+    return r;
+  }
+
   static (Atuendo anfitrion, Atuendo invitado) distintos(Atuendo anfitrion, Atuendo invitado, int semilla) {
     if (anfitrion.guante != invitado.guante) return (anfitrion, invitado);
     final otro = (anfitrion.guante + 1 + semilla.abs() % (guantes.length - 1)) % guantes.length;

@@ -681,7 +681,9 @@ void main() {
         });
         if (d.resultado == Final.gana) gano++;
       }
-      expect(gano, greaterThan(1));
+      // Antes ganaba casi siempre: la máquina se quedaba descansando para siempre cuando le bajaba el
+      // fondo. Ya no se traba, y aun así se le gana.
+      expect(gano, greaterThan(0));
     });
   });
 
@@ -1257,7 +1259,8 @@ void main() {
     // Uno solo en pantalla, y ese es el escogido.
     expect(find.text('José Luis'), findsOneWidget);
     expect(find.text('Yovanny'), findsNothing);
-    expect(find.text('Sin conexión'), findsOneWidget);
+    // Sin internet, 1 vs 1 y 1 vs 2 lo dicen.
+    expect(find.text('Sin conexión'), findsNWidgets(2));
     await irA(t, 'yovanny');
     // Tocarlo acerca el rostro (se van los datos), y otra vez lo aleja.
     final datos = find.descendant(of: find.byKey(const Key('boxeador_yovanny')), matching: find.text('Aguante'));
@@ -1289,6 +1292,8 @@ void main() {
     expect(find.text('"Brazos de águil"'), findsOneWidget);
     expect((await SharedPreferences.getInstance()).getString('boxeo_apodo'), 'Brazos de águil');
     await t.tap(find.byKey(const Key('boxeo_practicar')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('practica_1v1')));
     await hasta(find.byKey(const Key('golpe_jab')));
     final c = llave.currentState!.combate!;
     expect(c.yo.p.id, 'yovanny');
@@ -1380,6 +1385,8 @@ void main() {
     for (final (quien, f, va) in [('joseluis', Final.gana, '8-1'), ('arnaldo', Final.pierde, '8-2')]) {
       await irA(t, quien);
       await t.tap(find.byKey(const Key('boxeo_practicar')));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.tap(find.byKey(const Key('practica_1v1')));
       await hasta(find.byKey(const Key('golpe_jab')));
       final c = llave.currentState!.combate!;
       c.terminar(f, 'Nocaut');
@@ -1419,6 +1426,8 @@ void main() {
 
     Future<Combate> pelea(GlobalKey<PantallaBoxeoState> llave) async {
       await toca('boxeo_practicar');
+      await t.pump(const Duration(milliseconds: 400));
+      await toca('practica_1v1');
       for (var i = 0; i < 100 && find.byKey(const Key('golpe_jab')).evaluate().isEmpty; i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
         await t.pump(const Duration(milliseconds: 16));

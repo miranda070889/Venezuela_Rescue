@@ -191,7 +191,7 @@ void main() {
     expect((d.yo.lleva, caja.sitio), (null, Sitio.piso));
   });
 
-  test('ningún objeto quita más de 2,5; tapado, la madera nada y el metal 1; duran 5 golpes', () {
+  test('ningún objeto quita más del tope; tapado, la madera nada y el metal 1; duran 5 golpes', () {
     for (final a in Arma.values) {
       for (final g in [Golpe.jab, Golpe.recto]) {
         for (final (cuerpo, tapa) in [(false, false), (true, false), (false, true), (true, true)]) {
@@ -236,6 +236,38 @@ void main() {
     c.lanzar(c.yo, Golpe.recto);
     corre(c, 1);
     expect(o.usos, usosArma);
+  });
+
+  test('el acero limpio quita al menos 3, aunque esté cansado o pegue al cuerpo; la madera no', () {
+    for (final a in Arma.values) {
+      for (final (g, cuerpo) in [(Golpe.jab, false), (Golpe.jab, true), (Golpe.recto, true)]) {
+        final c = pelea();
+        da(c, c.yo, a);
+        // Casi sin aire: pega flojo.
+        c.yo
+          ..energia = 8
+          ..fondo = 40;
+        expect(c.lanzar(c.yo, g, cuerpo: cuerpo), isTrue);
+        corre(c, .45);
+        final quita = 100 - (cuerpo ? c.rival.cuerpo : c.rival.cabeza);
+        if (a.metal) {
+          expect(quita, inInclusiveRange(minimoAcero, topeArma), reason: '$a $g');
+        } else {
+          expect(quita, lessThan(minimoAcero), reason: '$a $g');
+        }
+      }
+    }
+  });
+
+  test('en la calle el descanso repone 10 más de cabeza y cuerpo; en el boxeo, lo de siempre', () {
+    for (final calle in [true, false]) {
+      final c = Combate(mio: peleadores[0], suyo: peleadores[1], objetos: calle ? Objetos(3) : null)..cambiarFase(Fase.pelea, 1, 100);
+      c.yo
+        ..cabeza = 50
+        ..cuerpo = 40;
+      c.cambiarFase(Fase.descanso, 1, 30);
+      expect((c.yo.cabeza, c.yo.cuerpo), calle ? (82.0, 72.0) : (72.0, 62.0), reason: calle ? 'calle' : 'boxeo');
+    }
   });
 
   test('usar un objeto cansa un poco más que el puño, y con él en la mano se puede patear', () {

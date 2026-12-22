@@ -228,7 +228,7 @@ class Animador {
 
     final bote = sin(_t * 5.2) * .5 + .5, respira = sin(_t * 2.6);
     final cansado = 1 - b.energia / 100, jadeo = suave(.5, .95, cansado) * sin(_t * 7.5);
-    var agacha = .055 + .018 * bote + .02 * cansado - .020 * _anda, corre = .020 * sin(_t * 2.6), frente = .17 + .07 * cansado + .035 * jadeo, lado = .035 * sin(_t * 2.6 + .4);
+    var agacha = .030 + .018 * bote + .02 * cansado - .020 * _anda, corre = .020 * sin(_t * 2.6), frente = .17 + .07 * cansado + .035 * jadeo, lado = .035 * sin(_t * 2.6 + .4);
     var cintura = .32 + .05 * sin(_t * 2.6 + .9);
     var torsion = .58 + .05 * sin(_t * 2.6), cabezaBaja = .12 + b.p.joroba * .25, cabezaGiro = 0.0, cabezaLado = 0.0;
     // Sin aire se le caen las manos y respira con todo el pecho.

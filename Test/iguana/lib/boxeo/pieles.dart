@@ -23,7 +23,7 @@ Future<Image> abrirImagen(String nombre, {int? ancho}) async {
 }
 
 class Pieles {
-  Pieles._(this.escala) : ancho = (anchoAtlas * escala).round(), alto = (altoAtlas * escala).round();
+  Pieles._(this.escala, {bool tres = false}) : ancho = (anchoAtlas * escala).round(), alto = ((tres ? altoAtlasTres : altoAtlas) * escala).round();
 
   /// Píxeles por punto: 1 en la pelea, la mitad en las fichas.
   final double escala;
@@ -32,13 +32,15 @@ class Pieles {
 
   static const altoPiel = altoCara * 2;
 
+  /// Con tres boxeadores el atlas es más alto (ver [altoAtlasTres]): [escala] tiene que dejarlo dentro
+  /// de lo que aguanta cualquier teléfono (4096 píxeles).
   static Future<Pieles> armar(List<CuerpoBoxeador> dos, {double escala = 1}) async {
-    final p = Pieles._(escala);
+    final p = Pieles._(escala, tres: dos.any((b) => b.n >= 2));
     // Lo que no lleva dibujo lee de aquí: blanco.
     p._px.fillRange(0, (16 * escala).round() * p.ancho * 4, 255);
     for (final b in dos) {
       final im = await abrirImagen('piel_${b.p.id}', ancho: p.ancho);
-      p._poner((await im.toByteData())!.buffer.asUint8List(), Offset(0, 16 + b.n * altoPiel), im.width, im.height);
+      p._poner((await im.toByteData())!.buffer.asUint8List(), Offset(0, origenTorso(b.n).dy), im.width, im.height);
       im.dispose();
       // La piel sin nada encima: de aquí se parte cada vez que cambia de tatuaje o de venda.
       p._limpia[b.n] = (p._leer(origenTorso(b.n), _lado), p._leer(origenBrazo(b.n), _lado), p._espalda(b));

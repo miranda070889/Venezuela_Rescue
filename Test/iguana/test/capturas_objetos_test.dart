@@ -68,7 +68,7 @@ void main() {
         final c = pelea(d: 1.6);
         if (j == 1) {
           for (final (n, a) in Arma.values.indexed) {
-            c.objetos!.lista.add(Objeto(800 + n, a, x: -1.5 + n * .62, z: n.isEven ? .55 : -.55, giro: n * 1.1)..sitio = Sitio.piso);
+            c.objetos!.lista.add(Objeto(800 + n, a, x: -2.25 + n * .5, z: n.isEven ? .55 : -.55, giro: n * 1.1)..sitio = Sitio.piso);
           }
           corre(c, .2);
         }

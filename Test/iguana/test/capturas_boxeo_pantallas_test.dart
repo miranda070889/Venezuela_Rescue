@@ -112,6 +112,8 @@ void main() {
     await pasa(.5);
     await foto('bp1_escenario');
     await t.tap(find.byKey(const Key('boxeo_practicar')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('practica_1v1')));
     await hasta(() => find.byKey(const Key('golpe_jab')).evaluate().isNotEmpty);
     await pasa(1.6);
     await foto('bp5_presenta');

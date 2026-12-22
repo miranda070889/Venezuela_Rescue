@@ -308,12 +308,13 @@ class Camara {
 
 /// Junta las mallas de un cuadro, las ilumina, las ordena de lejos a cerca y las dibuja de una vez.
 class Escena {
-  /// Los vértices que caben en un cuadro: lo que pase de ahí no se dibuja.
-  static const tope = 48000;
-  static const _max = tope, _maxTri = 76000, _cubetas = 8192;
+  /// Los vértices que caben en un cuadro: lo que pase de ahí no se dibuja. Con tres boxeadores pasan de
+  /// los que caben en un solo dibujo ([_porVez]): entonces va en varios, en el mismo orden.
+  static const tope = 100000;
+  static const _max = tope, _maxTri = 160000, _cubetas = 8192, _porVez = 65535;
   final _xy = Float32List(_max * 2), _uv = Float32List(_max * 2), _prof = Float32List(_max);
   final _col = Int32List(_max);
-  final _idx = Uint16List(_maxTri * 3), _orden = Uint16List(_maxTri * 3);
+  final _idx = Uint32List(_maxTri * 3), _orden = Uint16List(_maxTri * 3);
   final _cab = Int32List(_cubetas), _sig = Int32List(_maxTri);
   int _nv = 0, _nt = 0;
   int get vertices => _nv;
@@ -456,6 +457,7 @@ class Escena {
       _sig[t] = _cab[q];
       _cab[q] = t;
     }
+    if (_nv > _porVez) return _dibujarPorPartes(canvas, atlas);
     var w = 0;
     for (var q = _cubetas - 1; q >= 0; q--) {
       for (var t = _cab[q]; t >= 0; t = _sig[t]) {
@@ -473,5 +475,53 @@ class Escena {
     );
     canvas.drawVertices(v, ui.BlendMode.modulate, atlas);
     v.dispose();
+  }
+
+  /// Lo de cada parte, con los vértices renumerados; y de cada vértice del cuadro, en qué parte se copió
+  /// la última vez y con qué número.
+  late final _pxy = Float32List(_porVez * 2), _puv = Float32List(_porVez * 2), _pcol = Int32List(_porVez);
+  late final _parte = Int32List(_max), _nuevo = Int32List(_max);
+  int _partes = 0;
+
+  /// Como [dibujar], de lejos a cerca, pero en pedazos de hasta [_porVez] vértices: un vértice que usan
+  /// dos pedazos va en los dos.
+  void _dibujarPorPartes(ui.Canvas canvas, ui.Paint atlas) {
+    var n = 0, w = 0;
+    void suelta() {
+      if (w == 0) return;
+      final v = ui.Vertices.raw(
+        ui.VertexMode.triangles,
+        Float32List.sublistView(_pxy, 0, n * 2),
+        textureCoordinates: Float32List.sublistView(_puv, 0, n * 2),
+        colors: Int32List.sublistView(_pcol, 0, n),
+        indices: Uint16List.sublistView(_orden, 0, w),
+      );
+      canvas.drawVertices(v, ui.BlendMode.modulate, atlas);
+      v.dispose();
+      n = w = 0;
+      _partes++;
+    }
+
+    _partes++;
+    for (var q = _cubetas - 1; q >= 0; q--) {
+      for (var t = _cab[q]; t >= 0; t = _sig[t]) {
+        if (n + 3 > _porVez) suelta();
+        for (var k = 0; k < 3; k++) {
+          final i = _idx[t * 3 + k];
+          if (_parte[i] != _partes) {
+            _parte[i] = _partes;
+            _nuevo[i] = n;
+            _pxy[n * 2] = _xy[i * 2];
+            _pxy[n * 2 + 1] = _xy[i * 2 + 1];
+            _puv[n * 2] = _uv[i * 2];
+            _puv[n * 2 + 1] = _uv[i * 2 + 1];
+            _pcol[n] = _col[i];
+            n++;
+          }
+          _orden[w++] = _nuevo[i];
+        }
+      }
+    }
+    suelta();
   }
 }

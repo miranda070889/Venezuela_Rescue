@@ -20,6 +20,10 @@ Malla mallaArma(Arma a) => _mallas[a] ??= switch (a) {
   Arma.navaja => _navaja(),
   Arma.llave => _llave(),
   Arma.cadenas => _rollo(),
+  Arma.hacha => _hacha(),
+  Arma.mangual => _mangual(),
+  Arma.extintor => _extintor(),
+  Arma.golf => _golf(),
 };
 
 /// La cadena enrollada en un puño. [chico]: con los guantes que dejan los dedos al aire.
@@ -33,6 +37,10 @@ double puntaDe(Arma a) => switch (a) {
   Arma.navaja => .17,
   Arma.llave => .27,
   Arma.cadenas => 0,
+  Arma.hacha => .58,
+  Arma.mangual => .55,
+  Arma.extintor => .44,
+  Arma.golf => .88,
 };
 
 /// Hacia dónde apunta en reposo, en los ejes de quien la lleva: las largas, al hombro.
@@ -61,6 +69,8 @@ Marco enElPiso(Objeto o, double y) {
   final alto = switch (a) {
     Arma.bate => .034,
     Arma.cadenas => .010,
+    Arma.mangual => .045,
+    Arma.extintor => .060,
     _ => .018,
   };
   return Marco.eje(V3(o.x, y + alto, o.z) - z * (puntaDe(a) * .38), z, V3.arriba);
@@ -259,6 +269,79 @@ Malla _vueltas(bool chico) {
     final a = v * vueltas * 2 * pi;
     return V3(cos(a) / rx, sin(a) / ry, 0).unidad;
   });
+  return m.lista();
+}
+
+/// Un mango de madera con la cabeza de acero arriba: de un lado el filo y del otro el lado plano.
+Malla _hacha() {
+  final m = ConstructorMalla();
+  const madera = (.72, .50, .28), acero = (.62, .65, .70), filo = (.92, .94, .98);
+  _vara(m, const [(-.14, .0005), (-.139, .016), (-.12, .017), (.40, .0150), (.52, .0145), (.555, .0005)], (z, u) => z < -.10 ? const (.20, .14, .10) : _por(madera, .93 + .07 * sin(u * 6.3 + z * 17)), cols: 8, brillo: .2);
+  // La cabeza: un bloque, y hacia +x la hoja que se va afinando hasta el filo.
+  _bloque(m, const V3(0, 0, .50), const V3(.030, .017, .042), acero, .8);
+  const a = V3(.030, .016, .462), b = V3(.030, .016, .538), c = V3(.110, .002, .425), d = V3(.110, .002, .575);
+  for (final s in const [1.0, -1.0]) {
+    final n = V3(.18, s, 0).unidad;
+    _cuadro(m, V3(a.x, a.y * s, a.z), V3(b.x, b.y * s, b.z), V3(d.x, d.y * s, d.z), V3(c.x, c.y * s, c.z), n, acero, .8);
+  }
+  _cuadro(m, V3(c.x, .002, c.z), V3(d.x, .002, d.z), V3(d.x, -.002, d.z), V3(c.x, -.002, c.z), const V3(1, 0, 0), filo, .9);
+  _cuadro(m, V3(a.x, a.y, a.z), V3(c.x, c.y, c.z), V3(c.x, -c.y, c.z), V3(a.x, -a.y, a.z), const V3(.4, 0, -1).unidad, acero, .8);
+  _cuadro(m, V3(b.x, b.y, b.z), V3(d.x, d.y, d.z), V3(d.x, -d.y, d.z), V3(b.x, -b.y, b.z), const V3(.4, 0, 1).unidad, acero, .8);
+  return m.lista();
+}
+
+/// Una bola con púas (cuatro caras cada una) con centro en [o] y radio [r].
+void _bolaConPuas(ConstructorMalla m, V3 o, double r) {
+  _vara(m, [for (var i = 0; i <= 8; i++) (o.z - r * cos(i / 8 * pi), max(.0005, r * sin(i / 8 * pi)))], (z, u) => _por(const (.36, .37, .40), .85 + .15 * sin(u * 12.6)), cols: 10, brillo: .5);
+  const puas = [(0.0, 1.0), (1.0, 0.0), (-1.0, 0.0), (0.0, -1.0), (.7, .7), (-.7, .7), (.7, -.7), (-.7, -.7)];
+  final dirs = [
+    for (final (x, y) in puas) V3(x, y, 0).unidad,
+    for (final (x, y) in const [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]) V3(x * .6, y * .6, .8).unidad,
+    const V3(0, 0, 1),
+    for (final (x, y) in const [(.7, .7), (-.7, -.7)]) V3(x * .6, y * .6, -.8).unidad,
+  ];
+  const pua = (.82, .84, .88);
+  for (final d in dirs) {
+    final u = (d.cruz(const V3(.3, .5, .8)).largo < .1 ? d.cruz(const V3(1, 0, 0)) : d.cruz(const V3(.3, .5, .8))).unidad, v = d.cruz(u).unidad;
+    final base = o + d * (r * .9), punta = o + d * (r * 1.75), w = r * .32;
+    final p = [for (final (a, b) in const [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]) base + u * (a * w) + v * (b * w)];
+    for (var i = 0; i < 4; i++) {
+      final q = p[(i + 1) % 4], n = (p[i] - o + q - o).unidad * .6 + d * .4;
+      _cuadro(m, p[i], q, punta, punta, n.unidad, pua, .8);
+    }
+  }
+}
+
+Malla _mangual() {
+  final m = ConstructorMalla();
+  _vara(m, const [(-.13, .0005), (-.129, .017), (-.10, .018), (.20, .0160), (.24, .0185), (.255, .0005)], (z, u) => z < -.08 ? const (.18, .12, .10) : (z > .225 ? const (.60, .63, .68) : _por(const (.62, .40, .22), .92 + .08 * sin(u * 6.3 + z * 23))), cols: 8, brillo: .25);
+  // La cadena cuelga derecha, en la misma línea: así se ve igual en la mano, en el piso y volando.
+  _cadena(m, 9, (v) => V3(0, 0, .262 + .17 * v), (_) => const V3(1, 0, 0));
+  _bolaConPuas(m, const V3(0, 0, .49), .045);
+  return m.lista();
+}
+
+/// Rojo, con la válvula arriba y la manguera negra pegada al costado.
+Malla _extintor() {
+  final m = ConstructorMalla();
+  const rojo = (.78, .10, .08);
+  _vara(m, const [(-.04, .0005), (-.039, .020), (-.01, .028), (.02, .050), (.05, .056), (.38, .056), (.40, .050), (.415, .0005)], (z, u) => z > .30 && z < .33 ? (.92, .92, .90) : _por(rojo, .90 + .10 * cos(u * 6.3)), cols: 12, brillo: .45);
+  // La válvula y el asa, donde se agarra.
+  _bloque(m, const V3(0, 0, -.06), const V3(.012, .012, .022), const (.70, .72, .76), .8);
+  _bloque(m, const V3(0, .020, -.075), const V3(.010, .024, .006), const (.14, .14, .15), .3);
+  _bloque(m, const V3(0, 0, -.085), const V3(.040, .008, .006), const (.70, .72, .76), .8);
+  // La manguera.
+  _bloque(m, const V3(.060, 0, .10), const V3(.008, .008, .13), const (.10, .10, .11), .25);
+  _bloque(m, const V3(.040, 0, -.045), const V3(.022, .007, .007), const (.10, .10, .11), .25);
+  return m.lista();
+}
+
+/// Un hierro: la vara fina de acero, el mango negro y la cabeza inclinada en la punta.
+Malla _golf() {
+  final m = ConstructorMalla();
+  _vara(m, const [(-.16, .0005), (-.159, .0135), (.10, .0115), (.14, .0070), (.80, .0050), (.85, .0062), (.855, .0005)], (z, u) => z < .11 ? _por(const (.12, .12, .13), .9 + .1 * (sin(z * 160) > 0 ? 1 : 0)) : _por(const (.80, .82, .86), .9 + .1 * cos(u * 6.3)), cols: 7, brillo: .7);
+  _bloque(m, const V3(.032, -.004, .862), const V3(.038, .011, .020), const (.74, .76, .80), .9);
+  _bloque(m, const V3(.032, -.0155, .862), const V3(.034, .0005, .016), const (.40, .42, .46), .6);
   return m.lista();
 }
 

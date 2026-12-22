@@ -14,8 +14,9 @@ import 'duelo.dart';
 /// La de la calle era la 1001: cambió con las patadas, porque una versión sin ellas no las ve venir y
 /// la pelea saldría dispareja; y la 1003, con las cajas, por lo mismo. Quien no haya actualizado solo se
 /// encuentra con otros iguales.
-int salaDe(Modalidad m) => switch (m) {
-  Modalidad.calle => 1005,
+int salaDe(Modalidad m, {int jugadores = 2}) => switch (m) {
+  // Cambió lo que traen las cajas (y el daño de los objetos): sala nueva, que no se crucen versiones.
+  Modalidad.calle => jugadores == 3 ? 1008 : 1007,
   Modalidad.boxeo => 1002,
 };
 
@@ -30,17 +31,21 @@ class ConexionDuelo implements ConexionBoxeo {
   Completer<Encuentro?>? _espera;
   StreamSubscription<Jugador>? _sub;
 
+  /// La búsqueda de tres: se completa al cancelarla.
+  Completer<void>? _trio;
+
   @override
   bool get disponible => red.disponible;
 
   @override
-  Future<Encuentro?> buscar({required Modalidad modalidad, required String peleador, String atuendo = '', String apodo = '', String escenario = '', String habilidad = '', Marca? marca}) async {
+  Future<Encuentro?> buscar({required Modalidad modalidad, required String peleador, String atuendo = '', String apodo = '', String escenario = '', String habilidad = '', Marca? marca, int jugadores = 2}) async {
     await cancelar();
-    final espera = _espera = Completer<Encuentro?>(), numero = salaDe(modalidad);
+    final espera = _espera = Completer<Encuentro?>(), numero = salaDe(modalidad, jugadores: jugadores);
     final uid = await red.conectar().timeout(_tope);
     if (espera.isCompleted) return null;
     // El boxeador escogido viaja donde los demás llevan su ropa.
     final yo = Jugador(uid: uid, nombre: nombre, sexo: sexo, puesto: ['boxeador:$peleador', if (atuendo.isNotEmpty) 'atuendo:$atuendo', if (apodo.isNotEmpty) 'apodo:$apodo', if (escenario.isNotEmpty) 'escenario:$escenario', if (habilidad.isNotEmpty) 'habilidad:$habilidad', if (marca != null) 'marca:${marca.codigo}']);
+    if (jugadores == 3) return _buscarTrio(numero, yo, espera);
     final r = await red.buscarSala(numero, yo).timeout(_tope);
     final rival = r.rival;
     if (espera.isCompleted) {
@@ -67,6 +72,38 @@ class ConexionDuelo implements ConexionBoxeo {
     return espera.future;
   }
 
+  /// Espera, sin límite de tiempo, a que estén los tres (el usuario lo pidió así: solo personas).
+  Future<Encuentro?> _buscarTrio(int numero, Jugador yo, Completer<Encuentro?> espera) async {
+    final cancela = _trio = Completer<void>();
+    unawaited(espera.future.then((_) {
+      if (!cancela.isCompleted) cancela.complete();
+    }));
+    final r = await red.buscarTrio(numero, yo, cancela.future);
+    if (identical(_trio, cancela)) _trio = null;
+    if (identical(_espera, espera)) _espera = null;
+    if (r == null || espera.isCompleted) return null;
+    final otros = [
+      for (final (i, j) in r.jugadores.indexed)
+        if (i != r.puesto) (i, j),
+    ];
+    final (_, primero) = otros.first;
+    Contrincante de(int i, Jugador j) => Contrincante(nombre: j.nombre, peleador: _dato(j, 'boxeador:'), puesto: i, atuendo: _dato(j, 'atuendo:'), apodo: limpiarApodo(_dato(j, 'apodo:')), escenario: _dato(j, 'escenario:'), habilidad: _dato(j, 'habilidad:'), marca: Marca.leer(_dato(j, 'marca:')));
+    return Encuentro(
+      nombre: primero.nombre,
+      peleador: _dato(primero, 'boxeador:'),
+      atuendo: _dato(primero, 'atuendo:'),
+      apodo: limpiarApodo(_dato(primero, 'apodo:')),
+      escenario: _dato(r.jugadores.first, 'escenario:'),
+      habilidad: _dato(primero, 'habilidad:'),
+      marca: Marca.leer(_dato(primero, 'marca:')),
+      semilla: r.sala.codeUnits.fold(7, (a, b) => (a * 31 + b) % 1000003),
+      anfitrion: r.puesto == 0,
+      otros: [for (final (i, j) in otros) de(i, j)],
+      puesto: r.puesto,
+      canal: _Canal(red, red.grupo(r.sala, [for (final (_, j) in otros) j.uid]), {for (final (i, j) in otros) j.uid: i}),
+    );
+  }
+
   static String _dato(Jugador j, String que) => j.puesto.where((p) => p.startsWith(que)).map((p) => p.substring(que.length)).firstOrNull ?? '';
 
   Encuentro _encuentro(String sala, Jugador j, {required bool anfitrion}) => Encuentro(
@@ -86,9 +123,11 @@ class ConexionDuelo implements ConexionBoxeo {
 
   @override
   Future<void> cancelar() async {
-    final e = _espera, s = _sala;
+    final e = _espera, s = _sala, t = _trio;
     _espera = null;
     _sala = null;
+    _trio = null;
+    if (t != null && !t.isCompleted) t.complete();
     if (e != null && !e.isCompleted) e.complete(null);
     unawaited(_sub?.cancel());
     _sub = null;
@@ -97,22 +136,25 @@ class ConexionDuelo implements ConexionBoxeo {
 }
 
 class _Canal implements CanalBoxeo {
-  _Canal(this._red, this._p);
+  /// [puestos]: en la pelea de tres, el puesto de cada rival según su uid (vacío: la de dos).
+  _Canal(this._red, this._p, [this._puestos = const {}]);
   final Red _red;
   final Partida _p;
+  final Map<String, int> _puestos;
 
   @override
   int? get hora => _red.hora;
 
   @override
-  Stream<Mensaje> get mensajes => _p.eventos.map(
-    (e) => switch (e) {
-      PoseRival(:final datos) => MensajeEstado(datos),
-      TiroRival(:final datos) => MensajeGolpe(datos),
-      BalaRival(:final datos) => MensajeResultado(datos),
-      RivalSeFue() => MensajeSeFue(),
-    },
-  );
+  Stream<Mensaje> get mensajes => _p.eventos.where((e) => _puestos.isEmpty || _puestos.containsKey(e.de)).map((e) {
+    final de = _puestos[e.de];
+    return switch (e) {
+      PoseRival(:final datos) => MensajeEstado(datos, de),
+      TiroRival(:final datos) => MensajeGolpe(datos, de),
+      BalaRival(:final datos) => MensajeResultado(datos, de),
+      RivalSeFue() => MensajeSeFue(de),
+    };
+  });
 
   @override
   void estado(List<int> datos) => _p.enviarPose(datos);

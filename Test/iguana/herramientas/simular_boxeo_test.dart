@@ -58,8 +58,11 @@ class CanalLento implements CanalBoxeo {
 /// Alguien que pelea como la gente: no sabe hasta dónde llegan sus brazos, avanza y retrocede sin
 /// mucho orden, tira seguido y se tapa a veces. [cuerpo]: qué parte de sus golpes van al cuerpo.
 class Persona {
-  Persona(this.c, this.azar, {this.cuerpo = .2, this.combos = .3});
+  Persona(this.c, this.azar, {this.cuerpo = .2, this.combos = .3, this.objetos = true});
   final Combate c;
+
+  /// Va por las cajas y las armas.
+  final bool objetos;
   final Random azar;
   final double cuerpo, combos;
   double _meta = .9, _cambia = 0, _tapa = 0, _espera = 0, _pausa = 0;
@@ -80,7 +83,7 @@ class Persona {
     if (yo.habilidad == Habilidad.recuperacion || (yo.habilidad == Habilidad.energizer && yo.fondo < 70)) c.usarHabilidad(yo);
     if (yo.habilidad == Habilidad.letal && c.asalto > 1 && c.distancia < .9 && azar.nextDouble() < dt) c.usarHabilidad(yo);
     // Va por las cajas y las armas como la gente: sin mirar mucho si el otro está cerca.
-    if (c.objetos case final m?) {
+    if (c.objetos case final m? when objetos) {
       if (yo.accion == Accion.recoge) return;
       if (yo.conCaja) {
         c.mover(yo, .5, 0);

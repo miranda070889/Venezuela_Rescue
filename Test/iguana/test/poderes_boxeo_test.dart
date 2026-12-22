@@ -26,6 +26,8 @@ void main() {
     await hasta('boxeo_practicar');
     await t.pump(const Duration(milliseconds: 500));
     await t.tap(find.byKey(const Key('boxeo_practicar')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('practica_1v1')));
     await hasta('golpe_jab');
     return (llave, llave.currentState!.combate!);
   }

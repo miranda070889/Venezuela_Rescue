@@ -14,22 +14,29 @@ import 'rostro.dart';
 /// Medidas del atlas: dos boxeadores, uno encima del otro; cada uno con sus 6 caras (3 x 2), su
 /// torso y su brazo.
 const ladoTorso = 512.0;
+///
+/// En la pelea de tres, el tercero (n = 2) va debajo, en una franja como la del primero pero sin el
+/// lugar del segundo: el atlas mide [altoAtlasTres].
 const anchoAtlas = anchoCara * 3 + ladoTorso, altoAtlas = altoCara * 4 + 16 + altoShort + _altoExtra;
-Offset origenCara(int n, Gesto g) => Offset((g.index % 3) * anchoCara, 16 + n * altoCara * 2 + (g.index ~/ 3) * altoCara);
-Offset origenTorso(int n) => Offset(anchoCara * 3, 16 + n * altoCara * 2);
+const altoAtlasTres = altoAtlas + altoCara * 2 + altoShort + _altoExtra;
+
+/// Cuánto baja todo lo del tercero respecto a lo del primero: sus caras, y lo demás.
+Offset _banda(int n, {bool cara = false}) => n < 2 ? Offset.zero : Offset(0, cara ? altoAtlas - 16 : altoAtlas - 16 - altoCara * 2);
+Offset origenCara(int n, Gesto g) => Offset((g.index % 3) * anchoCara, 16 + n % 2 * altoCara * 2 + (g.index ~/ 3) * altoCara) + _banda(n, cara: true);
+Offset origenTorso(int n) => Offset(anchoCara * 3, 16 + n % 2 * altoCara * 2) + _banda(n, cara: true);
 Offset origenBrazo(int n) => origenTorso(n) + const Offset(0, ladoTorso);
 
-Offset origenShort(int n) => Offset(n * anchoShort, 16 + altoCara * 4);
+Offset origenShort(int n) => Offset(n % 2 * anchoShort, 16 + altoCara * 4) + _banda(n);
 
 /// Lo demás que se pinta al vestirlo: los guantes (al lado de los shorts) y, en la última franja,
 /// la piel del brazo izquierdo (aparte de la del derecho, para que cada uno lleve su tatuaje o su
 /// venda), las dos piernas y el pedazo de espalda del tatuaje.
 const _altoExtra = 512.0, anchoEspalda = 192.0, altoEspalda = 256.0;
-Offset origenGuante(int n) => Offset(anchoShort * 2, 16 + altoCara * 4 + n * ladoGuante);
+Offset origenGuante(int n) => Offset(anchoShort * 2, 16 + altoCara * 4 + n % 2 * ladoGuante) + _banda(n);
 
 /// El dibujo del cabezal, en lo que sobra al lado de los guantes.
-Offset origenCabezal(int n) => Offset(anchoShort * 2 + ladoGuante, 16 + altoCara * 4 + n * altoCabezal);
-Offset _origenExtra(int n) => Offset(n * anchoAtlas / 2, 16 + altoCara * 4 + altoShort);
+Offset origenCabezal(int n) => Offset(anchoShort * 2 + ladoGuante, 16 + altoCara * 4 + n % 2 * altoCabezal) + _banda(n);
+Offset _origenExtra(int n) => Offset(n % 2 * anchoAtlas / 2, 16 + altoCara * 4 + altoShort) + _banda(n);
 Offset origenBrazoI(int n) => _origenExtra(n);
 Offset origenPierna(int n, int l) => _origenExtra(n) + Offset(ladoTorso + l * anchoPierna, 0);
 Offset origenEspalda(int n) => _origenExtra(n) + const Offset(ladoTorso + anchoPierna * 2, 0);
@@ -1450,7 +1457,10 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
       final d = tobillo - h, corto = .58 * s;
       if (d.largo < corto) tobillo = h + d.unidad * corto;
     }
-    var polo = V3(sin(giroPie) * .9 + sg * .12, .1, cos(giroPie));
+    // La rodilla de atrás no sigue del todo al pie, que va abierto: mira más hacia el rival. Si no, con la
+    // rodilla doblada se sale hacia el costado y, vista de frente o de espaldas, la pierna parece volteada.
+    final giroRodilla = giroPie - (izq ? 0 : .65);
+    var polo = V3(sin(giroRodilla) * .9 + sg * .12, .1, cos(giroRodilla));
     if (patea > 0) polo = V3.mezcla(polo, q.rodilla, patea);
     final (rodilla, fin) = _dosHuesos(h, tobillo, .435 * s, .425 * s, polo);
     // Hacia donde apunta la rodilla, de través a la pierna: con [polo] a secas, una pierna muy doblada

@@ -105,6 +105,11 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   late Atuendo _miRopa, _suRopa;
 
+  /// En la pelea de tres, el segundo rival: su ropa, su nombre y su récord.
+  Atuendo _terceraRopa = const Atuendo(2, 2);
+  String _nombreTercero = '', _apodoTercero = '';
+  Marca? _marcaTercero;
+
   /// Dónde se pelea en la calle: también se recuerda. El boxeo siempre es en el ring.
   static Escenario _escenario = _lugaresCalle.first;
 
@@ -122,9 +127,13 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   bool _cargandoRetratos = false;
   PintorBoxeo? _pintor;
   Combate? _c;
-  Maquina? _maquina;
+  /// En la práctica, las máquinas (una por rival).
+  List<Maquina> _maquinas = const [];
   Enlace? _enlace;
   String _nombreRival = '', _apodoRival = '';
+
+  /// Lo que se está buscando es una pelea de tres.
+  bool _buscandoTrio = false;
 
   /// El apodo y las peleas de quien usa este teléfono, y las del rival (null: la máquina).
   final _registro = Registro();
@@ -345,46 +354,79 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   // --- Escoger y buscar ---------------------------------------------------------------------
 
-  Future<void> _practicar() async {
+  /// En Street Fight, la práctica pregunta contra cuántas máquinas.
+  Future<void> _escogerPractica() async {
+    final dos = await showDialog<bool>(
+      context: context,
+      builder: (x) => SimpleDialog(
+        title: const Text('Practicar'),
+        children: [
+          SimpleDialogOption(key: const Key('practica_1v1'), onPressed: () => Navigator.pop(x, false), child: const Text('1 vs 1  ·  contra una máquina', style: TextStyle(fontSize: 17))),
+          SimpleDialogOption(key: const Key('practica_1v2'), onPressed: () => Navigator.pop(x, true), child: const Text('1 vs 2  ·  todos contra todos, contra dos máquinas', style: TextStyle(fontSize: 17))),
+        ],
+      ),
+    );
+    if (dos == null || !mounted) return;
+    await _practicar(trio: dos);
+  }
+
+  Future<void> _practicar({bool trio = false}) async {
     final otros = [
       for (final p in peleadores)
         if (p != peleadores[_cual]) p,
-    ];
-    final suyo = otros[Random().nextInt(otros.length)];
+    ]..shuffle();
+    final suyo = otros[0];
     _nombreRival = 'Máquina';
     _apodoRival = '';
     _marcaRival = null;
+    _nombreTercero = 'Máquina 2';
+    _apodoTercero = '';
+    _marcaTercero = null;
     final azar = Random();
-    final (a, b) = Atuendo.distintos(_ropa[_cual], _permitido(Atuendo.alAzar(azar)), azar.nextInt(1000));
-    _miRopa = a;
-    _suRopa = b;
+    if (trio) {
+      _nombreRival = 'Máquina 1';
+      final l = Atuendo.variosDistintos([_ropa[_cual], _permitido(Atuendo.alAzar(azar)), _permitido(Atuendo.alAzar(azar))], azar.nextInt(1000));
+      _miRopa = l[0];
+      _suRopa = l[1];
+      _terceraRopa = l[2];
+    } else {
+      final (a, b) = Atuendo.distintos(_ropa[_cual], _permitido(Atuendo.alAzar(azar)), azar.nextInt(1000));
+      _miRopa = a;
+      _suRopa = b;
+    }
     _guardarFicha();
     final valeTodo = widget.modalidad.valeTodo;
+    Habilidad? cualquiera() => valeTodo ? Habilidad.values[azar.nextInt(Habilidad.values.length)] : null;
     final c = Combate(
       mio: peleadores[_cual],
       suyo: suyo,
       semilla: DateTime.now().millisecondsSinceEpoch,
       miHabilidad: _miHabilidad,
-      suHabilidad: valeTodo ? Habilidad.values[azar.nextInt(Habilidad.values.length)] : null,
+      suHabilidad: cualquiera(),
       combos: valeTodo,
       rafagas: valeTodo,
       patadas: valeTodo,
       objetos: valeTodo ? Objetos(azar.nextInt(1 << 30)) : null,
+      mas: [if (trio) otros[1]],
+      masHabilidades: [if (trio) cualquiera()],
     );
     await _empezar(c, null, _miLugar);
   }
 
-  Future<void> _enLinea() async {
+  /// [jugadores]: 2, la de uno contra uno; 3, todos contra todos.
+  Future<void> _enLinea({int jugadores = 2}) async {
     final red = widget.conexion!;
     setState(() {
       _etapa = _Etapa.buscando;
+      _buscandoTrio = jugadores == 3;
       _error = null;
     });
     try {
-      final e = await red.buscar(modalidad: widget.modalidad, peleador: peleadores[_cual].id, atuendo: _ropa[_cual].codigo, apodo: _registro.apodo, escenario: _miLugar.name, habilidad: _miHabilidad?.name ?? '', marca: _registro.marca);
+      final e = await red.buscar(modalidad: widget.modalidad, peleador: peleadores[_cual].id, atuendo: _ropa[_cual].codigo, apodo: _registro.apodo, escenario: _miLugar.name, habilidad: _miHabilidad?.name ?? '', marca: _registro.marca, jugadores: jugadores);
       if (e == null) return;
       if (!mounted || _etapa != _Etapa.buscando) return unawaited(e.canal.salir());
       _guardarFicha();
+      if (e.otros.length == 2) return await _empezarTrio(e);
       // El nombre que mande no se muestra: una versión vieja envía el del perfil del juego anterior.
       _nombreRival = 'Rival';
       _apodoRival = e.apodo;
@@ -415,6 +457,39 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     }
   }
 
+  /// La pelea de tres en línea: todos los teléfonos hacen las mismas cuentas, en el orden de los puestos.
+  Future<void> _empezarTrio(Encuentro e) async {
+    final (u, v) = (e.otros[0], e.otros[1]);
+    _nombreRival = 'Rival 1';
+    _apodoRival = u.apodo;
+    _marcaRival = u.marca;
+    _nombreTercero = 'Rival 2';
+    _apodoTercero = v.apodo;
+    _marcaTercero = v.marca;
+    final ropas = List.filled(3, _ropa[_cual]);
+    for (final o in e.otros) {
+      ropas[o.puesto] = _permitido(Atuendo.leer(o.atuendo, Atuendo(o.puesto, o.puesto)));
+    }
+    final l = Atuendo.variosDistintos(ropas, e.semilla);
+    _miRopa = l[e.puesto];
+    _suRopa = l[u.puesto];
+    _terceraRopa = l[v.puesto];
+    final c = Combate(
+      mio: peleadores[_cual],
+      suyo: peleadorDe(u.peleador),
+      mas: [peleadorDe(v.peleador)],
+      puesto: e.puesto,
+      remoto: true,
+      miHabilidad: _miHabilidad,
+      suHabilidad: Habilidad.leer(u.habilidad),
+      masHabilidades: [Habilidad.leer(v.habilidad)],
+      objetos: Objetos(e.semilla),
+    );
+    // Se pelea donde diga el primero que entró a la sala.
+    final suyo = Escenario.values.asNameMap()[e.escenario];
+    await _empezar(c, Enlace(c, e.canal), e.puesto == 0 ? _miLugar : (_lugaresCalle.contains(suyo) ? suyo! : _lugaresCalle.first));
+  }
+
   Future<void> _cancelar() async {
     setState(() => _etapa = _Etapa.escoger);
     try {
@@ -431,12 +506,12 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     _c = c;
     _enlace = enlace;
     _lugar = lugar;
-    _maquina = enlace == null ? Maquina(c) : null;
+    _maquinas = enlace == null ? [for (final b in c.otros) Maquina(c, quien: b)] : const [];
     setState(() => _etapa = _Etapa.cargando);
     _sonido.musica(null);
     // Antes de abrir la pelea, para no tener las dos cosas en memoria.
     _soltarRetratos();
-    final p = await PintorBoxeo.crear(c.yo.p, c.rival.p, miRopa: _miRopa, suRopa: _suRopa, escenario: lugar);
+    final p = await PintorBoxeo.crear(c.yo.p, c.rival.p, miRopa: _miRopa, suRopa: _suRopa, escenario: lugar, otro: c.trio ? c.otros[1].p : null, suRopa2: _terceraRopa);
     if (!mounted || !identical(_c, c)) {
       p.soltar();
       return;
@@ -458,7 +533,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     _pintor?.soltar();
     _pintor = null;
     _enlace = null;
-    _maquina = null;
+    _maquinas = const [];
     _c = null;
     _sonido.ambiente(false);
   }
@@ -496,7 +571,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       context: context,
       builder: (x) => AlertDialog(
         title: const Text('¿Dejar la pelea?'),
-        content: Text(_enlace == null ? 'La práctica termina aquí.' : 'Tu rival gana la pelea.'),
+        content: Text(_enlace == null ? 'La práctica termina aquí.' : (c.trio ? 'Quedas fuera y pierdes la pelea.' : 'Tu rival gana la pelea.')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Seguir peleando')),
           FilledButton(onPressed: () => Navigator.pop(x, true), child: const Text('Dejarla')),
@@ -532,7 +607,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     while (_resto >= 1 / 60 && n++ < 6) {
       _resto -= 1 / 60;
       _ordenes(c);
-      _maquina?.paso(1 / 60);
+      for (final m in _maquinas) {
+        m.paso(1 / 60);
+      }
       // Nadie arranca hasta que los dos tengan la pelea cargada.
       if (_enlace != null && !_enlace!.listo && c.fase == Fase.presentacion) c.restante = segundosPresentacion;
       c.paso(1 / 60);
@@ -588,11 +665,23 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     _avisoT = t;
   }
 
+  /// Cómo se nombra a [b] en los avisos de la pelea de tres.
+  String _nombre(Combate c, Boxeador? b) {
+    if (b == null) return 'Tu rival';
+    if (identical(b, c.yo)) return 'Tú';
+    final (apodo, nombre) = identical(b, c.rival) ? (_apodoRival, _nombreRival) : (_apodoTercero, _nombreTercero);
+    return apodo.isNotEmpty ? apodo : (nombre.startsWith('Máquina') || nombre.startsWith('Rival') ? b.p.nombre : nombre);
+  }
+
   void _alSuceso(Suceso s, Combate c) {
+    // En la de tres, lo que pasa entre los otros dos se oye, pero no se anuncia como si fuera de uno.
+    final ajeno = c.trio && !s.aMi && s.de != null && !identical(s.de, c.yo);
     switch (s.tipo) {
       case 'lanza':
         if (s.golpe != Golpe.jab) _sonido.suena('aire');
-        if (s.golpe!.volado && !s.golpe!.letal) _di('¡${s.golpe!.nombre.toUpperCase()}!', .8);
+        if (s.golpe!.volado && !s.golpe!.letal && !ajeno) _di('¡${s.golpe!.nombre.toUpperCase()}!', .8);
+      case 'combo' when ajeno:
+        _sonido.suena('aire');
       case 'combo':
         _sonido
           ..suena('aire')
@@ -625,12 +714,12 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
           ..suena('caida')
           ..suena('ovacion')
           ..animar(1);
-        final ko = (s.aMi ? c.yo : c.rival).accion == Accion.ko;
-        _di(ko ? '¡NOCAUT!' : (s.aMi ? '¡Te tumbaron!' : '¡A la lona!'), ko ? 2.4 : 1.3);
+        final ko = (s.quien ?? (s.aMi ? c.yo : c.rival)).accion == Accion.ko;
+        _di(ko ? '¡NOCAUT!' : (s.aMi ? '¡Te tumbaron!' : (c.trio ? '¡${_nombre(c, s.quien)} a la lona!' : '¡A la lona!')), ko ? 2.4 : 1.3);
       case 'herida':
         _sonido.animar(.4);
         final donde = s.numero == heridaVientre ? 'el estómago' : (s.numero == heridaFrente ? 'la frente' : 'la ceja'), que = s.numero == heridaVientre ? 'cort' : 'abri';
-        _di(s.aMi ? '¡Te ${que}eron $donde!' : '¡Le ${que}ste $donde!', 1.3);
+        _di(s.aMi ? '¡Te ${que}eron $donde!' : (c.trio ? '¡${_nombre(c, s.quien)} sangra!' : '¡Le ${que}ste $donde!'), 1.3);
       case 'toma':
         final o = s.objeto!;
         if (s.aMi) _di(o.caja ? '¡Lánzala!' : (o.arma == Arma.cadenas ? '¡Cadenas en los puños!' : '¡${o.arma!.nombre}!\nJab: rápido · Recto: fuerte'), 1.3);
@@ -639,7 +728,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         _sonido.suena(o.arma?.metal ?? false ? 'metal' : (o.caja ? 'rompe' : 'madera'));
         if (o.caja) _sonido.animar(.25);
       case 'agotado':
-        _di(s.aMi ? '¡Agotad${c.yo.p.mujer ? 'a' : 'o'}!\nSi atacas, abrazas' : '¡Tu rival está agotad${c.rival.p.mujer ? 'a' : 'o'}!', 1.8);
+        final quien = s.quien ?? c.rival;
+        _di(s.aMi ? '¡Agotad${c.yo.p.mujer ? 'a' : 'o'}!\nSi atacas, abrazas' : '¡${c.trio ? _nombre(c, quien) : 'Tu rival'} está agotad${quien.p.mujer ? 'a' : 'o'}!', 1.8);
       case 'agarra':
         _sonido.suena('bloqueo');
         _di(s.aMi ? '¡Te abrazó!' : '¡Abrazo!', 1);
@@ -649,7 +739,12 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         _sonido
           ..suena('ovacion')
           ..animar(.5);
-        _di(s.aMi ? '¡${h.nombre.toUpperCase()}!' : '${h.nombre} del rival', 1.5);
+        _di(s.aMi ? '¡${h.nombre.toUpperCase()}!' : '${h.nombre} ${c.trio ? 'de ${_nombre(c, s.quien)}' : 'del rival'}', 1.5);
+      case 'fuera':
+        _sonido
+          ..suena('ovacion')
+          ..animar(.8);
+        _di(s.aMi ? 'Quedaste fuera\n${s.numero}.º lugar' : '¡${_nombre(c, s.quien)} queda fuera!', 2.2);
       case 'conteo':
         _sonido.suena('conteo');
       case 'sube':
@@ -910,9 +1005,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                     children: [
                       const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 3, color: _oro)),
                       const SizedBox(width: 12),
-                      const Flexible(
+                      Flexible(
                         child: Text(
-                          'Esperando a que otro jugador entre a pelear…',
+                          _buscandoTrio ? 'Esperando a que entren otros dos jugadores…' : 'Esperando a que otro jugador entre a pelear…',
                           style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -939,13 +1034,28 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Flexible(
-                            child: _BotonAncho(key: const Key('boxeo_practicar'), texto: 'Vs com', icono: Icons.smart_toy, color: _fucsia, alTocar: _practicar),
-                          ),
-                          const SizedBox(width: 16),
-                          Flexible(
-                            child: _BotonAncho(key: const Key('boxeo_linea'), texto: enLinea ? 'PVP' : 'Sin conexión', icono: enLinea ? Icons.sports_mma : Icons.wifi_off, color: _verde, alTocar: enLinea ? _enLinea : null),
-                          ),
+                          // En Street Fight: practicar (contra una o dos máquinas), 1 vs 1 y 1 vs 2 en línea.
+                          if (valeTodo) ...[
+                            Flexible(
+                              child: _BotonAncho(key: const Key('boxeo_practicar'), texto: 'Practicar', icono: Icons.smart_toy, color: _fucsia, alTocar: _escogerPractica),
+                            ),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: _BotonAncho(key: const Key('boxeo_linea'), texto: enLinea ? '1 vs 1' : 'Sin conexión', icono: enLinea ? Icons.sports_mma : Icons.wifi_off, color: _verde, alTocar: enLinea ? _enLinea : null),
+                            ),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: _BotonAncho(key: const Key('boxeo_trio'), texto: enLinea ? '1 vs 2' : 'Sin conexión', icono: enLinea ? Icons.groups : Icons.wifi_off, color: _azul, alTocar: enLinea ? () => _enLinea(jugadores: 3) : null),
+                            ),
+                          ] else ...[
+                            Flexible(
+                              child: _BotonAncho(key: const Key('boxeo_practicar'), texto: 'Vs com', icono: Icons.smart_toy, color: _fucsia, alTocar: _practicar),
+                            ),
+                            const SizedBox(width: 16),
+                            Flexible(
+                              child: _BotonAncho(key: const Key('boxeo_linea'), texto: enLinea ? 'PVP' : 'Sin conexión', icono: enLinea ? Icons.sports_mma : Icons.wifi_off, color: _verde, alTocar: enLinea ? _enLinea : null),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -964,7 +1074,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('${c.yo.p.nombre}  vs  ${c.rival.p.nombre}', textAlign: TextAlign.center, style: _letraGrande.copyWith(fontSize: 34)),
+          Text('${c.yo.p.nombre}  vs  ${c.rival.p.nombre}${c.trio ? '  vs  ${c.otros[1].p.nombre}' : ''}', textAlign: TextAlign.center, style: _letraGrande.copyWith(fontSize: 34)),
           const SizedBox(height: 8),
           Text(
             _apodoRival.isEmpty ? 'Tu rival está listo' : 'Tu rival: $_apodoRival',
@@ -1165,7 +1275,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: _Barras(c.yo, 'Tú', u, color: c.anfitrion ? _rojo : _azul)),
+              Expanded(child: _Barras(c.yo, 'Tú', u, color: _colorDe(c, c.yo))),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 8 * u),
                 child: Container(
@@ -1193,7 +1303,17 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                   ),
                 ),
               ),
-              Expanded(child: _Barras(c.rival, _apodoRival.isEmpty ? _nombreRival : _apodoRival, u, color: c.anfitrion ? _azul : _rojo, derecha: true)),
+              Expanded(
+                child: c.trio
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (final (b, n, a) in [(c.rival, _nombreRival, _apodoRival), (c.otros[1], _nombreTercero, _apodoTercero)])
+                            Opacity(opacity: b.fuera ? .45 : 1, child: _Barras(b, b.fuera ? 'Fuera' : (a.isEmpty ? n : a), u, color: _colorDe(c, b), derecha: true, corta: true)),
+                        ],
+                      )
+                    : _Barras(c.rival, _apodoRival.isEmpty ? _nombreRival : _apodoRival, u, color: _colorDe(c, c.rival), derecha: true),
+              ),
               SizedBox(width: 6 * u),
               _BotonChico(llave: 'dejar', icono: Icons.close, ayuda: 'Dejar la pelea', u: u, alTocar: () => unawaited(_preguntarSalida())),
             ],
@@ -1203,9 +1323,12 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     );
   }
 
+  /// El color de cada uno: en la de dos, rojo el anfitrión y azul el otro; en la de tres, por puesto.
+  static Color _colorDe(Combate c, Boxeador b) => c.trio ? const [_rojo, _azul, _verde][b.puesto % 3] : ((identical(b, c.yo) == c.anfitrion) ? _rojo : _azul);
+
   Widget _verEncima(Combate c, double u) {
     if (c.fase == Fase.fin && _tFin > (c.motivo == 'Nocaut' ? 2.6 : 1.4)) return _verFinal(c, u);
-    if (c.yo.accion == Accion.caido && c.fase != Fase.fin) {
+    if (c.yo.accion == Accion.caido && c.fase != Fase.fin && !c.yo.fuera) {
       return GestureDetector(
         key: const Key('levantate'),
         behavior: HitTestBehavior.opaque,
@@ -1248,10 +1371,12 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       final espera = _enlace != null && !_enlace!.listo;
       if (_presentando(c)) return _verPresentacion(c, u);
       texto = espera ? 'Esperando a ${_apodoRival.isEmpty ? 'tu rival' : _apodoRival}…' : '$s';
-    } else if (!c.rival.enPie && c.rival.conteo > 0 && c.fase == Fase.pelea) {
-      texto = '${c.rival.conteo}';
+    } else if (!c.blancoDe(c.yo).enPie && c.blancoDe(c.yo).conteo > 0 && !c.blancoDe(c.yo).fuera && c.fase == Fase.pelea && !c.yo.fuera) {
+      texto = '${c.blancoDe(c.yo).conteo}';
     } else if (_avisoT > 0) {
       texto = _aviso;
+    } else if (c.yo.fuera && c.fase != Fase.fin) {
+      texto = 'Quedaste fuera · ${c.yo.lugar}.º lugar\nMirando la pelea';
     } else if (_enlace?.esperando ?? false) {
       texto = 'Conexión lenta…';
     } else if (c.fase == Fase.descanso) {
@@ -1328,12 +1453,19 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              lado(c.yo.p, 'Tú', _registro.apodo, _miMarca, c.yo.habilidad, c.anfitrion ? _rojo : _azul, const Key('presenta_yo')),
+              lado(c.yo.p, 'Tú', _registro.apodo, _miMarca, c.yo.habilidad, _colorDe(c, c.yo), const Key('presenta_yo')),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12 * u),
                 child: Text('VS', style: _letraGrande.copyWith(fontSize: 34 * u, color: _oro)),
               ),
-              lado(c.rival.p, _nombreRival, _apodoRival, _marcaRival, c.rival.habilidad, c.anfitrion ? _azul : _rojo, const Key('presenta_rival')),
+              lado(c.rival.p, _nombreRival, _apodoRival, _marcaRival, c.rival.habilidad, _colorDe(c, c.rival), const Key('presenta_rival')),
+              if (c.trio) ...[
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12 * u),
+                  child: Text('VS', style: _letraGrande.copyWith(fontSize: 34 * u, color: _oro)),
+                ),
+                lado(c.otros[1].p, _nombreTercero, _apodoTercero, _marcaTercero, c.otros[1].habilidad, _colorDe(c, c.otros[1]), const Key('presenta_tercero')),
+              ],
             ],
           ),
         ),
@@ -1347,8 +1479,10 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       Final.pierde => ('PERDISTE', const Color(0xffff8a7a)),
       _ => ('EMPATE', Colors.white),
     };
+    final primero = c.trio ? c.todos.where((b) => b.lugar == 1).firstOrNull : null;
     final ganador = switch (c.resultado) {
       Final.gana => conApodo(c.yo.p.nombre, _registro.apodo),
+      Final.pierde when c.trio => primero == null ? '' : conApodo(primero.p.nombre, identical(primero, c.rival) ? _apodoRival : _apodoTercero),
       Final.pierde => conApodo(c.rival.p.nombre, _apodoRival),
       _ => '',
     };
@@ -1380,7 +1514,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                   style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 10),
-                Text('Tus golpes: ${cuenta(c.yo)}    Tumbaste ${c.rival.caidas}', style: const TextStyle(color: Colors.white70, fontSize: 15)),
+                Text(c.trio ? 'Tus golpes: ${cuenta(c.yo)}    Quedaste en ${c.yo.lugar > 0 ? c.yo.lugar : 1}.º lugar' : 'Tus golpes: ${cuenta(c.yo)}    Tumbaste ${c.rival.caidas}', style: const TextStyle(color: Colors.white70, fontSize: 15)),
                 Text('Tu récord: ${_registro.marca}', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 14),
                 _BotonAncho(key: const Key('boxeo_otra'), texto: 'Otra pelea', icono: Icons.replay, color: _rojo, alTocar: _volverAEscoger),
@@ -2258,7 +2392,10 @@ class _Barra extends StatelessWidget {
 
 /// El nombre y lo que le queda a cada uno: cabeza, cuerpo y energía.
 class _Barras extends StatelessWidget {
-  const _Barras(this.b, this.quien, this.u, {required this.color, this.derecha = false});
+  const _Barras(this.b, this.quien, this.u, {required this.color, this.derecha = false, this.corta = false});
+
+  /// Sin la energía, más baja: en la de tres van dos, una debajo de la otra.
+  final bool corta;
   final Boxeador b;
   final String quien;
   final double u;
@@ -2336,7 +2473,7 @@ class _Barras extends StatelessWidget {
         ),
         fila('Cabeza', b.cabeza, vida, 9, numero: true, sangra: b.sangraCabeza),
         fila('Cuerpo', b.cuerpo, b.cuerpo > vidaRoja ? const Color(0xff48b0e8) : const Color(0xffff4a3a), 9, numero: true, sangra: b.sangraCuerpo),
-        fila('Energía', b.energia, b.cansado ? const Color(0xffff6a3a) : _oro, 6.5, tope: b.fondo),
+        if (!corta) fila('Energía', b.energia, b.cansado ? const Color(0xffff6a3a) : _oro, 6.5, tope: b.fondo),
       ],
     );
   }

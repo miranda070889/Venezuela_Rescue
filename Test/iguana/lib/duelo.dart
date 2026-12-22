@@ -1,9 +1,10 @@
-/// La red de las peleas en línea: las salas donde se encuentran dos jugadores y lo que se mandan
-/// mientras pelean.
+/// La red de las peleas en línea: las salas donde se encuentran dos jugadores (o tres) y lo que se
+/// mandan mientras pelean.
 ///
 /// Realtime Database (en el proyecto tutoria-a7fe5; todo bajo venezuela_rescue/, el nombre con que
 /// nació: si se cambia, quien no haya actualizado deja de encontrar rivales):
-///   salas/m{1002|1003}/{sala}         {estado: 'espera'|'lista', creada, a: jugador, b: jugador}
+///   salas/m{1002|1007}/{sala}         {estado: 'espera'|'lista', creada, a: jugador, b: jugador}
+///   salas/m1008/{sala}                la de tres: igual, con c; queda 'lista' al llegar el tercero
 ///   partidas/{sala}/pos/{uid}           lo último que hace cada uno
 ///   partidas/{sala}/tiros/{uid}/{push}  los golpes que lanza
 ///   partidas/{sala}/balas/{uid}/{push}  en qué terminó cada golpe
@@ -62,8 +63,11 @@ class Jugador {
   }
 }
 
-/// Lo que llega del rival durante la partida.
-sealed class Evento {}
+/// Lo que llega del rival durante la partida. [de]: el uid de quien lo manda (en la pelea de tres hay
+/// dos rivales).
+sealed class Evento {
+  String de = '';
+}
 
 class PoseRival extends Evento {
   PoseRival(this.datos);
@@ -106,6 +110,33 @@ abstract class Red {
 
   /// La partida ya empezada: lo que llega del rival y lo que se le manda.
   Partida partida(String sala, String rival);
+
+  /// La pelea de tres: entra a una sala de tres que esté esperando (o abre una) y espera a que lleguen
+  /// todos. Devuelve la sala, los tres en el orden de sus puestos y el puesto de este jugador. Si la sala
+  /// desaparece mientras espera (el que la abrió se fue), busca otra. null: se canceló con [cancelada].
+  Future<({String sala, List<Jugador> jugadores, int puesto})?> buscarTrio(int mision, Jugador yo, Future<void> cancelada);
+
+  /// La partida de tres: lo que llega de los dos rivales (cada evento dice de quién) y lo que se manda
+  /// (una vez: lo leen los dos).
+  Partida grupo(String sala, List<String> rivales);
+}
+
+/// Un intento de entrar a una sala de tres (ver [unirseASala]). [puesto]: el que se toma (1 o 2).
+@visibleForTesting
+({Transaction cambio, int puesto}) unirseATrio(Object? v, Jugador yo) {
+  if (v == null) return (cambio: Transaction.success(null), puesto: 0);
+  if (v is! Map || v['estado'] != 'espera' || v['c'] != null) return (cambio: Transaction.abort(), puesto: 0);
+  final a = Jugador.deMapa(v['a']), b = Jugador.deMapa(v['b']);
+  if (a == null || a.uid == yo.uid || b?.uid == yo.uid) return (cambio: Transaction.abort(), puesto: 0);
+  if (b == null) return (cambio: Transaction.success({...v, 'b': yo.aMapa()}), puesto: 1);
+  return (cambio: Transaction.success({...v, 'estado': 'lista', 'c': yo.aMapa()}), puesto: 2);
+}
+
+/// Los tres de una sala llena, en orden (null: todavía no está llena).
+List<Jugador>? _losTres(Object? v) {
+  if (v is! Map || v['estado'] != 'lista') return null;
+  final l = [for (final k in const ['a', 'b', 'c']) Jugador.deMapa(v[k])];
+  return l.every((j) => j != null) ? l.cast<Jugador>() : null;
 }
 
 abstract class Partida {
@@ -221,43 +252,133 @@ class RedFirebase implements Red {
   }
 
   @override
-  Partida partida(String sala, String rival) => _PartidaFirebase(_db.ref('$raizDuelo/partidas/$sala'), _uid!, rival);
+  Partida partida(String sala, String rival) => _PartidaFirebase(_db.ref('$raizDuelo/partidas/$sala'), _uid!, [rival]);
+
+  @override
+  Partida grupo(String sala, List<String> rivales) => _PartidaFirebase(_db.ref('$raizDuelo/partidas/$sala'), _uid!, rivales);
+
+  @override
+  Future<({String sala, List<Jugador> jugadores, int puesto})?> buscarTrio(int mision, Jugador yo, Future<void> cancelada) async {
+    var cancelado = false;
+    unawaited(cancelada.then((_) => cancelado = true));
+    while (!cancelado) {
+      final (sala, puesto) = await _entrarTrio(mision, yo);
+      final ref = _salas(mision).child(sala), mia = puesto == 0 ? ref : ref.child(puesto == 1 ? 'b' : 'c');
+      final llena = Completer<List<Jugador>?>();
+      final sub = ref.onValue.listen((e) {
+        final v = e.snapshot.value, l = _losTres(v);
+        if (llena.isCompleted) return;
+        if (l != null) {
+          llena.complete(l);
+        } else if (v is! Map || Jugador.deMapa(v[const ['a', 'b', 'c'][puesto]])?.uid != yo.uid) {
+          // La sala ya no está, o ya no está este jugador en ella.
+          llena.complete(null);
+        }
+      }, onError: (Object e) {
+        if (!llena.isCompleted) llena.completeError(e);
+      });
+      final l = await Future.any([llena.future, cancelada.then((_) => null)]);
+      await sub.cancel();
+      if (l != null) {
+        // Ya están los tres: la sala deja de existir (la partida sigue en partidas/).
+        await mia.onDisconnect().cancel();
+        // Un rato después: si se borra enseguida, a uno con la red lenta le puede llegar ya borrada.
+        if (puesto == 0) unawaited(Future<void>.delayed(const Duration(seconds: 15), ref.remove).catchError((Object e) => debugPrint('Sala: $e')));
+        return (sala: sala, jugadores: l, puesto: puesto);
+      }
+      await _dejarTrio(mision, sala, puesto, yo);
+    }
+    return null;
+  }
+
+  /// Entra a una sala de tres que esté esperando, o abre una. Devuelve la sala y el puesto.
+  Future<(String, int)> _entrarTrio(int mision, Jugador yo, {String? antesDe}) async {
+    final esperando = await _salas(mision).orderByChild('estado').equalTo('espera').limitToFirst(6).get();
+    for (final s in esperando.children) {
+      if (antesDe != null && s.key!.compareTo(antesDe) >= 0) continue;
+      var puesto = 0;
+      final r = await s.ref.runTransaction((v) {
+        final paso = unirseATrio(v, yo);
+        puesto = paso.puesto;
+        return paso.cambio;
+      }, applyLocally: false);
+      if (r.committed && puesto > 0) {
+        // Si se cae mientras espera, el puesto queda libre para otro.
+        if (puesto == 1) await s.ref.child('b').onDisconnect().remove();
+        return (s.key!, puesto);
+      }
+    }
+    if (antesDe != null) return ('', 0);
+    final nueva = _salas(mision).push();
+    await nueva.onDisconnect().remove();
+    await nueva.set({'estado': 'espera', 'creada': ServerValue.timestamp, 'a': yo.aMapa()});
+    // Si otro abrió una casi a la vez, el de la sala más nueva se pasa a la más vieja.
+    final otra = await _entrarTrio(mision, yo, antesDe: nueva.key);
+    if (otra.$2 > 0) {
+      await cancelarSala(mision, nueva.key!);
+      return otra;
+    }
+    return (nueva.key!, 0);
+  }
+
+  /// Se sale de una sala de tres que todavía espera: el que la abrió la borra; el segundo deja su puesto.
+  Future<void> _dejarTrio(int mision, String sala, int puesto, Jugador yo) async {
+    final ref = _salas(mision).child(sala);
+    try {
+      if (puesto == 0) {
+        await ref.onDisconnect().cancel();
+        await ref.runTransaction((v) => v is Map && v['estado'] == 'espera' ? Transaction.success(null) : Transaction.abort(), applyLocally: false);
+      } else if (puesto == 1) {
+        await ref.child('b').onDisconnect().cancel();
+        await ref.runTransaction((v) {
+          if (v is! Map || v['estado'] != 'espera' || Jugador.deMapa(v['b'])?.uid != yo.uid) return Transaction.abort();
+          return Transaction.success({...v}..remove('b'));
+        }, applyLocally: false);
+      }
+    } catch (e) {
+      debugPrint('Sala: $e');
+    }
+  }
 }
 
 class _PartidaFirebase implements Partida {
-  _PartidaFirebase(this._ref, this._yo, this._rival) {
+  _PartidaFirebase(this._ref, this._yo, this._rivales) {
     final vivo = _ref.child('vivo/$_yo');
     unawaited(vivo.onDisconnect().remove().then((_) => vivo.set(true)).catchError((Object e) => debugPrint('Duelo: $e')));
-    _subs.addAll([
-      _ref.child('pos/$_rival').onValue.listen((e) {
-        final d = _enteros(e.snapshot.value, 4);
-        if (d != null) _salida.add(PoseRival(d));
-      }),
-      // Solo los últimos: en una pelea larga son muchos, y el teléfono los guardaba todos.
-      _ref.child('tiros/$_rival').limitToLast(30).onChildAdded.listen((e) {
-        final d = _enteros(e.snapshot.value, 6);
-        if (d != null) _salida.add(TiroRival(d));
-      }),
-      _ref.child('balas/$_rival').limitToLast(60).onChildAdded.listen((e) {
-        final d = _enteros(e.snapshot.value, 7);
-        if (d != null) _salida.add(BalaRival(d));
-      }),
-      _ref.child('vivo/$_rival').onValue.listen((e) {
-        // Se fue solo si alguna vez estuvo: al principio puede no haber llegado todavía.
-        if (e.snapshot.value == true) {
-          _visto = true;
-        } else if (_visto) {
-          _salida.add(RivalSeFue());
-        }
-      }),
-    ]);
+    for (final rival in _rivales) {
+      void sale(Evento e) => _salida.add(e..de = rival);
+      var visto = false;
+      _subs.addAll([
+        _ref.child('pos/$rival').onValue.listen((e) {
+          final d = _enteros(e.snapshot.value, 4);
+          if (d != null) sale(PoseRival(d));
+        }),
+        // Solo los últimos: en una pelea larga son muchos, y el teléfono los guardaba todos.
+        _ref.child('tiros/$rival').limitToLast(30).onChildAdded.listen((e) {
+          final d = _enteros(e.snapshot.value, 6);
+          if (d != null) sale(TiroRival(d));
+        }),
+        _ref.child('balas/$rival').limitToLast(60).onChildAdded.listen((e) {
+          final d = _enteros(e.snapshot.value, 7);
+          if (d != null) sale(BalaRival(d));
+        }),
+        _ref.child('vivo/$rival').onValue.listen((e) {
+          // Se fue solo si alguna vez estuvo: al principio puede no haber llegado todavía.
+          if (e.snapshot.value == true) {
+            visto = true;
+          } else if (visto) {
+            sale(RivalSeFue());
+          }
+        }),
+      ]);
+    }
   }
 
   final DatabaseReference _ref;
-  final String _yo, _rival;
+  final String _yo;
+  final List<String> _rivales;
   final _salida = StreamController<Evento>.broadcast();
   final _subs = <StreamSubscription<Object?>>[];
-  bool _visto = false;
 
   /// Una lista de al menos [n] enteros, o null si llegó otra cosa.
   static List<int>? _enteros(Object? v, int n) => v is List && v.length >= n && v.every((k) => k is int) ? [for (final k in v) k as int] : null;
@@ -357,18 +478,65 @@ class RedLocal implements Red {
   }
 
   @override
-  Partida partida(String sala, String rival) => _PartidaLocal(servidor._partida(sala), uid, rival);
+  Partida partida(String sala, String rival) => _PartidaLocal(servidor._partida(sala), uid, [rival]);
+
+  @override
+  Partida grupo(String sala, List<String> rivales) => _PartidaLocal(servidor._partida(sala), uid, rivales);
+
+  @override
+  Future<({String sala, List<Jugador> jugadores, int puesto})?> buscarTrio(int mision, Jugador yo, Future<void> cancelada) async {
+    var cancelado = false;
+    // Fuera del aviso que se está dando: el controlador no deja avisar dos veces a la vez.
+    void avisa() => scheduleMicrotask(() => servidor._cambios.add(null));
+    unawaited(cancelada.then((_) {
+      cancelado = true;
+      avisa();
+    }));
+    String? sala;
+    var puesto = 0;
+    for (final e in servidor.salas.entries) {
+      final s = e.value;
+      if (s['mision'] != mision || s['estado'] != 'espera' || s['c'] != null || [s['a'], s['b']].any((j) => j is Jugador && j.uid == uid)) continue;
+      sala = e.key;
+      puesto = s['b'] == null ? 1 : 2;
+      s[puesto == 1 ? 'b' : 'c'] = yo;
+      if (puesto == 2) s['estado'] = 'lista';
+      avisa();
+      break;
+    }
+    if (sala == null) {
+      sala = 's${servidor._n++}';
+      servidor.salas[sala] = {'mision': mision, 'estado': 'espera', 'a': yo};
+    }
+    while (true) {
+      final s = servidor.salas[sala];
+      if (s != null && s['estado'] == 'lista') {
+        // Se queda: los otros dos todavía tienen que leerla (ya no la encuentra nadie que busque).
+        final l = [for (final k in const ['a', 'b', 'c']) s[k]! as Jugador];
+        return (sala: sala, jugadores: l, puesto: puesto);
+      }
+      if (cancelado) {
+        if (puesto == 0) servidor.salas.remove(sala);
+        if (puesto == 1) s?.remove('b');
+        avisa();
+        return null;
+      }
+      await servidor._cambios.stream.first;
+    }
+  }
 }
 
 class _PartidaLocal implements Partida {
-  _PartidaLocal(this._canal, this._yo, this._rival);
+  _PartidaLocal(this._canal, this._yo, this._rivales);
   final StreamController<(String, Evento)> _canal;
-  final String _yo, _rival;
+  final String _yo;
+  final List<String> _rivales;
 
   @override
-  Stream<Evento> get eventos => _canal.stream.where((e) => e.$1 == _rival).map((e) => e.$2);
+  Stream<Evento> get eventos => _canal.stream.where((e) => _rivales.contains(e.$1)).map((e) => e.$2..de = e.$1);
 
   void _mandar(Evento e) {
+    // Cada quien lee el suyo: el mismo aviso le llega a los dos rivales.
     if (!_canal.isClosed) _canal.add((_yo, e));
   }
 

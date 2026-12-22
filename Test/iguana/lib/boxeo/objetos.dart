@@ -13,14 +13,27 @@ import 'dart:math';
 /// Por la red solo viaja el número del objeto, y cuál arma es sale de la semilla: cambiar esta lista
 /// o el sorteo obliga a cambiar de sala (ver salaDe).
 enum Arma {
-  estaca('Estaca', metal: false, rapido: 1.7, fuerte: 2.1, largo: .08),
-  bate('Bate', metal: false, rapido: 2.0, fuerte: 2.4, largo: .18, dosManos: true),
-  escoba('Palo', metal: false, rapido: 1.8, fuerte: 2.2, largo: .22, dosManos: true),
-  navaja('Navaja', metal: true, rapido: 1.6, fuerte: 2.0, largo: .03),
-  llave('Llave', metal: true, rapido: 1.8, fuerte: 2.3, largo: .08),
+  estaca('Estaca', metal: false, rapido: 2.7, fuerte: 3.1, largo: .08),
+  bate('Bate', metal: false, rapido: 3.0, fuerte: 3.4, largo: .18, dosManos: true),
+  escoba('Palo', metal: false, rapido: 2.8, fuerte: 3.2, largo: .22, dosManos: true),
+  navaja('Navaja', metal: true, rapido: 2.6, fuerte: 3.0, largo: .03),
+  llave('Llave', metal: true, rapido: 2.8, fuerte: 3.3, largo: .08),
 
-  /// Van enrolladas en los dos puños: se pega con los puños de siempre, un poco más duro.
-  cadenas('Cadenas', metal: true, rapido: 0, fuerte: 0, largo: 0);
+  /// Van enrolladas en los dos puños: se pega con los puños de siempre, un poco más duro (ver
+  /// [premioCadenas]).
+  cadenas('Cadenas', metal: true, rapido: 0, fuerte: 0, largo: 0),
+
+  /// Se pega con el lado plano de la cabeza, no con el filo.
+  hacha('Hacha', metal: true, rapido: 3.0, fuerte: 3.4, largo: .16, dosManos: true),
+
+  /// Un palo con una bola de púas colgando de una cadena corta.
+  mangual('Mangual', metal: true, rapido: 3.0, fuerte: 3.5, largo: .14),
+
+  /// Pesado y corto: se agarra del cuello y se pega con el tanque.
+  extintor('Extintor', metal: true, rapido: 3.0, fuerte: 3.5, largo: .06, dosManos: true),
+
+  /// El más largo: la cabeza de acero en la punta.
+  golf('Palo de golf', metal: true, rapido: 2.9, fuerte: 3.3, largo: .30, dosManos: true);
 
   const Arma(this.nombre, {required this.metal, required this.rapido, required this.fuerte, required this.largo, this.dosManos = false});
   final String nombre;
@@ -30,18 +43,26 @@ enum Arma {
 
 /// Ningún golpe con un objeto quita más que [topeArma]. Tapada, la madera no quita nada; el metal, un
 /// punto. Y lo que quita una caja o un arma lanzada.
-const topeArma = 2.5, danoTapado = 1.0, danoCaja = 2.0, danoLanzada = 2.0;
+const topeArma = 3.5, danoTapado = 1.0, danoCaja = 3.0, danoLanzada = 3.0;
+
+/// Un golpe limpio con acero (navaja, llave, cadenas) nunca quita menos que esto, aunque el que pega
+/// esté cansado o pegue al cuerpo.
+const minimoAcero = 3.0;
+
+/// En la calle, en cada descanso se recupera esto más de cabeza y de cuerpo: repone lo de los objetos.
+const recargaCalle = 10.0;
 
 /// Cuántos golpes que toquen al otro aguanta un objeto.
 const usosArma = 5;
 
-/// Con cadenas, cuánto más duro pegan los puños.
-const premioCadenas = 1.25;
+/// Con cadenas, cuánto más duro pegan los puños: por cuánto se multiplica cada golpe, y lo que se le
+/// suma. Medio punto y no uno entero, porque con ellas también el jab, que sale seguido, pega más.
+const premioCadenas = 1.25, sumaCadenas = .5;
 
 /// La cortada de un objeto: con qué frecuencia sale, cada cuánto quita [puntosSangre] y cuánto dura (s).
 /// También se detiene al empezar el siguiente asalto.
 const puntosSangre = 2.0, duraSangre = 90.0;
-double chanceCorte(Arma a) => a.metal ? .15 : .10;
+double chanceCorte(Arma a) => a.metal ? .30 : .20;
 double cadaSangre(Arma a) => a.metal ? 10 : 15;
 
 /// Cajas: con cuántas empieza la pelea, cuántas llegan a salir (una en cada descanso) y cuántas puede
@@ -88,7 +109,7 @@ class Objetos {
     // Como barajar: hasta que no salen todas las armas, no se repite ninguna.
     final mazo = <Arma>[];
     Arma saca() {
-      if (mazo.isEmpty) mazo.addAll([Arma.bate, Arma.escoba, Arma.navaja, Arma.llave, Arma.cadenas]..shuffle(azar));
+      if (mazo.isEmpty) mazo.addAll([for (final a in Arma.values) if (a != Arma.estaca) a]..shuffle(azar));
       return mazo.removeLast();
     }
 
@@ -97,8 +118,8 @@ class Objetos {
       final (x, z) = encima ? (lista[0].x, lista[0].z) : puestos[i];
       final c = Objeto(i, null, x: x, z: z, giro: (azar.nextDouble() - .5) * 1.4, nivel: encima ? 1 : 0);
       lista.add(c);
-      // Vacía 25 %, un objeto 45 %, dos 22 %, tres 8 %.
-      final r = azar.nextDouble(), cuantos = r < .25 ? 0 : (r < .70 ? 1 : (r < .92 ? 2 : 3));
+      // Vacía 15 %, un objeto 45 %, dos 30 %, tres 10 %: con nueve armas, que en cada pelea salgan varias.
+      final r = azar.nextDouble(), cuantos = r < .15 ? 0 : (r < .60 ? 1 : (r < .90 ? 2 : 3));
       for (var k = 0; k < cuantos; k++) {
         c.dentro.add(Objeto(_idDe(i, k), saca(), giro: azar.nextDouble() * 2 * pi));
       }
@@ -143,10 +164,11 @@ enum QueObjeto { aparece, pide, toma, suelta, rompe }
 /// en [QueObjeto.rompe], cuántas cosas salen de la caja.
 typedef AvisoObjeto = ({QueObjeto que, int id, int n, double x, double z});
 
-/// Algo que va por el aire.
+/// Algo que va por el aire: lo lanzó [de], hacia [a].
 class Vuelo<B> {
-  Vuelo(this.de, this.o, this.serie, this.x0, this.z0, this.x1, this.z1, this.dura);
+  Vuelo(this.de, this.o, this.serie, this.x0, this.z0, this.x1, this.z1, this.dura, {this.a});
   final B de;
+  final B? a;
   final Objeto o;
   final int serie;
   final double x0, z0, x1, z1, dura;

@@ -14,7 +14,8 @@ extension CombateObjetos on Combate {
 
   /// Este teléfono decide de quién es lo que está en el piso.
   bool get _reparte => !remoto || anfitrion;
-  Boxeador _numero(int n) => (n == 0) == anfitrion ? yo : rival;
+  /// El boxeador del puesto [n] (0: el anfitrión).
+  Boxeador _numero(int n) => todos.firstWhere((b) => b.puesto == n, orElse: () => yo);
 
   /// Algo que decide este teléfono: pasa aquí y se le avisa al otro.
   void _avisa(QueObjeto que, Objeto o, {int n = 0, double x = 0, double z = 0}) {
@@ -24,12 +25,12 @@ extension CombateObjetos on Combate {
     if (que != QueObjeto.pide) objeto(a);
   }
 
-  /// Le pasa algo a un objeto. También la llama la red.
-  void objeto(AvisoObjeto a, {bool delRival = false}) {
+  /// Le pasa algo a un objeto. También la llama la red: [de] dice quién lo mandó (sin decirlo, el rival).
+  void objeto(AvisoObjeto a, {bool delRival = false, Boxeador? de}) {
     final o = objetos?.por(a.id);
     if (o == null || o.sitio == Sitio.roto) return;
     void quita() {
-      for (final b in [yo, rival]) {
+      for (final b in todos) {
         if (identical(b.lleva, o)) b.lleva = null;
       }
       o.t = 0;
@@ -42,7 +43,8 @@ extension CombateObjetos on Combate {
           ..sitio = Sitio.piso
           ..t = 0;
       case QueObjeto.pide:
-        if (delRival && _reparte && o.sitio == Sitio.piso && !objetos!.tapada(o) && rival.lleva == null) _avisa(QueObjeto.toma, o, n: anfitrion ? 1 : 0);
+        final quien = de ?? rival;
+        if (delRival && _reparte && o.sitio == Sitio.piso && !objetos!.tapada(o) && quien.lleva == null && !quien.fuera) _avisa(QueObjeto.toma, o, n: quien.puesto);
       case QueObjeto.toma:
         final b = _numero(a.n);
         if (delRival && identical(b, yo) && (!yo.enPie || yo._pide != o.id || yo.lleva != null)) {
@@ -56,7 +58,7 @@ extension CombateObjetos on Combate {
           ..lleva = o
           .._pide = -1;
         if (o.arma case final arma?) b.ultimaArma = arma;
-        sucesos.add(Suceso('toma', aMi: identical(b, yo), objeto: o));
+        sucesos.add(Suceso('toma', aMi: identical(b, yo), objeto: o, quien: b));
       case QueObjeto.suelta:
         quita();
         o
@@ -146,7 +148,7 @@ extension CombateObjetos on Combate {
     if (_reparte && b._pide >= 0 && b.tAccion >= _tomaEn) {
       final o = objetos?.por(b._pide);
       b._pide = -1;
-      if (o != null && o.sitio == Sitio.piso) _avisa(QueObjeto.toma, o, n: identical(b, yo) == anfitrion ? 0 : 1);
+      if (o != null && o.sitio == Sitio.piso) _avisa(QueObjeto.toma, o, n: b.puesto);
     }
     if (b.tAccion >= durRecoge) b.accion = Accion.libre;
   }
@@ -212,7 +214,7 @@ extension CombateObjetos on Combate {
       ..t = 0;
     final x = a.x + sin(a.giro) * .45, z = a.z + cos(a.giro) * .45;
     final lejos = sqrt(pow(d.x - x, 2) + pow(d.z - z, 2));
-    vuelos.add(Vuelo(a, o, a.serie, x, z, d.x, d.z, (lejos / _vuelo).clamp(.06, .60)));
+    vuelos.add(Vuelo(a, o, a.serie, x, z, d.x, d.z, (lejos / _vuelo).clamp(.06, .60), a: d));
   }
 
   void _volar(double dt) {
@@ -226,7 +228,7 @@ extension CombateObjetos on Combate {
 
   /// Llega: si el otro no se quitó, no la esquivó ni la tapó, le da. De todos modos se rompe.
   void _aterriza(Vuelo<Boxeador> v) {
-    final a = v.de, d = _otro(a), mio = identical(a, yo);
+    final a = v.de, d = v.a ?? _otro(a), mio = identical(a, yo);
     final corrido = sqrt(pow(d.x - v.x1, 2) + pow(d.z - v.z1, 2));
     final r = !d.enPie || fase != Fase.pelea || corrido > _anchoVuelo
         ? Resultado.falla
@@ -239,11 +241,11 @@ extension CombateObjetos on Combate {
       // Lo decide el otro teléfono: aquí se ve lo que parece.
       _mostrados[v.serie] = r;
       _mostrados.remove(v.serie - 12);
-      if (r != Resultado.falla) _mostrar(d, Golpe.lanza, false, r, danoCaja);
-    } else {
+      if (r != Resultado.falla) _mostrar(d, Golpe.lanza, false, r, danoCaja, de: a);
+    } else if (!remoto || identical(d, yo)) {
       final dano = _aplicar(a, d, Golpe.lanza, false, r, 1, lanzado: v.o);
-      if (r != Resultado.falla) _mostrar(d, Golpe.lanza, false, r, dano);
-      if (remoto) resultadosPorMandar.add((serie: v.serie, golpe: Golpe.lanza, cuerpo: false, resultado: r, dano: dano));
+      if (r != Resultado.falla) _mostrar(d, Golpe.lanza, false, r, dano, de: a);
+      if (remoto) resultadosPorMandar.add((serie: v.serie, golpe: Golpe.lanza, cuerpo: false, resultado: r, dano: dano, de: a.puesto));
     }
     if (_manda(a)) {
       // Si pasó de largo, cae un poco más allá.
@@ -264,7 +266,7 @@ extension CombateObjetos on Combate {
     // La marca es la misma de los puños, pero esta sangra a su manera.
     if (d.heridas & cual == 0) d.cerradas |= cual;
     d.heridas |= cual;
-    sucesos.add(Suceso('herida', aMi: identical(d, yo), numero: cual));
+    sucesos.add(Suceso('herida', aMi: identical(d, yo), numero: cual, quien: d));
   }
 
   /// Desgasta, pero por sí solo no tumba a nadie.
@@ -305,7 +307,7 @@ extension CombateObjetos on Combate {
   void _campanaObjetos(Fase f, int a) {
     final m = objetos;
     if (m == null) return;
-    for (final b in [yo, rival]) {
+    for (final b in todos) {
       if (!_manda(b)) continue;
       b._pide = -1;
       if (b.accion == Accion.recoge) b.accion = Accion.libre;
