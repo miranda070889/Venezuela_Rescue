@@ -49,7 +49,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     Future<void> abrir() async {
       await t.pumpWidget(const SizedBox());
-      await t.pumpWidget(const MaterialApp(home: PantallaMascotas()));
+      await t.pumpWidget(const MaterialApp(home: PantallaMascotas(sonido: false)));
       await t.pump(const Duration(milliseconds: 100));
     }
 
@@ -61,7 +61,7 @@ void main() {
 
     await abrir();
     expect(find.byKey(const Key('mascota_exodia')), findsOneWidget);
-    expect(valor(Habilidad.defensa), '90');
+    expect(valor(Habilidad.defensa), '70');
     expect(find.text('Repartiste los 300 puntos'), findsOneWidget);
     // Sin puntos libres, el más no hace nada.
     await tocar('hab_poder_mas');
@@ -75,8 +75,7 @@ void main() {
     // La otra mascota tiene lo suyo; se escoge.
     await tocar('mascota_despues');
     expect(find.byKey(const Key('mascota_drago')), findsOneWidget);
-    expect(valor(Habilidad.agilidad), '70');
-    await tocar('mascota_poder');
+    expect(valor(Habilidad.agilidad), '55');
     await tocar('mascota_elegir');
     // Lo dicen la chapa de la tarjeta y el botón.
     expect(find.text('ELEGIDA'), findsNWidgets(2));
@@ -90,6 +89,25 @@ void main() {
     await tocar('mascota_defecto');
     expect(valor(Habilidad.vida), '85');
     expect(valor(Habilidad.poder), '55');
+
+    // El 2 vs 2: Cerberus entra al equipo como segunda, detrás de Drago, y queda guardado.
+    await tocar('mascota_panel_combate');
+    await tocar('modo_2vs2');
+    await tocar('duracion_larga');
+    await tocar('mascota_despues');
+    await tocar('mascota_despues');
+    expect(find.byKey(const Key('mascota_cerberus')), findsOneWidget);
+    expect(find.text('AL EQUIPO'), findsOneWidget);
+    await tocar('mascota_elegir');
+    expect(find.text('2ª DEL EQUIPO'), findsOneWidget);
+    expect(find.textContaining('Tu equipo: Drago y Cerberus'), findsOneWidget);
+    await abrir();
+    await tocar('mascota_panel_combate');
+    expect(find.textContaining('Tu equipo: Drago y Cerberus'), findsOneWidget);
+    expect(find.text('2 VS 2'), findsWidgets);
+    // Sin conexión, en línea solo avisa.
+    await tocar('mascota_en_linea');
+    expect(find.textContaining('Sin conexión'), findsOneWidget);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
   });

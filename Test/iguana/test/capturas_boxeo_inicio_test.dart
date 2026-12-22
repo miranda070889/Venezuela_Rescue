@@ -15,7 +15,7 @@ import 'package:iguana/mascotas/pantalla_mascotas.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  for (final (n, w) in [('bp0_inicio', const PantallaInicio(sonido: false)), ('bp0_cargando', const PantallaInicio(sonido: false)), ('bp1_boxeo', const PantallaBoxeo(modalidad: Modalidad.boxeo, sonido: false)), ('pet0_inicio', PantallaInicio(sonido: false, extras: [modoMascotas])), ('pet1_mascotas', const PantallaMascotas())]) {
+  for (final (n, w) in [('bp0_inicio', const PantallaInicio(sonido: false)), ('bp0_cargando', const PantallaInicio(sonido: false)), ('bp1_boxeo', const PantallaBoxeo(modalidad: Modalidad.boxeo, sonido: false)), ('pet0_inicio', PantallaInicio(sonido: false, extras: [modoMascotas(sonido: false)])), ('pet1_mascotas', const PantallaMascotas(sonido: false))]) {
     testWidgets(n, (t) async {
       final raiz = File(Platform.resolvedExecutable).parent.path;
       await t.runAsync(() async {

@@ -45,11 +45,11 @@ class Reparto {
     return Reparto(n(Habilidad.vida), n(Habilidad.poder), n(Habilidad.defensa), n(Habilidad.agilidad), n(Habilidad.energia));
   }
 
-  /// La vida con que entra a pelear.
-  int get vidaTotal => 200 + vida * 4;
+  /// La vida con que entra a pelear (sin contar la duración que se escogió, ver [Duracion]).
+  int get vidaTotal => 400 + vida * 8;
 
   /// La energía que recupera en cada turno.
-  double get energiaPorTurno => 2 + energia / 50;
+  double get energiaPorTurno => 2.6 + energia / 40;
 
   /// La probabilidad de un golpe crítico, en partes de 1.
   double get critico => .05 + agilidad * .0015;
@@ -81,16 +81,41 @@ class Mascota {
   final bool vuela;
 }
 
+/// Cuánta vida llevan todas las mascotas en el combate: el jugador la escoge (en línea vale la mayor de
+/// las dos).
+enum Duracion {
+  normal('Normal', 1),
+  larga('Larga', 1.5),
+  epica('Épica', 2);
+
+  const Duracion(this.nombre, this.vida);
+  final String nombre;
+  final double vida;
+
+  static Duracion de(String? s) => values.where((d) => d.name == s).firstOrNull ?? normal;
+}
+
 const mascotas = [
   Mascota(
     'exodia', 'Exodia', 'Coloso de piedra', Elemento.tierra,
     'Una montaña que camina. Lento, pero aguanta lo que le echen y cada golpe suyo hace temblar el suelo.',
-    Reparto(85, 55, 90, 30, 40),
+    Reparto(85, 55, 70, 35, 55),
   ),
   Mascota(
     'drago', 'Drago', 'Bebé dragón radiactivo', Elemento.dragon,
     'Pequeño, veloz y siempre en el aire. Pega duro con su aliento, pero no aguanta mucho castigo.',
-    Reparto(50, 75, 45, 70, 60),
+    Reparto(65, 75, 55, 55, 50),
+    vuela: true,
+  ),
+  Mascota(
+    'cerberus', 'Cerberus', 'Perro infernal de tres cabezas', Elemento.fuego,
+    'El guardián del inframundo. Tres cabezas que muerden a la vez, cadenas que roban energía y un aullido que lo enfurece.',
+    Reparto(65, 75, 60, 50, 50),
+  ),
+  Mascota(
+    'fenix', 'Fénix', 'Ave de fuego inmortal', Elemento.fuego,
+    'Rápida y brillante. Quema, se cura con sus lágrimas y, si la tumban, puede renacer de sus cenizas.',
+    Reparto(55, 70, 45, 65, 65),
     vuela: true,
   ),
 ];

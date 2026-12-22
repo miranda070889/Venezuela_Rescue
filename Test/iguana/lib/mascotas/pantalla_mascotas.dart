@@ -1,16 +1,19 @@
 /// Pet Battle: se ven las mascotas, se reparten los puntos de cada una, se escogen sus poderes y se sale a pelear.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'elementos.dart';
+import 'en_linea.dart';
 import 'guardado.dart';
 import 'mascotas.dart';
 import 'pantalla_combate.dart';
 import 'poderes.dart';
 import 'vista.dart';
 
-const _panel = Color(0xf0151c30), _borde = Color(0xff2ad4c8), _rosa = Color(0xffd92a7c), _verde = Color(0xff16a457);
+const _panel_ = Color(0xf0151c30), _borde = Color(0xff2ad4c8), _rosa = Color(0xffd92a7c), _verde = Color(0xff16a457);
 
 Color _colorDe(Habilidad h) => switch (h) {
   Habilidad.vida => const Color(0xff4ad66d),
@@ -20,8 +23,15 @@ Color _colorDe(Habilidad h) => switch (h) {
   Habilidad.energia => const Color(0xffc07aff),
 };
 
+/// Lo que muestra el panel de la derecha.
+enum _Panel { puntos, poderes, combate }
+
 class PantallaMascotas extends StatefulWidget {
-  const PantallaMascotas({super.key});
+  const PantallaMascotas({super.key, this.conexion, this.sonido = true});
+
+  /// Para pelear en línea (null: no se puede).
+  final ConexionMascotas? conexion;
+  final bool sonido;
   @override
   State<PantallaMascotas> createState() => _PantallaMascotasState();
 }
@@ -30,8 +40,7 @@ class _PantallaMascotasState extends State<PantallaMascotas> {
   final _guardado = GuardadoMascotas(), _disparador = Disparador();
   var _i = 0;
 
-  /// En el panel se ven los poderes (si no, los puntos).
-  var _verPoderes = false;
+  var _panel = _Panel.puntos;
 
   Mascota get _m => mascotas[_i];
   Reparto get _r => _guardado.repartoDe(_m);
@@ -57,36 +66,78 @@ class _PantallaMascotasState extends State<PantallaMascotas> {
     if (n != _r) setState(() => _guardado.ponerReparto(_m, n));
   }
 
-  /// Lleva o deja de llevar [p]. El básico va siempre y no se llevan más de [poderesEnPelea].
-  void _alternar(Poder p) {
-    final lleva = [..._guardado.poderesDe(_m)];
-    if (p.basico) return;
-    if (!lleva.remove(p)) {
-      if (lleva.length >= poderesEnPelea) return;
-      lleva.add(p);
-    }
-    final todos = poderesDe(_m);
-    lleva.sort((a, b) => todos.indexOf(a) - todos.indexOf(b));
-    setState(() => _guardado.ponerPoderes(_m, lleva));
+  List<(Mascota, Reparto)> get _miEquipo => [for (final m in _guardado.equipo) (m, _guardado.repartoDe(m))];
+
+  /// Si se pelea con la mascota que se ve, que sea la primera del equipo.
+  void _ponerDelante() {
+    if (_guardado.equipo.contains(_m)) return;
+    _guardado.elegir(_m);
   }
 
-  /// A pelear contra la máquina con la mascota que se ve; el rival es otra, al azar.
+  /// A pelear contra la máquina: el rival son otras, al azar.
   Future<void> _contraMaquina() async {
-    final lleva = _guardado.poderesDe(_m);
-    if (lleva.length != poderesEnPelea) {
-      // Que vea lo que le falta escoger.
-      setState(() => _verPoderes = true);
+    setState(_ponerDelante);
+    final mio = _miEquipo;
+    final otras = [for (final m in mascotas) if (!mio.any((x) => x.$1 == m)) m]..shuffle();
+    while (otras.length < mio.length) {
+      otras.add(mascotas[otras.length % mascotas.length]);
+    }
+    final rival = [for (final m in otras.take(mio.length)) (m, m.porDefecto)];
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => PantallaCombate(mio: mio, rival: rival, duracion: _guardado.duracion, sonido: widget.sonido)),
+    );
+  }
+
+  /// A buscar a otra persona en la sala de 1 vs 1 o de 2 vs 2.
+  Future<void> _enLinea() async {
+    final con = widget.conexion;
+    final avisar = ScaffoldMessenger.maybeOf(context);
+    if (con == null || !con.disponible) {
+      avisar?.showSnackBar(const SnackBar(content: Text('Sin conexión: por ahora solo se puede jugar contra la máquina.')));
       return;
     }
-    setState(() => _guardado.elegir(_m));
-    final otras = [for (final m in mascotas) if (m != _m) m]..shuffle();
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCombate(mia: _m, reparto: _r, poderes: lleva, rival: otras.isEmpty ? _m : otras.first)));
+    setState(_ponerDelante);
+    final mio = _miEquipo, porEquipo = mio.length, duracion = _guardado.duracion;
+    final navegador = Navigator.of(context);
+    var cerrado = false;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (c) => _Buscando(porEquipo: porEquipo, alCancelar: () {
+          cerrado = true;
+          unawaited(con.cancelar());
+          Navigator.of(c).pop();
+        }),
+      ),
+    );
+    RivalEnLinea? r;
+    try {
+      r = await con.buscar(porEquipo: porEquipo, datos: datosDe(mio, duracion));
+    } catch (e) {
+      debugPrint('Mascotas: $e');
+    }
+    if (cerrado) return;
+    navegador.pop();
+    if (r == null) {
+      avisar?.showSnackBar(const SnackBar(content: Text('No se pudo buscar rival. Revisa la conexión e intenta otra vez.')));
+      return;
+    }
+    final suyo = leerDatos(r.datos, porEquipo);
+    if (suyo == null) {
+      unawaited(r.canal.salir());
+      avisar?.showSnackBar(const SnackBar(content: Text('El rival tiene otra versión del juego.')));
+      return;
+    }
+    // Vale la duración más larga de las dos.
+    final d = suyo.duracion.vida > duracion.vida ? suyo.duracion : duracion;
+    await navegador.push(MaterialPageRoute<void>(builder: (_) => PantallaCombate(mio: mio, rival: suyo.equipo, duracion: d, enLinea: r, sonido: widget.sonido)));
   }
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: const Color(0xff0b0d14),
-    child: DecoratedBox(
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xff0b0d14),
+    body: DecoratedBox(
       decoration: BoxDecoration(
         gradient: RadialGradient(
           center: const Alignment(-.55, -.1),
@@ -112,7 +163,16 @@ class _PantallaMascotasState extends State<PantallaMascotas> {
   );
 
   Widget _izquierda(BuildContext context) {
-    final elegida = _guardado.elegida == _m.id;
+    final dos = _guardado.dosContraDos, puesto = _guardado.equipo.indexOf(_m), elegida = puesto >= 0;
+    final marca = !elegida ? null : (dos ? (puesto == 0 ? '1ª DEL EQUIPO' : '2ª DEL EQUIPO') : 'ELEGIDA');
+    final (textoElegir, alElegir) = !dos
+        ? (elegida ? 'ELEGIDA' : 'ELEGIR', elegida ? null : () => setState(() => _guardado.elegir(_m)))
+        : switch (puesto) {
+            0 => ('1ª', null),
+            1 => ('SALE 1ª', () => setState(() => _guardado.elegir(_m))),
+            _ => ('AL EQUIPO', () => setState(() => _guardado.acompanar(_m))),
+          };
+    final modo = dos ? '2 VS 2' : '1 VS 1';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -156,16 +216,16 @@ class _PantallaMascotasState extends State<PantallaMascotas> {
                   alignment: Alignment.topLeft,
                   child: Padding(padding: const EdgeInsets.all(8), child: _Chapa(_m.elemento)),
                 ),
-                if (elegida)
-                  const Align(
+                if (marca != null)
+                  Align(
                     alignment: Alignment.topRight,
                     child: Padding(
-                      padding: EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(8),
                       child: DecoratedBox(
-                        decoration: BoxDecoration(color: Color(0xffffd83a), borderRadius: BorderRadius.all(Radius.circular(10))),
+                        decoration: const BoxDecoration(color: Color(0xffffd83a), borderRadius: BorderRadius.all(Radius.circular(10))),
                         child: Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          child: Text('ELEGIDA', style: TextStyle(color: Color(0xff1a1400), fontSize: 11, fontWeight: FontWeight.w900)),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          child: Text(marca, style: const TextStyle(color: Color(0xff1a1400), fontSize: 11, fontWeight: FontWeight.w900)),
                         ),
                       ),
                     ),
@@ -199,11 +259,11 @@ class _PantallaMascotasState extends State<PantallaMascotas> {
         const SizedBox(height: 6),
         Row(
           children: [
-            Expanded(child: _Boton(const Key('mascota_poder'), 'VER PODER', const Color(0xff2c4fa8), _disparador.lanzar)),
+            Expanded(child: _Boton(const Key('mascota_elegir'), textoElegir, _verde, alElegir)),
             const SizedBox(width: 6),
-            Expanded(child: _Boton(const Key('mascota_elegir'), elegida ? 'ELEGIDA' : 'ELEGIR', _verde, elegida ? null : () => setState(() => _guardado.elegir(_m)))),
+            Expanded(child: _Boton(const Key('mascota_vs'), 'VS COM', _rosa, _contraMaquina, debajo: modo)),
             const SizedBox(width: 6),
-            Expanded(child: _Boton(const Key('mascota_vs'), 'VS COM', _rosa, _contraMaquina)),
+            Expanded(child: _Boton(const Key('mascota_en_linea'), 'EN LÍNEA', const Color(0xff2c4fa8), _enLinea, debajo: modo)),
           ],
         ),
       ],
@@ -211,135 +271,185 @@ class _PantallaMascotasState extends State<PantallaMascotas> {
   }
 
   Widget _derecha() {
-    final r = _r, e = _m.elemento, lleva = _guardado.poderesDe(_m), faltan = poderesEnPelea - lleva.length;
+    final r = _r, e = _m.elemento;
+    final contenido = switch (_panel) {
+      _Panel.puntos => [
+        for (final h in Habilidad.values) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: _fila(h, r)),
+        const SizedBox(height: 4),
+        Text(
+          'Vida ${(r.vidaTotal * _guardado.duracion.vida).round()}  ·  Crítico ${(r.critico * 100).round()} %  ·  Energía +${r.energiaPorTurno.toStringAsFixed(1)} por turno',
+          style: const TextStyle(color: Color(0xffd6dcf0), fontSize: 11.5, fontWeight: FontWeight.w600),
+        ),
+      ],
+      _Panel.poderes => [
+        const Text('Los seis van a la pelea. Mantén apretado un poder en el combate para leerlo.', style: TextStyle(color: Color(0xffd6dcf0), fontSize: 11)),
+        for (final p in poderesDe(_m)) Padding(padding: const EdgeInsets.only(top: 5), child: _filaPoder(p)),
+      ],
+      _Panel.combate => _combate(),
+    };
     return DecoratedBox(
-      decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(color: _panel_, borderRadius: BorderRadius.circular(18)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Row(
-                children: [
-                  const Text('Le gana a ', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                  for (final o in e.leGanaA) Padding(padding: const EdgeInsets.only(right: 4), child: _Chapa(o)),
-                  const Text('   Pierde contra ', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                  for (final o in e.pierdeContra) Padding(padding: const EdgeInsets.only(right: 4), child: _Chapa(o)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(_m.detalle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xffd6dcf0), fontSize: 12, height: 1.2)),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: _verPoderes ? [for (final p in poderesDe(_m)) _filaPoder(p, lleva.contains(p), faltan > 0)] : [for (final h in Habilidad.values) _fila(h, r)],
-              ),
-            ),
-            if (!_verPoderes)
-              Text(
-                'Vida ${r.vidaTotal}  ·  Crítico ${(r.critico * 100).round()} %  ·  Energía +${r.energiaPorTurno.toStringAsFixed(1)} por turno',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xffd6dcf0), fontSize: 11.5, fontWeight: FontWeight.w600),
-              ),
             Row(
               children: [
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: _verPoderes
-                        ? Text(
-                            faltan == 0 ? 'Llevas $poderesEnPelea poderes a la pelea' : (faltan == 1 ? 'Escoge 1 poder más' : 'Escoge $faltan poderes más'),
-                            key: const Key('mascota_lleva'),
-                            style: TextStyle(color: faltan == 0 ? Colors.white : const Color(0xffffd83a), fontSize: 13, fontWeight: FontWeight.w900),
-                          )
-                        : Text(
-                            r.libres == 0 ? 'Repartiste los $puntosTotales puntos' : 'Te quedan ${r.libres} puntos por repartir',
-                            key: const Key('mascota_libres'),
-                            style: TextStyle(color: r.libres == 0 ? Colors.white : const Color(0xffffd83a), fontSize: 13, fontWeight: FontWeight.w900),
-                          ),
+                for (final x in _Panel.values) ...[
+                  if (x != _Panel.puntos) const SizedBox(width: 6),
+                  Expanded(
+                    child: _Pestana(
+                      Key('mascota_panel_${x.name}'),
+                      switch (x) { _Panel.puntos => 'PUNTOS', _Panel.poderes => 'PODERES', _Panel.combate => 'COMBATE' },
+                      x == _panel,
+                      () => setState(() => _panel = x),
+                    ),
                   ),
-                ),
-                TextButton(
-                  key: const Key('mascota_defecto'),
-                  onPressed: (_verPoderes ? _mismos(lleva, poderesPorDefecto(_m)) : r == _m.porDefecto)
-                      ? null
-                      : () => setState(() => _verPoderes ? _guardado.ponerPoderes(_m, poderesPorDefecto(_m)) : _guardado.ponerReparto(_m, _m.porDefecto)),
-                  style: TextButton.styleFrom(foregroundColor: _borde, disabledForegroundColor: const Color(0xff8a93ad), visualDensity: VisualDensity.compact),
-                  child: const Text('POR DEFECTO', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-                ),
-                FilledButton(
-                  key: const Key('mascota_panel'),
-                  onPressed: () => setState(() => _verPoderes = !_verPoderes),
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xff2c4fa8), foregroundColor: Colors.white, visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 12)),
-                  child: Text(_verPoderes ? 'PUNTOS' : 'PODERES', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-                ),
+                ],
               ],
             ),
+            const SizedBox(height: 4),
+            // Si no cabe todo (teléfonos bajos, letra grande), se desliza.
+            Expanded(
+              child: Scrollbar(
+                child: SingleChildScrollView(
+                  key: const Key('mascota_desliza'),
+                  padding: const EdgeInsets.only(right: 6, bottom: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_panel != _Panel.combate) ...[
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            children: [
+                              const Text('Le gana a ', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                              for (final o in e.leGanaA) Padding(padding: const EdgeInsets.only(right: 4), child: _Chapa(o)),
+                              const Text('   Pierde contra ', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                              for (final o in e.pierdeContra) Padding(padding: const EdgeInsets.only(right: 4), child: _Chapa(o)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(_m.detalle, style: const TextStyle(color: Color(0xffd6dcf0), fontSize: 12, height: 1.2)),
+                        const SizedBox(height: 4),
+                      ],
+                      ...contenido,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_panel == _Panel.puntos)
+              Row(
+                children: [
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        r.libres == 0 ? 'Repartiste los $puntosTotales puntos' : 'Te quedan ${r.libres} puntos por repartir',
+                        key: const Key('mascota_libres'),
+                        style: TextStyle(color: r.libres == 0 ? Colors.white : const Color(0xffffd83a), fontSize: 13, fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('mascota_defecto'),
+                    onPressed: r == _m.porDefecto ? null : () => setState(() => _guardado.ponerReparto(_m, _m.porDefecto)),
+                    style: TextButton.styleFrom(foregroundColor: _borde, disabledForegroundColor: const Color(0xff8a93ad), visualDensity: VisualDensity.compact),
+                    child: const Text('POR DEFECTO', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                  ),
+                ],
+              ),
           ],
         ),
       ),
     );
   }
 
-  static bool _mismos(List<Poder> a, List<Poder> b) => a.length == b.length && a.every(b.contains);
+  /// Cómo se pelea: uno o dos por bando, y cuánta vida llevan.
+  List<Widget> _combate() {
+    final g = _guardado, equipo = g.equipo;
+    Widget titulo(String t) => Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 4),
+      child: Text(t, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900)),
+    );
+    return [
+      titulo('MODO'),
+      Row(
+        children: [
+          Expanded(child: _Opcion(const Key('modo_1vs1'), '1 VS 1', 'Una mascota cada uno', !g.dosContraDos, () => setState(() => g.ponerDosContraDos(false)))),
+          const SizedBox(width: 6),
+          Expanded(child: _Opcion(const Key('modo_2vs2'), '2 VS 2', 'Dos cada uno; puedes cambiarlas', g.dosContraDos, () => setState(() => g.ponerDosContraDos(true)))),
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          'Tu equipo: ${equipo.map((m) => m.nombre).join(' y ')}.${g.dosContraDos ? ' Cambia la 2ª con «AL EQUIPO» en cada mascota.' : ''}',
+          key: const Key('mascota_equipo'),
+          style: const TextStyle(color: Color(0xffd6dcf0), fontSize: 11.5),
+        ),
+      ),
+      titulo('VIDA EN EL COMBATE'),
+      Row(
+        children: [
+          for (final d in Duracion.values) ...[
+            if (d != Duracion.normal) const SizedBox(width: 6),
+            Expanded(
+              child: _Opcion(Key('duracion_${d.name}'), d.nombre, '×${d.vida == d.vida.roundToDouble() ? d.vida.round() : d.vida} vida', g.duracion == d, () => setState(() => g.ponerDuracion(d))),
+            ),
+          ],
+        ],
+      ),
+      const Padding(
+        padding: EdgeInsets.only(top: 4),
+        child: Text(
+          'Más vida, combates más largos. En línea vale la más larga de los dos jugadores, y cada uno tiene 40 segundos por turno.',
+          style: TextStyle(color: Color(0xffd6dcf0), fontSize: 11.5),
+        ),
+      ),
+    ];
+  }
 
-  /// Un poder de la mascota: se toca para llevarlo o dejarlo. [cabe]: todavía hay sitio para uno más.
-  Widget _filaPoder(Poder p, bool lleva, bool cabe) {
+  /// Un poder de la mascota, para leerlo.
+  Widget _filaPoder(Poder p) {
     final color = p.elemento == null ? const Color(0xff9aa6c8) : Color(p.elemento!.color | 0xff000000);
     final clase = switch (p.clase) { Clase.ataque => 'Ataque', Clase.defensa => 'Defensa', Clase.apoyo => 'Apoyo' };
     final espera = p.unaVez ? ' · una vez' : (p.enfriamiento > 0 ? ' · espera ${p.enfriamiento}' : '');
     return Semantics(
-      button: !p.basico,
-      checked: lleva,
-      label: '${p.nombre}. $clase, ${p.elemento?.nombre ?? 'sin elemento'}, cuesta ${p.costo} de energía$espera. ${p.detalle}${p.basico ? ' Va siempre.' : ''}',
+      container: true,
+      label: '${p.nombre}. $clase, ${p.elemento?.nombre ?? 'sin elemento'}, cuesta ${p.costo} de energía$espera. ${p.detalle}',
       excludeSemantics: true,
-      child: GestureDetector(
+      child: Container(
         key: Key('poder_${p.id}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _alternar(p),
-        child: Opacity(
-          opacity: lleva || cabe ? 1 : .5,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: lleva ? Color.lerp(color, const Color(0xff0c1020), .78) : const Color(0xff10162a),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: lleva ? color : const Color(0xff2a3350), width: 1.6),
-            ),
-            child: Row(
-              children: [
-                Icon(p.basico ? Icons.lock : (lleva ? Icons.check_circle : Icons.radio_button_unchecked), size: 18, color: lleva ? color : const Color(0xff8a93ad)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(text: p.nombre.toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w900)),
-                            TextSpan(text: '  $clase · ${p.elemento?.nombre ?? 'Sin elemento'}$espera', style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800)),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(p.detalle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xffc3cae0), fontSize: 10.5, height: 1.15)),
-                    ],
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(color: Color.lerp(color, const Color(0xff0c1020), .8), borderRadius: BorderRadius.circular(10), border: Border.all(color: color, width: 1.6)),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: p.nombre.toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w900)),
+                        TextSpan(text: '  $clase · ${p.elemento?.nombre ?? 'Sin elemento'}$espera', style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                      ],
+                    ),
                   ),
-                ),
-                const Icon(Icons.bolt, size: 14, color: Color(0xffc07aff)),
-                Text('${p.costo}', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900)),
-              ],
+                  Text(p.detalle, style: const TextStyle(color: Color(0xffc3cae0), fontSize: 10.5, height: 1.15)),
+                ],
+              ),
             ),
-          ),
+            const Icon(Icons.bolt, size: 14, color: Color(0xffc07aff)),
+            Text('${p.costo}', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900)),
+          ],
         ),
       ),
     );
@@ -457,8 +567,11 @@ class _Paso extends StatelessWidget {
 }
 
 class _Boton extends StatelessWidget {
-  const _Boton(Key key, this.texto, this.color, this.alTocar) : super(key: key);
+  const _Boton(Key key, this.texto, this.color, this.alTocar, {this.debajo}) : super(key: key);
   final String texto;
+
+  /// Una línea chica debajo (el modo).
+  final String? debajo;
   final Color color;
   final VoidCallback? alTocar;
 
@@ -473,6 +586,100 @@ class _Boton extends StatelessWidget {
       minimumSize: const Size(0, 42),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
-    child: FittedBox(child: Text(texto, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .5))),
+    child: FittedBox(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(texto, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .5)),
+          if (debajo != null) Text(debajo!, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xffe6eaff))),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Pestana extends StatelessWidget {
+  const _Pestana(Key key, this.texto, this.activa, this.alTocar) : super(key: key);
+  final String texto;
+  final bool activa;
+  final VoidCallback alTocar;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: activa,
+    child: FilledButton(
+      onPressed: alTocar,
+      style: FilledButton.styleFrom(
+        backgroundColor: activa ? const Color(0xff2c4fa8) : const Color(0xff1a2036),
+        foregroundColor: Colors.white,
+        visualDensity: VisualDensity.compact,
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        side: BorderSide(color: activa ? _borde : const Color(0xff2a3350)),
+      ),
+      child: FittedBox(child: Text(texto, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12))),
+    ),
+  );
+}
+
+/// Una opción que se marca (de un grupo donde va solo una).
+class _Opcion extends StatelessWidget {
+  const _Opcion(Key key, this.texto, this.detalle, this.marcada, this.alTocar) : super(key: key);
+  final String texto, detalle;
+  final bool marcada;
+  final VoidCallback alTocar;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: marcada,
+    label: '$texto. $detalle',
+    excludeSemantics: true,
+    child: GestureDetector(
+      onTap: alTocar,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 46),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: marcada ? const Color(0xff1c3a5a) : const Color(0xff10162a),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: marcada ? _borde : const Color(0xff2a3350), width: 1.8),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(texto, style: TextStyle(color: marcada ? Colors.white : const Color(0xffc3cae0), fontSize: 14, fontWeight: FontWeight.w900)),
+            Text(detalle, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xffa8b2cc), fontSize: 10, height: 1.1)),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Mientras se busca rival en línea.
+class _Buscando extends StatelessWidget {
+  const _Buscando({required this.porEquipo, required this.alCancelar});
+  final int porEquipo;
+  final VoidCallback alCancelar;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (hecho, _) {
+      if (!hecho) alCancelar();
+    },
+    child: AlertDialog(
+      backgroundColor: const Color(0xff151c30),
+      title: Text('Buscando rival · ${porEquipo == 2 ? '2 VS 2' : '1 VS 1'}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+      content: const Row(
+        children: [
+          SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+          SizedBox(width: 16),
+          Expanded(child: Text('Espera a que entre otra persona a la misma sala.', style: TextStyle(color: Color(0xffd6dcf0)))),
+        ],
+      ),
+      actions: [TextButton(key: const Key('buscar_cancelar'), onPressed: alCancelar, child: const Text('CANCELAR'))],
+    ),
   );
 }

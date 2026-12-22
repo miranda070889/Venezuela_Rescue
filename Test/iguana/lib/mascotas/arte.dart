@@ -4,19 +4,30 @@ library;
 import 'dart:math';
 import 'dart:ui';
 
+import 'arte_cerberus.dart';
 import 'arte_drago.dart';
 import 'arte_exodia.dart';
+import 'arte_fenix.dart';
 import 'mascotas.dart';
 import 'pincel.dart';
 
 /// Lo que ocupa [m] quieta, con el suelo en y = 0 y mirando a la derecha.
 Rect cajaMascota(Mascota m) => switch (m.id) {
   'drago' => cajaDrago.shift(const Offset(0, _vueloDrago)),
+  'cerberus' => cajaCerberus,
+  'fenix' => Rect.fromLTRB(cajaFenix.left * _tamFenix, (cajaFenix.top + _vueloFenix) * _tamFenix, cajaFenix.right * _tamFenix, (cajaFenix.bottom + _vueloFenix) * _tamFenix),
   _ => cajaExodia,
 };
 
 /// Los segundos que tarda en lanzar su poder.
-double duraPoder(Mascota m) => m.id == 'drago' ? 1.5 : 1.7;
+double duraPoder(Mascota m) => switch (m.id) {
+  'drago' => 1.5,
+  'fenix' => 1.4,
+  _ => 1.7,
+};
+
+/// El Fénix se dibujó grande (para Venezuela Rescue): aquí va a la escala de las demás, y volando.
+const _tamFenix = .56, _vueloFenix = -40.0;
 
 /// Lo alto que vuela Drago sobre el suelo.
 const _vueloDrago = -16.0;
@@ -43,6 +54,29 @@ void dibujarMascota(Canvas c, Mascota m, double t, {double accion = 0, bool lanz
         dibujarGasDrago(c, t);
       }
       c.restore();
+    case 'cerberus':
+      final k = accion > 0 ? 1 - accion : 0.0;
+      _sombra(c, 0, 80);
+      dibujarAuraCerberus(c, t, fuerza: 1 + accion);
+      dibujarCerberus(p, accion: accion, t: t);
+      if (lanza && k > .3) dibujarLlamaradaCerberus(c, t, (k - .3) / .7, alcance: alcance, fuerza: fuerza);
+    case 'fenix':
+      final flota = sin(t * 1.5) * 5;
+      _sombra(c, -10, 52 - flota);
+      c.save();
+      c.scale(_tamFenix);
+      c.translate(0, _vueloFenix + flota / _tamFenix);
+      dibujarAuraFenix(c, t, fuerza: 1 + accion * .8);
+      dibujarFenix(p, aleteo: t * 1.25 % 1, accion: accion);
+      // La bola de fuego sale del pecho y vuela hasta el rival.
+      final k = accion > 0 ? (1 - accion - .25) / .75 : 0.0;
+      if (k > 0 && lanza) {
+        final hasta = alcance / _tamFenix, y = pechoFenix.dy + k * (-60 / _tamFenix - _vueloFenix - pechoFenix.dy);
+        c.translate(pechoFenix.dx + 20 + k * (hasta - pechoFenix.dx - 20), y);
+        c.scale(fuerza * 1.6);
+        dibujarFuegoFenix(c, t);
+      }
+      c.restore();
     default:
       final k = accion > 0 ? 1 - accion : 0.0;
       _sombra(c, 0, 66);
@@ -51,6 +85,15 @@ void dibujarMascota(Canvas c, Mascota m, double t, {double accion = 0, bool lanz
       dibujarAuraExodia(p, t, frente: true, fuerza: 1 + accion);
       if (lanza) dibujarTemblorExodia(p, t, (k - .5) / .5, alcance: alcance, fuerza: fuerza);
   }
+}
+
+/// El Fénix renaciendo sobre [m] (que está en (0,0) mirando a la derecha): [u] de 0 a 1.
+void dibujarRenacerMascota(Canvas c, Mascota m, double t, double u) {
+  c.save();
+  c.translate(0, cajaMascota(m).center.dy);
+  c.scale(.8);
+  dibujarRenacer(c, t, u);
+  c.restore();
 }
 
 void _sombra(Canvas c, double x, double ancho) =>
