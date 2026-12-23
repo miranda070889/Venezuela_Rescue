@@ -6,6 +6,9 @@
 /// la casa del muro de ladrillo; hacia +x, la bajada en curva, y hacia -x, la esquina de la casa verde.
 /// En Vista Hermosa, hacia -z está la casa del portón blanco; hacia -x, el bus y el final ciego de la
 /// calle, y hacia +x, la casa blanca, el poste de los transformadores y el resto de la cuadra.
+///
+/// La Jaula (jaula.dart) no es una calle: es un patio cuadrado con el octágono en el medio. El Vacío
+/// (vacio.dart) tampoco: un disco que flota sobre una ciudad.
 library;
 
 import 'dart:math';
@@ -16,6 +19,8 @@ import 'motor3d.dart';
 import 'pieles.dart';
 
 part 'calle_paez.dart';
+part 'jaula.dart';
+part 'vacio.dart';
 part 'vista_hermosa.dart';
 
 /// Un dibujo del atlas: su tamaño en metros y cuántos píxeles lleva cada metro.
@@ -51,10 +56,13 @@ const anchoCalle = 2048;
   return ({for (final z in orden) z.nombre: z}, y);
 }
 
-Zona _zona(String nombre) => _zonasPaez.$1[nombre] ?? _zonasVista.$1[nombre]!;
+Zona _zona(String nombre) => _zonasPaez.$1[nombre] ?? _zonasVista.$1[nombre] ?? _zonasJaula.$1[nombre] ?? _zonasVacio.$1[nombre]!;
 
 /// Algo suelto, de pie y más o menos de cara a la cámara. [gira]: cuánto puede voltearse a mirarla.
 typedef _Suelto = ({String z, double x, double z0, double y, double mira, double gira});
+
+/// Una luz: dónde está, qué tan grande se ve su resplandor (m), su color y cuánto alumbra (0..1).
+typedef _Luz = ({V3 o, double r, int color, double fuerza});
 
 /// Algo con volumen que está parado en la calle, como un bus: sus caras y lo que ocupa en el piso.
 class _Volumen {
@@ -65,7 +73,7 @@ class _Volumen {
 
 /// Todo lo que hace falta para dibujar una calle.
 class Plano {
-  Plano._(this.imagen, this._zonas, {this.cielo = 'cielo', required this._suelo, required this._lados, required this._fondo, required this._sueltos, required this._tendidos, this._volumenes = const [], this._dobla = _derecha, this._angulo = _nada});
+  Plano._(this.imagen, this._zonas, {this.cielo = 'cielo', required this._suelo, required this._lados, required this._fondo, required this._sueltos, required this._tendidos, this._volumenes = const [], this._luces = const [], this._fuegos = const [], this._malla = const [], this._carteles = const [], this._isla = const [], this.bruma, this._dobla = _derecha, this._angulo = _nada});
 
   /// El nombre de su atlas en assets/boxeo/.
   final String imagen;
@@ -80,6 +88,22 @@ class Plano {
   final List<_Suelto> _sueltos;
   final List<_Volumen> _volumenes;
 
+  final List<_Luz> _luces;
+
+  /// Dónde arde un barril.
+  final List<V3> _fuegos;
+
+  /// Los lados de la jaula: los de atrás se dibujan antes que los boxeadores, y los de adelante, después.
+  final List<_Cara> _malla;
+
+  /// Lo que cuelga de ella: solo se ve en los de atrás.
+  final List<_Cara> _carteles;
+
+  /// El piso que flota: se dibuja de último, encima de todo lo que queda abajo. Con ella, el cielo da una sola
+  /// vuelta y lo lejano se pierde en la bruma de este color.
+  final List<_Cara> _isla;
+  final int? bruma;
+
   /// Los cables de la luz: desde, hasta y cuánto cuelgan.
   final List<(V3, V3, double)> _tendidos;
 
@@ -88,6 +112,12 @@ class Plano {
   final double Function(double) _angulo;
   static V3 _derecha(V3 p) => p;
   static double _nada(double x) => 0;
+}
+
+/// Un punto de un cable que cuelga [cae] m entre [a] y [b].
+V3 _cuelgaEn(V3 a, V3 b, double cae, double f) {
+  final o = V3.mezcla(a, b, f);
+  return V3(o.x, o.y - 4 * cae * f * (1 - f), o.z);
 }
 
 /// El borde de la calle, el frente de las casas y lo alto de la acera.
@@ -145,6 +175,9 @@ class Calle {
   static Future<Calle> abrir(Plano p) async => Calle._(p, await abrirImagen(p.imagen));
 
   final Plano _plano;
+
+  /// El reloj, para lo que se mueve (el fuego).
+  double t = 0;
   final Image _im;
   final Paint _pincel;
   void soltar() => _im.dispose();
@@ -240,14 +273,17 @@ class Calle {
   }
 
   /// Cuántos vértices llevó el último cuadro (para las pruebas).
-  int get vertices => _n;
+  int get vertices => _llevados;
+  int _llevados = 0;
   static const topeVertices = _tope;
 
   /// [cerca]: a qué distancia de la cámara están los boxeadores; lo suelto que quede más acá no se
   /// dibuja, porque los taparía.
-  void pintar(Canvas c, Size t, Camara cam, double cerca) {
+  ///
+  /// [debajo]: dibuja lo que va cayendo por detrás del piso que flota.
+  void pintar(Canvas c, Size t, Camara cam, double cerca, {void Function()? debajo}) {
     _cam = cam;
-    _n = 0;
+    _n = _llevados = 0;
     const aire = .05;
     _izq = cam.cx / cam.foco + aire;
     _der = (t.width - cam.cx) / cam.foco + aire;
@@ -257,14 +293,24 @@ class Calle {
     // El cielo siempre queda igual de lejos. La imagen se repite dos veces alrededor.
     const lados = 24, r = 60.0;
     V3 en(int k, double y) => V3(cam.o.x + sin(k / lados * 2 * pi) * r, y, cam.o.z + cos(k / lados * 2 * pi) * r);
+    // La que flota lo ve todo alrededor: una sola vuelta, con el mar (+z) en el medio de la imagen.
+    final vuelta = _plano._isla.isEmpty ? lados ~/ 2 : lados, desde = _plano._isla.isEmpty ? 0 : lados ~/ 2;
     for (var i = 0; i < lados; i++) {
-      _poner(_Cara(_plano.cielo, en(i, -9), en(i + 1, -9), en(i, 44), u0: i % (lados ~/ 2) / (lados / 2), u1: (i % (lados ~/ 2) + 1) / (lados / 2), siempre: true));
-      // Más arriba sigue el mismo cielo, volteado: con la cabeza echada atrás por una patada se veía
-      // el borde.
-      _poner(_Cara(_plano.cielo, en(i, 97), en(i + 1, 97), en(i, 44), u0: i % (lados ~/ 2) / (lados / 2), u1: (i % (lados ~/ 2) + 1) / (lados / 2), siempre: true));
+      final u0 = (i + desde) % vuelta / vuelta, u1 = u0 + 1 / vuelta;
+      _poner(_Cara(_plano.cielo, en(i, -9), en(i + 1, -9), en(i, 44), u0: u0, u1: u1, siempre: true));
+      // Más arriba sigue el mismo cielo, volteado (solo lo más alto, estirado): con la cabeza echada atrás
+      // por una patada se veía el borde.
+      _poner(_Cara(_plano.cielo, en(i, 97), en(i + 1, 97), en(i, 44), u0: u0, u1: u1, v0: .88, siempre: true));
     }
+    // Mirando derecho hacia arriba (tendido en el piso) se veía el hueco: la tapa.
+    _poner(_Cara(_plano.cielo, const V3(-62, 0, -62) + V3(cam.o.x, 96.5, cam.o.z), const V3(62, 0, -62) + V3(cam.o.x, 96.5, cam.o.z), const V3(-62, 0, 62) + V3(cam.o.x, 96.5, cam.o.z), u0: .5, u1: .501, v0: .88, v1: .882, siempre: true));
     _plano._fondo.forEach(_poner);
     _plano._suelo.forEach(_poner);
+    if (_plano.bruma case final k?) {
+      _soltarVertices(c);
+      _n = 0;
+      _neblina(c, t, Color(k));
+    }
     for (final lado in _plano._lados) {
       for (final g in [...lado]..sort((a, b) => b.lejos(cam.o.x).compareTo(a.lejos(cam.o.x)))) {
         g.caras.forEach(_poner);
@@ -278,16 +324,89 @@ class Calle {
     for (final (_, dibuja) in cosas) {
       dibuja();
     }
-    if (_n > 0) {
-      final v = Vertices.raw(VertexMode.triangles, Float32List.sublistView(_xy, 0, _n * 2), textureCoordinates: Float32List.sublistView(_uv, 0, _n * 2), colors: Int32List.sublistView(_col, 0, _n));
-      c.drawVertices(v, BlendMode.modulate, _pincel);
-      v.dispose();
-    }
+    _soltarVertices(c);
     _cables(c);
+    _alumbrar(c, cerca);
+    if (_plano._isla.isNotEmpty) {
+      debajo?.call();
+      _n = 0;
+      _plano._isla.forEach(_poner);
+      _soltarVertices(c);
+    }
+    if (_plano._malla.isNotEmpty) {
+      _n = 0;
+      for (final k in _plano._malla) {
+        if (!_delante(k)) _poner(k);
+      }
+      _plano._carteles.forEach(_poner);
+      _soltarVertices(c);
+    }
+  }
+
+  void _soltarVertices(Canvas c) {
+    _llevados += _n;
+    if (_n == 0) return;
+    final v = Vertices.raw(VertexMode.triangles, Float32List.sublistView(_xy, 0, _n * 2), textureCoordinates: Float32List.sublistView(_uv, 0, _n * 2), colors: Int32List.sublistView(_col, 0, _n));
+    c.drawVertices(v, BlendMode.modulate, _pincel);
+    v.dispose();
+  }
+
+  /// La cámara está afuera de este lado de la jaula: queda entre ella y la pelea.
+  bool _delante(_Cara k) => (V3((k.a.x + k.b.x) / 2, 0, (k.a.z + k.b.z) / 2)).unidad.punto(_cam.o) > lejosMallaJaula - .02;
+
+  /// Los lados de la jaula que quedan delante de la pelea, casi transparentes. Va después de los boxeadores.
+  void pintarCerca(Canvas c, Size t, Camara cam) {
+    if (_plano._malla.isEmpty) return;
+    _cam = cam;
+    _n = 0;
+    for (final k in _plano._malla) {
+      if (_delante(k)) _poner(k, .24);
+    }
+    _soltarVertices(c);
+  }
+
+  /// Lo que queda lejos se aclara hacia el horizonte.
+  void _neblina(Canvas c, Size t, Color k) {
+    final f = _cam.marco.ez, l = sqrt(f.x * f.x + f.z * f.z);
+    if (l < .05) return;
+    final h = _cam.ver(_cam.o + V3(f.x / l, 0, f.z / l) * 1000);
+    if (h == null) return;
+    // Hasta unos doce grados por debajo.
+    final y = h.$2, alto = _cam.foco * .24 / l, z = Rect.fromLTRB(-t.width * .2, y - alto * .16, t.width * 1.2, y + alto);
+    c.drawRect(z, Paint()..shader = Gradient.linear(z.topLeft, z.bottomLeft, [k.withValues(alpha: 0), k.withValues(alpha: .92), k.withValues(alpha: .38), k.withValues(alpha: 0)], const [0, .14, .42, 1]));
+  }
+
+  void _alumbrar(Canvas c, double cerca) {
+    if (_plano._luces.isEmpty && _plano._fuegos.isEmpty) return;
+    final p = Paint()..blendMode = BlendMode.plus, z = _cam.marco.ez;
+    void brillo(V3 o, double r, Color k, double fuerza, {double alto = 1}) {
+      final q = _cam.ver(o), f = fuerza * (((o - _cam.o).punto(z) - cerca) / .5).clamp(0.0, 1.0);
+      if (q == null || f <= .01) return;
+      final l = _cam.foco * r / q.$3;
+      c
+        ..save()
+        ..translate(q.$1, q.$2)
+        ..scale(l, l * alto)
+        ..drawCircle(Offset.zero, 1, p..shader = Gradient.radial(Offset.zero, 1, [Color.lerp(k, const Color(0xffffffff), .6)!.withValues(alpha: f), k.withValues(alpha: f * .42), k.withValues(alpha: 0)], const [0, .22, 1]))
+        ..restore();
+    }
+
+    for (final l in _plano._luces) {
+      brillo(l.o, l.r, Color(l.color), l.fuerza);
+    }
+    for (final (i, o) in _plano._fuegos.indexed) {
+      // Lenguas que suben y se apagan, cada una a su ritmo; y alrededor, el resplandor que tiembla.
+      brillo(o + const V3(0, .2, 0), 1.25 + .12 * sin(t * 11 + i) + .08 * sin(t * 17.3 + i * 2), const Color(0xffff7a20), .42);
+      for (var k = 0; k < 7; k++) {
+        final u = (t * (1.1 + .13 * k) + k * .37 + i * .21) % 1, x = .16 * sin(k * 2.4 + i) * (1 - u) + .05 * sin(t * 6 + k);
+        brillo(o + V3(x, .62 * u, .16 * cos(k * 2.4 + i) * (1 - u)), .24 * (1 - .65 * u), Color.lerp(const Color(0xffffb030), const Color(0xffff3a08), u)!, .85 * (1 - u) * min(1, u * 6), alto: 1.5);
+      }
+    }
   }
 
   void _suelto(_Suelto s, double cerca) {
-    final z = _zona(s.z), o = _plano._dobla(V3(s.x, s.y, s.z0)), mira = s.mira + _plano._angulo(s.x), d = o - _cam.o, alfa = ((d.punto(_cam.marco.ez) - cerca) / .5).clamp(0.0, 1.0);
+    final (sx, sy, sz) = _seMueve(s, t);
+    final z = _zona(s.z), o = _plano._dobla(V3(sx, sy, sz)), mira = s.mira + _plano._angulo(s.x), d = o - _cam.o, alfa = ((d.punto(_cam.marco.ez) - cerca) / .5).clamp(0.0, 1.0);
     if (alfa <= 0) return;
     final a0 = atan2(-d.x, -d.z), dif = atan2(sin(a0 - mira), cos(a0 - mira)), a = mira + dif.clamp(-s.gira, s.gira);
     // Vista de frente, su izquierda.

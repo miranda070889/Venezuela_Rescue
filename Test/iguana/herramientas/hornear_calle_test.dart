@@ -12,11 +12,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'pintar_calle.dart';
 
 void main() {
-  for (final (nombre, pintar) in [('calle', pintarCalle), ('vista_hermosa', pintarVista)]) {
+  for (final (nombre, pintar) in [('calle', pintarCalle), ('vista_hermosa', pintarVista), ('jaula', pintarJaula), ('vacio', pintarVacio)]) {
     testWidgets('hornear $nombre', (t) async {
       await t.runAsync(() async {
         final letra = File('C:/Windows/Fonts/segoeuib.ttf');
         if (letra.existsSync()) await (FontLoader('Segoe UI')..addFont(letra.readAsBytes().then((b) => b.buffer.asByteData()))).load();
+        final spray = File('C:/Windows/Fonts/segoeprb.ttf');
+        if (spray.existsSync()) await (FontLoader('Spray')..addFont(spray.readAsBytes().then((b) => b.buffer.asByteData()))).load();
         Directory('build/horneado').createSync(recursive: true);
         final im = await pintar();
         File('build/horneado/$nombre.png').writeAsBytesSync((await im.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());

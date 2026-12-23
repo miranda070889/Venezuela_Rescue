@@ -3,8 +3,8 @@
 ///
 /// Realtime Database (en el proyecto tutoria-a7fe5; todo bajo venezuela_rescue/, el nombre con que
 /// nació: si se cambia, quien no haya actualizado deja de encontrar rivales):
-///   salas/m{1011|1009}/{sala}         {estado: 'espera'|'lista', creada, ta, a: jugador, b: jugador}
-///   salas/m1010/{sala}                la de tres: igual, con c (y tb); queda 'lista' al llegar el tercero
+///   salas/m{1019|1021}/{sala}         {estado: 'espera'|'lista', creada, ta, a: jugador, b: jugador}
+///   salas/m1020/{sala}                la de tres: igual, con c (y tb); queda 'lista' al llegar el tercero
 ///
 /// ta y tb: la última vez (ms del servidor) que quien espera en a o en b dijo que sigue ahí. Una sala
 /// cuyo dueño calla más de [caducaSala] no sirve: nadie entra, y el primero que la ve la borra.

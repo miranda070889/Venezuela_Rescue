@@ -65,10 +65,10 @@ class CanalMesa implements CanalBoxeo {
   Future<void> salir() async => _manda(MensajeSeFue.new);
 }
 
-Combate trio(int puesto, {bool remoto = true, int semilla = 1}) {
+Combate trio(int puesto, {bool remoto = true, int semilla = 1, bool jaula = false, bool vacio = false}) {
   final ps = [peleadores[0], peleadores[1], peleadores[4]];
   final otros = [for (var i = 0; i < 3; i++) if (i != puesto) ps[i]];
-  return Combate(mio: ps[puesto], suyo: otros[0], mas: [otros[1]], puesto: puesto, remoto: remoto, semilla: semilla * 7 + puesto, objetos: Objetos(semilla), masHabilidades: [Habilidad.energizer], suHabilidad: Habilidad.recuperacion, miHabilidad: Habilidad.letal);
+  return Combate(mio: ps[puesto], suyo: otros[0], mas: [otros[1]], puesto: puesto, remoto: remoto, jaula: jaula, vacio: vacio, correr: jaula || vacio, semilla: semilla * 7 + puesto, objetos: Objetos(semilla), masHabilidades: [Habilidad.energizer], suHabilidad: Habilidad.recuperacion, miHabilidad: Habilidad.letal);
 }
 
 void main() {
@@ -150,6 +150,38 @@ void main() {
       }
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  for (final lugar in ['jaula', 'vacio']) {
+    test('tres teléfonos en $lugar: terminan con el mismo ganador y nadie queda colgado', () {
+      var caidas = 0;
+      for (var s = 0; s < 4; s++) {
+        final mesa = Mesa(.12, Random(s));
+        final cs = [for (var i = 0; i < 3; i++) trio(i, semilla: s, jaula: lugar == 'jaula', vacio: lugar == 'vacio')];
+        final es = [for (final (i, c) in cs.indexed) Enlace(c, CanalMesa(mesa, i))];
+        final ms = [for (final c in cs) Maquina(c, quien: c.yo, nivel: .7)];
+        var t = 0.0;
+        while (cs.any((c) => c.fase != Fase.fin) && t < 1000) {
+          t += 1 / 60;
+          for (var i = 0; i < 3; i++) {
+            ms[i].paso(1 / 60);
+            if (!es[i].listo && cs[i].fase == Fase.presentacion) cs[i].restante = segundosPresentacion;
+            cs[i].paso(1 / 60);
+            if (cs[i].sucesos.any((e) => e.tipo == 'vacio' && identical(e.quien, cs[i].yo))) caidas++;
+            cs[i].sucesos.clear();
+            es[i].cuadro(1 / 60);
+          }
+          mesa.pasar(1 / 60);
+        }
+        final ganadores = [for (final c in cs) c.todos.where((b) => b.lugar == 1).map((b) => b.puesto).firstOrNull];
+        // ignore: avoid_print
+        print('trio $lugar semilla $s: ${t.round()} s, gana ${ganadores.first}, ${cs[0].motivo}, caídas $caidas');
+        expect(cs.map((c) => c.fase), everyElement(Fase.fin), reason: 'semilla $s');
+        expect(ganadores.toSet().length, 1, reason: 'semilla $s: $ganadores');
+        expect(cs.where((c) => c.resultado == Final.gana).length, 1, reason: 'semilla $s');
+      }
+      if (lugar == 'vacio') expect(caidas, greaterThan(0));
+    });
+  }
 
   test('si uno se va, queda fuera y los otros dos siguen; el reloj pasa al siguiente', () async {
     final mesa = Mesa(.05, Random(1));

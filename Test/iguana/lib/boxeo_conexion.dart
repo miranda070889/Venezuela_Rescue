@@ -18,8 +18,11 @@ int salaDe(Modalidad m, {int jugadores = 2}) => switch (m) {
   // Cambió cuántas cajas salen y dónde cae lo que traen: sala nueva, que no se crucen versiones.
   // Y la del boxeo, porque ahora quien espera avisa que sigue ahí (ver duelo.dart): una versión vieja
   // no avisa, y su sala se daría por abandonada.
-  Modalidad.calle => jugadores == 3 ? 1013 : 1012,
-  Modalidad.boxeo => 1011,
+  // Y todas, al cambiar el daño al cuerpo y el alcance (y en la calle, correr en vez de esquivar).
+  // La de la calle, además, al traer granadas las cajas.
+  // Y todas otra vez: el daño al cuerpo; la granada, la jaula, donde se trepa, y El Vacío, con su clinch.
+  Modalidad.calle => jugadores == 3 ? 1025 : 1024,
+  Modalidad.boxeo => 1021,
 };
 
 class ConexionDuelo implements ConexionBoxeo {

@@ -37,7 +37,11 @@ enum Arma {
 
   /// La caja médica: no es un arma. Quien la agarra recupera [puntosBotiquin] y ahí se gasta: no se
   /// lleva en la mano ni se lanza.
-  botiquin('Caja médica', metal: false, rapido: 0, fuerte: 0, largo: 0);
+  botiquin('Caja médica', metal: false, rapido: 0, fuerte: 0, largo: 0),
+
+  /// Con cualquier golpe de mano se lanza (las patadas no). Al llegar no quita nada: queda encendida en el
+  /// piso y explota (ver [mechaGranada]).
+  granada('Granada', metal: true, rapido: 0, fuerte: 0, largo: 0);
 
   const Arma(this.nombre, {required this.metal, required this.rapido, required this.fuerte, required this.largo, this.dosManos = false});
   final String nombre;
@@ -56,6 +60,12 @@ double topeDe(Arma a) => minimoDe(a) + .5;
 /// La caja médica: cuánta vida devuelve en total (primero a lo más golpeado, cabeza o cuerpo), y en
 /// cuántas peleas de cada cien viene una. Nunca hay más de una por pelea.
 const puntosBotiquin = 60.0, chanceBotiquin = .85, chanceOtroBotiquin = .20;
+
+/// La granada: cuánto tarda en explotar desde que cae (s), hasta dónde alcanza (m) y cuánta vida le quita a
+/// cada uno que esté ahí, también al que la lanzó: toda de la cabeza (repartida entre las dos barras casi no se
+/// notaba). No se puede tapar:
+/// hay que alejarse. Las cajas que estén a menos de [radioCajas] revientan.
+const mechaGranada = 1.0, radioGranada = 1.35, danoGranada = 25.0, radioCajas = 1.1;
 
 /// En la calle, en cada descanso se recupera esto más de cabeza y de cuerpo: repone lo de los objetos.
 const recargaCalle = 10.0;
@@ -87,8 +97,8 @@ const ladoCaja = .46, radioCaja = .44;
 const orillaArmas = 2.3;
 
 /// Dónde está un objeto: todavía no sale (o va dentro de su caja), en el piso, en la mano de alguien,
-/// volando, o ya no existe.
-enum Sitio { guardado, piso, mano, vuela, roto }
+/// volando, ya no existe, o es una granada encendida en el piso.
+enum Sitio { guardado, piso, mano, vuela, roto, viva }
 
 class Objeto {
   Objeto(this.id, this.arma, {this.x = 0, this.z = 0, this.giro = 0, this.nivel = 0}) : casaX = x, casaZ = z;
@@ -99,8 +109,11 @@ class Objeto {
   bool get caja => arma == null;
   double x, z, giro;
 
+  /// La granada, de dónde viene rodando (para dibujarla).
+  double desdeX = 0, desdeZ = 0;
+
   /// Donde salió: ahí vuelve si suena la campana con la caja en las manos.
-  final double casaX, casaZ;
+  double casaX, casaZ;
 
   /// 1: apilada encima de otra.
   int nivel;
@@ -115,6 +128,19 @@ class Objeto {
 }
 
 class Objetos {
+  /// En el disco del vacío todo queda a menos de esto del centro (null: el ring cuadrado).
+  double? _redondo;
+
+  void redondear() {
+    _redondo = 2.30;
+    for (final o in lista.where((o) => o.caja)) {
+      final k = min(1.0, 2.45 / max(.01, sqrt(o.x * o.x + o.z * o.z)));
+      o
+        ..x = o.casaX = o.x * k
+        ..z = o.casaZ = o.z * k;
+    }
+  }
+
   Objetos(int semilla) {
     final azar = Random(semilla);
     // Alrededor, por donde se camina poco, y lejos de donde empieza cada uno.
@@ -179,7 +205,11 @@ class Objetos {
   (double, double) riega(Objeto caja, int k, double x, double z) {
     final a0 = caja.giro * 3 + k * 2.4, d0 = .62 + .27 * ((caja.id * 7 + k * 5) % 4);
     bool libre(double px, double pz) => lista.every((o) => !o.caja || (o.id == caja.id && o.nivel == caja.nivel) || pow(o.casaX - px, 2) + pow(o.casaZ - pz, 2) >= pow(radioCaja + .16, 2));
-    (double, double) en(double a, double d) => ((x + sin(a) * d).clamp(-orillaArmas, orillaArmas), (z + cos(a) * d).clamp(-orillaArmas, orillaArmas));
+    (double, double) en(double a, double d) {
+      final px = (x + sin(a) * d).clamp(-orillaArmas, orillaArmas), pz = (z + cos(a) * d).clamp(-orillaArmas, orillaArmas), k = min(1.0, (_redondo ?? 9) / max(.01, sqrt(px * px + pz * pz)));
+      return (px * k, pz * k);
+    }
+
     for (var i = 0; i < 24; i++) {
       // Primero girando; después, también más hacia el centro.
       final a = a0 + (i % 12) * .52, d = i < 12 ? d0 : d0 * .6;
@@ -195,10 +225,10 @@ class Objetos {
 /// Lo que le pasa a un objeto y tiene que saber el otro teléfono (viaja el número: lo nuevo, al final).
 /// En el piso manda el anfitrión: si dos quieren lo mismo, él dice de quién es ([toma]). En la mano
 /// manda quien lo lleva: él dice cuándo se le cae o se rompe.
-enum QueObjeto { aparece, pide, toma, suelta, rompe }
+enum QueObjeto { aparece, pide, toma, suelta, rompe, ceba }
 
 /// [n]: en [QueObjeto.toma], de quién (0: el anfitrión); en [QueObjeto.suelta], los usos que le quedan;
-/// en [QueObjeto.rompe], cuántas cosas salen de la caja.
+/// en [QueObjeto.rompe], cuántas cosas salen de la caja. [QueObjeto.ceba]: la granada quedó encendida ahí.
 typedef AvisoObjeto = ({QueObjeto que, int id, int n, double x, double z});
 
 /// Algo que va por el aire: lo lanzó [de], hacia [a].

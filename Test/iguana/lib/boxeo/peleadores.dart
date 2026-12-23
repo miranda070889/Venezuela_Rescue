@@ -269,7 +269,7 @@ class Peleador {
   /// Hasta dónde llega un golpe recto, de su centro a la cara del otro. El más alto llega más lejos,
   /// pero no tanto como miden sus brazos: con la diferencia completa ganaba casi todas las peleas.
   /// El más bajo lo compensa dando un pasito al pegar (ver Animador).
-  double get alcance => 1.05 + (estatura - 1.75) * .30;
+  double get alcance => 1.05 + (estatura - 1.75) * .22;
 }
 
 const peleadores = [

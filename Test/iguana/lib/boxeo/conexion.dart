@@ -110,7 +110,7 @@ abstract class CanalBoxeo {
 class _Otro {
   _Otro(this.b);
   final Boxeador b;
-  double rx = 0, rz = 0, rvx = 0, rvz = 0, hace = 0, silencio = 0;
+  double alto = 0, rx = 0, rz = 0, rvx = 0, rvz = 0, hace = 0, silencio = 0;
   bool llego = false;
 
   /// Cuánto tarda en llegar lo que manda (ms, suavizado; null: no se sabe).
@@ -142,7 +142,7 @@ class Enlace {
   static const _sigue = .20;
   Accion _antes = Accion.libre;
   int _faseAntes = 0, _esquivasAntes = 0, _llegadaAntes = 0;
-  bool _habilidadAntes = true;
+  bool _habilidadAntes = true, _corriaAntes = false, _empujabaAntes = false;
 
   /// Ya se sabe de los rivales: todos tienen la pelea cargada (los que se fueron no cuentan).
   bool get listo => _otros.values.every((o) => o.llego || o.b.desconectado);
@@ -171,6 +171,12 @@ class Enlace {
       (y.lleva?.id ?? -1) + 1,
       // La hora común al mandarlo (sus últimos 100 s, +1; 0: no se sabe): el otro mide cuánto tardó.
       _horaCorta(),
+      // Va corriendo.
+      y.corriendo ? 1 : 0,
+      // A qué altura va en la malla, y si está en el piso porque se cayó de ella.
+      (y.alto * 1000).round(), y.porMalla ? 1 : 0,
+      // En el clinch, si empuja y hacia qué lado gira.
+      y.empuja ? 1 : 0, (y.clinchLado * 100).round(),
     ];
   }
 
@@ -196,7 +202,7 @@ class Enlace {
     _ms += (dt * 1000).round();
     // Antes de un golpe va el estado: quien lo recibe sabe desde dónde salió. Y con la respuesta a un
     // golpe recibido: lleva la vida que quedó, que el otro no tenga que esperarla aparte.
-    final cambio = c.golpesPorMandar.isNotEmpty || c.resultadosPorMandar.isNotEmpty || c.ultimaLlegada != _llegadaAntes || c.yo.habilidadLista != _habilidadAntes || c.yo.accion != _antes || c.fase.index != _faseAntes || c.yo.esquivas != _esquivasAntes;
+    final cambio = c.golpesPorMandar.isNotEmpty || c.resultadosPorMandar.isNotEmpty || c.ultimaLlegada != _llegadaAntes || c.yo.habilidadLista != _habilidadAntes || c.yo.accion != _antes || c.fase.index != _faseAntes || c.yo.esquivas != _esquivasAntes || c.yo.corriendo != _corriaAntes || c.yo.empuja != _empujabaAntes;
     _falta -= dt;
     if (_falta <= 0 || cambio) {
       _falta = paso;
@@ -205,6 +211,8 @@ class Enlace {
       _llegadaAntes = c.ultimaLlegada;
       _habilidadAntes = c.yo.habilidadLista;
       _esquivasAntes = c.yo.esquivas;
+      _corriaAntes = c.yo.corriendo;
+      _empujabaAntes = c.yo.empuja;
       canal.estado(_estado());
     }
     // Lo que no espera: objetos, golpes y resultados. Los objetos van por el canal de los golpes, para
@@ -233,10 +241,12 @@ class Enlace {
     if (o.llego && !r.desconectado) {
       o.hace += dt;
       final k = (dt * 14).clamp(0.0, 1.0), t = o.hace.clamp(0.0, _sigue);
-      var x = (o.rx + o.rvx * t).clamp(-medioRing, medioRing), z = (o.rz + o.rvz * t).clamp(-medioRing, medioRing);
+      var (x, z) = c.adentro(o.rx + o.rvx * t, o.rz + o.rvz * t, -.05);
+      // Trepado va por donde diga su teléfono; al soltarse, cae solo (ver Combate).
+      if (r.trepado) r.alto += (o.alto - r.alto) * k;
       // Sin meterse en el de este lado.
       final dx = x - c.yo.x, dz = z - c.yo.z, d = sqrt(dx * dx + dz * dz);
-      if (c.peleando && r.enPie && c.yo.enPie && d < distanciaMinima && d > .01 && !r.agarra && !c.yo.agarra) {
+      if (c.peleando && r.enPie && c.yo.enPie && d < distanciaMinima && d > .01 && !r.agarra && !c.yo.agarra && r.alto < .3 && c.yo.alto < .3) {
         x = c.yo.x + dx / d * distanciaMinima;
         z = c.yo.z + dz / d * distanciaMinima;
       }
@@ -269,7 +279,8 @@ class Enlace {
         if (datos.length < 6) return;
         final que = datos[2] - _objeto;
         if (que >= 0 && que < QueObjeto.values.length) {
-          return c.objeto((que: QueObjeto.values[que], id: datos[3] ~/ 100, n: datos[3] % 100, x: (datos[4] / 1000).clamp(-medioRing, medioRing), z: (datos[5] / 1000).clamp(-medioRing, medioRing)), delRival: true, de: r);
+          final (x, z) = c.adentro(datos[4] / 1000, datos[5] / 1000);
+          return c.objeto((que: QueObjeto.values[que], id: datos[3] ~/ 100, n: datos[3] % 100, x: x, z: z), delRival: true, de: r);
         }
         if (datos[2] < 0 || datos[2] >= Golpe.values.length) return;
         // En la de dos, siempre a este jugador.
@@ -296,10 +307,12 @@ class Enlace {
   void _alEstado(List<int> d, _Otro o) {
     final r = o.b;
     if (r.desconectado) return;
+    final (rx, rz) = c.adentro(d[1] / 1000, d[2] / 1000, -.05);
     o
       ..silencio = 0
-      ..rx = (d[1] / 1000).clamp(-medioRing, medioRing)
-      ..rz = (d[2] / 1000).clamp(-medioRing, medioRing)
+      ..rx = rx
+      ..rz = rz
+      ..alto = d.length > 35 ? (d[35] / 1000).clamp(0.0, topeMalla) : 0
       ..rvx = d[17] / 1000
       ..rvz = d[18] / 1000
       ..hace = 0;
@@ -330,6 +343,15 @@ class Enlace {
         ..accion = a
         ..tAccion = 0;
       if (!r.enPie || a == Accion.aturdido) r.golpe = null;
+      if (a == Accion.vacio) c.sucesos.add(Suceso('vacio', quien: r));
+      if (a == Accion.trepado) c.sucesos.add(Suceso('trepa', quien: r));
+      if (a == Accion.tumbado) r.porMalla = d.length > 36 && d[36] == 1;
+      if (a == Accion.tumbado && r.porMalla) {
+        c.sucesos.add(Suceso('resbala', quien: r));
+      } else if (a == Accion.tumbado) {
+        if (c.explosion case (final x, final z)) c.encarar(r, x, z);
+        c.sucesos.add(Suceso('onda', quien: r));
+      }
       if (cayo) c.sucesos.add(Suceso('cae', quien: r));
       if (subio) c.sucesos.add(Suceso('sube', quien: r));
     }
@@ -344,7 +366,10 @@ class Enlace {
     if (a == Accion.esquiva && esquivas != r.esquivas) r.tAccion = 0;
     r
       ..esquivas = esquivas
-      ..sombra = d.length > 24 && d[24] == 1;
+      ..sombra = d.length > 24 && d[24] == 1
+      ..corriendo = d.length > 34 && d[34] == 1
+      ..empuja = d.length > 37 && d[37] == 1
+      ..clinchLado = d.length > 38 ? (d[38] / 100).clamp(-1.0, 1.0) : 0;
     if (d.length > 28 && d[28] == 0 && r.habilidadLista) {
       r.habilidadLista = false;
       c.sucesos.add(Suceso('habilidad', habilidad: r.habilidad, quien: r));
@@ -386,13 +411,14 @@ class Enlace {
       if (f != c.fase || d[12] != c.asalto || (t - c.restante).abs() > .4) c.cambiarFase(f, d[12], t);
     }
     if (f == Fase.fin && c.fase != Fase.fin) {
+      final alguienCayo = c.todos.any((b) => b.cayendo);
       if (c.trio) {
         // Solo cuenta el que lleva el reloj: el que se va de la pelea también termina la suya.
         if (!manda) return;
         // Lo dicen los jueces (o quedó uno solo): gana el que diga.
         final gano = d.length > 31 && d[31] > 0 ? _puesto(d[31] - 1) : null;
         if (gano != null) gano.lugar = 1;
-        return c.terminar(identical(gano, c.yo) ? Final.gana : Final.pierde, a == Accion.ko || c.todos.where((b) => !b.fuera).length <= 1 ? 'Nocaut' : 'Decisión de los jueces');
+        return c.terminar(identical(gano, c.yo) ? Final.gana : Final.pierde, alguienCayo && c.todos.where((b) => !b.cayendo).length <= 1 ? 'Cayó al vacío' : a == Accion.ko || c.todos.where((b) => !b.fuera).length <= 1 ? 'Nocaut' : 'Decisión de los jueces');
       }
       // El otro ya terminó: aquí es el mismo final, visto del otro lado.
       final suyo = _uno(Final.values, d[14], Final.ninguno);
@@ -401,7 +427,7 @@ class Enlace {
         Final.pierde => (Final.gana, a == Accion.ko ? (r.conteo >= 10 ? 'Nocaut' : 'Nocaut técnico') : 'Decisión de los jueces'),
         _ => (Final.empate, 'Decisión de los jueces'),
       };
-      c.terminar(mio, porque);
+      c.terminar(mio, alguienCayo ? 'Cayó al vacío' : porque);
     }
   }
 

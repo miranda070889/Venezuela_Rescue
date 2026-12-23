@@ -15,9 +15,9 @@ void main() {
       Directory('build/capturas').createSync(recursive: true);
       const w = 640.0, h = 360.0;
       final medidas = <String>[];
-      for (final tres in [false, true]) {
-        final pintor = await PintorBoxeo.crear(peleadores[0], peleadores[1], escenario: Escenario.calle, otro: tres ? peleadores[4] : null, suRopa2: const Atuendo(3, 3));
-        final c = Combate(mio: peleadores[0], suyo: peleadores[1], mas: [if (tres) peleadores[4]], objetos: Objetos(5), semilla: 9);
+      for (final (nombre, tres, lugar) in [('dos', false, Escenario.calle), ('tres', true, Escenario.calle), ('tres_jaula', true, Escenario.jaula), ('tres_vacio', true, Escenario.vacio)]) {
+        final pintor = await PintorBoxeo.crear(peleadores[0], peleadores[1], escenario: lugar, otro: tres ? peleadores[4] : null, suRopa2: const Atuendo(3, 3));
+        final c = Combate(mio: peleadores[0], suyo: peleadores[1], mas: [if (tres) peleadores[4]], jaula: lugar == Escenario.jaula, vacio: lugar == Escenario.vacio, correr: true, objetos: Objetos(5), semilla: 9);
         final maquinas = [for (final b in c.todos) Maquina(c, quien: b)];
         c.cambiarFase(Fase.pelea, 1, 180);
         final rec = PictureRecorder(), k = Canvas(rec);
@@ -50,9 +50,9 @@ void main() {
           }
         }
         final im = await rec.endRecording().toImage((w * 2).toInt(), (h * 3).toInt());
-        File('build/capturas/tr_${tres ? 'tres' : 'dos'}.png').writeAsBytesSync((await im.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
+        File('build/capturas/tr_$nombre.png').writeAsBytesSync((await im.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
         im.dispose();
-        medidas.add('${tres ? 'tres' : 'dos'}: ${(tiempo / cuadros / 1000).toStringAsFixed(2)} ms por cuadro (CPU), hasta $masVertices vértices; vida ${[for (final b in c.todos) '${b.cabeza.round()}${b.fuera ? ' fuera (${b.lugar})' : ''}'].join(' / ')}');
+        medidas.add('$nombre: ${(tiempo / cuadros / 1000).toStringAsFixed(2)} ms por cuadro (CPU), hasta $masVertices vértices; vida ${[for (final b in c.todos) '${b.cabeza.round()}${b.fuera ? ' fuera (${b.lugar})' : ''}'].join(' / ')}');
         pintor.soltar();
         expect(tester.takeException(), isNull);
       }

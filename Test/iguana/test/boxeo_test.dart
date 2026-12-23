@@ -346,7 +346,7 @@ void main() {
       }
     });
 
-    test('el mismo golpe duele menos al cuerpo que a la cabeza', () {
+    test('el mismo golpe quita un poco más al cuerpo que a la cabeza', () {
       double quita({required bool cuerpo}) {
         final c = pelea(.7);
         c.lanzar(c.yo, Golpe.recto, cuerpo: cuerpo);
@@ -354,7 +354,7 @@ void main() {
         return c.rival.recibido;
       }
 
-      expect(quita(cuerpo: true), inExclusiveRange(0, quita(cuerpo: false)));
+      expect(quita(cuerpo: true) / quita(cuerpo: false), closeTo(1.0, .001));
     });
 
     test('sosteniendo la esquiva hace sombras para todos lados, y es más difícil tumbarlo', () {
@@ -661,7 +661,7 @@ void main() {
 
     test('la máquina pelea: contra quien no se defiende, gana; y se le puede ganar', () {
       var gano = 0;
-      for (var s = 1; s <= 6; s++) {
+      for (var s = 1; s <= 24; s++) {
         final c = Combate(mio: jose, suyo: yovanny, semilla: s), m = Maquina(c);
         corre(c, 700, () => m.paso(1 / 60));
         expect(c.resultado, Final.pierde);
@@ -682,7 +682,7 @@ void main() {
         if (d.resultado == Final.gana) gano++;
       }
       // Antes ganaba casi siempre: la máquina se quedaba descansando para siempre cuando le bajaba el
-      // fondo. Ya no se traba, y aun así se le gana.
+      // fondo. Ya no se traba, y aun así se le gana (más o menos una de cada siete: con seis peleas no basta).
       expect(gano, greaterThan(0));
     });
   });

@@ -76,7 +76,7 @@ void main() {
       });
 
       // Cada arma: en guardia, y los dos golpes, de este lado y del otro.
-      for (final a in Arma.values.where((a) => a != Arma.botiquin)) {
+      for (final a in Arma.values.where((a) => a != Arma.botiquin && a != Arma.granada)) {
         await hoja('arma_${a.name}', 5, 2, 620, 480, (k, i, j) {
           final c = pelea(), b = j == 0 ? c.yo : c.rival;
           da(c, b, a);
@@ -125,7 +125,6 @@ void main() {
         pinta(k, c, 620, 480);
       });
 
-      // Con la vista de los ojos.
       pintor.cambiarVista();
       await hoja('ojos', 4, 2, 640, 360, (k, i, j) {
         final c = pelea();

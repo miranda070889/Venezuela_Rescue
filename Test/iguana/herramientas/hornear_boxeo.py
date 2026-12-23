@@ -7,5 +7,5 @@ raiz = Path(__file__).resolve().parent.parent
 for f in sorted((raiz / 'build' / 'horneado').glob(f'{sys.argv[1]}.png' if len(sys.argv) > 1 else '*.png')):
     d = raiz / 'assets' / 'boxeo' / f'{f.stem}.webp'
     # Las calles tienen huecos (rejas, matas, postes): conservan la transparencia.
-    Image.open(f).convert('RGBA' if f.stem in ('calle', 'vista_hermosa') else 'RGB').save(d, 'WEBP', quality=91, method=5)
+    Image.open(f).convert('RGBA' if f.stem in ('calle', 'vista_hermosa', 'jaula', 'vacio') else 'RGB').save(d, 'WEBP', quality=91, method=5)
     print(d.name, d.stat().st_size // 1024, 'KB')

@@ -25,6 +25,7 @@ Malla mallaArma(Arma a) => _mallas[a] ??= switch (a) {
   Arma.extintor => _extintor(),
   Arma.golf => _golf(),
   Arma.botiquin => _botiquin(),
+  Arma.granada => _granada(),
 };
 
 /// La cadena enrollada en un puño. [chico]: con los guantes que dejan los dedos al aire.
@@ -43,6 +44,7 @@ double puntaDe(Arma a) => switch (a) {
   Arma.extintor => .38,
   Arma.golf => .88,
   Arma.botiquin => 0,
+  Arma.granada => .07,
 };
 
 /// Hacia dónde apunta en reposo, en los ejes de quien la lleva: las largas, al hombro.
@@ -74,6 +76,7 @@ Marco enElPiso(Objeto o, double y) {
     Arma.mangual => .075,
     Arma.extintor => .060,
     Arma.botiquin => .085,
+    Arma.granada => .052,
     _ => .018,
   };
   return Marco.eje(V3(o.x, y + alto, o.z) - z * (puntaDe(a) * .38), z, V3.arriba);
@@ -343,6 +346,29 @@ Malla _botiquin() {
     _bloque(m, V3(0, .096, z), const V3(.010, .012, .006), gris, .6);
   }
   _bloque(m, const V3(0, .110, 0), const V3(.010, .005, .091), gris, .6);
+  return m.lista();
+}
+
+/// De piña: el cuerpo de hierro verde con sus surcos, la espoleta y la palanca al costado. Un poco más grande
+/// que una de verdad, para que se distinga con el guante y en el piso.
+Malla _granada() {
+  final m = ConstructorMalla();
+  const verde = (.33, .41, .20), acero = (.72, .74, .78);
+  _vara(
+    m,
+    [(-.070, .0005), for (var i = 1; i < 12; i++) (-.070 + .140 * i / 12, .054 * pow(sin(i / 12 * pi), .55).toDouble()), (.066, .020), (.070, .016), (.092, .016), (.096, .0005)],
+    (z, u) {
+      if (z > .066) return acero;
+      // Los surcos entre los cuadros.
+      final surco = (sin(z * 135).abs() < .30) || (sin(u * 8 * pi).abs() < .28);
+      return _por(verde, surco ? .50 : 1.12);
+    },
+    cols: 16,
+    brillo: .35,
+  );
+  _bloque(m, const V3(.022, 0, .094), const V3(.026, .010, .005), acero, .8);
+  _bloque(m, const V3(.050, 0, .052), const V3(.005, .010, .044), acero, .8);
+  _eslabon(m, const V3(-.030, 0, .086), const V3(0, 0, 1), const V3(1, 0, 0), largo: .020, ancho: .018, grueso: .0035);
   return m.lista();
 }
 

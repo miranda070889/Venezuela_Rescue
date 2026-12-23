@@ -5,6 +5,8 @@ import 'dart:ui';
 
 import 'package:iguana/boxeo/calle.dart';
 
+part 'pintar_jaula.dart';
+part 'pintar_vacio.dart';
 part 'pintar_vista_hermosa.dart';
 part 'pintar_vista_resto.dart';
 

@@ -1,4 +1,5 @@
-"""Los sonidos de las cajas y las armas de la calle: madera.wav, metal.wav y rompe.wav (assets/boxeo/).
+"""Los sonidos de las cajas y las armas de la calle: madera.wav, metal.wav, rompe.wav y
+explosion.wav (assets/boxeo/).
 
 python herramientas/sonidos_objetos.py
 
@@ -80,3 +81,41 @@ for k in range(7):
 for k in range(11):
     pon(o, tabla(R.uniform(1.6, 2.9), .08), .26 + R.uniform(0, .52), R.uniform(.06, .20))
 guarda('rompe', o, .95)
+
+# La granada: el estallido seco, el golpe grave que baja, el retumbo largo que rebota en las casas y los
+# pedazos de piso al caer. Con bastante de 200 a 2000 Hz: el parlante de un teléfono no suena más abajo.
+o = np.zeros(int(F * 2.1))
+t = np.arange(int(F * 1.2)) / F
+pon(o, ruido(.10, 45, 300, 12000), 0, 1.5)
+pon(o, np.sin(2 * np.pi * np.cumsum(38 + 120 * np.exp(-t * 9)) / F) * np.exp(-t * 4.2), 0, 1.3)
+pon(o, ruido(.70, 7, 120, 1900), .004, 1.5)
+pon(o, ruido(1.9, 2.6, 60, 650), .03, .9)
+for desde, k in [(.17, .42), (.31, .26), (.52, .16)]:
+    pon(o, ruido(.6, 8, 150, 1300), desde, k)
+for k in range(16):
+    pon(o, ruido(.03, 110, 900, 6000), .45 + R.uniform(0, 1.1), R.uniform(.04, .13))
+guarda('explosion', o, .98)
+
+# La malla de la jaula cuando alguien se le cuelga: un sacudón de alambre flojo, muchos tintineos desiguales
+# que se van apagando, y el tubo que retumba debajo.
+o = np.zeros(int(F * .95))
+pon(o, modos(.6, [(210, .8, 9), (437, .6, 11), (905, .3, 16)]), 0, .8)
+pon(o, ruido(.25, 14, 1800, 7000), 0, .5)
+for k in range(46):
+    d = R.uniform(0, 1) ** 1.6 * .62
+    f = R.uniform(1700, 5200)
+    pon(o, modos(.09, [(f, .6, 60), (f * 1.52, .4, 75)]), d, R.uniform(.12, .45) * (1 - d))
+guarda('malla', o, .8)
+
+# Alguien se va al vacío: el aire que silba y se aleja, cada vez más grave y más bajito, y al final, muy lejos,
+# un golpe sordo.
+o = np.zeros(int(F * 2.9))
+t = np.arange(int(F * 2.5)) / F
+soplo = R.standard_normal(len(t))
+for bajo, alto, desde, cae in [(900, 3200, .10, 2.6), (450, 1500, .55, 1.5), (220, 800, 1.2, 1.1)]:
+    x = banda(soplo, bajo, alto)
+    pon(o, x / np.abs(x).max() * np.clip(t / desde, 0, 1) * np.exp(-np.maximum(0, t - desde) * cae), 0, .8)
+silbo = 880 * np.exp(-t * .62) + 14 * np.sin(2 * np.pi * 6 * t)
+pon(o, np.sin(2 * np.pi * np.cumsum(silbo) / F) * np.clip(t / .15, 0, 1) * np.exp(-t * 1.25), 0, .34)
+pon(o, ruido(.35, 14, 60, 420), 2.42, .22)
+guarda('vacio', o, .85)

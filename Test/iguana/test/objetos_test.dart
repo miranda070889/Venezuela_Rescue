@@ -196,7 +196,7 @@ void main() {
   });
 
   test('ningún objeto quita más del tope; tapado, la madera nada y el metal 1; duran 5 golpes', () {
-    for (final a in Arma.values.where((a) => a != Arma.botiquin)) {
+    for (final a in Arma.values.where((a) => a != Arma.botiquin && a != Arma.granada)) {
       for (final g in [Golpe.jab, Golpe.recto]) {
         for (final (cuerpo, tapa) in [(false, false), (true, false), (false, true), (true, true)]) {
           final c = pelea(), o = da(c, c.yo, a);
@@ -243,7 +243,7 @@ void main() {
   });
 
   test('limpio, la madera quita al menos 3 y el hierro al menos 4, aunque esté cansado o pegue al cuerpo', () {
-    for (final a in Arma.values.where((a) => a != Arma.botiquin)) {
+    for (final a in Arma.values.where((a) => a != Arma.botiquin && a != Arma.granada)) {
       for (final (g, cuerpo) in [(Golpe.jab, false), (Golpe.jab, true), (Golpe.recto, true)]) {
         final c = pelea();
         da(c, c.yo, a);
@@ -508,7 +508,7 @@ void main() {
   test('en línea: pegar con un arma la gasta en los dos lados, y se rompe', () {
     final (a, b, pasa) = enLinea();
     for (final c in [a, b]) {
-      c.objetos!.lista.add(Objeto(90, Arma.llave)..sitio = Sitio.piso);
+      c.objetos!.lista.add(Objeto(990, Arma.llave)..sitio = Sitio.piso);
     }
     b.yo
       ..x = .4
@@ -538,13 +538,13 @@ void main() {
       if (a.yo.cabeza < 100) pegados++;
     }
     expect(pegados, usosArma);
-    expect((a.rival.lleva, a.objetos!.por(90)!.sitio, b.objetos!.por(90)!.sitio), (null, Sitio.roto, Sitio.roto));
+    expect((a.rival.lleva, a.objetos!.por(990)!.sitio, b.objetos!.por(990)!.sitio), (null, Sitio.roto, Sitio.roto));
   });
 
   test('en línea: si a un teléfono no le llegó que el otro agarró el arma, igual pega con ella y se entera', () {
     final (a, b, pasa) = enLinea();
     for (final c in [a, b]) {
-      c.objetos!.lista.add(Objeto(90, Arma.extintor)..sitio = Sitio.piso);
+      c.objetos!.lista.add(Objeto(990, Arma.extintor)..sitio = Sitio.piso);
     }
     b.yo
       ..x = .4
@@ -556,7 +556,7 @@ void main() {
     expect(b.agarrar(b.yo), isTrue);
     pasa(1);
     // Se pierde el aviso en el teléfono del anfitrión.
-    final o = a.objetos!.por(90)!;
+    final o = a.objetos!.por(990)!;
     a.rival.lleva = null;
     o.sitio = Sitio.piso;
     a.yo.accion = Accion.bloqueo;
@@ -601,6 +601,184 @@ void main() {
     expect(cuantas.every((n) => n <= 2), isTrue);
     expect(cuantas.where((n) => n >= 1).length / 300, closeTo(chanceBotiquin, .08));
     expect(cuantas.where((n) => n == 2).length / 300, closeTo(chanceBotiquin * chanceOtroBotiquin, .07));
+  });
+
+  group('la granada', () {
+    /// La lanza y espera a que caiga.
+    Objeto lanza(Combate c, [Golpe g = Golpe.jab]) {
+      final o = da(c, c.yo, Arma.granada);
+      expect(c.lanzar(c.yo, g), isTrue);
+      expect(c.yo.golpe, Golpe.lanza);
+      for (var i = 0; i < 90 && o.sitio != Sitio.viva; i++) {
+        corre(c, 1 / 60);
+      }
+      expect(o.sitio, Sitio.viva);
+      return o;
+    }
+
+    void quita(Combate c) {
+      for (final o in c.objetos!.lista) {
+        o.sitio = Sitio.guardado;
+      }
+    }
+
+    test('sale con cualquier golpe de mano, nunca con una patada, y no gasta el volado', () {
+      for (final g in [Golpe.jab, Golpe.recto, Golpe.ganchoIzq, Golpe.ganchoDer, Golpe.voladoDer]) {
+        final c = pelea(d: 2);
+        quita(c);
+        lanza(c, g);
+        expect((c.yo.lleva, c.yo.volados), (null, voladosPorPelea), reason: '$g');
+      }
+      for (final g in [Golpe.frontal, Golpe.circular, Golpe.salto]) {
+        final c = pelea(d: 2), o = da(c, c.yo, Arma.granada);
+        c.lanzar(c.yo, g);
+        corre(c, 1);
+        expect((c.yo.lleva, o.sitio), (o, Sitio.mano), reason: '$g');
+      }
+      // Suelta en el piso no explota, y se puede agarrar.
+      final c = pelea(d: 2), o = da(c, c.rival, Arma.granada);
+      c.derribar(c.rival);
+      corre(c, 3);
+      expect(o.sitio, Sitio.piso);
+    });
+
+    test('al llegar no quita nada; a 1 s explota, quita 25 y tumba sin conteo', () {
+      final c = pelea(d: 2.4);
+      quita(c);
+      final o = lanza(c);
+      expect(sqrt(pow(o.x - c.rival.x, 2) + pow(o.z - c.rival.z, 2)), lessThan(.5), reason: 'cae a los pies del otro');
+      corre(c, mechaGranada - .1);
+      expect((c.rival.cabeza, c.rival.cuerpo, c.rival.accion), (100, 100, Accion.libre));
+      c.sucesos.clear();
+      corre(c, .2);
+      expect((c.rival.cabeza, c.rival.cuerpo, c.rival.accion, c.rival.caidas), (75, 100, Accion.tumbado, 0));
+      expect(o.sitio, Sitio.roto);
+      expect((c.yo.cabeza, c.yo.accion), (100, Accion.libre), reason: 'el que se alejó no recibe nada');
+      expect(c.sucesos.map((s) => s.tipo), containsAll(['explota', 'onda']));
+      final x = c.rival.x;
+      corre(c, .5);
+      expect(c.rival.x, greaterThan(x), reason: 'sale hacia afuera');
+      corre(c, durTumbado);
+      expect((c.rival.accion, c.fase), (Accion.libre, Fase.pelea));
+    });
+
+    test('también a quien la lanzó, si está cerca, aunque se tape; y revienta las cajas de al lado', () {
+      final c = pelea(d: 1);
+      quita(c);
+      final caja = c.objetos!.lista.first
+        ..sitio = Sitio.piso
+        ..x = c.rival.x + .5
+        ..z = .5
+        ..t = 9;
+      lanza(c);
+      c
+        ..bloquear(c.yo, true)
+        ..bloquear(c.rival, true);
+      corre(c, mechaGranada + .1);
+      expect((c.yo.accion, c.rival.accion), (Accion.tumbado, Accion.tumbado));
+      expect((c.yo.cabeza + c.yo.cuerpo, c.rival.cabeza + c.rival.cuerpo), (175, 175));
+      expect(caja.sitio, Sitio.roto);
+      corre(c, durTumbado + .2);
+      expect((c.yo.enPie, c.rival.enPie), (true, true));
+    });
+
+    test('sin vida que aguante, cae con conteo; y la campana apaga la que iba a explotar', () {
+      final c = pelea(d: 2.4);
+      quita(c);
+      lanza(c);
+      c.rival.cabeza = 6;
+      corre(c, mechaGranada);
+      expect((c.rival.accion, c.rival.caidas), (Accion.caido, 1));
+
+      final d = pelea(d: 2.4);
+      quita(d);
+      final o = lanza(d);
+      d.cambiarFase(Fase.descanso, 1, 9);
+      corre(d, 3);
+      expect((o.sitio, d.rival.cabeza, d.rival.enPie), (Sitio.roto, 100, true));
+    });
+
+    test('corriendo da tiempo de escapar, desde cualquier sitio, si se reacciona rápido', () {
+      for (final (x, z) in [(0.0, 0.0), (2.5, 0.0), (2.5, 2.5), (-2.5, 2.4), (0.0, -2.6)]) {
+        final c = pelea(d: 2);
+        quita(c);
+        c.yo
+          ..x = -x.sign * 1.5
+          ..z = -z.sign * 1.5;
+        c.rival
+          ..x = x
+          ..z = z;
+        final o = Objeto(950, Arma.granada, x: (x * .95).toDouble(), z: (z * .95).toDouble())
+          ..sitio = Sitio.viva
+          ..t = 0;
+        c.objetos!.lista.add(o);
+        for (var i = 0; i < 125; i++) {
+          if (i > 15 && o.sitio == Sitio.viva) {
+            c.rival.quiereCorrer = true;
+            final (a, l) = c.salidaDe(c.rival, o);
+            c.mover(c.rival, a, l);
+          }
+          c.paso(1 / 60);
+        }
+        expect((o.sitio, c.rival.cabeza), (Sitio.roto, 100), reason: '($x, $z)');
+      }
+    });
+
+    test('la máquina la lanza desde lejos, y a veces escapa y a veces no', () {
+      var alcanzada = 0, lanzo = 0;
+      for (var s = 0; s < 60; s++) {
+        final c = pelea(d: 2, semilla: s), m = Maquina(c, nivel: .55);
+        quita(c);
+        lanza(c);
+        for (var i = 0; i < 135; i++) {
+          m.paso(1 / 60);
+          c.paso(1 / 60);
+        }
+        if (c.rival.cabeza < 100) alcanzada++;
+        final d = pelea(d: 2, semilla: s), n = Maquina(d, nivel: .55);
+        quita(d);
+        final o = da(d, d.rival, Arma.granada);
+        for (var i = 0; i < 240; i++) {
+          n.paso(1 / 60);
+          d.paso(1 / 60);
+        }
+        if (o.sitio == Sitio.viva || o.sitio == Sitio.roto) lanzo++;
+      }
+      // ignore: avoid_print
+      print('la granada alcanza a la máquina $alcanzada de 60; la lanza $lanzo de 60');
+      expect(alcanzada, inInclusiveRange(10, 50));
+      expect(lanzo, greaterThan(50));
+    });
+
+    test('en línea: los dos teléfonos ven la misma granada, el mismo daño y la misma caída', () {
+      for (final retardo in [.1, .3]) {
+        final (a, b, pasa) = enLinea(retardo: retardo);
+        for (final c in [a, b]) {
+          quita(c);
+          final o = Objeto(900, Arma.granada)..sitio = Sitio.mano;
+          c.objetos!.lista.add(o);
+          (identical(c, a) ? c.yo : c.rival)
+            ..lleva = o
+            ..ultimaArma = Arma.granada;
+        }
+        pasa(.3);
+        a.lanzar(a.yo, Golpe.recto);
+        pasa(1.0);
+        final oa = a.objetos!.por(900)!, ob = b.objetos!.por(900)!;
+        expect((oa.sitio, ob.sitio), (Sitio.viva, Sitio.viva));
+        expect((oa.x, oa.z), (ob.x, ob.z));
+        var tumbada = false;
+        for (var i = 0; i < 24; i++) {
+          pasa(.1);
+          tumbada |= a.rival.accion == Accion.tumbado;
+        }
+        expect((oa.sitio, ob.sitio, tumbada), (Sitio.roto, Sitio.roto, true));
+        pasa(2);
+        expect((b.yo.cabeza, b.yo.cuerpo, b.yo.accion), (75, 100, Accion.libre));
+        expect((a.rival.cabeza, a.rival.cuerpo, a.rival.accion), (75, 100, Accion.libre));
+        expect((a.yo.cabeza, b.rival.cabeza), (100, 100));
+      }
+    });
   });
 
   test('en el boxeo no hay nada de esto', () {

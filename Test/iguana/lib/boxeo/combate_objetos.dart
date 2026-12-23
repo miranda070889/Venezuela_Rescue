@@ -84,7 +84,8 @@ extension CombateObjetos on Combate {
           ..x = a.x
           ..z = a.z;
         for (final (k, d) in o.dentro.take(a.n).indexed) {
-          final (x, z) = objetos!.riega(o, k, a.x, a.z);
+          final (rx, rz) = objetos!.riega(o, k, a.x, a.z);
+          final (x, z) = adentro(rx, rz, .3);
           d
             ..sitio = Sitio.piso
             ..x = x
@@ -92,14 +93,140 @@ extension CombateObjetos on Combate {
             ..t = 0;
         }
         sucesos.add(Suceso('rompe', objeto: o));
+      case QueObjeto.ceba:
+        // Si aquí ya cayó, sigue su cuenta: solo se corrige dónde está.
+        if (o.sitio != Sitio.viva) _enciende(o, a.x, a.z);
+        o
+          ..x = a.x
+          ..z = a.z;
     }
   }
+
+  /// La granada [o] queda encendida en el piso.
+  void _enciende(Objeto o, double x, double z) {
+    final v = vuelos.where((v) => identical(v.o, o)).firstOrNull;
+    vuelos.remove(v);
+    for (final b in todos) {
+      if (identical(b.lleva, o)) b.lleva = null;
+    }
+    o
+      ..sitio = Sitio.viva
+      ..t = 0
+      ..x = x
+      ..z = z
+      ..desdeX = v?.x1 ?? x
+      ..desdeZ = v?.z1 ?? z;
+    sucesos.add(Suceso('ceba', objeto: o));
+  }
+
+  /// Las granadas encendidas a las que se les acabó el tiempo.
+  void _mechas() {
+    for (final o in [...?objetos?.lista.where((o) => o.sitio == Sitio.viva && o.t >= mechaGranada)]) {
+      _explotar(o);
+    }
+  }
+
+  /// Le hace daño a todo el que esté cerca, incluido quien la lanzó. Cada teléfono decide por el suyo, con lo
+  /// que ve en su pantalla.
+  void _explotar(Objeto o) {
+    o
+      ..sitio = Sitio.roto
+      ..t = 0;
+    explosion = (o.x, o.z);
+    sucesos.add(Suceso('explota', objeto: o));
+    if (fase != Fase.pelea) return;
+    for (final b in todos) {
+      final lejos = _hastaGranada(b, o);
+      if (!b.enPie || b.fuera || lejos > radioGranada) continue;
+      if (_manda(b)) {
+        if (b.intocable <= 0) _volarPorLosAires(b, o.x, o.z);
+      } else if (lejos < radioGranada * .8) {
+        // Lo dirá su teléfono; mientras tanto se le ve el golpe y se le baja la barra.
+        b
+          ..tSacudida = 0
+          ..fuerzaSacudida = 1.2
+          ..golpeSacudida = Golpe.voladoDer
+          ..sacudidaObjeto = true
+          ..sacudidaCuerpo = false;
+        _prever(b, -1 - o.id, false, danoGranada);
+      }
+    }
+    if (!_reparte) return;
+    for (final k in objetos!.enPiso.where((k) => k.caja && sqrt(pow(k.x - o.x, 2) + pow(k.z - o.z, 2)) < radioCajas).toList()) {
+      _rompe(k, k.x, k.z);
+    }
+  }
+
+  void _volarPorLosAires(Boxeador b, double x, double z) {
+    if (b.lleva?.arma != Arma.cadenas) _soltar(b);
+    final dx = b.x - x, dz = b.z - z, l = sqrt(dx * dx + dz * dz);
+    b.porMalla = false;
+    encarar(b, x, z);
+    // Si la tenía justo debajo, sale hacia atrás.
+    final (ux, uz) = l < .05 ? (-sin(b.giro), -cos(b.giro)) : (dx / l, dz / l);
+    // En lo alto empuja la mitad: si no, cualquier granada sacaba al que estuviera cerca del borde.
+    final e = (1.15 - .45 * l / radioGranada) * (vacio ? .5 : 1) * _freno;
+    b
+      ..cabeza = max(0, b.cabeza - danoGranada)
+      ..recibido += danoGranada
+      ..mareo = 0
+      ..golpe = null
+      ..enCola = null
+      ..agarro = false
+      ..corriendo = false
+      ..sombra = false
+      .._pide = -1
+      ..vx = 0
+      ..vz = 0;
+    if (b.cabeza <= 0) {
+      derribar(b, conConteo: true);
+    } else {
+      b
+        ..accion = Accion.tumbado
+        ..tAccion = 0;
+      sucesos.add(Suceso('onda', aMi: identical(b, yo), quien: b));
+    }
+    b
+      ..arrastreX = ux * e
+      ..arrastreZ = uz * e;
+  }
+
+  /// Queda mirando hacia la explosión: así cae de espaldas, alejándose de ella.
+  void encarar(Boxeador b, double x, double z) {
+    if (pow(b.x - x, 2) + pow(b.z - z, 2) > .0025) b.giro = atan2(x - b.x, z - b.z);
+  }
+
+  /// Hacia dónde tiene que caminar [b] para salirse del alcance de la granada encendida [o] (adelante y a su
+  /// lado, como en [mover]): lejos de ella, y contra el borde, hacia donde haya campo.
+  (double, double) salidaDe(Boxeador b, Objeto o) {
+    var mejor = (0.0, 0.0), puntos = -9.0;
+    for (var i = 0; i < 16; i++) {
+      final a = i * pi / 8;
+      final (x, z) = adentro(b.x + sin(a) * 1.4, b.z + cos(a) * 1.4);
+      var p = sqrt(pow(x - o.x, 2) + pow(z - o.z, 2)) - .25 * sqrt(pow(x - b.x, 2) + pow(z - b.z, 2));
+      // Que el otro no estorbe el paso.
+      for (final k in todos) {
+        if (!identical(k, b) && k.enPie && pow(b.x + sin(a) * .7 - k.x, 2) + pow(b.z + cos(a) * .7 - k.z, 2) < .3) p -= 1;
+      }
+      if (p > puntos) {
+        puntos = p;
+        mejor = (cos(a - b.giro), sin(a - b.giro));
+      }
+    }
+    return mejor;
+  }
+
+  /// La granada encendida que alcanzaría a [b] si explotara ahora (con [margen] m de más).
+  Objeto? amenaza(Boxeador b, [double margen = 0]) => objetos?.lista.where((o) => o.sitio == Sitio.viva && _hastaGranada(b, o) < radioGranada + margen).firstOrNull;
+
+  /// Qué tan lejos tiene [b] la granada [o]: guindado arriba en la malla también cuenta la altura.
+  double _hastaGranada(Boxeador b, Objeto o) => sqrt(pow(o.x - b.x, 2) + pow(o.z - b.z, 2) + b.alto * b.alto);
 
   /// El teléfono de [b] dice que lleva el objeto [id] en la mano: si aquí no se supo (se perdió el
   /// aviso), se le pone. Solo hacia ese lado: soltarlo o lanzarlo siempre llega con su propio aviso.
   void llevaDeRed(Boxeador b, int id) {
     final o = objetos?.por(id);
-    if (o == null || identical(b.lleva, o) || o.arma == Arma.botiquin || o.sitio == Sitio.roto || o.sitio == Sitio.vuela) return;
+    if (o == null || identical(b.lleva, o) || o.arma == Arma.botiquin || o.sitio == Sitio.roto || o.sitio == Sitio.vuela || o.sitio == Sitio.viva) return;
     // Recién soltado: ese estado salió antes de soltarlo y llegó tarde.
     if (o.sitio == Sitio.piso && o.t < 1.5) return;
     for (final k in todos) {
@@ -115,8 +242,9 @@ extension CombateObjetos on Combate {
   }
 
   void _rompe(Objeto o, double x, double z) {
+    (x, z) = adentro(x, z);
     final caben = max(0, armasEnElPiso - objetos!.enPiso.where((k) => !k.caja).length);
-    _avisa(QueObjeto.rompe, o, n: min(o.dentro.length, caben), x: x.clamp(-medioRing, medioRing), z: z.clamp(-medioRing, medioRing));
+    _avisa(QueObjeto.rompe, o, n: min(o.dentro.length, caben), x: x, z: z);
   }
 
   /// Se le cae el arma, a un lado y hacia atrás. Una caja se rompe a sus pies.
@@ -125,7 +253,8 @@ extension CombateObjetos on Combate {
     if (o == null || !_manda(b)) return;
     if (o.caja) return _rompe(o, b.x + sin(b.giro) * .30, b.z + cos(b.giro) * .30);
     final a = b.giro + (alAzar(2) == 0 ? 1.9 : -1.9);
-    _avisa(QueObjeto.suelta, o, n: o.usos, x: (b.x + sin(a) * lejos).clamp(-2.4, 2.4), z: (b.z + cos(a) * lejos).clamp(-2.4, 2.4));
+    final (x, z) = adentro(b.x + sin(a) * lejos, b.z + cos(a) * lejos, .25);
+    _avisa(QueObjeto.suelta, o, n: o.usos, x: x, z: z);
   }
 
   /// Lo que [b] tiene al alcance de la mano (null: nada). Primero la caja médica, después las armas y
@@ -228,6 +357,8 @@ extension CombateObjetos on Combate {
     final o = b.lleva;
     if (o != null && o.caja) return g.letal ? null : Golpe.lanza;
     final a = o?.arma;
+    // La granada se lanza con cualquier golpe de mano; las patadas (y el Letal, con la otra) salen igual.
+    if (a == Arma.granada && !g.patada && !g.letal) return Golpe.lanza;
     if (a == null || a == Arma.cadenas) {
       return switch (g) {
         Golpe.corte || Golpe.batazo => Golpe.jab,
@@ -286,6 +417,19 @@ extension CombateObjetos on Combate {
   /// Llega: si el otro no se quitó, no la esquivó ni la tapó, le da. De todos modos se rompe.
   void _aterriza(Vuelo<Boxeador> v) {
     final a = v.de, d = v.a ?? _otro(a), mio = identical(a, yo);
+    if (v.o.arma == Arma.granada) {
+      if (fase == Fase.descanso) {
+        v.o.sitio = Sitio.roto;
+        return;
+      }
+      // No hace daño: le rebota al que la recibe, o sigue rodando un poco, y queda encendida.
+      final toca = sqrt(pow(d.x - v.x1, 2) + pow(d.z - v.z1, 2)) <= _anchoVuelo;
+      final l = max(.01, sqrt(pow(v.x1 - v.x0, 2) + pow(v.z1 - v.z0, 2))), k = (toca ? -.28 : .35) / l;
+      final (x, z) = adentro(v.x1 + (v.x1 - v.x0) * k, v.z1 + (v.z1 - v.z0) * k, .1);
+      // Quien la lanzó dice dónde quedó; en los otros teléfonos se ve caer ya, y después se corrige.
+      _manda(a) ? _avisa(QueObjeto.ceba, v.o, x: x, z: z) : _enciende(v.o, x, z);
+      return;
+    }
     final corrido = sqrt(pow(d.x - v.x1, 2) + pow(d.z - v.z1, 2));
     final r = !d.enPie || fase != Fase.pelea || corrido > _anchoVuelo
         ? Resultado.falla
@@ -346,7 +490,7 @@ extension CombateObjetos on Combate {
   /// Las cajas no se atraviesan.
   void _rodear(Boxeador b) {
     final m = objetos;
-    if (m == null || !b.enPie || !_manda(b)) return;
+    if (m == null || !b.enPie || b.alto > .5 || b.trepado || !_manda(b)) return;
     for (final o in m.enPiso) {
       if (!o.caja || o.nivel > 0 || o.t < .3) continue;
       final dx = b.x - o.x, dz = b.z - o.z, d = sqrt(dx * dx + dz * dz);
@@ -356,8 +500,9 @@ extension CombateObjetos on Combate {
       final ax = (d < .01 ? 0 : dx / d) - o.x / l * .35, az = (d < .01 ? 0 : dz / d) - o.z / l * .35;
       final k = min(radioCaja - d, .05) / max(.01, sqrt(ax * ax + az * az));
       b
-        ..x = (b.x + ax * k).clamp(-medioRing, medioRing)
-        ..z = (b.z + az * k).clamp(-medioRing, medioRing);
+        ..x += ax * k
+        ..z += az * k;
+      _dentro(b);
     }
   }
 
@@ -365,6 +510,12 @@ extension CombateObjetos on Combate {
   void _campanaObjetos(Fase f, int a) {
     final m = objetos;
     if (m == null) return;
+    if (f == Fase.descanso) {
+      // La que estaba por explotar se apaga: en la esquina no le hace daño a nadie.
+      for (final o in m.lista.where((o) => o.sitio == Sitio.viva)) {
+        o.sitio = Sitio.roto;
+      }
+    }
     for (final b in todos) {
       if (!_manda(b)) continue;
       b._pide = -1;

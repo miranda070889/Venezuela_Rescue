@@ -294,8 +294,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     await t.tap(find.byKey(const Key('practica_1v1')));
     await hasta(t, () => hay('golpe_jab'));
-    const todos = ['golpe_jab', 'golpe_recto', 'golpe_gancho', 'golpe_volado', 'golpe_frontal', 'golpe_circular', 'golpe_salto', 'bloqueo', 'esquiva'];
-    expect((hay('golpe_upper'), hay('golpe_overhead')), (false, false));
+    const todos = ['golpe_jab', 'golpe_recto', 'golpe_gancho', 'golpe_volado', 'golpe_frontal', 'golpe_circular', 'golpe_salto', 'bloqueo', 'correr'];
+    expect((hay('golpe_upper'), hay('golpe_overhead'), hay('esquiva')), (false, false, false));
     for (final a in todos) {
       for (final b in todos.where((b) => b != a)) {
         final x = donde(a), y = donde(b);

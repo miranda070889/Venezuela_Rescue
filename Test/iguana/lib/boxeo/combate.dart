@@ -12,6 +12,8 @@ import 'peleadores.dart';
 export 'objetos.dart';
 
 part 'combate_objetos.dart';
+part 'combate_malla.dart';
+part 'combate_vacio.dart';
 
 enum Golpe {
   jab('Jab', izquierda: true, impacto: .150, total: .36, dano: 4, gasto: 4, alcance: 1),
@@ -83,7 +85,11 @@ enum Golpe {
 }
 
 /// Por la red viaja el número: lo nuevo va al final.
-enum Accion { libre, bloqueo, esquiva, aturdido, caido, ko, abrazo, recoge }
+/// [Accion.tumbado]: lo tiró una explosión, o se cayó de la malla; se para solo y sin conteo.
+/// [Accion.trepado]: guindado en la malla de la jaula (ver combate_malla.dart).
+/// [Accion.clinch]: va a agarrar al otro, o ya lo tiene; [Accion.vacio]: se salió del borde y va cayendo (ver
+/// combate_vacio.dart).
+enum Accion { libre, bloqueo, esquiva, aturdido, caido, ko, abrazo, recoge, tumbado, trepado, clinch, vacio }
 
 enum Esquiva { izquierda, derecha, abajo, atras }
 
@@ -118,7 +124,7 @@ enum Final { ninguno, gana, pierde, empate }
 /// Medio lado del cuadrilátero por donde se puede caminar (m).
 const medioRing = 2.65;
 const asaltos = 6, segundosAsalto = 100.0, segundosDescanso = 9.0, segundosPresentacion = 6.6;
-const durEsquiva = .52, durAturdido = 1.5, segundoConteo = 1.1;
+const durEsquiva = .52, durAturdido = 1.5, segundoConteo = 1.1, durTumbado = 1.6;
 
 /// Cuánto rinde la energía en todo lo que la gasta: más alto, más golpes antes de agotarse. Aparte,
 /// cada boxeador tiene su aguante.
@@ -146,8 +152,9 @@ const voladosPorPelea = 5, chanceNocaut = .08;
 /// de chance de que un volado limpio noquee o de que el golpe que cierra un combo lo tumbe.
 const chancePorCuerpo = .12;
 
-/// Cuánto quita un golpe al cuerpo frente al mismo golpe a la cabeza.
-const _danoCuerpo = .90;
+/// Cuánto quita un golpe al cuerpo frente al mismo golpe a la cabeza. Con lo mismo, pegar solo abajo gana
+/// tanto como pegar solo arriba (simulado): con .90 no valía la pena, y con 1.15 era una ventaja.
+const _danoCuerpo = 1.0;
 
 /// Y cuánta energía le saca al otro, por cada punto de daño: la de ahora, y la que puede volver a tener.
 const _ahogaCuerpo = 2.5, _fondoCuerpo = .60;
@@ -155,6 +162,10 @@ const _ahogaCuerpo = 2.5, _fondoCuerpo = .60;
 /// Con el botón de esquivar sostenido hace sombras: esquiva seguido para todos lados, y si le entra un
 /// golpe de poder, la chance de que lo noquee o lo tumbe baja en esta parte.
 const alivioSombra = .30;
+
+/// En la calle no se esquiva: se corre. Cuánto más rápido que caminando, cuánta energía gasta por segundo
+/// (de 100; con todo el aire alcanza para unos diez segundos) y cuánta hace falta para arrancar.
+const rapidezTrote = 1.55, gastoTrote = 10.0, energiaTrote = 8.0;
 
 /// Las heridas (se suman): con qué frecuencia abre un overhead limpio la frente, o un gancho limpio
 /// encima del ojo, y cada cuántos segundos de pelea le cuesta cada una un punto de vida.
@@ -236,6 +247,7 @@ class Suceso {
 
   /// 'lanza', 'impacto', 'campana', 'cae', 'conteo', 'sube', 'fin', 'asalto', 'agotado', 'agarra', 'combo',
   /// 'habilidad' (la usó; cuál, en [habilidad]),
+  /// 'ceba' y 'explota' (la granada, en [objeto]), 'onda' (la explosión lo tiró al piso),
   /// 'herida' (en [numero], cuál), 'toma' y 'rompe' (cuál, en [objeto]), 'fuera' (en la de tres, quedó
   /// eliminado [quien]; en [numero], en qué lugar).
   final String tipo;
@@ -263,6 +275,28 @@ class Boxeador {
   Boxeador(this.p, this.x, this.z);
   final Peleador p;
   double x, z, vx = 0, vz = 0, giro = 0;
+
+  /// A qué altura tiene los pies (m): más de cero, trepado en la malla o cayendo de ella; menos, cayendo al
+  /// vacío.
+  double alto = 0, _bajando = 0;
+
+  /// Trepado: hacia dónde quiere ir (hacia arriba, y hacia su derecha, mirando la malla).
+  double trepaY = 0, trepaX = 0;
+
+  /// Está en el piso porque se cayó de la malla (no por una explosión), y cuánto le va a doler al llegar.
+  bool porMalla = false;
+  double _dolera = 0;
+  bool get trepado => accion == Accion.trepado;
+
+  /// En el clinch: tiene el botón sostenido, de verdad empuja (le queda aire), hacia qué lado gira, cuánto
+  /// falta para poder agarrar otra vez y hace cuánto que no empuja ninguno.
+  bool quiereClinch = false, empuja = false;
+  double clinchLado = 0, _esperaClinch = 0, _flojo = 0;
+
+  /// Para dibujarlo: está en un clinch, y qué tanto se le acaba el piso (0..1). Los pone [Combate.paso].
+  bool enClinch = false;
+  double tambalea = 0;
+  bool get cayendo => accion == Accion.vacio || alto < 0;
 
   /// Lo que todavía lo arrastra el empujón de un volado (metros por segundo; se frena solo).
   double arrastreX = 0, arrastreZ = 0;
@@ -368,7 +402,7 @@ class Boxeador {
 
   /// En el abrazo ya alcanzó al otro, y cuánto falta para poder intentar otro.
   bool agarro = false;
-  bool get agarra => accion == Accion.abrazo && agarro;
+  bool get agarra => (accion == Accion.abrazo || accion == Accion.clinch) && agarro;
   double _esperaAbrazo = 0;
 
   /// Los volados que le quedan, y con qué mano los tira.
@@ -422,6 +456,9 @@ class Boxeador {
   bool quiereSombra = false, sombra = false;
   int esquivas = 0;
 
+  /// Tiene el botón de correr sostenido, y ya va corriendo (hace falta empujar la palanca).
+  bool quiereCorrer = false, corriendo = false;
+
   Golpe? golpe;
   double tGolpe = 0;
   bool alCuerpo = false, resuelto = false;
@@ -472,7 +509,7 @@ class Boxeador {
     }
   }
 
-  bool get enPie => accion != Accion.caido && accion != Accion.ko;
+  bool get enPie => accion != Accion.caido && accion != Accion.ko && accion != Accion.tumbado && accion != Accion.vacio;
   bool get puedeActuar => accion == Accion.libre || accion == Accion.bloqueo;
 
   /// Cuánto le queda de sano: lo que ha recibido, sobre todo al cuerpo, también le quita fuerza.
@@ -505,7 +542,7 @@ class Combate {
   /// [mas]: en la pelea de tres, el otro rival ([suyo] es el primero), con su habilidad en
   /// [masHabilidades]; los dos van en el orden de sus puestos. [puesto]: el de este jugador (0: el
   /// anfitrión). Sin [mas], es la pelea de dos de siempre.
-  Combate({required Peleador mio, required Peleador suyo, bool anfitrion = true, this.remoto = false, int? semilla, Habilidad? miHabilidad, Habilidad? suHabilidad, bool combos = true, this.rafagas = true, this.patadas = true, this.objetos, List<Peleador> mas = const [], List<Habilidad?> masHabilidades = const [], int puesto = 0})
+  Combate({required Peleador mio, required Peleador suyo, bool anfitrion = true, this.remoto = false, int? semilla, Habilidad? miHabilidad, Habilidad? suHabilidad, bool combos = true, this.rafagas = true, this.patadas = true, this.correr = false, this.jaula = false, this.vacio = false, this.objetos, List<Peleador> mas = const [], List<Habilidad?> masHabilidades = const [], int puesto = 0})
     : yo = Boxeador(mio, 0, 0),
       otros = [Boxeador(suyo, 0, 0), for (final p in mas) Boxeador(p, 0, 0)],
       anfitrion = mas.isEmpty ? anfitrion : puesto == 0,
@@ -529,6 +566,7 @@ class Combate {
       b.conCombos = combos;
       _aSuEsquina(b, trio ? 1.45 : 1.0);
     }
+    if (vacio) objetos?.redondear();
     _elegirBlancos();
     _mirarse(9);
   }
@@ -591,7 +629,7 @@ class Combate {
       for (final o in todos) {
         if (identical(o, b) || o.fuera) continue;
         // Al que está en la lona, solo si no queda otro.
-        var d = _entre(b, o) + (o.enPie ? 0 : 6);
+        var d = _entre(b, o) + o.alto * 1.2 + (o.enPie ? 0 : 6);
         if (identical(o, b.blanco)) d -= .5;
         if (d < dm) {
           dm = d;
@@ -609,6 +647,15 @@ class Combate {
   /// Se vale patear (en el boxeo no).
   final bool patadas;
 
+  /// Se corre en vez de esquivar (en la calle).
+  final bool correr;
+
+  /// Se pelea dentro de la jaula: ocho lados de malla, y se puede trepar.
+  final bool jaula;
+
+  /// Se pelea en lo alto, sin nada alrededor: el que se sale se cae y pierde, y en vez de correr se agarra.
+  final bool vacio;
+
   /// El rival es otra persona: sus golpes y su estado llegan por la red.
   final bool remoto;
   final Random _azar;
@@ -624,6 +671,9 @@ class Combate {
   /// Las cajas de la calle y lo que traen (null: no hay), y lo que va por el aire.
   final Objetos? objetos;
   final vuelos = <Vuelo<Boxeador>>[];
+
+  /// Dónde fue la última explosión.
+  (double, double)? explosion;
 
   /// Lo que hay que mandarle al rival: golpes que salen y resultados de los suyos.
   final golpesPorMandar = <({int serie, Golpe golpe, bool cuerpo, double potencia, int blanco, Arma? arma})>[];
@@ -685,7 +735,19 @@ class Combate {
 
   /// Lo que se empuja la palanca: [adelante] hacia el rival, [lado] hacia su derecha (-1..1).
   void mover(Boxeador b, double adelante, double lado) {
-    if (fase == Fase.fin || fase == Fase.presentacion || !b.enPie || b.accion == Accion.aturdido || b.accion == Accion.abrazo || b.accion == Accion.recoge) {
+    if (b.trepado) {
+      // En la malla: hacia arriba, y hacia su derecha.
+      b
+        ..trepaY = peleando ? adelante.clamp(-1.0, 1.0) : 0
+        ..trepaX = peleando ? lado.clamp(-1.0, 1.0) : 0
+        ..corriendo = false;
+      return;
+    }
+    // En el clinch la palanca solo gira: los pasos los da la fuerza de los dos.
+    final clinch = vacio && (b.accion == Accion.clinch || agarradoPor(b) != null);
+    b.clinchLado = clinch ? lado.clamp(-1.0, 1.0) : 0;
+    if (clinch || fase == Fase.fin || fase == Fase.presentacion || !b.enPie || b.accion == Accion.aturdido || b.accion == Accion.abrazo || b.accion == Accion.recoge) {
+      b.corriendo = false;
       b.vx = b.vz = 0;
       return;
     }
@@ -695,6 +757,10 @@ class Combate {
       lado /= l;
     }
     var v = b.p.piernas * (b.accion == Accion.bloqueo ? .55 : 1) * (b.golpe != null ? .5 : 1) * (sujeto(b) ? .2 : 1) * (b.conCaja ? .72 : 1) * (.78 + .22 * b.energia / 100);
+    // Encima del rival no hay a dónde correr hacia adelante.
+    final topa = adelante > .5 && distanciaDe(b) < distanciaMinima + .12;
+    b.corriendo = correr && !vacio && b.quiereCorrer && peleando && l > .35 && !topa && b.accion == Accion.libre && b.golpe == null && b.agotado <= 0 && b.energia >= (b.corriendo ? 1 : energiaTrote) && !sujeto(b);
+    if (b.corriendo) v *= rapidezTrote;
     // Hacia atrás casi igual de rápido: se puede huir.
     if (adelante < 0) v *= .96;
     final s = sin(b.giro), c = cos(b.giro);
@@ -782,6 +848,7 @@ class Combate {
   /// Con un objeto en la mano, el jab es su golpe rápido y el recto el fuerte; con una caja, cualquiera
   /// la lanza.
   bool lanzar(Boxeador b, Golpe pedido, {bool cuerpo = false}) {
+    if (b.trepado) return _saltarEncima(b);
     final sale = _conLoQueLleva(b, pedido);
     if (sale == null) return false;
     final g = sale;
@@ -847,7 +914,7 @@ class Combate {
   }
 
   void esquivar(Boxeador b, Esquiva e) {
-    if (!peleando || !b.puedeActuar || b.energia < 5 || sujeto(b) || b.conCaja) return;
+    if (correr || !peleando || !b.puedeActuar || b.energia < 5 || sujeto(b) || b.conCaja) return;
     if (b.golpe != null && b.tGolpe < b.golpe!.impacto + .08) return;
     b
       ..golpe = null
@@ -923,6 +990,14 @@ class Combate {
     for (final o in objetos?.lista ?? const <Objeto>[]) {
       o.t += dt;
     }
+    _mechas();
+    if (vacio) {
+      for (final b in todos) {
+        b
+          ..enClinch = enClinchCon(b) != null
+          ..tambalea = alBorde(b);
+      }
+    }
     _finales();
   }
 
@@ -983,7 +1058,8 @@ class Combate {
           ..agotado = 0
           ..caidasAsalto = 0
           ..mareo = 0;
-        if (b.enPie) b.accion = Accion.libre;
+        if (b.enPie || b.accion == Accion.tumbado) b.accion = Accion.libre;
+        b._dolera = 0;
         // En la de tres el reloj no se detiene: al que la campana agarra en la lona, lo salva.
         if (trio && b.accion == Accion.caido) _pararse(b);
       }
@@ -992,7 +1068,8 @@ class Combate {
     if (f == Fase.descanso) {
       // Cada uno a su esquina.
       for (final b in todos) {
-        b.arrastreX = b.arrastreZ = 0;
+        if (b.cayendo) continue;
+        b.arrastreX = b.arrastreZ = b.alto = b._bajando = 0;
         if (!remoto || identical(b, yo)) _aSuEsquina(b, trio ? 1.8 : 1.5);
       }
     }
@@ -1040,15 +1117,33 @@ class Combate {
         }
       }
     }
+    b.cayendo ? _cayendo(b, dt) : _bajar(b, dt);
+    if (b.cayendo) return;
     if (manda) {
-      b
-        ..x = (b.x + (b.vx + b.arrastreX) * dt).clamp(-medioRing, medioRing)
-        ..z = (b.z + (b.vz + b.arrastreZ) * dt).clamp(-medioRing, medioRing)
-        ..arrastreX = b.arrastreX * exp(-_freno * dt)
-        ..arrastreZ = b.arrastreZ * exp(-_freno * dt);
+      final x0 = b.x, z0 = b.z;
+      if (b.trepado) {
+        _porLaMalla(b, dt);
+      } else if (vacio) {
+        _enLoAlto(b, dt);
+        if (b.cayendo) return;
+      } else {
+        b
+          ..x += (b.vx + b.arrastreX) * dt
+          ..z += (b.vz + b.arrastreZ) * dt
+          ..arrastreX = b.arrastreX * exp(-_freno * dt)
+          ..arrastreZ = b.arrastreZ * exp(-_freno * dt);
+        _dentro(b);
+      }
+      if (b.corriendo && (b.accion != Accion.libre || b.golpe != null || !peleando)) b.corriendo = false;
+      if (b.corriendo) {
+        // Contra el borde no avanza, y tampoco se cansa.
+        final va = sqrt(b.vx * b.vx + b.vz * b.vz) * dt, fue = sqrt(pow(b.x - x0, 2) + pow(b.z - z0, 2));
+        b.energia = max(0, b.energia - gastoTrote * dt * (va <= 0 ? 0 : min(1, fue / va)) / b.p.aguante);
+        if (b.energia < 1) b._recargado = true;
+      }
       final sube = recargaEnergia * (.5 + .5 * b.cuerpo / 100) * (b.accion == Accion.bloqueo || b.sombra ? .55 : 1) * b.p.aguante;
       if (b.energia > 15) b._recargado = true;
-      if (!b.enPie) {
+      if (!b.enPie && b.accion != Accion.tumbado) {
         b._curaCabeza = b._curaCuerpo = 0;
       } else {
         final ca = min(b._curaCabeza, _curaPorSegundo * dt), cu = min(b._curaCuerpo, _curaPorSegundo * dt);
@@ -1064,9 +1159,10 @@ class Combate {
       if ((b._esperaPide -= dt) <= 0) b._pide = -1;
       b
         .._esperaAbrazo = max(0, b._esperaAbrazo - dt)
+        .._esperaClinch = max(0, b._esperaClinch - dt)
         ..esperaVolado = max(0, b.esperaVolado - dt)
         ..agotado = max(0, b.agotado - dt);
-      if (b.energia < 1 && b._recargado && b.enPie && fase == Fase.pelea) {
+      if (b.energia < 1 && b._recargado && b.enPie && !b.trepado && fase == Fase.pelea) {
         b
           .._recargado = false
           ..energia = 0
@@ -1074,26 +1170,37 @@ class Combate {
           ..enCola = null;
         sucesos.add(Suceso('agotado', aMi: mio, quien: b));
       }
-      if (b.agotado <= 0 && b.sinGolpear > .75 && b.enPie && b.energia < b.fondo) b.energia = min(b.fondo, b.energia + sube * dt);
+      if (b.agotado <= 0 && !b.corriendo && !b.trepado && !b.empuja && b.sinGolpear > .75 && b.enPie && b.energia < b.fondo) b.energia = min(b.fondo, b.energia + sube * dt);
     }
     switch (b.accion) {
       case Accion.esquiva:
         // Haciendo sombras se echa hacia atrás sin moverse del sitio.
         if (b.esquiva == Esquiva.atras && !b.sombra && b.tAccion < .22 && manda) {
           b
-            ..x = (b.x - sin(b.giro) * 1.7 * dt).clamp(-medioRing, medioRing)
-            ..z = (b.z - cos(b.giro) * 1.7 * dt).clamp(-medioRing, medioRing);
+            ..x -= sin(b.giro) * 1.7 * dt
+            ..z -= cos(b.giro) * 1.7 * dt;
+          _dentro(b);
         }
         if (b.tAccion >= durEsquiva && manda) b.accion = Accion.libre;
       case Accion.aturdido:
         if (b.tAccion >= durAturdido && manda) b.accion = Accion.libre;
       case Accion.abrazo:
         if (manda) _abrazo(b, dt);
+      case Accion.clinch:
+        if (manda) _clinch(b, dt);
       case Accion.caido:
         if (manda) _enLona(b);
       case Accion.recoge:
         if (manda) _recoge(b);
-      case Accion.libre || Accion.bloqueo || Accion.ko:
+      case Accion.tumbado:
+        if (manda && b.tAccion >= durTumbado) {
+          b
+            ..accion = Accion.libre
+            ..tAccion = 0
+            ..intocable = .7;
+          if (b.porMalla) _pararDeMalla(b);
+        }
+      case Accion.libre || Accion.bloqueo || Accion.ko || Accion.trepado || Accion.vacio:
     }
     if (manda) _sombrear(b);
   }
@@ -1107,12 +1214,13 @@ class Combate {
       .._esperaAbrazo = entreAbrazos
       ..arrastreX = -sin(b.giro) * empuje * _freno
       ..arrastreZ = -cos(b.giro) * empuje * _freno;
-    if (!o.enPie || fase != Fase.pelea) return suelta(0);
+    if (!o.enPie || o.alto > .2 || fase != Fase.pelea) return suelta(0);
     if (distancia > _distanciaAbrazo) {
       final v = min(b.agarro ? 1.0 : b.p.piernas * .80, (distancia - _distanciaAbrazo) / dt);
       b
-        ..x = (b.x + sin(b.giro) * v * dt).clamp(-medioRing, medioRing)
-        ..z = (b.z + cos(b.giro) * v * dt).clamp(-medioRing, medioRing);
+        ..x += sin(b.giro) * v * dt
+        ..z += cos(b.giro) * v * dt;
+      _dentro(b);
     }
     if (b.agarro) {
       if (b.tAccion >= durAbrazo || distancia > 1.1) suelta(.22);
@@ -1175,17 +1283,25 @@ class Combate {
   }
 
   void _separarDos(Boxeador yo, Boxeador rival) {
+    // Uno en la malla y el otro debajo: no se estorban.
+    if (yo.trepado || rival.trepado || yo.cayendo || rival.cayendo || (yo.alto - rival.alto).abs() > .8) return;
     final dx = rival.x - yo.x, dz = rival.z - yo.z, d = max(.001, sqrt(dx * dx + dz * dz));
     // Con uno en la lona, el otro se aparta (del que ya quedó fuera de la de tres, menos).
-    final junto = (yo.accion == Accion.abrazo && identical(blancoDe(yo), rival)) || (rival.accion == Accion.abrazo && identical(blancoDe(rival), yo));
+    bool abraza(Boxeador k, Boxeador o) => (k.accion == Accion.abrazo || k.accion == Accion.clinch) && identical(blancoDe(k), o);
+    final junto = abraza(yo, rival) || abraza(rival, yo);
     if (junto) _despega = .6;
     final alguienCaido = !yo.enPie || !rival.enPie;
     final minimo = alguienCaido ? (yo.fuera || rival.fuera ? .9 : 1.5) : (junto ? _distanciaAbrazo : distanciaMinima);
     if (d >= minimo) return;
     final falta = minimo - d, k = alguienCaido ? min(falta, .03) : (_despega > 0 && !junto ? min(falta, .010) : falta);
-    void corre(Boxeador b, double s, double parte) => b
-      ..x = (b.x + s * dx / d * k * parte).clamp(-medioRing, medioRing)
-      ..z = (b.z + s * dz / d * k * parte).clamp(-medioRing, medioRing);
+    void corre(Boxeador b, double s, double parte) {
+      b
+        ..x += s * dx / d * k * parte
+        ..z += s * dz / d * k * parte;
+      // En el clinch no hay tope en la orilla: si lo están empujando, se tiene que poder caer.
+      if (!vacio || enClinchCon(b) == null) _dentro(b);
+    }
+
     if (remoto) {
       // Cada teléfono mueve solo al suyo.
       if (identical(yo, this.yo) && yo.enPie) corre(yo, -1, rival.enPie ? .6 : 1);
@@ -1203,7 +1319,8 @@ class Combate {
   void _mirarse(double dt) {
     void mira(Boxeador a, Boxeador b) {
       if (!a.enPie) return;
-      final meta = atan2(b.x - a.x, b.z - a.z);
+      // En la malla queda de cara a ella.
+      final meta = a.trepado ? paredDe(a.x, a.z) : atan2(b.x - a.x, b.z - a.z);
       final d = atan2(sin(meta - a.giro), cos(meta - a.giro));
       a.giro += d * min(1, dt * 10);
     }
@@ -1255,7 +1372,7 @@ class Combate {
       }
     }
     if (mio && remoto) {
-      llegadas = (llegadas << (a.serie - ultimaLlegada).clamp(0, 8) | (_entre(a, d) <= _hastaDonde(a, g) ? 1 : 0)) & 255;
+      llegadas = (llegadas << (a.serie - ultimaLlegada).clamp(0, 8) | (_entre(a, d) <= _hastaDonde(a, g) && alcanzaAlto(a, d, g) ? 1 : 0)) & 255;
       ultimaLlegada = a.serie;
       // El daño lo decide el otro teléfono; aquí se ve enseguida lo que parece que pasó.
       _mostrados[a.serie] = r;
@@ -1274,7 +1391,7 @@ class Combate {
 
   /// Qué pasa si [a] le llega ahora a [d].
   Resultado juzgar(Boxeador a, Boxeador d, Golpe g, bool cuerpo) {
-    if (!d.enPie || fase != Fase.pelea || d.agarra) return Resultado.falla;
+    if (!d.enPie || fase != Fase.pelea || (d.agarra && d.accion == Accion.abrazo) || !alcanzaAlto(a, d, g)) return Resultado.falla;
     final si = remoto && !identical(a, yo) ? _alcanzo(a, a.serie) : null;
     // Aunque el otro diga que alcanzó, de muy lejos no puede ser.
     if (si == false || _lejos(a, d) > _hastaDonde(a, g) + (si == null ? 0 : holguraRed)) return Resultado.falla;
@@ -1301,7 +1418,7 @@ class Combate {
         dano = min(topeDe(arma), dano);
       }
     }
-    if (cuerpo && r == Resultado.limpio) dano *= _danoCuerpo;
+    if (cuerpo && r == Resultado.limpio && arma == null) dano *= _danoCuerpo;
     if (r == Resultado.limpio && lanzado == null && arma != null) dano = max(dano, minimoDe(arma));
     return dano;
   }
@@ -1374,6 +1491,9 @@ class Combate {
       d
         ..arrastreX = sin(a.giro) * .28 * _freno
         ..arrastreZ = cos(a.giro) * .28 * _freno;
+    }
+    if (vacio) _empujar(a, d, g, r, lanzado != null);
+    if (g.volado && r == Resultado.limpio) {
       if (g.letal) {
         // Tumba, pero no noquea: siempre hay conteo, y se puede parar.
         if (_azar.nextDouble() < chanceLetal) {
@@ -1391,6 +1511,8 @@ class Combate {
     }
     if (d.cabeza <= 0 || d.cuerpo <= 0) {
       derribar(d);
+    } else if (d.trepado && r == Resultado.limpio) {
+      caerDeMalla(d, danoTumbado);
     } else if (d.mareo > 30 && d.accion != Accion.aturdido) {
       d
         ..accion = Accion.aturdido
@@ -1433,6 +1555,8 @@ class Combate {
       ..caidasAsalto += 1
       ..conteo = 0
       ..levanta = 0
+      ..agarro = false
+      ..empuja = false
       ..sePara = _azar.nextDouble() < chancePararse[(d.caidas - 1).clamp(0, chancePararse.length - 1)]
       ..vx = 0
       ..vz = 0;
@@ -1466,23 +1590,25 @@ class Combate {
   void _finales() {
     if (fase == Fase.fin) return;
     if (trio) return _finalesTrio();
-    final a = yo.accion == Accion.ko, b = rival.accion == Accion.ko;
+    final a = yo.accion == Accion.ko && !porCaer(yo), b = rival.accion == Accion.ko && !porCaer(rival);
     if (!a && !b) return;
     final cual = a ? yo : rival;
-    terminar(a && b ? Final.empate : (a ? Final.pierde : Final.gana), cual.conteo >= 10 ? 'Nocaut' : 'Nocaut técnico');
+    terminar(a && b ? Final.empate : (a ? Final.pierde : Final.gana), cual.cayendo ? 'Cayó al vacío' : cual.conteo >= 10 ? 'Nocaut' : 'Nocaut técnico');
   }
 
   /// En la de tres, el noqueado (o el que se fue) queda fuera y se queda mirando; gana el último en pie.
   void _finalesTrio() {
     for (final b in todos) {
-      if (!b.fuera && (b.accion == Accion.ko || b.desconectado)) eliminar(b);
+      if (!b.fuera && (b.accion == Accion.ko && !porCaer(b) || b.desconectado)) eliminar(b);
     }
     final quedan = todos.where((b) => !b.fuera).toList();
     if (quedan.length > 1) return;
     for (final b in quedan) {
       b.lugar = 1;
     }
-    terminar(quedan.any((b) => identical(b, yo)) ? Final.gana : Final.pierde, 'Nocaut');
+    // Si los dos últimos quedaron noqueados casi a la vez no queda nadie en pie: gana el que aguantó más,
+    // que es el que tiene el primer lugar (y así lo ven también los otros teléfonos).
+    terminar(yo.lugar == 1 ? Final.gana : Final.pierde, todos.any((b) => b.cayendo && b.lugar == 2) ? 'Cayó al vacío' : 'Nocaut');
   }
 
   /// Sale de la pelea de tres: queda en el lugar de los que todavía siguen, más uno.
@@ -1600,6 +1726,133 @@ class Maquina {
   bool _abajo = false;
   final _combo = <(Golpe, bool)>[];
 
+  /// La granada que ya vio encendida, y cuánto tarda en darse cuenta de que tiene que correr.
+  Objeto? _mecha;
+  double _seEntera = 0;
+
+  /// Cerca de una granada encendida, sale corriendo: a veces a tiempo y a veces no.
+  bool _porGranada(Boxeador b) {
+    final o = c.amenaza(b, .35);
+    if (o == null) return false;
+    if (!identical(o, _mecha)) {
+      _mecha = o;
+      _seEntera = .34 + .90 * c.azar() + .20 * (1 - nivel);
+    }
+    if (o.t < _seEntera || b.golpe != null) return false;
+    _combo.clear();
+    _quiere = null;
+    // Si tiene la malla al lado, también se salva subiéndose.
+    if (c.puedeTrepar(b) && c.trepar(b)) return true;
+    final (adelante, lado) = c.salidaDe(b, o);
+    b.quiereCorrer = c.correr;
+    c
+      ..bloquear(b, false)
+      ..mover(b, adelante, lado);
+    return true;
+  }
+
+  /// Cuánto más piensa quedarse guindada en la malla.
+  double _guinda = 0;
+
+  /// Cuánto más camina hacia la malla para treparse.
+  double _vaALaMalla = 0;
+
+  /// Trepa cuando está golpeada y tiene la malla al lado; arriba se mueve, y baja antes de quedarse sin aire o
+  /// le salta encima al otro.
+  bool _porMalla(double dt, Boxeador b, Boxeador yo, double distancia) {
+    if (!c.jaula) return false;
+    if (b.trepado) {
+      _combo.clear();
+      _quiere = null;
+      _guinda -= dt;
+      if (_guinda <= 0 || b.energia < 24) {
+        // Con aire y el otro a tiro, le cae encima; si no, se suelta.
+        if (b.energia > 30 && distancia < 2.4 && yo.enPie && c.azar() < .35 + .4 * nivel && c.lanzar(b, Golpe.salto)) return true;
+        c.soltarse(b);
+        return true;
+      }
+      // Si el otro viene a buscarla abajo, se corre hacia el lado contrario.
+      final a = c.paredDe(b.x, b.z), hacia = (yo.x - b.x) * cos(a) - (yo.z - b.z) * sin(a);
+      c.mover(b, 1, distancia < 1.5 ? (hacia > 0 ? -.8 : .8) : _lado * .5);
+      return true;
+    }
+    _vaALaMalla -= dt;
+    if (b.lleva != null || b.energia < 50 || yo.trepado || !b.puedeActuar || b.golpe != null) return false;
+    final mal = min(b.cabeza, b.cuerpo) < 50;
+    if (c.puedeTrepar(b) && (_vaALaMalla > 0 || (_combo.isEmpty && distancia < 2.2 && c.azar() < dt * (mal ? 2.5 : .7)))) {
+      _vaALaMalla = 0;
+      _combo.clear();
+      _guinda = 2.0 + 3.5 * c.azar();
+      return c.trepar(b);
+    }
+    if (_vaALaMalla <= 0) {
+      if (_combo.isNotEmpty || c.azar() >= dt * (mal ? .16 : .03)) return false;
+      _vaALaMalla = 2.2;
+    }
+    // Hacia el lado más cercano, corriendo; si ahí hay una caja, se corre a lo largo de la malla.
+    final a = c.paredDe(b.x, b.z), llego = b.x * sin(a) + b.z * cos(a) > ladoJaula - .2, d = (llego ? a + pi / 2 : a) - b.giro;
+    b.quiereCorrer = true;
+    c
+      ..bloquear(b, false)
+      ..mover(b, cos(d), sin(d));
+    return true;
+  }
+
+  /// En el clinch: si se va a defender, cuánto tarda en reaccionar y hacia qué lado gira.
+  bool _agarrada = false, _seDefiende = true;
+  double _reacciona = 0, _vuelta = 1;
+
+  /// En lo alto: empuja o se defiende en el clinch, y agarra al que tenga la espalda contra el borde.
+  bool _enLoAlto(double dt, Boxeador b, Boxeador yo, double distancia) {
+    if (!c.vacio) return false;
+    double lejos(Boxeador k) => sqrt(k.x * k.x + k.z * k.z);
+    if (c.enClinchCon(b) case final o?) {
+      if (!_agarrada) {
+        _agarrada = true;
+        _seDefiende = b.agarra || c.azar() < .65 + .33 * nivel;
+        _reacciona = b.agarra ? 0 : .20 + .60 * c.azar();
+        _vuelta = c.azar() < .5 ? -1 : 1;
+        _combo.clear();
+        _quiere = null;
+      }
+      _reacciona -= dt;
+      b.quiereClinch = _seDefiende && _reacciona <= 0 && b.energia > 6;
+      // De espaldas al borde trata de darle la vuelta.
+      c.mover(b, 0, _reacciona <= 0 && lejos(b) > lejos(o) + .05 ? _vuelta * (.4 + .6 * nivel) : 0);
+      return true;
+    }
+    _agarrada = b.quiereClinch = false;
+    if (b.accion == Accion.clinch) return true;
+    // Al que está al borde, casi siempre; si no, de vez en cuando.
+    final orilla = lejos(yo) > 1.7 && lejos(yo) > lejos(b) + .2, r = orilla ? .22 : .07;
+    if (distancia < 1.25 && b.energia > 32 && yo.enPie && c.azar() < dt * r * (.5 + nivel) && c.clinchar(b)) {
+      _combo.clear();
+      return true;
+    }
+    return false;
+  }
+
+  /// Camina, y en lo alto se cuida la espalda: mientras más cerca del borde, más tira hacia el centro.
+  void _camina(Boxeador b, double adelante, double lado) {
+    final l = sqrt(b.x * b.x + b.z * b.z);
+    if (c.vacio && l > 2.0) {
+      final k = (l - 2.0) * 1.1, x = -b.x / l * k, z = -b.z / l * k, s = sin(b.giro), h = cos(b.giro);
+      adelante += s * x + h * z;
+      lado += h * x - s * z;
+    }
+    c.mover(b, adelante, lado);
+  }
+
+  /// El otro está en la malla, donde no le llega: lo espera debajo, y le lanza lo que tenga a mano.
+  bool _acecha(double dt, Boxeador b, Boxeador yo, double distancia) {
+    if (yo.alto < altoPunos) return false;
+    _combo.clear();
+    _antoja = min(_antoja, .5);
+    if (b.lleva?.arma case final arma? when arma != Arma.cadenas && c.azar() < dt * 1.3) c.lanzarObjeto(b);
+    c.mover(b, ((1.45 - distancia) * -3).clamp(-1.0, 1.0), _lado * .6);
+    return true;
+  }
+
   static const _combos = [
     [(Golpe.jab, false)],
     [(Golpe.jab, false), (Golpe.jab, false)],
@@ -1633,6 +1886,13 @@ class Maquina {
       c.mover(b, distancia > 2 ? .8 : 0, _lado * .5);
       return true;
     }
+    if (b.lleva?.arma == Arma.granada) {
+      // Se separa un poco y la lanza: de cerca, la explosión lo agarra también a él.
+      _quiere = null;
+      if (distancia > 1.5 ? c.azar() < dt * 2.2 : c.azar() < dt * .25) c.lanzarObjeto(b);
+      c.mover(b, ((2.1 - distancia) * -3).clamp(-1.0, 1.0), _lado * .6);
+      return true;
+    }
     if (b.lleva != null) return false;
     _antoja -= dt;
     if (_quiere == null && _antoja <= 0) {
@@ -1661,6 +1921,13 @@ class Maquina {
 
   static double _hasta(Boxeador b, Objeto o) => pow(o.x - b.x, 2).toDouble() + pow(o.z - b.z, 2);
 
+  /// Los que más empujan.
+  static const _sacan = [
+    [(Golpe.frontal, true)],
+    [(Golpe.jab, false), (Golpe.frontal, false)],
+    [(Golpe.salto, false)],
+  ];
+
   /// En la calle: patadas en vez de uppercut y overhead.
   static const _combosCalle = [
     [(Golpe.jab, false)],
@@ -1686,6 +1953,8 @@ class Maquina {
   void paso(double dt) {
     final b = _b, yo = c.blancoDe(b), distancia = c.distanciaDe(b);
     if (b.fuera) return;
+    // Corre para alcanzar al que se le fue lejos, y deja de correr al llegar.
+    b.quiereCorrer = c.correr && distancia > b.p.alcance + (b.corriendo ? .35 : 1.0) && b.energia > (b.corriendo ? 40 : 60);
     if (b.accion == Accion.caido) {
       if (b.conteo >= 1 && c.azar() < dt * .8) c.usarHabilidad(b);
       if (c.azar() < dt * 5) c.empujon(b);
@@ -1719,7 +1988,7 @@ class Maquina {
       _vistos = viene.serie + viene.puesto * 100000;
       final r = c.azar(), g = viene.golpe!;
       if (Combate._entre(b, viene) < viene.p.alcance * (g.patada ? g.alcance : 1) + .15 && b.golpe == null) {
-        if (r < .30 * nivel + .06) {
+        if (r < .30 * nivel + .06 && !c.correr) {
           c.esquivar(b, g.deLado ? (c.azar() < .5 ? Esquiva.abajo : Esquiva.atras) : Esquiva.values[c.alAzar(4)]);
         } else if (r < .85 * nivel + .06) {
           _cubre = .45 + c.azar() * .4;
@@ -1729,7 +1998,12 @@ class Maquina {
       }
     }
     c.bloquear(b, _cubre > 0, abajo: _abajo);
+    if (_enLoAlto(dt, b, yo, distancia)) return;
+    if (_porMalla(dt, b, yo, distancia)) return;
+    if (b.accion != Accion.aturdido && _porGranada(b)) return;
     if (_combo.isEmpty && b.accion != Accion.aturdido && _porObjetos(dt, b, yo)) return;
+
+    if (_acecha(dt, b, yo, distancia)) return;
 
     final alcance = b.p.alcance, d = distancia;
     // Descansa hasta recuperar aire; con el fondo bajo la energía no pasa de ahí, y esperar más sería
@@ -1737,7 +2011,7 @@ class Maquina {
     final huye = b.energia < (_descansa ? min(48.0, b.fondo - 8) : 20) || b.accion == Accion.aturdido;
     _descansa = huye;
     final meta = huye ? alcance + .75 : (_combo.isEmpty ? alcance * .97 : alcance * .80);
-    c.mover(b, ((meta - d) * -3).clamp(-1.0, 1.0), _lado);
+    _camina(b, ((meta - d) * -3).clamp(-1.0, 1.0), _lado);
 
     if (b.sinFuerza) {
       // Agotada: se aleja, y si la acorralan, abraza.
@@ -1759,7 +2033,9 @@ class Maquina {
       final todos = c.patadas ? _combosCalle : _combos;
       // El volado lo guarda: casi siempre para cuando el otro está tocado.
       final volado = b.puedeVolado && b.energia > 45 && c.azar() < (yo.accion == Accion.aturdido ? .75 : .06);
-      _combo.addAll(volado ? [(b.suVolado, false)] : todos[c.alAzar(todos.length)]);
+      // Con el otro al borde, una patada que lo saque.
+      final fuera = c.vacio && sqrt(yo.x * yo.x + yo.z * yo.z) > 2.2 && c.azar() < .4 + .4 * nivel;
+      _combo.addAll(volado ? [(b.suVolado, false)] : (fuera ? _sacan[c.alAzar(_sacan.length)] : todos[c.alAzar(todos.length)]));
       _piensa = 1.5 - nivel + c.azar() * 1.1;
     }
   }

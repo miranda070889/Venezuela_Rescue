@@ -1,5 +1,4 @@
-// Genera build/capturas/bp0_inicio.png, bp1_boxeo.png, pet0_inicio.png y pet1_mascotas.png: la entrada de la app,
-// la pantalla del boxeo y la de las mascotas.
+// Genera build/capturas/bp0_inicio.png y bp1_boxeo.png: la entrada de la app y la pantalla del boxeo.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,12 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iguana/boxeo/modalidad.dart';
 import 'package:iguana/boxeo/pantalla_boxeo.dart';
 import 'package:iguana/boxeo/pantalla_inicio.dart';
-import 'package:iguana/main.dart' show modoMascotas;
-import 'package:iguana/mascotas/pantalla_mascotas.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  for (final (n, w) in [('bp0_inicio', const PantallaInicio(sonido: false)), ('bp0_cargando', const PantallaInicio(sonido: false)), ('bp1_boxeo', const PantallaBoxeo(modalidad: Modalidad.boxeo, sonido: false)), ('pet0_inicio', PantallaInicio(sonido: false, extras: [modoMascotas(sonido: false)])), ('pet1_mascotas', const PantallaMascotas(sonido: false))]) {
+  for (final (n, w) in [('bp0_inicio', const PantallaInicio(sonido: false)), ('bp0_cargando', const PantallaInicio(sonido: false)), ('bp1_boxeo', const PantallaBoxeo(modalidad: Modalidad.boxeo, sonido: false))]) {
     testWidgets(n, (t) async {
       final raiz = File(Platform.resolvedExecutable).parent.path;
       await t.runAsync(() async {

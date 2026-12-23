@@ -179,18 +179,37 @@ void main() {
     }
     t.view.physicalSize = const Size(1600, 720);
     await pasa(.2);
-    // El botón de esquivar sostenido, y suelto.
-    c.rival.x = c.yo.x < 0 ? 2.4 : -2.4;
-    final dedo = await t.startGesture(t.getCenter(find.byKey(const Key('esquiva'))));
-    // El rival pelea al azar: si conecta, corta las sombras un momento.
-    for (var i = 0; i < 60 && !c.yo.sombra; i++) {
+    // El botón de correr sostenido con la palanca, y suelto.
+    c.yo
+      ..x = -2.4
+      ..energia = 100
+      ..agotado = 0
+      ..golpe = null
+      ..accion = Accion.libre;
+    c.rival.x = 2.4;
+    final manda = await t.startGesture(t.getCenter(find.byKey(const Key('palanca'))));
+    await manda.moveBy(const Offset(60, 0));
+    final dedo = await t.startGesture(t.getCenter(find.byKey(const Key('correr'))), pointer: 77);
+    // El rival pelea al azar: un golpe, una caja en el camino o la campana cortan la carrera.
+    final porQue = <String>{};
+    for (var i = 0; i < 60 && !c.yo.corriendo; i++) {
+      porQue.add('${c.fase.name} ${c.yo.accion.name} golpe ${c.yo.golpe?.name} energía ${c.yo.energia.round()} en ${c.yo.x.toStringAsFixed(1)}, ${c.yo.z.toStringAsFixed(1)} quiere ${c.yo.quiereCorrer}');
+      if (i % 15 == 14) {
+        c
+          ..yo.x = -2.4
+          ..yo.z = i / 30 - 1
+          ..yo.energia = 100
+          ..rival.x = 2.4;
+      }
       await pasa(.05);
     }
-    expect(c.yo.sombra, isTrue);
-    await foto('bp2_sombra');
+    expect(c.yo.corriendo, isTrue, reason: porQue.join('\n'));
+    await pasa(.2);
+    await foto('bp2_correr');
     await dedo.up();
-    await pasa(.7);
-    expect(c.yo.sombra, isFalse);
+    await manda.up();
+    await pasa(.2);
+    expect(c.yo.corriendo, isFalse);
     c.yo
       ..habilidad = Habilidad.resurreccion
       ..habilidadLista = true;
