@@ -68,6 +68,18 @@ void main() {
         }
       });
 
+      // La cara sola, grande.
+      await guardar('${id}_cerca', 2000, 1000, (c) {
+        c.drawRect(const Rect.fromLTWH(0, 0, 2000, 1000), Paint()..color = const Color(0xff39414d));
+        for (final (i, giro) in const [.0, .75].indexed) {
+          cabeza(c, Camara()
+            ..o = const V3(0, 0, -.8)
+            ..foco = 2700
+            ..cx = 500 + i * 1000
+            ..cy = 430, Marco.giro(V3.cero, pi + giro));
+        }
+      });
+
       final datos = File('build/rostro/$id.json');
       if (!datos.existsSync()) return;
       final j = jsonDecode(datos.readAsStringSync()) as Map<String, dynamic>;

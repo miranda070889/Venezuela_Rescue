@@ -141,7 +141,7 @@ class PintorBoxeo {
   /// [otro]: en la pelea de tres, el segundo rival, con [suRopa2].
   static Future<PintorBoxeo> crear(Peleador mio, Peleador suyo, {Atuendo miRopa = const Atuendo(0, 0), Atuendo suRopa = const Atuendo(1, 1), bool soloRetrato = false, Escenario escenario = Escenario.estadio, Peleador? otro, Atuendo suRopa2 = const Atuendo(2, 2)}) async {
     // En la transmisión, del jugador se ve el costado derecho, y del rival, el izquierdo.
-    final (a, b) = await (_cuerpo(mio, 0, soloRetrato ? miRopa : miRopa.deLado(false)), _cuerpo(suyo, 1, soloRetrato ? suRopa : suRopa.deLado(true))).wait;
+    final (a, b) = await (_cuerpo(mio, 0, soloRetrato ? miRopa : miRopa.deLado(false), soloRetrato), _cuerpo(suyo, 1, soloRetrato ? suRopa : suRopa.deLado(true), soloRetrato)).wait;
     final c = otro == null ? null : await _cuerpo(otro, 2, suRopa2.deLado(true));
     // Las fichas se ven pequeñas: con la mitad del detalle basta, y sin estadio. Con tres, el atlas es
     // más alto: un poco menos de detalle, para no pasar de lo que aguanta cualquier teléfono.
@@ -159,7 +159,7 @@ class PintorBoxeo {
   }
 
   /// Armar un cuerpo tarda: se hace aparte, para que la pantalla no se quede congelada mientras tanto.
-  static Future<CuerpoBoxeador> _cuerpo(Peleador p, int n, Atuendo ropa) => Isolate.run(() => CuerpoBoxeador(p, n, ropa));
+  static Future<CuerpoBoxeador> _cuerpo(Peleador p, int n, Atuendo ropa, [bool ficha = false]) => Isolate.run(() => CuerpoBoxeador(p, n, ropa, ficha: ficha));
 
   static Future<Image> _nada() async {
     final rec = PictureRecorder();
@@ -847,7 +847,7 @@ class PintorBoxeo {
 
   // --- Escoger boxeador -----------------------------------------------------------------------
 
-  late final _posan = [for (final b in [yo, rival]) (Animador(b), Boxeador(b.p, 0, 0)..giro = pi - .35, Boxeador(b.p, 0, -1))];
+  late final _posan = [for (final b in [yo, rival]) (Animador(b), Boxeador(b.p, 0, 0)..giro = _mirada(b.n, Enfoque.busto)[0], Boxeador(b.p, 0, -1))];
 
   void pasarRetratos(double dt) {
     _t += dt;
@@ -876,9 +876,11 @@ class PintorBoxeo {
   /// según el ancho de la ficha).
   List<double> _mirada(int n, Enfoque e) {
     final p = (n == 0 ? yo : rival).p, busto = p.ojos - .40 + (1.60 - p.ojos) * .12;
+    // Con la cabeza sacada de un modelo 3D, más de lado: se ve la nuca con su pelo, no solo el cuello.
+    final lado = p.rostro.molde.isEmpty ? .35 : .75;
     return switch (e) {
-      Enfoque.busto => [pi - .35, busto, 2.12, 3.0],
-      Enfoque.cuerpo => [pi - .35, p.estatura * .49, 1.12, 3.0],
+      Enfoque.busto => [pi - lado, busto, 2.12, 3.0],
+      Enfoque.cuerpo => [pi - lado, p.estatura * .49, 1.12, 3.0],
       Enfoque.piernas => [pi - .50, p.estatura * .21, 2.35, 4.4],
       Enfoque.espalda => [-.22, busto - .04, 2.12, 3.0],
       Enfoque.brazoIzq => [pi + 1.05, busto - .06, 2.5, 3.6],

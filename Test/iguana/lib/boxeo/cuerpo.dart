@@ -164,7 +164,8 @@ class _Partes {
 }
 
 class CuerpoBoxeador {
-  CuerpoBoxeador(this.p, this.n, this.atuendo) : forma = FormaCabeza(p.rostro) {
+  /// [ficha]: para la pantalla de escoger, que lo mira de cerca y de medio lado.
+  CuerpoBoxeador(this.p, this.n, this.atuendo, {bool ficha = false}) : forma = FormaCabeza(p.rostro, ficha: ficha) {
     final m = _armar(todo: true), suyas = _anota;
     viva = m.viva(totalMuecas, mCabeza, anchoCara);
     _anota = _Partes();
@@ -361,7 +362,7 @@ class CuerpoBoxeador {
   double get s => p.escala;
 
   /// La cabeza casi no cambia con la estatura.
-  double get escalaCabeza => .62 + .38 * s + .03;
+  double get escalaCabeza => (.62 + .38 * s + .03) * p.rostro.cabeza;
 
   static const _wEl = [(-.10, .150), (-.02, .166), (.06, .157), (.14, .143), (.22, .149), (.30, .163), (.38, .177), (.44, .187), (.485, .168), (.52, .116), (.555, .070), (.61, .046)];
   static const _fEl = [(-.10, .092), (-.02, .104), (.06, .102), (.14, .098), (.22, .104), (.30, .113), (.38, .120), (.44, .112), (.485, .092), (.52, .070), (.555, .052), (.61, .040)];
@@ -652,7 +653,9 @@ class CuerpoBoxeador {
     final propio = V3(w * k * sa, 0, ((ca >= 0 ? d : b) * k + nuca) * ca + v + nuez);
     // Hacia arriba va tomando la forma exacta del borde de la cabeza: es una sola piel.
     final q = forma.base(a) * escalaCabeza;
-    return V3.mezcla(propio, V3(q.x, 0, q.z), suave(.40, 1.0, t));
+    // Con la nuca llena, por detrás la toma desde más abajo: baja derecha, sin escalón.
+    final sigue = forma.nuca > 0 ? suave(.45, -.35, ca) : 0.0;
+    return V3.mezcla(propio, V3(q.x, 0, q.z), suave(.40, 1.0, t) * (1 - sigue) + suave(.0, .80, t) * sigue);
   }
 
   /// La trenza: un tubo con los tres cabos que se cruzan (bultos que se alternan a cada lado), la liga

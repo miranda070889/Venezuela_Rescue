@@ -221,7 +221,7 @@ void _cabezal(ConstructorMalla m, CuerpoBoxeador b, int cual) {
 
   final lleno = cual >= 2, barra = cual >= 3;
   // Atrás y arriba primero; después los lados y, encima, la frente.
-  pieza(9, 22, (u, v) => (1.17 + u * (2 * pi - 2.34), .076 - .054 * v), .0090, .0050, marco: mBanda, tono: .94);
+  pieza(9, 22, (u, v) => (1.17 + u * (2 * pi - 2.34), .076 - .054 * v), .0090, .0100, marco: mBanda, tono: .94);
   for (final cruza in const [false, true]) {
     _tela(
       m,

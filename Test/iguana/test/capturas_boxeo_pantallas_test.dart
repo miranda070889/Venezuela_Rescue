@@ -140,13 +140,26 @@ void main() {
     await pasa(.5);
     await foto('bp1_escenario');
     await t.tap(find.byKey(const Key('boxeo_practicar')));
+    await t.pump();
     await t.pump(const Duration(milliseconds: 400));
+    await foto('bp7_practicar');
     await t.tap(find.byKey(const Key('practica_1v1')));
     await hasta(() => find.byKey(const Key('golpe_jab')).evaluate().isNotEmpty);
     await pasa(1.6);
     await foto('bp5_presenta');
     await pasa(7.2);
     await foto('bp2_pelea');
+    for (final chica in [true, false]) {
+      t.view.physicalSize = chica ? const Size(1136, 640) : const Size(1600, 720);
+      await t.pump();
+      await t.tap(find.byKey(const Key('dejar')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      await foto('bp7_dejar${chica ? '_chica' : ''}');
+      await t.tap(find.text('Seguir peleando'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+    }
     final c = llave.currentState!.combate!;
     // Con una caja al alcance, cargándola, y con un arma apuntando al cuerpo; también en pantalla chica.
     for (final chica in [false, true]) {

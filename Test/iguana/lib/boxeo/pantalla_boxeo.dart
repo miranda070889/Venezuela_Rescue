@@ -396,11 +396,13 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   Future<void> _escogerPractica() async {
     final dos = await showDialog<bool>(
       context: context,
-      builder: (x) => SimpleDialog(
-        title: const Text('Practicar'),
-        children: [
-          SimpleDialogOption(key: const Key('practica_1v1'), onPressed: () => Navigator.pop(x, false), child: const Text('1 vs 1  ·  contra una máquina', style: TextStyle(fontSize: 17))),
-          SimpleDialogOption(key: const Key('practica_1v2'), onPressed: () => Navigator.pop(x, true), child: const Text('1 vs 2  ·  todos contra todos, contra dos máquinas', style: TextStyle(fontSize: 17))),
+      barrierColor: _velo,
+      builder: (x) => _Ventana(
+        titulo: 'Practicar',
+        texto: '¿Contra cuántas máquinas?',
+        opciones: [
+          _Opcion(key: const Key('practica_1v1'), texto: '1 vs 1', detalle: 'Contra una máquina', icono: Icons.person, color: _azul, alTocar: () => Navigator.pop(x, false)),
+          _Opcion(key: const Key('practica_1v2'), texto: '1 vs 2', detalle: 'Todos contra todos', icono: Icons.groups, color: _fucsia, alTocar: () => Navigator.pop(x, true)),
         ],
       ),
     );
@@ -630,12 +632,13 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     if (_enlace == null) setState(() => _pausa = true);
     final si = await showDialog<bool>(
       context: context,
-      builder: (x) => AlertDialog(
-        title: const Text('¿Dejar la pelea?'),
-        content: Text(_enlace == null ? 'La práctica termina aquí.' : (c.trio ? 'Quedas fuera y pierdes la pelea.' : 'Tu rival gana la pelea.')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Seguir peleando')),
-          FilledButton(onPressed: () => Navigator.pop(x, true), child: const Text('Dejarla')),
+      barrierColor: _velo,
+      builder: (x) => _Ventana(
+        titulo: '¿Dejar la pelea?',
+        texto: _enlace == null ? 'La práctica termina aquí.' : (c.trio ? 'Quedas fuera y pierdes la pelea.' : 'Tu rival gana la pelea.'),
+        opciones: [
+          _Opcion(texto: 'Seguir peleando', icono: Icons.sports_mma, color: _verde, alTocar: () => Navigator.pop(x, false)),
+          _Opcion(texto: 'Dejarla', icono: Icons.logout, color: _rojo, alTocar: () => Navigator.pop(x, true)),
         ],
       ),
     );
@@ -2978,6 +2981,101 @@ class _DialogoApodoState extends State<_DialogoApodo> {
       TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
       FilledButton(key: const Key('apodo_listo'), onPressed: _listo, child: const Text('Guardar')),
     ],
+  );
+}
+
+/// Lo que oscurece el juego detrás de una ventana: apenas, para que se siga viendo.
+const _velo = Color(0x33000000);
+
+const _sombraLetra = [Shadow(blurRadius: 4, color: Color(0xe6000000), offset: Offset(0, 1))];
+
+/// Una pregunta sobre el juego: vidrio azul con el filo turquesa de las fichas, y las opciones lado a lado.
+class _Ventana extends StatelessWidget {
+  const _Ventana({required this.titulo, required this.texto, required this.opciones});
+  final String titulo, texto;
+  final List<Widget> opciones;
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    insetPadding: const EdgeInsets.all(16),
+    child: Container(
+      constraints: const BoxConstraints(maxWidth: 500),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x99263f73), Color(0xa60d1730)]),
+        border: Border.all(color: _vivo, width: 2.5),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(
+              child: Text(titulo, style: const TextStyle(color: _oro, fontSize: 28, fontWeight: FontWeight.w900, height: 1.2, shadows: _sombraLetra)),
+            ),
+            const SizedBox(height: 2),
+            Text(texto, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700, shadows: _sombraLetra)),
+            const SizedBox(height: 16),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, o) in opciones.indexed) ...[if (i > 0) const SizedBox(width: 14), Expanded(child: o)],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Una opción de la ventana: un botón de color con su icono y, si hace falta, una línea que la explica.
+class _Opcion extends StatelessWidget {
+  const _Opcion({super.key, required this.texto, this.detalle, required this.icono, required this.color, required this.alTocar});
+  final String texto;
+  final String? detalle;
+  final IconData icono;
+  final Color color;
+  final VoidCallback alTocar;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(color, Colors.white, .16)!, Color.lerp(color, Colors.black, .12)!]),
+          border: Border.all(color: Color.lerp(color, Colors.white, .45)!, width: 1.5),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: alTocar,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icono, color: Colors.white, size: detalle == null ? 26 : 38, shadows: _sombraLetra),
+                const SizedBox(height: 3),
+                FittedBox(
+                  child: Text(texto, style: TextStyle(color: Colors.white, fontSize: detalle == null ? 19 : 25, fontWeight: FontWeight.w900, height: 1.2, shadows: _sombraLetra)),
+                ),
+                if (detalle != null)
+                  FittedBox(
+                    child: Text(detalle!, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700, shadows: _sombraLetra)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 
