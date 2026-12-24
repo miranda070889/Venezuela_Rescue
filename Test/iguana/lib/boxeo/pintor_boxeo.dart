@@ -19,6 +19,8 @@ import 'peleadores.dart';
 import 'pieles.dart';
 import 'rostro.dart';
 
+part 'pintor_fabrica.dart';
+
 enum Vista { transmision, ojos }
 
 /// Dónde es la pelea: no cambia las reglas. El nombre del valor viaja en línea: no cambiarlo.
@@ -27,7 +29,8 @@ enum Escenario {
   calle('Calle Páez'),
   vistaHermosa('Vista Hermosa'),
   jaula('La Jaula'),
-  vacio('El Vacío');
+  vacio('El Vacío'),
+  fabrica('La Fábrica');
 
   const Escenario(this.nombre);
   final String nombre;
@@ -153,6 +156,7 @@ class PintorBoxeo {
       Escenario.vistaHermosa => planoVista,
       Escenario.jaula => planoJaula,
       Escenario.vacio => planoVacio,
+      Escenario.fabrica => planoFabrica,
     };
     if (plano != null) return PintorBoxeo._(a, b, im, await _nada(), await _nada(), p.escala, null, null, await Calle.abrir(plano), c);
     return PintorBoxeo._(a, b, im, await abrirImagen('publico'), await abrirImagen('lona'), p.escala, null, await Pancartas.crear(mio, suyo), null, c);
@@ -198,6 +202,9 @@ class PintorBoxeo {
   Vista vista = Vista.transmision;
   double _t = 0, _sacude = 0, _golpeado = 0, _giroCam = 0, _distCam = 3, _cerca = 0, _empuje = 0, _quieto = 0, _parejo = 0;
   bool _primera = true;
+
+  /// La altura del piso que se está dibujando: en La Fábrica hay dos.
+  double _pisoY = 0;
   V3 _medio = V3.cero;
   /// El fogonazo blanco de un volado que entra limpio.
   double _fogonazo = 0;
@@ -336,7 +343,7 @@ class PintorBoxeo {
   /// se vería nada, y se pasa sola a la cámara de afuera.
   bool get conOjos {
     final b = _c?.yo;
-    return vista == Vista.ojos && !(b != null && (b.trepado || b.alto > .05 || b.cayendo || (b.accion == Accion.tumbado && b.porMalla)));
+    return vista == Vista.ojos && !(b != null && (b.trepado || (b.alto > .05 && !(_c?.arriba(b) ?? false)) || b.cayendo || b.accion == Accion.ahoga || b.accion == Accion.ahogado || (b.accion == Accion.tumbado && b.porMalla)));
   }
 
   /// Un golpe que llegó: sacude la cámara, salta el sudor.
@@ -346,6 +353,7 @@ class PintorBoxeo {
     if (s.tipo == 'onda' && s.quien != null) _alcanzado(s.quien!);
     if (s.tipo == 'vacio' && s.quien != null) _alVacio(s.quien!);
     if (s.tipo == 'azota' && s.quien != null) _azotar(s.quien!);
+    if (s.tipo == 'chapuzon' && s.quien != null) _chapuzon(s.quien!);
     if (s.tipo != 'impacto') return;
     final m = s.quien != null ? _marcosDe(s.quien) : (s.aMi ? _mYo : _mRival);
     if (m == null) return;
@@ -392,20 +400,21 @@ class PintorBoxeo {
   /// A quiénes alcanzó una explosión y cuánto hollín les queda encima (1: recién).
   final _tizne = <Boxeador, double>{};
 
-  /// 0 y 1: fuego (claro y rojo), que suma luz; 2 a 4: humo negro, humo gris y polvo.
+  /// 0 y 1: fuego (claro y rojo), que suma luz; 2 a 5: humo negro, humo gris, polvo y agua.
   static const _tonos = [
     [Color(0xfffff8d8), Color(0xe6ffb530), Color(0x00ff5a10)],
     [Color(0xffffa028), Color(0xb3e23c0c), Color(0x006a1000)],
     [Color(0xf0201c1a), Color(0xb32a2522), Color(0x00302a26)],
     [Color(0xd96a655f), Color(0x99706b66), Color(0x00787470)],
     [Color(0xd9a08c72), Color(0x8ca8967e), Color(0x00b0a088)],
+    [Color(0xe6f4ffff), Color(0x8cd0f0f4), Color(0x00b0e0e8)],
   ];
   final _shaders = <int, Shader>{};
 
   void _explotar(Objeto o) {
     double r() => _azar.nextDouble();
     V3 esfera() => V3(r() - .5, r() - .5, r() - .5).unidad;
-    final p = V3(o.x, .12, o.z);
+    final p = V3(o.x, .12 + _pisoEn(o.x), o.z);
     // La bola de fuego: primero un núcleo blanco, y alrededor lenguas que suben y se enrojecen.
     _humos.add(_Humo(p + const V3(0, .35, 0), const V3(0, 1, 0), 0, .17, .45, 1.9, 0, 1));
     for (var i = 0; i < 30; i++) {
@@ -461,8 +470,18 @@ class PintorBoxeo {
     _quieto = .06;
   }
 
+  void _chapuzon(Boxeador b) {
+    _salpicar(V3(b.x, _c!.agua, b.z), 1);
+    _sacude = max(_sacude, identical(b, _c?.yo) ? 1.1 : .6);
+  }
+
   /// Se salió: el instante se detiene y el borde suelta polvo y pedazos.
   void _alVacio(Boxeador b) {
+    if (_c?.fabrica ?? false) {
+      _sacude = max(_sacude, identical(b, _c?.yo) ? 1.2 : .6);
+      _quieto = .16;
+      return;
+    }
     double r() => _azar.nextDouble();
     final l = max(.01, sqrt(b.x * b.x + b.z * b.z)), o = V3(b.x / l * radioDisco, 0, b.z / l * radioDisco);
     for (var i = 0; i < 16; i++) {
@@ -475,7 +494,14 @@ class PintorBoxeo {
   }
 
   /// Va dando vueltas mientras cae.
-  static List<Marco> _tumbos(Boxeador b, List<Marco> m) {
+  List<Marco> _tumbos(Boxeador b, List<Marco> m) {
+    if (_c?.fabrica ?? false) {
+      // De espaldas desde la plataforma: llega abajo acostado, y si hay agua queda flotando.
+      final u = sqrt((1 - b.alto / pisoAlto).clamp(0.0, 1.0)), a = -1.5 * u, dx = b.x - xPlataforma, dz = b.z - zCadenas, e = dx.abs() > dz.abs() ? V3(0, 0, -dx.sign) : V3(dz.sign, 0, 0), ca = cos(a), sa = sin(a);
+      V3 g(V3 v) => v * ca - e.cruz(v) * sa + e * (e.punto(v) * (1 - ca));
+      final o = V3(b.x, .95, b.z);
+      return [for (final k in m) Marco(g(k.ex), g(k.ey), g(k.ez), o + g(k.o - o) + V3(0, b.alto + (max(0, _c!.agua - .15) - .78) * u, 0))];
+    }
     final t = sqrt(max(0, -b.alto) * 2 / 9.8), a = 2.1 * t, l = max(.01, sqrt(b.x * b.x + b.z * b.z)), e = V3(b.z / l, 0, -b.x / l), ca = cos(a), sa = sin(a);
     V3 g(V3 v) => v * ca + e.cruz(v) * sa + e * (e.punto(v) * (1 - ca));
     final o = V3(b.x, .95, b.z);
@@ -518,9 +544,15 @@ class PintorBoxeo {
   List<Marco> _levanta(Boxeador b, List<Marco> m) {
     if (b.cayendo) return _tumbos(b, m);
     const dura = .42;
-    final salta = b.accion == Accion.tumbado && !b.porMalla && b.tAccion < dura;
-    if (!salta && b.alto <= 0) return m;
-    final alza = V3(0, b.alto + (salta ? .46 * sin(b.tAccion / dura * pi) : 0), 0);
+    final salta = b.accion == Accion.tumbado && !b.porMalla && b.tAccion < dura, f = _c;
+    var flota = 0.0;
+    if (f != null && f.fabrica && b.alto < .3) {
+      // Tendido flota; y al que están ahogando, la cabeza le queda debajo del agua.
+      if (!b.enPie) flota = max(0, f.agua - .22) * (b.accion == Accion.tumbado ? suave(0, .4, b.tAccion) : suave(.3, 1.2, b.tAccion));
+      if (b.accion == Accion.ahogado) flota = (f.agua - .10 - m[mCabeza].o.y).clamp(-.42, 0) * suave(0, .5, b.tAccion);
+    }
+    if (!salta && b.alto <= 0 && flota == 0) return m;
+    final alza = V3(0, flota + b.alto + (salta ? .46 * sin(b.tAccion / dura * pi) : 0), 0);
     return [for (final k in m) Marco(k.ex, k.ey, k.ez, k.o + alza)];
   }
 
@@ -535,14 +567,15 @@ class PintorBoxeo {
     }
     _humos.removeWhere((h) => h.t >= h.espera + h.dura);
     for (final e in _esquirlas) {
+      final piso = _pisoEn(e.p.x);
       e
         ..vida -= dt
         ..p = e.p + e.v * dt
         ..v = e.v * exp(-1.4 * dt) + V3(0, -8 * dt, 0);
       // Rebotan en el piso.
-      if (e.p.y < .015 && e.v.y < 0 && (!(_c?.vacio ?? false) || e.p.x * e.p.x + e.p.z * e.p.z < radioDisco * radioDisco)) {
+      if (e.p.y < piso + .015 && e.p.y > piso - .3 && e.v.y < 0 && (!(_c?.vacio ?? false) || e.p.x * e.p.x + e.p.z * e.p.z < radioDisco * radioDisco)) {
         e
-          ..p = V3(e.p.x, .015, e.p.z)
+          ..p = V3(e.p.x, piso + .015, e.p.z)
           ..v = V3(e.v.x * .5, -e.v.y * .35, e.v.z * .5);
       }
     }
@@ -560,7 +593,7 @@ class PintorBoxeo {
   Path? _enPiso(double x, double z, double Function(int i) radio, [int n = 28]) {
     final s = Path();
     for (var i = 0; i < n; i++) {
-      final a = i / n * 2 * pi, r = radio(i), p = camara.ver(V3(x + cos(a) * r, 0, z + sin(a) * r));
+      final a = i / n * 2 * pi, r = radio(i), p = camara.ver(V3(x + cos(a) * r, _pisoY, z + sin(a) * r));
       if (p == null || p.$3 < .25) return null;
       i == 0 ? s.moveTo(p.$1, p.$2) : s.lineTo(p.$1, p.$2);
     }
@@ -570,7 +603,8 @@ class PintorBoxeo {
   /// Lo que va pegado al piso: la mancha, la onda, y hasta dónde alcanza la que está por explotar.
   void _pisoGranadas(Canvas c, Combate k) {
     for (final q in _quemados) {
-      final f = 1 - suave(28, 40, q.t), lejos = camara.ver(V3(q.x, 0, q.z))?.$3 ?? 0;
+      if (_pisoEn(q.x) != _pisoY) continue;
+      final f = 1 - suave(28, 40, q.t), lejos = camara.ver(V3(q.x, _pisoY, q.z))?.$3 ?? 0;
       for (final (r, a) in const [(.62, .30), (.36, .42)]) {
         final s = _enPiso(q.x, q.z, (i) => r * q.bordes[i], q.bordes.length);
         if (s == null || lejos < .3) continue;
@@ -590,7 +624,7 @@ class PintorBoxeo {
       }
     }
     for (final o in k.objetos?.lista ?? const <Objeto>[]) {
-      if (o.sitio != Sitio.viva) continue;
+      if (o.sitio != Sitio.viva || k.alturaDe(o) != _pisoY) continue;
       final late = _late(o), s = _enPiso(o.x, o.z, (_) => radioGranada, 36);
       if (s == null) continue;
       c
@@ -615,7 +649,7 @@ class PintorBoxeo {
     for (final o in k?.objetos?.lista ?? const <Objeto>[]) {
       if (o.sitio != Sitio.viva) continue;
       final (x, y, z) = _rueda(o);
-      final p = camara.ver(V3(x, y + .10, z));
+      final p = camara.ver(V3(x, y + .10 + (k!.fabrica ? _flota(k, o) : 0), z));
       if (p == null) continue;
       final q = Offset(p.$1, p.$2), r = camara.foco * (.09 + .10 * _late(o)) / p.$3;
       c.drawCircle(q, r, Paint()
@@ -669,7 +703,7 @@ class PintorBoxeo {
       V3 azar() => V3(_azar.nextDouble() - .5, _azar.nextDouble() - .5, _azar.nextDouble() - .5);
       final f = .72 + .28 * _azar.nextDouble();
       _astillas.add(_Astilla(
-        V3(o.x, o.caja ? .75 : .95, o.z) + azar() * (o.caja ? .40 : .20),
+        V3(o.x, (o.caja ? .75 : .95) + _pisoEn(o.x), o.z) + azar() * (o.caja ? .40 : .20),
         azar() * 3.4 + const V3(0, 1.3, 0),
         azar().unidad * (o.caja ? .035 + .075 * _azar.nextDouble() : .020 + .030 * _azar.nextDouble()),
         .9 + .8 * _azar.nextDouble(),
@@ -730,12 +764,12 @@ class PintorBoxeo {
     _gotas.removeWhere((g) => g.vida <= 0);
     for (final a in _astillas) {
       a.vida -= dt;
-      final piso = !c.vacio || a.p.x * a.p.x + a.p.z * a.p.z < radioDisco * radioDisco;
-      if (piso && a.p.y <= .012 && a.p.y > -.2 && a.v.y <= 0) continue;
+      final piso = !c.vacio || a.p.x * a.p.x + a.p.z * a.p.z < radioDisco * radioDisco, y = _pisoEn(a.p.x) + .012;
+      if (piso && a.p.y <= y && a.p.y > y - .2 && a.v.y <= 0) continue;
       a
         ..p = a.p + a.v * dt
         ..v = a.v + V3(0, -9 * dt, 0);
-      if (piso && a.p.y < .012 && a.p.y > -.2) a.p = V3(a.p.x, .012, a.p.z);
+      if (piso && a.p.y < y && a.p.y > y - .2) a.p = V3(a.p.x, y, a.p.z);
     }
     _astillas.removeWhere((a) => a.vida <= 0);
     _pasarExplosiones(dt);
@@ -865,6 +899,7 @@ class PintorBoxeo {
 
   /// Solo para las capturas: las heridas, vistas de cerca.
   void heridasDeFicha(int n, int cuales) => _posan[n].$2.heridas = cuales;
+  void lesionDeFicha(int n, Lesion cual) => _posan[n].$2.lesion = cual;
 
   final _enfoques = [Enfoque.busto, Enfoque.busto];
   late final _miran = [for (var n = 0; n < 2; n++) _mirada(n, Enfoque.busto)];
@@ -958,7 +993,7 @@ class PintorBoxeo {
       camara
         ..o = V3(a.x, 0, a.z) + (m.o - V3(a.x, 0, a.z)) * 1.0 + m.ez * .03 - V3(sin(a.giro), 0, cos(a.giro)) * (.24 * pata) + V3(0, .05 * (1 - cae) + .10 * cae, 0)
         ..giro = a.giro + _animYo.q.cabezaGiro * .22
-        ..baja = cae > 0 ? -.75 * suave(.2, 1, cae) : atan2(a.p.ojos - (b.p.ojos + b.alto - .20), max(.7, c.distancia)) * .75 + (_animYo.q.cabezaBaja - .12) * .30 + (a.alCuerpo ? .27 : .14) * pata
+        ..baja = cae > 0 ? -.75 * suave(.2, 1, cae) : atan2(a.p.ojos + (c.fabrica ? a.alto : 0) - (b.p.ojos + b.alto - .20), max(.7, c.distancia)) * .75 + (_animYo.q.cabezaBaja - .12) * .30 + (a.alCuerpo ? .27 : .14) * pata
         ..lado = _animYo.q.lado * .28 + (a.accion == Accion.aturdido ? .07 * sin(_t * 4) : 0);
       _primera = true;
       return;
@@ -986,8 +1021,13 @@ class PintorBoxeo {
     } else {
       _porDonde = null;
     }
+    // En las cadenas y la escalera la cámara se queda quieta, de cara a la pared de los tubos: la que sigue
+    // siempre está hacia un lado.
+    final cruza = c.fabrica && !a.cayendo && (a.accion == Accion.escala || a.accion == Accion.cadena || a.accion == Accion.salta || c.enRellano(a) || (a.accion == Accion.tumbado && a.alto > .05));
+    if (cruza) giro = 0;
     // El que está arriba también tiene que salir en la foto.
-    d = a.cayendo || b.cayendo ? 1.6 : sqrt(d * d + 3.6 * pow(a.alto - b.alto, 2));
+    d = a.cayendo || b.cayendo ? (c.fabrica ? 3 : 1.6) : sqrt(d * d + (c.fabrica ? 1.2 : 3.6) * pow(a.alto - b.alto, 2));
+    if (cruza) d = 3.4;
     // Donde hay objetos se ve más lejos y un poco desde arriba: así se distingue lo que hay en el piso.
     final lejos = c.objetos != null;
     final meta = (lejos ? 2.35 + d * .55 : 1.12 + d * .62) + (caido ? (lejos ? .20 : .75) : 0) + (c.fase == Fase.descanso ? (lejos ? .4 : 1.1) : 0) + (c.fase == Fase.presentacion ? 1.2 * suave(1.0, 3.4, c.restante) : 0);
@@ -1003,7 +1043,7 @@ class PintorBoxeo {
     _cerca += (max(_sacude * .10, _empuje * .13) - _cerca) * (1 - exp(-20 * dt));
     _parejo += (((a.p.ojos + b.p.ojos) / 2) - _parejo) * (_parejo == 0 ? 1 : 1 - exp(-4 * dt));
     // Si uno está tendido, el centro es donde quedó su cuerpo.
-    V3 donde(Boxeador k, List<Marco> m) => k.cayendo ? V3.cero : k.enPie ? V3(k.x, k.alto, k.z) : V3(m[mPecho].o.x, k.alto * .5, m[mPecho].o.z);
+    V3 donde(Boxeador k, List<Marco> m) => k.cayendo ? (c.fabrica ? V3(k.x, k.alto, k.z) : V3.cero) : k.enPie ? V3(k.x, k.alto, k.z) : V3(m[mPecho].o.x, c.fabrica ? k.alto : k.alto * .5, m[mPecho].o.z);
     var centro = V3.mezcla(donde(a, _mYo!), donde(b, _marcosDe(b) ?? _mRival!), .5);
     if (c.trio) {
       centro = V3.cero;
@@ -1014,6 +1054,7 @@ class PintorBoxeo {
       final altos = [for (final k in activos) k.alto];
       if (altos.isNotEmpty) centro = V3(centro.x, max(centro.y, altos.reduce(max) * .6 + altos.reduce(min) * .4), centro.z);
     }
+    if (cruza) centro = V3(a.x + .45 * (a.accion == Accion.escala ? 0 : a.rumbo.sign), a.alto + .45, a.z);
     final medio = _medio += (centro - _medio) * (nueva ? 1 : 1 - exp(-9 * dt));
     final tiembla = _sacude * _sacude * .030;
     final dist = _distCam * (1 - _cerca) * (1 + (lejos ? .06 : .30) * _pateando);
@@ -1026,6 +1067,7 @@ class PintorBoxeo {
       ..lado = tiembla * .6 * sin(_t * 63)
       ..o = medio + V3(0, mira, 0) - f.ez * dist;
     if (c.vacio) _asomar(c, dt, nueva);
+    if (c.fabrica) _camaraEnLaNave(c.agua);
   }
 
   /// Al que cae se le mira desde afuera del borde, hasta que se pierde abajo; después vuelve a la pelea.
@@ -1079,6 +1121,12 @@ class PintorBoxeo {
       _pancartas?.pintar(c, camara, _t);
       _tarima(c);
       _cuerdas(c);
+    }
+    if (k.fabrica) {
+      _pintarFabrica(c, t, k, ojos);
+      _efectos(c, t);
+      c.restore();
+      return;
     }
     if (k.vacio) {
       c
@@ -1237,7 +1285,7 @@ class PintorBoxeo {
     Path? aro(double x, double z, double rx, double rz, double giro) {
       final s = Path(), sg = sin(giro), cg = cos(giro);
       for (var i = 0; i < 16; i++) {
-        final a = i / 16 * 2 * pi, u = cos(a) * rx, v = sin(a) * rz, p = camara.ver(V3(x + u * cg + v * sg, 0, z - u * sg + v * cg));
+        final a = i / 16 * 2 * pi, u = cos(a) * rx, v = sin(a) * rz, p = camara.ver(V3(x + u * cg + v * sg, _pisoY, z - u * sg + v * cg));
         if (p == null || p.$3 < .4) return null;
         i == 0 ? s.moveTo(p.$1, p.$2) : s.lineTo(p.$1, p.$2);
       }
@@ -1246,7 +1294,11 @@ class PintorBoxeo {
 
     // Las armas sueltas son pequeñas: un círculo de luz debajo dice dónde están.
     final luz = .5 + .5 * sin(_t * 4);
+    // En La Fábrica, solo lo de este piso (el de abajo va subiendo con el agua).
+    final alto = _pisoY >= pisoAlto;
+    bool deAqui(Objeto o) => !k.fabrica || (k.alturaDe(o) > 0) == alto;
     for (final o in m.enPiso) {
+      if (!deAqui(o)) continue;
       if (!o.caja) {
         final s = aro(o.x, o.z, .27, .27, 0);
         if (s != null) {
@@ -1273,15 +1325,15 @@ class PintorBoxeo {
       }
     }
     // Con las manos vacías, una flecha en el piso apunta a lo más cercano.
-    if (!conOjos && mia == null && k.peleando && k.yo.enPie && k.yo.lleva == null) {
+    if (!conOjos && mia == null && k.peleando && k.yo.enPie && k.yo.lleva == null && (!k.fabrica || (alto ? k.arriba(k.yo) : k.abajo(k.yo) && k.faltaInundar >= 60))) {
       final b = k.yo;
       double hasta(Objeto o) => sqrt(pow(o.x - b.x, 2) + pow(o.z - b.z, 2));
-      final o = m.enPiso.where((o) => !m.tapada(o)).fold<Objeto?>(null, (p, o) => p == null || hasta(o) < hasta(p) ? o : p);
+      final o = m.enPiso.where((o) => !m.tapada(o) && deAqui(o)).fold<Objeto?>(null, (p, o) => p == null || hasta(o) < hasta(p) ? o : p);
       if (o != null && hasta(o) > .9) {
         final a = atan2(o.x - b.x, o.z - b.z), l = .72 + .05 * luz, f = Path();
         var bien = true;
         for (final (i, (u, v)) in const [(0.0, .20), (.13, -.04), (0.0, .03), (-.13, -.04)].indexed) {
-          final p = camara.ver(V3(b.x + sin(a) * (l + v) + cos(a) * u, 0, b.z + cos(a) * (l + v) - sin(a) * u));
+          final p = camara.ver(V3(b.x + sin(a) * (l + v) + cos(a) * u, _pisoY, b.z + cos(a) * (l + v) - sin(a) * u));
           if (p == null) {
             bien = false;
             break;
@@ -1292,6 +1344,7 @@ class PintorBoxeo {
       }
     }
     for (final v in k.vuelos) {
+      if (k.fabrica && (v.alto1 > 1.3) != alto) continue;
       final s = aro(v.x0 + (v.x1 - v.x0) * v.k, v.z0 + (v.z1 - v.z0) * v.k, .26, .26, 0);
       if (s != null) c.drawPath(s, Paint()..color = const Color(0x40040814));
     }
@@ -1358,6 +1411,11 @@ class PintorBoxeo {
     if ((b.lleva?.arma?.dosManos ?? false) && !(g != null && g.izquierda && !g.patada)) {
       final w = Marco.giro(V3.cero, b.giro).vector(_animYo.rumbo), m = camara.marco;
       gi = gd - V3(w.punto(m.ex), w.punto(m.ey), w.punto(m.ez)) * .115 + const V3(-.02, 0, 0);
+    }
+    // El brazo lastimado cuelga: casi no se ve.
+    if (b.manco) {
+      gd = V3(.30, -.56 + bob, .26);
+      cd = const V3(.6, -.2, -1);
     }
     if (b.accion == Accion.aturdido || !b.enPie) {
       gi = gi + const V3(-.05, -.14, 0);
@@ -1517,11 +1575,11 @@ class PintorBoxeo {
       final s = Path();
       for (var i = 0; i < 14; i++) {
         final a = i / 14 * 2 * pi;
-        final p = camara.ver(V3(o.x + cos(a) * r, 0, o.z + sin(a) * r));
+        final p = camara.ver(V3(o.x + cos(a) * r, _pisoY, o.z + sin(a) * r));
         if (p == null) return;
         i == 0 ? s.moveTo(p.$1, p.$2) : s.lineTo(p.$1, p.$2);
       }
-      final lejos = camara.ver(V3(o.x, 0, o.z))!.$3;
+      final lejos = camara.ver(V3(o.x, _pisoY, o.z))!.$3;
       c.drawPath(
         s..close(),
         Paint()
@@ -1530,7 +1588,10 @@ class PintorBoxeo {
       );
     }
 
-    for (final m in [_mRival!, ?_mTercero, if (!ojos) _mYo!]) {
+    final f = _c?.fabrica ?? false;
+    for (final (m, b) in [(_mRival!, _c?.rival), if (_mTercero case final m?) (m, _c?.otros[1]), if (!ojos) (_mYo!, _c?.yo)]) {
+      // En La Fábrica cada quien hace sombra en su piso.
+      if (f && b != null && (_pisoY > 0 ? !(_c!.arriba(b) || _c!.enRellano(b)) : _c!.arriba(b) || _c!.enRellano(b) || b.accion == Accion.escala)) continue;
       mancha(m[2].o, .46, .42);
       mancha(m[mCabeza].o, .22, .16);
       mancha(m[mPieI].punto(const V3(0, 0, .04)), .13, .50);

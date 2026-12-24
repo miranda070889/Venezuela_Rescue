@@ -141,11 +141,11 @@ void main() {
       c.yo.energia = 100;
       final antes = c.yo.cuerpo;
       var s = 0.0;
-      while (c.yo.trepado && s < 30) {
+      while (c.yo.trepado && s < 45) {
         c.paso(1 / 60);
         s += 1 / 60;
       }
-      expect(s, inInclusiveRange(9, 18), reason: 'quieto, con todo el aire');
+      expect(s, inInclusiveRange(26, 40), reason: 'quieto, con todo el aire');
       expect(c.yo.accion, Accion.tumbado);
       expect(c.sucesos.map((x) => x.tipo), contains('resbala'));
       expect(c.yo.cuerpo, antes, reason: 'duele al llegar, no antes');

@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart';
 class SonidoBoxeo {
   SonidoBoxeo({this.activo = true});
   final bool activo;
-  static const _volumen = {'jab': .7, 'fuerte': .9, 'cuerpo': .8, 'bloqueo': .6, 'aire': .35, 'potente': 1.0, 'campana': .8, 'ovacion': .75, 'caida': .9, 'conteo': .5, 'madera': .8, 'metal': .55, 'malla': .8, 'vacio': .9, 'rompe': 1.0, 'explosion': 1.0};
+  static const _volumen = {'jab': .7, 'fuerte': .9, 'cuerpo': .8, 'bloqueo': .6, 'aire': .35, 'potente': 1.0, 'campana': .8, 'ovacion': .75, 'caida': .9, 'conteo': .5, 'madera': .8, 'metal': .55, 'malla': .8, 'vacio': .9, 'rompe': 1.0, 'explosion': 1.0, 'agua': .9, 'alarma': .6};
   final _p = <String, List<AudioPlayer>>{};
   final _turno = <String, int>{};
   final _ocupados = <AudioPlayer>{};

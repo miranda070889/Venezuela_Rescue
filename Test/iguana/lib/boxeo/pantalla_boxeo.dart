@@ -40,7 +40,7 @@ const _letraGrande = TextStyle(
 );
 
 /// Dónde se pelea en la calle: el ring es solo del boxeo.
-const _lugaresCalle = [Escenario.calle, Escenario.vistaHermosa, Escenario.jaula, Escenario.vacio];
+const _lugaresCalle = [Escenario.calle, Escenario.vistaHermosa, Escenario.jaula, Escenario.vacio, Escenario.fabrica];
 
 enum _Etapa { escoger, buscando, cargando, pelea }
 
@@ -438,7 +438,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     final valeTodo = widget.modalidad.valeTodo;
     Habilidad? cualquiera() => valeTodo ? Habilidad.values[azar.nextInt(Habilidad.values.length)] : null;
     final c = Combate(
-      jaula: _miLugar == Escenario.jaula, vacio: _miLugar == Escenario.vacio,
+      jaula: _miLugar == Escenario.jaula, vacio: _miLugar == Escenario.vacio, fabrica: _miLugar == Escenario.fabrica,
       mio: peleadores[_cual],
       suyo: suyo,
       semilla: DateTime.now().millisecondsSinceEpoch,
@@ -489,7 +489,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       final valeTodo = widget.modalidad.valeTodo;
       // Se pelea donde diga el primero que entró a la sala (una versión vieja puede decir el estadio).
       final lugar = e.anfitrion || !valeTodo ? _miLugar : _lugarDe(e);
-      final c = Combate(jaula: lugar == Escenario.jaula, vacio: lugar == Escenario.vacio, mio: peleadores[_cual], suyo: peleadorDe(e.peleador), anfitrion: e.anfitrion, remoto: true, miHabilidad: _miHabilidad, suHabilidad: valeTodo ? Habilidad.leer(e.habilidad) : null, combos: valeTodo, rafagas: valeTodo, patadas: valeTodo, correr: valeTodo, objetos: valeTodo ? Objetos(e.semilla) : null);
+      final c = Combate(jaula: lugar == Escenario.jaula, vacio: lugar == Escenario.vacio, fabrica: lugar == Escenario.fabrica, mio: peleadores[_cual], suyo: peleadorDe(e.peleador), anfitrion: e.anfitrion, remoto: true, miHabilidad: _miHabilidad, suHabilidad: valeTodo ? Habilidad.leer(e.habilidad) : null, combos: valeTodo, rafagas: valeTodo, patadas: valeTodo, correr: valeTodo, objetos: valeTodo ? Objetos(e.semilla) : null);
       // Los dos teléfonos hacen la misma cuenta: el anfitrión conserva sus guantes.
       final suya = _permitido(Atuendo.leer(e.atuendo, const Atuendo(1, 1)));
       if (e.anfitrion) {
@@ -532,7 +532,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     // Se pelea donde diga el primero que entró a la sala.
     final lugar = e.puesto == 0 ? _miLugar : _lugarDe(e);
     final c = Combate(
-      jaula: lugar == Escenario.jaula, vacio: lugar == Escenario.vacio,
+      jaula: lugar == Escenario.jaula, vacio: lugar == Escenario.vacio, fabrica: lugar == Escenario.fabrica,
       mio: peleadores[_cual],
       suyo: peleadorDe(u.peleador),
       mas: [peleadorDe(v.peleador)],
@@ -583,6 +583,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     _palanca = Offset.zero;
     _bloquea = _sombra = _corre = _pausa = _alCuerpo.value = false;
     _resto = _tFin = 0;
+    _avisosAgua = 0;
     _aviso = '';
     _avisoT = 0;
     setState(() => _etapa = _Etapa.pelea);
@@ -694,6 +695,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       _di('¡CUIDADO CON EL BORDE!', .9);
     }
     _enBorde = c.yo.tambalea > .15;
+    if (c.fabrica) _avisarAgua(c);
     if (c.yo.cansado && !_sinAire && c.peleando && c.yo.agotado <= 0) _di('¡Sin aire! Aléjate y respira', 1.4);
     _sinAire = c.yo.cansado || (_sinAire && c.yo.energia < 40);
     if (c.fase == Fase.fin) {
@@ -702,6 +704,24 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     }
     _cuadro.value++;
     if (_cuadro.value % 3 == 0) _tablero.value++;
+  }
+
+  /// Los avisos del agua ya dados en esta pelea.
+  int _avisosAgua = 0;
+  void _avisarAgua(Combate c) {
+    if (!c.peleando || !c.yo.enPie) return;
+    final falta = c.faltaInundar, n = falta <= 12 ? 4 : (falta <= 30 ? 3 : (falta <= 60 ? 2 : (c.agua >= aguaAhogar ? 1 : 0)));
+    if (n <= _avisosAgua || falta <= 0) return;
+    _avisosAgua = n;
+    if (n >= 2) _sonido.suena('alarma');
+    if (c.arriba(c.yo)) return;
+    if (n >= 3) vibrar(200, .8);
+    _di(switch (n) {
+      1 => 'El agua ya llega a la rodilla\nCon el rival mareado: AHOGAR',
+      2 => '¡El agua va a tapar este piso!\nBusca la escalera',
+      3 => '¡SUBE YA!\nQuedan 30 segundos',
+      _ => '¡SUBE O TE AHOGAS!',
+    }, 1.8);
   }
 
   void _ordenes(Combate c) {
@@ -726,10 +746,12 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     final tecla = _teclas.contains(LogicalKeyboardKey.keyO);
     c.yo
       ..quiereSombra = !c.correr && (_sombra || tecla)
-      ..quiereCorrer = c.correr && !c.vacio && (_corre || tecla)
-      ..quiereClinch = c.vacio && (_corre || tecla);
+      ..quiereCorrer = c.correr && !c.enLoAlto(c.yo) && (_corre || tecla)
+      ..quiereClinch = c.enLoAlto(c.yo) && (_corre || tecla);
     // Guindado en la malla: la palanca es la malla misma, vista desde adentro.
     if (c.yo.trepado) return c.mover(c.yo, -p.dy, p.dx);
+    // En las cadenas la cámara no gira: a la derecha, la plataforma; a la izquierda, de vuelta.
+    if (c.yo.accion == Accion.cadena) return c.mover(c.yo, p.dx, 0);
     c
       ..mover(c.yo, deLado ? p.dx : -p.dy, deLado ? p.dy : p.dx)
       ..bloquear(c.yo, cubre, abajo: abajo);
@@ -797,10 +819,17 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         _di(s.aMi ? '¡Te ${que}eron $donde!' : (c.trio ? '¡${_nombre(c, s.quien)} sangra!' : '¡Le ${que}ste $donde!'), 1.3);
       case 'toma':
         final o = s.objeto!;
-        if (s.aMi) _di(o.caja ? '¡Lánzala!' : (o.arma == Arma.cadenas ? '¡Cadenas en los puños!' : (o.arma == Arma.granada ? '¡GRANADA!\nLánzala y aléjate' : '¡${o.arma!.nombre}!\nJab: rápido · Recto: fuerte')), 1.3);
+        if (s.aMi && !c.yo.manco) _di(o.caja ? '¡Lánzala!' : (o.arma == Arma.cadenas ? '¡Cadenas en los puños!' : (o.arma == Arma.granada ? '¡GRANADA!\nLánzala y aléjate' : '¡${o.arma == Arma.mandarria ? 'SÚPER MANDARRIA' : o.arma!.nombre}!\nJab: rápido · Recto: fuerte')), 1.3);
+      case 'lesion':
+        _sonido
+          ..suena('caida')
+          ..animar(.5);
+        final brazo = s.numero == Lesion.brazo.index;
+        if (s.aMi) vibrar(260, .9);
+        _di(s.aMi ? (brazo ? '¡BRAZO LESIONADO!\nSolo puedes patear' : '¡PIERNA LESIONADA!\nSolo puedes usar los puños') : '¡${_nombre(c, s.quien)} se lesionó ${brazo ? 'un brazo' : 'una pierna'}!', 2.2);
       case 'cura':
         _sonido.suena('campana');
-        _di(s.aMi ? '¡Caja médica!\n+${puntosBotiquin.round()} de vida' : (c.trio ? '¡${_nombre(c, s.quien)} se curó!' : '¡Tu rival se curó!'), 1.5);
+        _di(s.aMi ? '¡Caja médica!\n+${puntosBotiquin.round()} de vida${s.numero == 1 ? ' y lesión curada' : ''}' : (c.trio ? '¡${_nombre(c, s.quien)} se curó!' : '¡Tu rival se curó!'), 1.5);
       case 'ceba':
         _sonido.suena('metal');
         if (c.amenaza(c.yo, .2) != null) _di('¡GRANADA!\n¡Aléjate!', 1.2);
@@ -818,6 +847,38 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       case 'trepa':
         _sonido.suena('malla');
         if (s.aMi) _di('¡A la malla!\nMuévete con la palanca · Un golpe: saltarle encima', 1.8);
+      case 'escala' || 'salta':
+        _sonido.suena(s.tipo == 'salta' ? 'aire' : 'malla');
+      case 'rellano':
+        if (s.aMi) _di('¡A las cadenas!\nSALTA cuando la otra cadena se acerque', 2);
+      case 'cadena':
+        _sonido.suena('malla');
+        if (s.aMi) vibrar(35, .4);
+      case 'llega':
+        _sonido.suena('caida');
+        if (s.aMi && s.numero == 4) _di('¡PISO 2!\nSi te tumban de aquí, mueres', 1.8);
+      case 'chapuzon':
+        _sonido.suena('agua');
+      case 'zafa':
+        _sonido.suena('agua');
+        if (s.aMi || !c.trio) _di(s.aMi ? '¡Te zafaste!' : '¡Se te zafó!', 1);
+      case 'ahogado':
+        _sonido
+          ..suena('agua')
+          ..suena('ovacion')
+          ..animar(1);
+        if (s.aMi) vibrar(600, 1);
+        _di(s.aMi ? '¡TE AHOGASTE!' : '¡${_nombre(c, s.quien).toUpperCase()} SE AHOGÓ!', 2.2);
+      case 'resbala' when c.fabrica:
+        _sonido.suena('malla');
+        _di(s.aMi ? (c.yo.energia < 1 ? '¡Sin fuerzas!\nTe soltaste' : '¡Te caíste!') : '¡${_nombre(c, s.quien)} se cayó!', 1.3);
+      case 'vacio' when c.fabrica:
+        _sonido
+          ..suena('vacio')
+          ..suena('ovacion')
+          ..animar(1);
+        if (s.aMi) vibrar(600, 1);
+        _di(s.aMi ? '¡TE TUMBARON DEL PISO 2!' : '¡${_nombre(c, s.quien).toUpperCase()} CAYÓ DEL PISO 2!', 2.2);
       case 'resbala':
         _sonido.suena('malla');
         _di(s.aMi ? (c.yo.energia < 1 ? '¡Sin fuerzas!\nTe caes de la malla' : '¡Te tumbaron de la malla!') : '¡${_nombre(c, s.quien)} se cae de la malla!', 1.4);
@@ -842,7 +903,12 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         final quien = s.quien ?? c.rival;
         _di(s.aMi ? '¡Agotad${c.yo.p.mujer ? 'a' : 'o'}!\nSi atacas, abrazas' : '¡${c.trio ? _nombre(c, quien) : 'Tu rival'} está agotad${quien.p.mujer ? 'a' : 'o'}!', 1.8);
       case 'agarra':
-        _sonido.suena('bloqueo');
+        _sonido.suena(s.de?.accion == Accion.ahoga ? 'agua' : 'bloqueo');
+        if (s.de?.accion == Accion.ahoga) {
+          if (s.aMi) vibrar(300, 1);
+          if (!ajeno) _di(s.aMi ? '¡TE AHOGA!' : '¡AL AGUA!', 1.2);
+          break;
+        }
         if (s.de?.accion == Accion.clinch) {
           if (s.aMi) vibrar(120, .7);
           if (!ajeno) _di(s.aMi ? '¡TE AGARRÓ!\nMantén EMPUJA · Gira con la palanca' : '¡CLINCH!\nMantén EMPUJA para sacarlo', 1.5);
@@ -878,12 +944,19 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   void _golpe(Golpe g) {
     final c = _c;
     if (c == null || _pausa) return;
+    if ((g.patada ? c.yo.cojo : c.yo.manco) && !c.yo.trepado) return _diLesion(c);
     c.lanzar(c.yo, g, cuerpo: _alCuerpo.value);
+  }
+
+  /// Tocó un botón que la lesión apagó.
+  void _diLesion(Combate c) {
+    if (c.peleando) _di(c.yo.manco ? 'Brazo lesionado: usa las patadas\nLa caja médica lo cura' : 'Pierna lesionada: usa los puños\nLa caja médica la cura', 1.3);
   }
 
   void _volado() {
     final c = _c;
     if (c == null || _pausa) return;
+    if (c.yo.manco) return _diLesion(c);
     if (c.yo.volados > 0 && !c.yo.puedeVolado) return; // El botón está apagado.
     if (c.yo.volados <= 0 && !c.yo.sinFuerza) return _di(c.asalto < asaltos ? 'Sin volados: te dan otro en el próximo asalto' : '¡Ya usaste todos tus volados!', 1.2);
     c.lanzar(c.yo, c.yo.suVolado);
@@ -897,6 +970,25 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     if (c.yo.habilidad == Habilidad.resurreccion) _di('Resurrección: úsala si te tumban', 1.2);
   }
 
+  /// En La Fábrica, lo que toca ahora: ahogar, saltar a la cadena que sigue o subir la escalera (null: nada).
+  ({String texto, IconData icono, Color color, bool Function() hace})? _enFabrica(Combate c) {
+    if (!c.fabrica || !c.yo.enPie) return null;
+    final yo = c.yo;
+    if (c.puedeAhogar(yo)) return (texto: 'AHOGAR', icono: Icons.water, color: const Color(0xff0f6fd0), hace: () => c.ahogar(yo));
+    if (c.puedeSubir(yo)) return (texto: 'SUBIR', icono: Icons.stairs, color: const Color(0xffc77a08), hace: () => c.subir(yo));
+    if (yo.accion == Accion.cadena || yo.accion == Accion.salta || c.puedeSaltar(yo)) {
+      return (texto: 'SALTAR', icono: Icons.file_upload, color: const Color(0xffc77a08), hace: () => c.saltarCadena(yo));
+    }
+    return null;
+  }
+
+  void _hacerEnFabrica() {
+    final c = _c;
+    if (c == null || _pausa) return;
+    if (_enFabrica(c)?.hace() ?? false) return;
+    if (c.fabrica && c.puedeSaltar(c.yo) && c.cadenaOcupada(c.yo)) _di('Esa cadena está ocupada', .8);
+  }
+
   /// Agarra lo que tenga cerca; si ya lleva algo, lo lanza.
   void _objeto() {
     final c = _c;
@@ -905,7 +997,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       c.soltarse(c.yo);
       return;
     }
-    if (c.trepar(c.yo)) return;
+    if (c.trepar(c.yo) || c.bajar(c.yo)) return;
     // Con algo en la mano solo se puede agarrar la caja médica; si no hay una cerca, se lanza.
     c.puedeAgarrar(c.yo) ? c.agarrar(c.yo) : c.lanzarObjeto(c.yo);
   }
@@ -922,6 +1014,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   void _clinch() {
     final c = _c;
     if (c == null || _pausa || c.clinchar(c.yo) || !c.peleando || c.enClinchCon(c.yo) != null) return;
+    if (c.yo.manco) return _diLesion(c);
     if (c.yo.energia < energiaClinch || c.yo.agotado > 0) _di('Sin aire para el clinch', .9);
   }
 
@@ -959,8 +1052,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     if (k == LogicalKeyboardKey.keyY && calle) _golpe(Golpe.salto);
     if (k == LogicalKeyboardKey.keyP) _volado();
     if (k == LogicalKeyboardKey.keyE) _objeto();
+    if (k == LogicalKeyboardKey.keyF) _hacerEnFabrica();
     if (k == LogicalKeyboardKey.keyG) _usarHabilidad();
-    if (k == LogicalKeyboardKey.keyO && (_c?.vacio ?? false)) _clinch();
+    if (k == LogicalKeyboardKey.keyO && (_c?.enLoAlto(_c!.yo) ?? false)) _clinch();
     if (k == LogicalKeyboardKey.keyO && !calle) {
       final x = (_teclas.contains(LogicalKeyboardKey.keyD) ? 1.0 : 0.0) - (_teclas.contains(LogicalKeyboardKey.keyA) ? 1.0 : 0.0);
       final y = (_teclas.contains(LogicalKeyboardKey.keyS) ? 1.0 : 0.0) - (_teclas.contains(LogicalKeyboardKey.keyW) ? 1.0 : 0.0);
@@ -971,7 +1065,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     }
     if (k == LogicalKeyboardKey.keyU) _alCuerpo.value = !_alCuerpo.value;
     if (k == LogicalKeyboardKey.keyC) setState(() => _pintor?.cambiarVista());
-    if (k == LogicalKeyboardKey.space && _c?.yo.accion == Accion.caido) _c!.empujon(_c!.yo);
+    if (k == LogicalKeyboardKey.space && (_c?.yo.accion == Accion.caido || _c?.yo.accion == Accion.ahogado)) _c!.empujon(_c!.yo);
     if (k == LogicalKeyboardKey.escape) unawaited(_preguntarSalida());
     return KeyEventResult.handled;
   }
@@ -1278,6 +1372,21 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                 ),
               ),
             ),
+            // Entre la palanca y los golpes, grande: lo que toca hacer en La Fábrica.
+            if (c.fabrica)
+              Positioned(
+                right: 316 * u,
+                bottom: 26 * u,
+                child: SafeArea(
+                  child: ListenableBuilder(
+                    listenable: _cuadro,
+                    builder: (_, _) => switch (_presentando(c) ? null : _enFabrica(c)) {
+                      final a? => _BotonGolpe(key: const Key('fabrica'), texto: a.texto, icono: a.icono, r: 50 * u, color: a.color, alTocar: _hacerEnFabrica),
+                      _ => const SizedBox(),
+                    },
+                  ),
+                ),
+              ),
             ListenableBuilder(listenable: _tablero, builder: (_, _) => _verEncima(c, u)),
           ],
         );
@@ -1294,8 +1403,20 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     const rojo = Color(0xffd2262b), morado = Color(0xff8f3fb0), naranja = Color(0xffc25a12);
     // [x], [y]: el centro, desde la esquina de abajo a la derecha.
     Widget en(double x, double y, double r, Widget hijo) => Positioned(right: (x - r) * u, bottom: (y - r) * u, child: hijo);
-    Widget puesto(double x, double y, String llave, String texto, Color color, VoidCallback f, [IconData? icono]) => en(x, y, 35, b(llave, texto, 35, color, f, icono: icono));
-    const pie = Icons.sports_martial_arts;
+    const pie = Icons.sports_martial_arts, gris = Color(0xff555b66);
+    // Con el brazo o la pierna lastimada, sus golpes se apagan.
+    Widget puesto(double x, double y, String llave, String texto, Color color, VoidCallback f, [IconData? icono]) => en(
+      x,
+      y,
+      35,
+      ListenableBuilder(
+        listenable: _tablero,
+        builder: (_, _) {
+          final no = (icono == pie ? _c?.yo.cojo : _c?.yo.manco) ?? false;
+          return Opacity(opacity: no ? .45 : 1, child: b(llave, texto, 35, no ? gris : color, f, icono: icono));
+        },
+      ),
+    );
     return SizedBox(
       width: 292 * u,
       height: 322 * u,
@@ -1326,6 +1447,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                   // En la jaula, pegado a la malla y sin nada que agarrar: trepar; y arriba, soltarse.
                   if (c.yo.trepado) return b('objeto', 'BAJAR', 35, const Color(0xff9a6a2c), _objeto, icono: Icons.keyboard_double_arrow_down);
                   if (c.puedeTrepar(c.yo)) return b('objeto', 'TREPAR', 35, const Color(0xff2b7bd0), _objeto, icono: Icons.keyboard_double_arrow_up);
+                  if (c.puedeBajar(c.yo)) return b('objeto', 'BAJAR', 35, const Color(0xff9a6a2c), _objeto, icono: Icons.keyboard_double_arrow_down);
                   if (o == null && !c.puedeAgarrar(c.yo)) return const SizedBox();
                   final arma = o?.arma;
                   // La caja médica al alcance: se agarra aunque lleve un arma.
@@ -1333,7 +1455,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                   return Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      b('objeto', o == null ? 'AGARRAR' : (arma == Arma.cadenas ? 'SOLTAR' : 'LANZAR'), 35, o == null ? const Color(0xff1f9c8f) : const Color(0xff9a6a2c), _objeto, icono: o == null ? Icons.back_hand : (arma == null ? Icons.inventory_2 : (arma == Arma.granada ? Icons.local_fire_department : Icons.gavel))),
+                      b('objeto', o == null ? (c.yo.manco ? 'ROMPER' : 'AGARRAR') : (arma == Arma.cadenas ? 'SOLTAR' : 'LANZAR'), 35, o == null ? const Color(0xff1f9c8f) : const Color(0xff9a6a2c), _objeto, icono: o == null ? Icons.back_hand : (arma == null ? Icons.inventory_2 : (arma == Arma.granada ? Icons.local_fire_department : Icons.gavel))),
                       // Cuántos golpes le quedan al arma.
                       if (arma != null && arma != Arma.granada)
                         Positioned(
@@ -1393,12 +1515,12 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
             child: ListenableBuilder(
               listenable: _tablero,
               // Sostenido corre (en la calle) o hace sombras (en el boxeo): mientras tanto se enciende.
-              builder: (_, _) => (_c?.vacio ?? false) ? _BotonGolpe(
+              builder: (_, _) => (_c?.enLoAlto(_c!.yo) ?? false) ? _BotonGolpe(
                 key: const Key('clinch'),
                 texto: _c!.yo.enClinch ? 'EMPUJA' : 'CLINCH',
                 icono: _c!.yo.enClinch ? Icons.keyboard_double_arrow_right : Icons.sports_kabaddi,
                 r: 33 * u,
-                color: _c!.yo.empuja ? const Color(0xff2fd6a2) : (_c!.yo.enClinch ? const Color(0xffe0700f) : const Color(0xff178a6a)),
+                color: _c!.yo.manco && !_c!.yo.enClinch ? gris : _c!.yo.empuja ? const Color(0xff2fd6a2) : (_c!.yo.enClinch ? const Color(0xffe0700f) : const Color(0xff178a6a)),
                 alTocar: () {
                   _corre = true;
                   _clinch();
@@ -1409,9 +1531,10 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                 texto: 'CORRER',
                 icono: Icons.directions_run,
                 r: 33 * u,
-                color: (_c?.yo.corriendo ?? false) ? const Color(0xff2fd6a2) : const Color(0xff178a6a),
+                color: (_c?.yo.cojo ?? false) ? gris : (_c?.yo.corriendo ?? false) ? const Color(0xff2fd6a2) : const Color(0xff178a6a),
                 alTocar: () {
                   _corre = true;
+                  if (_c?.yo.cojo ?? false) return _di('Pierna lesionada: no puedes correr', 1.1);
                   if (_palanca == Offset.zero && (_c?.peleando ?? false)) _di('Corre hacia donde muevas la palanca', 1.2);
                 },
                 alSoltar: () => _corre = false,
@@ -1469,6 +1592,14 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                         'Asalto ${c.asalto} de $asaltos',
                         style: TextStyle(color: _oro, fontSize: 10 * u, fontWeight: FontWeight.w700),
                       ),
+                      if (c.fabrica)
+                        FittedBox(
+                          child: Text(
+                            c.inundado ? 'Abajo: inundado' : 'Se inunda en ${c.faltaInundar.ceil() ~/ 60}:${(c.faltaInundar.ceil() % 60).toString().padLeft(2, '0')}',
+                            key: const Key('boxeo_agua'),
+                            style: TextStyle(color: c.faltaInundar < 30 ? const Color(0xffff5a4a) : const Color(0xff7fdcf0), fontSize: 9.5 * u, fontWeight: FontWeight.w800),
+                          ),
+                        ),
                       // En línea: cuánto tarda en llegar lo de los rivales. Así se sabe si es la red.
                       if (_enlace?.retraso case final ms?)
                         Text(
@@ -1536,6 +1667,27 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                     ),
                   ),
                 ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    if (c.yo.accion == Accion.ahogado && c.peleando) {
+      return GestureDetector(
+        key: const Key('zafate'),
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => c.empujon(c.yo),
+        child: ColoredBox(
+          color: const Color(0x55064a66),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('¡TE AHOGA!', style: _letraGrande.copyWith(fontSize: 44 * u)),
+                Text('Toca rápido para zafarte', style: _letraGrande.copyWith(fontSize: 26 * u)),
+                SizedBox(height: 10 * u),
+                SizedBox(width: 240 * u, child: _Barra(c.yo.forcejeo.clamp(0, 1), const Color(0xff4fc8f0), 14 * u)),
               ],
             ),
           ),
@@ -2861,6 +3013,23 @@ class _Barras extends StatelessWidget {
               textDirection: TextDirection.ltr,
               style: TextStyle(color: b.poder > .7 ? Colors.white : const Color(0xffff9a5a), fontSize: 11 * u, fontWeight: FontWeight.w900, shadows: const [Shadow(blurRadius: 4)]),
             ),
+            if (b.lesion != Lesion.ninguna) ...[
+              SizedBox(width: 6 * u),
+              Container(
+                key: Key('lesion_${b.puesto}'),
+                padding: EdgeInsets.symmetric(horizontal: 5 * u, vertical: 1.5 * u),
+                decoration: BoxDecoration(color: const Color(0xffc62828), borderRadius: BorderRadius.circular(5 * u)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  textDirection: TextDirection.ltr,
+                  children: [
+                    Icon(Icons.personal_injury, color: Colors.white, size: 12 * u),
+                    SizedBox(width: 2 * u),
+                    Text(b.manco ? 'Brazo' : 'Pierna', style: TextStyle(color: Colors.white, fontSize: 10 * u, fontWeight: FontWeight.w900)),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
         fila('Cabeza', cabeza, vida, 9, numero: true, sangra: b.sangraCabeza),

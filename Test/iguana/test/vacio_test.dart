@@ -186,13 +186,14 @@ void main() {
       expect(c.clinchar(c.yo), isTrue);
     });
 
-    test('si el otro no se defiende lo lleva, pero no de punta a punta de una vez', () {
+    test('si el otro no se defiende se lo lleva, y si no hace nada en todo el clinch lo saca', () {
       final c = _clinch(yo: true, rival: false), x = c.rival.x, e = c.yo.energia;
-      _corre(c, durClinch);
+      _corre(c, 5);
       expect(c.rival.x - x, inInclusiveRange(1.0, 2.4));
-      expect(e - c.yo.energia, greaterThan(15), reason: 'empujar cansa');
-      expect(c.yo.agarra, isFalse, reason: 'se acaba solo');
+      expect(e - c.yo.energia, inInclusiveRange(6, 16), reason: 'empujar cansa un poco');
       expect(c.rival.enPie, isTrue);
+      _corre(c, durClinch - 5);
+      expect(c.rival.cayendo, isTrue, reason: 'los diez segundos sin defenderse sí alcanzan');
     });
 
     test('si los dos empujan iguales, quien agarró gana un poco; el más entero se nota, sin exagerar', () {
@@ -209,7 +210,7 @@ void main() {
       expect(d.rival.x - y, inInclusiveRange(.9, 2));
       // Al revés también: el agarrado puede sacar al que lo agarró.
       final f = _clinch(yo: false, rival: true), z = f.yo.x;
-      _corre(f, 3);
+      _corre(f, 6);
       expect(f.yo.x - z, lessThan(-.9));
     });
 
@@ -255,7 +256,7 @@ void main() {
           final c = yoEmpujo ? _en(2.0, 2.8) : _en(2.8, 2.0), dentro = yoEmpujo ? c.yo : c.rival, fuera = yoEmpujo ? c.rival : c.yo;
           expect(c.clinchar(agarraElDeAdentro ? dentro : fuera), isTrue);
           dentro.quiereClinch = true;
-          _corre(c, 3);
+          _corre(c, 5.5);
           expect(fuera.cayendo, isTrue, reason: 'empuja el jugador: $yoEmpujo, agarra el de adentro: $agarraElDeAdentro');
           expect(dentro.enPie, isTrue);
         }
@@ -264,7 +265,7 @@ void main() {
 
     test('si ninguno empuja se sueltan, y un golpe corta al que viene a agarrar', () {
       final c = _clinch(yo: false, rival: false);
-      _corre(c, 1);
+      _corre(c, sueltaClinch + .4);
       expect(c.yo.agarra, isFalse);
       final d = _en(-.6, .6);
       d.lanzar(d.rival, Golpe.jab);
@@ -353,7 +354,7 @@ void main() {
     a.yo.quiereClinch = true;
     corre(1);
     expect(b.agarradoPor(b.yo), isNotNull);
-    corre(6);
+    corre(9);
     expect(separados, lessThan(1.1));
     expect((a.resultado, b.resultado), (Final.gana, Final.pierde));
     expect((a.motivo, b.motivo), ('Cayó al vacío', 'Cayó al vacío'));

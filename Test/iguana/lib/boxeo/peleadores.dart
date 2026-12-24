@@ -229,6 +229,7 @@ class Peleador {
     this.porras = const [],
     this.axilas = false,
     this.velloPecho = 0,
+    this.velloPiernas = 0,
     this.largoShort = 1,
     this.mujer = false,
     this.lema = '',
@@ -275,6 +276,9 @@ class Peleador {
   /// Cuánto vello tiene en el pecho (0..1). Va en la piel: hay que hornearla si cambia.
   final double velloPecho;
 
+  /// Cuánto vello tiene en las piernas (0..1). Se pinta al vestirlo: no hay que hornear nada.
+  final double velloPiernas;
+
   /// Cuánto mide la pierna de su short (1: lo normal; menos, más corto).
   final double largoShort;
 
@@ -319,6 +323,7 @@ const peleadores = [
     velocidad: 1.10,
     aguante: 1.06,
     defensa: .98,
+    velloPiernas: .5,
     rostro: Rostro(
       ancho: 1.09,
       alto: 1.0,
@@ -388,6 +393,7 @@ const peleadores = [
     zurdo: true,
     axilas: true,
     velloPecho: .5,
+    velloPiernas: .5,
     largoShort: .6075,
     rostro: Rostro(
       ancho: 1.0,

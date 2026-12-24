@@ -33,7 +33,7 @@ void main() {
         if (!c.clinchar(quien)) continue;
         final x0 = fuera.x, z0 = fuera.z, e0 = fuera.energia;
         var t = 0.0;
-        for (; t < 7; t += 1 / 60) {
+        for (; t < durClinch + 2; t += 1 / 60) {
           final dentroMas = sqrt(dentro.x * dentro.x + dentro.z * dentro.z) > sqrt(fuera.x * fuera.x + fuera.z * fuera.z) + .05;
           final esperan = t < .45;
           dentro.quiereClinch = !esperan;

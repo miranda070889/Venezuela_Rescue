@@ -1090,8 +1090,49 @@ const _cana = [1.545, 1.545, 1.76, 1.92], _media = [1.40, 1.40, 1.50, 1.62];
 /// La tinta de los tatuajes.
 const tinta = Color(0xff16222b);
 
-/// [piel]: el color de la pierna. [lleva]: la figura del tatuaje, si va en esta pierna (0: no).
-void pintarPierna(Canvas c, Atuendo a, Color piel, {required bool venda, int lleva = 0}) {
+/// El vello de una pierna, pelo por pelo: más junto en la canilla y la pantorrilla, ralo en el muslo y por
+/// dentro, y casi nada en la rodilla.
+void _velloPierna(Canvas c, double cuanto, int semilla) {
+  final azar = Random(67 + semilla), cuantos = (9600 * cuanto).round();
+  // Una sombra muy suave debajo, y los pelos por tandas de más claro a más oscuro.
+  final tandas = [for (var i = 0; i < 6; i++) Path()], sombra = Path();
+  for (var i = 0, n = 0; i < 60000 && n < cuantos; i++) {
+    final u = azar.nextDouble(), t = .42 + azar.nextDouble() * 1.50;
+    final alto = t < 1 ? .52 : min(1.0, .52 + (t - 1) * 3);
+    final rodilla = 1 - .85 * exp(-pow((t - 1.0) / .09, 2) - pow((u - .25) / .13, 2));
+    final adentro = .30 + .70 * min(1.0, min(u, 1 - u) / .16);
+    if (azar.nextDouble() > alto * rodilla * adentro) continue;
+    n++;
+    // Caen hacia abajo y un poco hacia atrás, cada uno a su manera.
+    final giro = pi / 2 + (u < .25 ? .35 : -.35) + (azar.nextDouble() - .5) * .8, fino = t < 1 ? .72 : 1.0, largo = (5 + azar.nextDouble() * 5) * fino;
+    final o = Offset(u * anchoPierna, yPierna(t)), d = Offset(cos(giro), sin(giro)) * largo, curva = Offset(-d.dy, d.dx) * (azar.nextDouble() - .5) * .6;
+    // En el muslo, más claros.
+    tandas[t < 1 ? azar.nextInt(3) : 3 + azar.nextInt(3)]
+      ..moveTo(o.dx, o.dy)
+      ..quadraticBezierTo(o.dx + d.dx * .5 + curva.dx, o.dy + d.dy * .5 + curva.dy, o.dx + d.dx, o.dy + d.dy);
+    if (t > 1.05 && n.isEven) sombra.addOval(Rect.fromCenter(center: o + d * .5, width: 7, height: 12));
+  }
+  c.drawPath(
+    sombra,
+    Paint()
+      ..color = const Color(0x142a1a14)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+  );
+  for (final (i, k) in tandas.indexed) {
+    c.drawPath(
+      k,
+      Paint()
+        ..color = const Color(0xff241712).withValues(alpha: const [.10, .14, .18, .20, .27, .34][i])
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .55 + .05 * i
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+}
+
+/// [piel]: el color de la pierna. [lleva]: la figura del tatuaje, si va en esta pierna (0: no). [vello]:
+/// cuánto tiene (0..1); con [semilla], que no salgan iguales las dos.
+void pintarPierna(Canvas c, Atuendo a, Color piel, {required bool venda, int lleva = 0, double vello = 0, int semilla = 0}) {
   const w = anchoPierna, todo = Rect.fromLTWH(0, 0, anchoPierna, altoPierna);
   Paint p(Color k) => Paint()..color = k;
   c
@@ -1105,6 +1146,7 @@ void pintarPierna(Canvas c, Atuendo a, Color piel, {required bool venda, int lle
     ..drawRect(Rect.fromLTRB(w * .25 - 26, yPierna(1.12), w * .25 + 26, yPierna(1.6)), Paint()..shader = Gradient.linear(Offset(w * .25 - 26, 0), Offset(w * .25 + 26, 0), const [Color(0x00ffffff), Color(0x16ffffff), Color(0x00ffffff)], const [0, .5, 1]));
   // Con el mono no se ven ni el tatuaje, ni la venda, ni las medias.
   final mono = a.largo;
+  if (vello > 0 && mono == null) _velloPierna(c, vello, semilla);
   if (lleva > 0 && mono == null) {
     c
       ..save()

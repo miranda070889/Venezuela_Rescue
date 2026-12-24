@@ -171,7 +171,7 @@ class Animador {
   Animador(this.cuerpo);
   final CuerpoBoxeador cuerpo;
   final q = Postura();
-  double _t = Random().nextDouble() * 9, _paso = 0, _guia = 1, _anda = 0, _cubre = 0, _abajo = 0, _cae = 0, _celebra = 0, _busca = 0, _abraza = 0, _sujeto = 0, _carga = 0, _dos = 0, _una = 0, _vx = 0, _vz = 0, _wx = 0, _wz = 0, _trota = 0, _gira = 0, _trepa = 0, _brazada = 0, _vuela = 0, _empuja = 0;
+  double _t = Random().nextDouble() * 9, _paso = 0, _guia = 1, _anda = 0, _cubre = 0, _abajo = 0, _cae = 0, _celebra = 0, _busca = 0, _abraza = 0, _sujeto = 0, _carga = 0, _dos = 0, _una = 0, _vx = 0, _vz = 0, _wx = 0, _wz = 0, _trota = 0, _gira = 0, _trepa = 0, _brazada = 0, _vuela = 0, _empuja = 0, _cuelga = 0, _hunde = 0, _traga = 0, _manco = 0, _cojo = 0, _morado = 0;
   double _parpadeo = 2, _boca = 0, _dolor = 0;
   bool _rendido = false, _lanzaCaja = false;
   double _altoAntes = 0;
@@ -215,22 +215,33 @@ class Animador {
     _brazada += dt * 7.5 * min(1.3, (b.alto - _altoAntes).abs() / max(dt, .001) + (b.trepado ? sqrt(b.vx * b.vx + b.vz * b.vz) : 0));
     _altoAntes = b.alto;
 
+    // Colgado de una cadena (o saltando a otra), hundiendo a otro, y con la cabeza debajo del agua.
+    final enCadena = b.accion == Accion.cadena || b.accion == Accion.salta;
+    _cuelga = hacia(_cuelga, enCadena ? 1 : 0, enCadena ? 16 : 12);
+    _hunde = hacia(_hunde, b.accion == Accion.ahoga ? 1 : 0, 11);
+    _traga = hacia(_traga, b.accion == Accion.ahogado ? 1 : 0, 12);
+
+    _manco = hacia(_manco, b.manco ? 1 : 0, 5);
+    _cojo = hacia(_cojo, b.cojo && b.enPie ? 1 : 0, 5);
+    // El morado de la pierna sigue ahí aunque esté en el piso.
+    _morado = hacia(_morado, b.cojo ? 1 : 0, 5);
+
     if (b.golpe != Golpe.lanza) _lanzaCaja = b.conCaja;
     _carga = hacia(_carga, b.conCaja || (_lanzaCaja && b.golpe == Golpe.lanza) ? 1 : 0, b.conCaja ? 14 : 9);
     _dos = hacia(_dos, b.lleva?.arma?.dosManos ?? false ? 1 : 0, 12);
     final una = b.lleva?.arma;
     _una = hacia(_una, una != null && !una.dosManos && una != Arma.cadenas && una != Arma.botiquin ? 1 : 0, 12);
 
-    final agarrado = otro.agarra && !b.agarra && b.enPie;
+    final agarrado = otro.agarra && !b.agarra && b.enPie && b.accion != Accion.ahogado && otro.accion != Accion.ahoga;
     // En el clinch los dos se agarran, y el que empuja se le echa encima.
     _busca = hacia(_busca, b.accion == Accion.abrazo || b.accion == Accion.clinch || b.enClinch ? 1 : 0, 11);
-    _abraza = hacia(_abraza, b.agarra || b.enClinch ? 1 : 0, 12);
+    _abraza = hacia(_abraza, (b.agarra && b.accion != Accion.ahoga) || b.enClinch ? 1 : 0, 12);
     _sujeto = hacia(_sujeto, agarrado && !b.enClinch ? 1 : 0, 12);
     _empuja = hacia(_empuja, b.enClinch ? (b.empuja ? 1 : -.45) : 0, 9);
 
     // Corriendo se voltea hacia donde va; al soltar o al pegar vuelve a mirar al rival.
     _trota = hacia(_trota, b.corriendo ? 1 : 0, b.golpe != null ? 22 : 11);
-    final rumboVa = b.corriendo && voltea ? atan2(b.vx, b.vz) - b.giro : 0.0;
+    final rumboVa = enCadena ? b.rumbo.sign * pi / 2 - b.giro : (b.corriendo && voltea) || (b.accion == Accion.escala && b.vx * b.vx + b.vz * b.vz > .01) ? atan2(b.vx, b.vz) - b.giro : 0.0;
     _gira += atan2(sin(rumboVa - _gira), cos(rumboVa - _gira)) * (1 - exp(-(b.golpe != null || !b.enPie ? 24 : 13) * dt));
     _gira = atan2(sin(_gira), cos(_gira));
 
@@ -695,6 +706,53 @@ class Animador {
       cabezaBaja += .16 * k;
     }
 
+    // De la cadena: las dos manos arriba, una encima de la otra, y el cuerpo se mece debajo. Al saltar, una mano
+    // se suelta y busca la que sigue.
+    if (_cuelga > .01) {
+      final k = _cuelga, salta = b.accion == Accion.salta ? sin((b.tAccion / durSalto).clamp(0.0, 1.0) * pi) : 0.0, mece = .10 * sin(_t * 2.2);
+      gi = V3.mezcla(gi, g3(-.05, 1.96, .14 + .42 * salta), k);
+      gd = V3.mezcla(gd, g3(.05, 1.84 - .10 * salta, .13 + .10 * salta), k);
+      ci = V3.mezcla(ci, const V3(-1, -.6, -.2), k);
+      cd = V3.mezcla(cd, const V3(1, -.6, -.2), k);
+      torsion = torsion * (1 - k) + mece * k;
+      cintura = cintura * (1 - k) + mece * 1.4 * k;
+      frente = frente * (1 - k) + (.04 + .22 * salta) * k;
+      lado = lado * (1 - k) + mece * .5 * k;
+      agacha = agacha * (1 - k);
+      cabezaBaja = cabezaBaja * (1 - k) - .12 * k;
+      if (gesto != Gesto.parpadeo) gesto = Gesto.esfuerzo;
+    }
+    // Lo tiene por la cabeza y se le echa encima con los brazos estirados.
+    if (_hunde > .01) {
+      final k = _hunde, dx = otro.x - b.x, dz = otro.z - b.z, lejos = (sqrt(dx * dx + dz * dz) - .30).clamp(.40, .66), empuja = .05 * sin(_t * 8);
+      gi = V3.mezcla(gi, g3(-.10, .74 + empuja, lejos / s), k);
+      gd = V3.mezcla(gd, g3(.10, .70 + empuja, (lejos + .04) / s), k);
+      ci = V3.mezcla(ci, const V3(-1, .1, -.3), k);
+      cd = V3.mezcla(cd, const V3(1, .1, -.3), k);
+      torsion *= 1 - k;
+      cintura *= 1 - k;
+      frente = frente * (1 - k) + (.62 + empuja) * k;
+      agacha += .16 * k;
+      cabezaBaja += .20 * k;
+      if (gesto != Gesto.parpadeo) gesto = Gesto.esfuerzo;
+    }
+    // Doblado, con la cabeza abajo y manoteando.
+    if (_traga > .01) {
+      final k = _traga, v = _t * 11;
+      gi = V3.mezcla(gi, g3(-.46, .74 + .22 * sin(v), .34 + .10 * cos(v)), k);
+      gd = V3.mezcla(gd, g3(.46, .74 + .22 * sin(v + 2.2), .34 + .10 * cos(v + 2.2)), k);
+      ci = V3.mezcla(ci, const V3(-1, .2, -.4), k);
+      cd = V3.mezcla(cd, const V3(1, .2, -.4), k);
+      torsion = torsion * (1 - k) + .10 * sin(_t * 7) * k;
+      cintura *= 1 - k;
+      frente = frente * (1 - k) + 1.12 * k;
+      agacha += .34 * k;
+      lado += .08 * sin(_t * 9) * k;
+      cabezaBaja += .30 * k;
+      gesto = Gesto.dolor;
+      boca = max(boca, .8 * k);
+    }
+
     // Se le acaba el piso: los brazos dan vueltas buscando de dónde agarrarse, y la boca abierta.
     if (_vuela > .01) {
       final k = _vuela, v = _t * (b.cayendo ? 9.5 : 12), c1 = cos(v), s1 = sin(v), c2 = cos(v + 2.4), s2 = sin(v + 2.4);
@@ -723,6 +781,25 @@ class Animador {
       frente *= 1 - k;
     }
 
+    // El brazo lastimado (el derecho) le cuelga y se bambolea, con ese hombro caído.
+    if (_manco > .01) {
+      final k = _manco, bambolea = .035 * sin(_t * 3.1) + .07 * _anda * sin(2 * pi * _paso);
+      lado += .10 * k;
+      torsion *= 1 - .45 * k;
+      cabezaLado += .07 * k;
+      gd = V3.mezcla(gd, V3(.27 * s, (.80 - agacha * .85) * s, (.02 + bambolea + .40 * sin(frente)) * s), k);
+      cd = V3.mezcla(cd, const V3(.5, -.2, -1), k);
+      dolor = max(dolor, .30 * k);
+    }
+    // Cojea: al apoyar la pierna mala (la de adelante) se hunde y se va para ese lado; quieto, no la carga.
+    if (_cojo > .01) {
+      final k = _cojo * (g == null ? 1 : .4), pisa = max(0.0, sin(2 * pi * (_paso + desfase))) * _anda;
+      agacha += (.02 + .15 * pisa) * k;
+      lado += (.07 * (1 - _anda) - .34 * pisa) * k;
+      frente += .16 * pisa * k;
+      dolor = max(dolor, (.25 + .55 * pisa) * k);
+    }
+
     // En la lona.
     if (_cae > 0) {
       final k = suave(0, .8, _cae);
@@ -745,6 +822,8 @@ class Animador {
     _dolor = hacia(_dolor, dolor, 22);
     // La hinchazón aparece cuando ya lleva bastante castigo en el mismo sitio.
     final w = q.muecas;
+    w[moldeBrazoMalo] = _manco;
+    w[moldePiernaMala] = _morado;
     w[Mueca.boca.index] = _boca.clamp(0.0, 1.1);
     w[Mueca.dolor.index] = _dolor.clamp(0.0, 1.0);
     for (final (i, m) in const [(0, Mueca.hinchaD), (1, Mueca.hinchaI), (2, Mueca.hinchaBoca)]) {
@@ -787,6 +866,12 @@ class Animador {
       ..pieI = pieI
       ..pieD = pieD
       ..taconD = .22 + .12 * bote + talonD;
+    if (_cojo > .01) {
+      // La arrastra, apoyada en la punta.
+      q
+        ..pieI = V3(q.pieI.x, q.pieI.y * (1 - .75 * _cojo), q.pieI.z - .07 * _cojo)
+        ..taconI = 0;
+    }
     if (g != null && !g.patada && !g.izquierda) q.taconD += .45 * max(0, salida(g, b.tGolpe));
 
     q
@@ -794,12 +879,12 @@ class Animador {
       // Si la patada se cortó a medias (la taparon, le pegaron, sonó la campana), el pie de apoyo no se
       // queda girado de lado: se vuelve a calcular en cada cuadro.
       ..pivote = 0
-      ..taconI = talonI
+      ..taconI = talonI * (1 - _cojo) + .42 * _cojo
       ..empuja = empuja
       ..abreCadera = abreCadera
       ..echa = echa
       ..sueltaI = brazos?.$1 ?? 0
-      ..sueltaD = brazos?.$4 ?? 0;
+      ..sueltaD = (brazos?.$4 ?? 0) * (1 - _manco);
     if (brazos case final v?) {
       q
         ..brazoI = v.$2
@@ -844,6 +929,14 @@ class Animador {
       q
         ..pieI = V3.mezcla(q.pieI, V3(-.16, .20 + .12 * sin(v), .16 + .26 * cos(v)), k)
         ..pieD = V3.mezcla(q.pieD, V3(.16, .20 - .12 * sin(v), .02 - .26 * cos(v)), k);
+    }
+    if (_cuelga > .01) {
+      final k = _cuelga, patea = .12 * sin(_t * 2.2), salta = b.accion == Accion.salta ? .22 : 0.0;
+      q
+        ..pieI = V3.mezcla(q.pieI, V3(-.09, .10 + salta, -.10 + patea + salta), k)
+        ..pieD = V3.mezcla(q.pieD, V3(.09, .04 + salta * .4, -.16 + patea * .6), k)
+        ..taconI = q.taconI * (1 - k) + .5 * k
+        ..taconD = q.taconD * (1 - k) + .5 * k;
     }
     if (_trepa > .01) {
       final k = _trepa, sube = b.p.zurdo ? -pasaTrepa : pasaTrepa;

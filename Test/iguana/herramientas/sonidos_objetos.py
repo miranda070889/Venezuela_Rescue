@@ -119,3 +119,24 @@ silbo = 880 * np.exp(-t * .62) + 14 * np.sin(2 * np.pi * 6 * t)
 pon(o, np.sin(2 * np.pi * np.cumsum(silbo) / F) * np.clip(t / .15, 0, 1) * np.exp(-t * 1.25), 0, .34)
 pon(o, ruido(.35, 14, 60, 420), 2.42, .22)
 guarda('vacio', o, .85)
+
+# Alguien cae al agua: el golpe contra la superficie, la columna que sube y las gotas que vuelven a caer.
+o = np.zeros(int(F * 1.5))
+pon(o, ruido(.12, 30, 200, 2600), 0, 1.3)
+pon(o, ruido(.9, 5.5, 500, 5200), .03, .9)
+t = np.arange(int(F * .30)) / F
+pon(o, np.sin(2 * np.pi * np.cumsum(150 + 260 * t / .3) / F) * np.exp(-t * 11), .05, .7)
+for k in range(38):
+    d, f = R.uniform(.22, 1.25), R.uniform(500, 1900)
+    t = np.arange(int(F * .05)) / F
+    pon(o, np.sin(2 * np.pi * (f * t + f * 6 * t * t)) * np.exp(-t * 85), d, R.uniform(.05, .22) * (1.4 - d))
+guarda('agua', o, .9)
+
+# La alarma de la fábrica: dos bocinazos roncos.
+o = np.zeros(int(F * 1.5))
+t = np.arange(int(F * .52)) / F
+bocina = sum(np.sin(2 * np.pi * 392 * n * t) / n for n in range(1, 9)) + sum(np.sin(2 * np.pi * 466 * n * t) / n for n in range(1, 8))
+bocina = bocina * np.clip(t / .03, 0, 1) * np.clip((.52 - t) / .06, 0, 1)
+for d in (0, .72):
+    pon(o, bocina, d, .4)
+guarda('alarma', o, .7)

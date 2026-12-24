@@ -21,7 +21,9 @@ int salaDe(Modalidad m, {int jugadores = 2}) => switch (m) {
   // Y todas, al cambiar el daño al cuerpo y el alcance (y en la calle, correr en vez de esquivar).
   // La de la calle, además, al traer granadas las cajas.
   // Y todas otra vez: el daño al cuerpo; la granada, la jaula, donde se trepa, y El Vacío, con su clinch.
-  Modalidad.calle => jugadores == 3 ? 1025 : 1024,
+  // Y la de la calle, al recargar menos en el descanso y durar más el clinch y la malla.
+  // Y otra vez la de la calle, con la mandarria en las cajas.
+  Modalidad.calle => jugadores == 3 ? 1029 : 1028,
   Modalidad.boxeo => 1021,
 };
 

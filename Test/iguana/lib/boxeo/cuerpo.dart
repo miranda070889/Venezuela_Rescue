@@ -526,7 +526,12 @@ class CuerpoBoxeador {
           for (var c = 0; c <= cols; c++) {
             final a = l == 0 ? c / cols * 2 * pi : pi - c / cols * 2 * pi, ca = cos(a), sa = sin(a);
             final extra = f > 6 && f < 10 ? V3(0, -.012 * campana(f - 8.0, 1) * max(0, -sa), 0) * s : V3.cero;
-            m.vertice(V3(ca * x * k, sa * y * k, 0) + extra, V3(ca / x, sa / y, 0).unidad, marco: base + f, uv: op + Offset(3 + c / cols * (anchoPierna - 6), yPierna(t)), brillo: f >= 10 ? .10 : .26);
+            final i = m.vertice(V3(ca * x * k, sa * y * k, 0) + extra, V3(ca / x, sa / y, 0).unidad, marco: base + f, uv: op + Offset(3 + c / cols * (anchoPierna - 6), yPierna(t)), brillo: f >= 10 ? .10 : .26);
+            if (l == 0 && f > 4 && f < 9) {
+              // La rodilla y lo que la rodea, más por delante y por fuera.
+              final w = exp(-pow((t - 1.02) / .30, 2)) * (.62 + .38 * cos(a - 2.0));
+              m.moldea(moldePiernaMala, i, V3(ca, sa, 0) * (.0150 * w * s), V3.cero, 1.05 * min(1, w * 1.2));
+            }
           }
         }
         m.rejilla(tubo, pierna.length - 4, cols + 1, alReves: l == 1);
@@ -603,6 +608,12 @@ class CuerpoBoxeador {
           final i = m.vertice(V3(p3.x, p3.y, 0), nn, marco: base + f, uv: suya + Offset((.004 + .992 * k / cols) * ladoTorso, vBrazo(t) * ladoTorso), color: piel, brillo: p.mujer ? .10 : .36);
           if (l == 0) _anota.brazoI.add(i);
           _anota.brazos.add(i);
+          if (todo && l == 1 && f >= _filaBrazo) {
+            // El golpe grande encima del codo, hacia afuera, y otro que baja por el antebrazo.
+            double cae(double t0, double a0, double st, double sa) => exp(-pow((t - t0) / st, 2) - pow(atan2(sin(a - a0), cos(a - a0)) / sa, 2)).toDouble();
+            final w = min(1.0, cae(.80, -.15, .36, 1.7) + .85 * cae(1.28, .15, .24, 1.5)) * suave(.24, .66, t);
+            if (w > .03) m.moldea(moldeBrazoMalo, i, nn * (.0150 * w * s), V3.cero, 1.22 * min(1, w * 1.2) * (.84 + .16 * sin(a * 3 + t * 9)));
+          }
           if (f >= _filaVenda) venda.add(i);
         }
       }
@@ -1516,7 +1527,11 @@ Future<Image> pintarPiel(CuerpoBoxeador b) async {
 }
 
 /// Las muecas de la cara y las tres zonas del cuerpo que se marcan.
-final totalMuecas = Mueca.values.length + 3;
+final totalMuecas = Mueca.values.length + 5;
+
+/// Después de las marcas del cuerpo, el morado y la hinchazón de una lesión: el brazo derecho y la pierna
+/// izquierda (los mismos que cuelgan y cojean en animacion.dart).
+final moldeBrazoMalo = Mueca.values.length + 3, moldePiernaMala = moldeBrazoMalo + 1;
 
 /// Cómo está puesto el cuerpo en este momento. Las posiciones van en los ejes del boxeador
 /// (x: su derecha, z: su frente), en metros de una persona de 1,75 (se escalan solas), menos las

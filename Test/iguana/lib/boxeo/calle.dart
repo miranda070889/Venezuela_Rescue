@@ -8,7 +8,7 @@
 /// calle, y hacia +x, la casa blanca, el poste de los transformadores y el resto de la cuadra.
 ///
 /// La Jaula (jaula.dart) no es una calle: es un patio cuadrado con el octágono en el medio. El Vacío
-/// (vacio.dart) tampoco: un disco que flota sobre una ciudad.
+/// (vacio.dart) tampoco: un disco que flota sobre una ciudad. Ni La Fábrica (fabrica.dart): una nave cerrada.
 library;
 
 import 'dart:math';
@@ -19,6 +19,7 @@ import 'motor3d.dart';
 import 'pieles.dart';
 
 part 'calle_paez.dart';
+part 'fabrica.dart';
 part 'jaula.dart';
 part 'vacio.dart';
 part 'vista_hermosa.dart';
@@ -56,7 +57,7 @@ const anchoCalle = 2048;
   return ({for (final z in orden) z.nombre: z}, y);
 }
 
-Zona _zona(String nombre) => _zonasPaez.$1[nombre] ?? _zonasVista.$1[nombre] ?? _zonasJaula.$1[nombre] ?? _zonasVacio.$1[nombre]!;
+Zona _zona(String nombre) => _zonasPaez.$1[nombre] ?? _zonasVista.$1[nombre] ?? _zonasJaula.$1[nombre] ?? _zonasVacio.$1[nombre] ?? _zonasFabrica.$1[nombre]!;
 
 /// Algo suelto, de pie y más o menos de cara a la cámara. [gira]: cuánto puede voltearse a mirarla.
 typedef _Suelto = ({String z, double x, double z0, double y, double mira, double gira});
@@ -73,7 +74,7 @@ class _Volumen {
 
 /// Todo lo que hace falta para dibujar una calle.
 class Plano {
-  Plano._(this.imagen, this._zonas, {this.cielo = 'cielo', required this._suelo, required this._lados, required this._fondo, required this._sueltos, required this._tendidos, this._volumenes = const [], this._luces = const [], this._fuegos = const [], this._malla = const [], this._carteles = const [], this._isla = const [], this.bruma, this._dobla = _derecha, this._angulo = _nada});
+  Plano._(this.imagen, this._zonas, {this.cielo = 'cielo', required this._suelo, required this._lados, required this._fondo, required this._sueltos, required this._tendidos, this._volumenes = const [], this._luces = const [], this._fuegos = const [], this._malla = const [], this._carteles = const [], this._isla = const [], this._piezas = const [], this.bruma, this._dobla = _derecha, this._angulo = _nada});
 
   /// El nombre de su atlas en assets/boxeo/.
   final String imagen;
@@ -102,6 +103,9 @@ class Plano {
   /// El piso que flota: se dibuja de último, encima de todo lo que queda abajo. Con ella, el cielo da una sola
   /// vuelta y lo lejano se pierde en la bruma de este color.
   final List<_Cara> _isla;
+
+  /// Lo que puede quedar delante o detrás de un peleador, y se dibuja aparte (ver [Calle.pieza]).
+  final List<List<_Cara>> _piezas;
   final int? bruma;
 
   /// Los cables de la luz: desde, hasta y cuánto cuelgan.
@@ -361,6 +365,17 @@ class Calle {
     _n = 0;
     for (final k in _plano._malla) {
       if (_delante(k)) _poner(k, .24);
+    }
+    _soltarVertices(c);
+  }
+
+  /// Dibuja una de las piezas sueltas del plano, después de [pintar]. [alfa]: transparente cuando queda delante.
+  void pieza(Canvas c, Camara cam, int i, [double alfa = 1]) {
+    _cam = cam;
+    _n = 0;
+    double lejos(_Cara k) => (V3.mezcla(k.a, k.c, .5) - cam.o).largo;
+    for (final k in [..._plano._piezas[i]]..sort((a, b) => lejos(b).compareTo(lejos(a)))) {
+      _poner(k, alfa);
     }
     _soltarVertices(c);
   }

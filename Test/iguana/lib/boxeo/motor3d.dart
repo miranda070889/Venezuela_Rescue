@@ -143,7 +143,7 @@ class MallaViva {
       }
     }
     for (var m = 0; m < _moldes.length; m++) {
-      final w = pesos[m], q = _moldes[m];
+      final w = m < pesos.length ? pesos[m] : 0.0, q = _moldes[m];
       if (w.abs() < .004) continue;
       for (var j = 0; j < q.i.length; j++) {
         final k = q.i[j] * 3, t = j * 3;

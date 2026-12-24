@@ -152,7 +152,7 @@ class Pieles {
     await _pintar(origenCabezal(n), const Size(anchoCabezal, altoCabezal), (c) => pintarCabezal(c, a));
     for (final l in const [0, 1]) {
       final lugar = l == 0 ? Lugar.piernaIzq : Lugar.piernaDer;
-      await _pintar(origenPierna(n, l), const Size(anchoPierna, altoPierna), (c) => pintarPierna(c, a, b.colorPiel, venda: a.venda(l == 0 ? vendaPiernaI : vendaPiernaD), lleva: a.tatuado(lugar) ? a.tatuaje : 0));
+      await _pintar(origenPierna(n, l), const Size(anchoPierna, altoPierna), (c) => pintarPierna(c, a, b.colorPiel, venda: a.venda(l == 0 ? vendaPiernaI : vendaPiernaD), lleva: a.tatuado(lugar) ? a.tatuaje : 0, vello: b.p.velloPiernas, semilla: l));
       if (!b.adornaBrazo(l)) continue;
       final o = l == 0 ? origenBrazoI(n) : origenBrazo(n);
       if (b.degradeVenda(l) case (final v0, final v1)) _degrade(o, v0, v1, b.pielTono);

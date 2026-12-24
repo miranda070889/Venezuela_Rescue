@@ -41,7 +41,10 @@ enum Arma {
 
   /// Con cualquier golpe de mano se lanza (las patadas no). Al llegar no quita nada: queda encendida en el
   /// piso y explota (ver [mechaGranada]).
-  granada('Granada', metal: true, rapido: 0, fuerte: 0, largo: 0);
+  granada('Granada', metal: true, rapido: 0, fuerte: 0, largo: 0),
+
+  /// La más peligrosa: siempre quita [danoMandarria], y es la que menos sale (ver [chanceMandarria]).
+  mandarria('Mandarria', metal: true, rapido: 6.0, fuerte: 6.0, largo: .18, dosManos: true);
 
   const Arma(this.nombre, {required this.metal, required this.rapido, required this.fuerte, required this.largo, this.dosManos = false});
   final String nombre;
@@ -53,9 +56,13 @@ enum Arma {
 /// que eso ([minimoDe]), aunque quien pega esté cansado o pegue al cuerpo; y ninguno pasa de medio
 /// punto más ([topeDe]). Tapada, la madera no quita nada; el metal, un punto. Lanzada, lo mismo que
 /// en la mano; y una caja lanzada, como la madera.
-const minimoMadera = 3.0, minimoAcero = 4.0, danoTapado = 1.0, danoCaja = 3.0;
-double minimoDe(Arma a) => a.metal ? minimoAcero : minimoMadera;
-double topeDe(Arma a) => minimoDe(a) + .5;
+const minimoMadera = 3.0, minimoAcero = 4.0, danoTapado = 1.0, danoCaja = 3.0, danoMandarria = 6.0;
+double minimoDe(Arma a) => a == Arma.mandarria ? danoMandarria : a.metal ? minimoAcero : minimoMadera;
+double topeDe(Arma a) => minimoDe(a) + (a == Arma.mandarria ? 0 : .5);
+
+/// En cuántas de cada cien barajadas de armas va la mandarria. Las otras diez salen el 9,3 % de las veces cada
+/// una, y ella el 7,3 %: dos puntos menos, como pidió el usuario.
+const chanceMandarria = .784;
 
 /// La caja médica: cuánta vida devuelve en total (primero a lo más golpeado, cabeza o cuerpo), y en
 /// cuántas peleas de cada cien viene una. Nunca hay más de una por pelea.
@@ -67,8 +74,9 @@ const puntosBotiquin = 60.0, chanceBotiquin = .85, chanceOtroBotiquin = .20;
 /// hay que alejarse. Las cajas que estén a menos de [radioCajas] revientan.
 const mechaGranada = 1.0, radioGranada = 1.35, danoGranada = 25.0, radioCajas = 1.1;
 
-/// En la calle, en cada descanso se recupera esto más de cabeza y de cuerpo: repone lo de los objetos.
-const recargaCalle = 10.0;
+/// En cada descanso, cuánto se recupera de cabeza y cuánto de cuerpo. En la calle eran 32: el usuario pidió un
+/// 30 % menos, para no tener que volver a quitarle lo mismo al otro.
+const recargaBoxeo = 22.0, recargaCalle = 22.4;
 
 /// Cuántos golpes que toquen al otro aguanta un objeto.
 const usosArma = 5;
@@ -141,6 +149,19 @@ class Objetos {
     }
   }
 
+  /// En La Fábrica: ninguna caja estorba al pie de la escalera, y de la sexta en adelante una de cada dos sale
+  /// arriba, en la plataforma.
+  void enDosPisos() {
+    const altos = [(3.25, 1.10), (5.45, 3.30), (5.45, 1.10), (3.25, 3.30)];
+    var n = 0;
+    for (final o in lista.where((o) => o.caja)) {
+      final (x, z) = o.id >= cajasAlEmpezar && o.id.isOdd ? altos[n++ % altos.length] : (o.x < -2 && o.z < -1 ? (-1.45, -1.05) : (o.x, o.z));
+      o
+        ..x = o.casaX = x
+        ..z = o.casaZ = z;
+    }
+  }
+
   Objetos(int semilla) {
     final azar = Random(semilla);
     // Alrededor, por donde se camina poco, y lejos de donde empieza cada uno.
@@ -149,7 +170,10 @@ class Objetos {
     // Como barajar: hasta que no salen todas las armas, no se repite ninguna.
     final mazo = <Arma>[];
     Arma saca() {
-      if (mazo.isEmpty) mazo.addAll([for (final a in Arma.values) if (a != Arma.estaca && a != Arma.botiquin) a]..shuffle(azar));
+      if (mazo.isEmpty) {
+        final va = azar.nextDouble() < chanceMandarria;
+        mazo.addAll([for (final a in Arma.values) if (a != Arma.estaca && a != Arma.botiquin && (a != Arma.mandarria || va)) a]..shuffle(azar));
+      }
       return mazo.removeLast();
     }
 
@@ -206,6 +230,8 @@ class Objetos {
     final a0 = caja.giro * 3 + k * 2.4, d0 = .62 + .27 * ((caja.id * 7 + k * 5) % 4);
     bool libre(double px, double pz) => lista.every((o) => !o.caja || (o.id == caja.id && o.nivel == caja.nivel) || pow(o.casaX - px, 2) + pow(o.casaZ - pz, 2) >= pow(radioCaja + .16, 2));
     (double, double) en(double a, double d) {
+      // En la plataforma de La Fábrica (ver enDosPisos).
+      if (x > 2.7) return ((x + sin(a) * d).clamp(3.05, 5.65), (z + cos(a) * d).clamp(.9, 3.5));
       final px = (x + sin(a) * d).clamp(-orillaArmas, orillaArmas), pz = (z + cos(a) * d).clamp(-orillaArmas, orillaArmas), k = min(1.0, (_redondo ?? 9) / max(.01, sqrt(px * px + pz * pz)));
       return (px * k, pz * k);
     }
@@ -239,6 +265,9 @@ class Vuelo<B> {
   final Objeto o;
   final int serie;
   final double x0, z0, x1, z1, dura;
+
+  /// A qué altura están quien lo lanza y quien lo recibe.
+  double alto0 = 0, alto1 = 0;
   double t = 0;
   double get k => (t / dura).clamp(0.0, 1.0);
 }

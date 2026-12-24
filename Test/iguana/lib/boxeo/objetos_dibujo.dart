@@ -26,6 +26,7 @@ Malla mallaArma(Arma a) => _mallas[a] ??= switch (a) {
   Arma.golf => _golf(),
   Arma.botiquin => _botiquin(),
   Arma.granada => _granada(),
+  Arma.mandarria => _mandarria(),
 };
 
 /// La cadena enrollada en un puño. [chico]: con los guantes que dejan los dedos al aire.
@@ -45,6 +46,7 @@ double puntaDe(Arma a) => switch (a) {
   Arma.golf => .88,
   Arma.botiquin => 0,
   Arma.granada => .07,
+  Arma.mandarria => .80,
 };
 
 /// Hacia dónde apunta en reposo, en los ejes de quien la lleva: las largas, al hombro.
@@ -77,6 +79,7 @@ Marco enElPiso(Objeto o, double y) {
     Arma.extintor => .060,
     Arma.botiquin => .085,
     Arma.granada => .052,
+    Arma.mandarria => .058,
     _ => .018,
   };
   return Marco.eje(V3(o.x, y + alto, o.z) - z * (puntaDe(a) * .38), z, V3.arriba);
@@ -392,6 +395,37 @@ Malla _golf() {
   _vara(m, const [(-.16, .0005), (-.159, .0165), (.10, .0140), (.14, .0095), (.80, .0080), (.85, .0090), (.855, .0005)], (z, u) => z < .11 ? _por(const (.12, .12, .13), .9 + .1 * (sin(z * 160) > 0 ? 1 : 0)) : _por(const (.80, .82, .86), .9 + .1 * cos(u * 6.3)), cols: 7, brillo: .7);
   _bloque(m, const V3(.040, -.004, .862), const V3(.048, .015, .026), const (.74, .76, .80), .9);
   _bloque(m, const V3(.040, -.0195, .862), const V3(.044, .0005, .021), const (.40, .42, .46), .6);
+  return m.lista();
+}
+
+/// Una mandarria de demolición: el mango largo de madera y, atravesada en la punta, la cabeza de acero de ocho
+/// lados, con las dos caras de pegar gastadas y brillantes.
+Malla _mandarria() {
+  final m = ConstructorMalla();
+  _vara(m, const [(-.20, .0005), (-.199, .021), (-.16, .022), (-.13, .0175), (.28, .0165), (.55, .0185), (.725, .0195), (.733, .0005)], (z, u) => z > .705 ? const (.95, .72, .20) : _por(const (.86, .62, .34), .92 + .08 * sin(u * 6.3 + z * 19)), cols: 9, brillo: .28);
+  const lados = 8, zc = .645;
+  // (dónde, radio, color): los bordes van biselados.
+  const acero = (.21, .22, .25), bisel = (.46, .48, .52), cara = (.70, .72, .76);
+  const cortes = [(-.142, .040), (-.120, .057), (-.060, .057), (0.0, .054), (.060, .057), (.120, .057), (.142, .040)];
+  V3 en(int i, int k) {
+    final (x, r) = cortes[i];
+    final a = (k + .5) / lados * 2 * pi;
+    return V3(x, cos(a) * r, zc + sin(a) * r);
+  }
+
+  for (var i = 0; i < cortes.length - 1; i++) {
+    final orilla = i == 0 || i == cortes.length - 2, sx = i == 0 ? -.8 : (orilla ? .8 : 0.0);
+    for (var k = 0; k < lados; k++) {
+      final a = (k + 1) / lados * 2 * pi;
+      _cuadro(m, en(i, k), en(i + 1, k), en(i + 1, k + 1), en(i, k + 1), V3(sx, cos(a), sin(a)).unidad, orilla ? bisel : _por(acero, .92 + .16 * (k % 2)), orilla ? .8 : .55);
+    }
+  }
+  for (final (i, s) in [(0, -1.0), (cortes.length - 1, 1.0)]) {
+    final o = V3(cortes[i].$1, 0, zc);
+    for (var k = 0; k < lados; k += 2) {
+      _cuadro(m, o, en(i, k), en(i, k + 1), en(i, k + 2), V3(s, 0, 0), cara, .9);
+    }
+  }
   return m.lista();
 }
 

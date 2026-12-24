@@ -127,10 +127,34 @@ void main() {
     final madera = Arma.values.where((a) => !a.metal && a != Arma.botiquin).fold(0, (n, a) => n + cuenta[a]!), metal = Arma.values.where((a) => a.metal).fold(0, (n, a) => n + cuenta[a]!);
     // Variado: todas salen parecido (ninguna casi nunca, ninguna domina); hay más de acero que de madera
     // porque hay más armas de acero.
-    expect(madera / metal, inInclusiveRange(.30, .60));
+    expect(madera / metal, inInclusiveRange(.25, .60));
     final todas = madera + metal;
-    expect(cuenta.values.every((n) => n / todas > .07 && n / todas < .18), isTrue, reason: '$cuenta');
+    // La mandarria, la que menos: dos de cada cien menos que las demás.
+    final mandarria = cuenta.remove(Arma.mandarria)! / todas;
+    var van = 0, suyas = 0;
+    for (var s = 0; s < 4000; s++) {
+      for (final o in Objetos(s).lista.where((o) => !o.caja && o.arma != Arma.botiquin && o.arma != Arma.estaca)) {
+        van++;
+        if (o.arma == Arma.mandarria) suyas++;
+      }
+    }
+    expect((van - suyas) / 10 / van - suyas / van, closeTo(.02, .003));
+    expect(cuenta.values.every((n) => n / todas > mandarria && n / todas < .18), isTrue, reason: '$cuenta');
     expect(vacias / cajas, inInclusiveRange(.08, .25));
+  });
+
+  test('la mandarria: 6 puntos siempre, con cualquier golpe, cansado, al cuerpo o lanzada', () {
+    for (final (g, cuerpo, energia) in const [(Golpe.jab, false, 100.0), (Golpe.recto, false, 100.0), (Golpe.jab, true, 30.0), (Golpe.recto, true, 100.0), (Golpe.lanza, false, 100.0)]) {
+      final c = pelea();
+      da(c, c.yo, Arma.mandarria);
+      c.yo.energia = energia;
+      expect(g == Golpe.lanza ? c.lanzarObjeto(c.yo) : c.lanzar(c.yo, g, cuerpo: cuerpo), isTrue);
+      // Sin contar lo que quite después una cortada.
+      for (var i = 0; i < 120 && c.rival.recibido == 0; i++) {
+        corre(c, 1 / 60);
+      }
+      expect(c.rival.recibido, closeTo(danoMandarria, 1e-6), reason: '$g cuerpo $cuerpo');
+    }
   });
 
   test('agarrar la caja, cargarla y lanzarla: 2 puntos, se rompe y riega lo que trae', () {
@@ -254,19 +278,19 @@ void main() {
         expect(c.lanzar(c.yo, g, cuerpo: cuerpo), isTrue);
         corre(c, .45);
         final quita = 100 - (cuerpo ? c.rival.cuerpo : c.rival.cabeza);
-        expect(quita, inInclusiveRange(a.metal ? 4.0 : 3.0, a.metal ? 4.5 : 3.5), reason: '$a $g');
+        expect(quita, inInclusiveRange(a == Arma.mandarria ? 6.0 : (a.metal ? 4.0 : 3.0), a == Arma.mandarria ? 6.0 : (a.metal ? 4.5 : 3.5)), reason: '$a $g');
       }
     }
   });
 
-  test('en la calle el descanso repone 10 más de cabeza y cuerpo; en el boxeo, lo de siempre', () {
+  test('en la calle el descanso repone 22,4 de cabeza y de cuerpo (30 % menos que antes); en el boxeo, 22', () {
     for (final calle in [true, false]) {
       final c = Combate(mio: peleadores[0], suyo: peleadores[1], objetos: calle ? Objetos(3) : null)..cambiarFase(Fase.pelea, 1, 100);
       c.yo
         ..cabeza = 50
         ..cuerpo = 40;
       c.cambiarFase(Fase.descanso, 1, 30);
-      expect((c.yo.cabeza, c.yo.cuerpo), calle ? (82.0, 72.0) : (72.0, 62.0), reason: calle ? 'calle' : 'boxeo');
+      expect((c.yo.cabeza, c.yo.cuerpo), calle ? (72.4, 62.4) : (72.0, 62.0), reason: calle ? 'calle' : 'boxeo');
     }
   });
 

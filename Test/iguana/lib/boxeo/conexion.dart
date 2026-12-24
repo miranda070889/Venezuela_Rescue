@@ -177,6 +177,8 @@ class Enlace {
       (y.alto * 1000).round(), y.porMalla ? 1 : 0,
       // En el clinch, si empuja y hacia qué lado gira.
       y.empuja ? 1 : 0, (y.clinchLado * 100).round(),
+      // Lo que tiene lastimado.
+      y.lesion.index,
     ];
   }
 
@@ -243,10 +245,10 @@ class Enlace {
       final k = (dt * 14).clamp(0.0, 1.0), t = o.hace.clamp(0.0, _sigue);
       var (x, z) = c.adentro(o.rx + o.rvx * t, o.rz + o.rvz * t, -.05);
       // Trepado va por donde diga su teléfono; al soltarse, cae solo (ver Combate).
-      if (r.trepado) r.alto += (o.alto - r.alto) * k;
+      if (r.trepado || (c.fabrica && !r.cayendo && !(r.accion == Accion.tumbado && r.porMalla))) r.alto += (o.alto - r.alto) * k;
       // Sin meterse en el de este lado.
       final dx = x - c.yo.x, dz = z - c.yo.z, d = sqrt(dx * dx + dz * dz);
-      if (c.peleando && r.enPie && c.yo.enPie && d < distanciaMinima && d > .01 && !r.agarra && !c.yo.agarra && r.alto < .3 && c.yo.alto < .3) {
+      if (c.peleando && r.enPie && c.yo.enPie && d < distanciaMinima && d > .01 && !r.agarra && !c.yo.agarra && r.accion != Accion.ahogado && c.yo.accion != Accion.ahogado && (c.fabrica ? (r.alto - c.yo.alto).abs() : max(r.alto, c.yo.alto)) < .3) {
         x = c.yo.x + dx / d * distanciaMinima;
         z = c.yo.z + dz / d * distanciaMinima;
       }
@@ -312,7 +314,7 @@ class Enlace {
       ..silencio = 0
       ..rx = rx
       ..rz = rz
-      ..alto = d.length > 35 ? (d[35] / 1000).clamp(0.0, topeMalla) : 0
+      ..alto = d.length > 35 ? (d[35] / 1000).clamp(0.0, c.fabrica ? pisoAlto + .5 : topeMalla) : 0
       ..rvx = d[17] / 1000
       ..rvz = d[18] / 1000
       ..hace = 0;
@@ -343,6 +345,13 @@ class Enlace {
         ..accion = a
         ..tAccion = 0;
       if (!r.enPie || a == Accion.aturdido) r.golpe = null;
+      if (a == Accion.vacio && c.fabrica) {
+        r
+          ..alto = pisoAlto
+          ..muerte = 'Cayó del segundo piso';
+      }
+      if (a == Accion.ko && c.fabrica && c.faltaInundar < 1 && r.alto < 1) r.muerte ??= 'Se ahogó';
+      if (a == Accion.salta || a == Accion.cadena || a == Accion.escala) r.rumbo = (a == Accion.escala ? d[18] : d[17]) < 0 ? -1 : 1;
       if (a == Accion.vacio) c.sucesos.add(Suceso('vacio', quien: r));
       if (a == Accion.trepado) c.sucesos.add(Suceso('trepa', quien: r));
       if (a == Accion.tumbado) r.porMalla = d.length > 36 && d[36] == 1;
@@ -375,6 +384,7 @@ class Enlace {
       c.sucesos.add(Suceso('habilidad', habilidad: r.habilidad, quien: r));
     }
     r.guardiaBaja = d.length > 22 && d[22] == 1;
+    if (d.length > 39) c.lesionar(r, _uno(Lesion.values, d[39], Lesion.ninguna));
     final heridas = d.length > 23 ? d[23] & 7 : 0;
     for (final cual in const [heridaFrente, heridaOjo, heridaVientre]) {
       if (heridas & cual != 0 && r.heridas & cual == 0) c.sucesos.add(Suceso('herida', numero: cual, quien: r));
@@ -411,14 +421,14 @@ class Enlace {
       if (f != c.fase || d[12] != c.asalto || (t - c.restante).abs() > .4) c.cambiarFase(f, d[12], t);
     }
     if (f == Fase.fin && c.fase != Fase.fin) {
-      final alguienCayo = c.todos.any((b) => b.cayendo);
+      final alguienCayo = c.todos.any((b) => b.cayendo), muerte = c.todos.map((b) => b.muerte).nonNulls.firstOrNull;
       if (c.trio) {
         // Solo cuenta el que lleva el reloj: el que se va de la pelea también termina la suya.
         if (!manda) return;
         // Lo dicen los jueces (o quedó uno solo): gana el que diga.
         final gano = d.length > 31 && d[31] > 0 ? _puesto(d[31] - 1) : null;
         if (gano != null) gano.lugar = 1;
-        return c.terminar(identical(gano, c.yo) ? Final.gana : Final.pierde, alguienCayo && c.todos.where((b) => !b.cayendo).length <= 1 ? 'Cayó al vacío' : a == Accion.ko || c.todos.where((b) => !b.fuera).length <= 1 ? 'Nocaut' : 'Decisión de los jueces');
+        return c.terminar(identical(gano, c.yo) ? Final.gana : Final.pierde, alguienCayo && c.todos.where((b) => !b.cayendo).length <= 1 ? muerte ?? 'Cayó al vacío' : a == Accion.ko || c.todos.where((b) => !b.fuera).length <= 1 ? 'Nocaut' : 'Decisión de los jueces');
       }
       // El otro ya terminó: aquí es el mismo final, visto del otro lado.
       final suyo = _uno(Final.values, d[14], Final.ninguno);
@@ -427,7 +437,7 @@ class Enlace {
         Final.pierde => (Final.gana, a == Accion.ko ? (r.conteo >= 10 ? 'Nocaut' : 'Nocaut técnico') : 'Decisión de los jueces'),
         _ => (Final.empate, 'Decisión de los jueces'),
       };
-      c.terminar(mio, alguienCayo ? 'Cayó al vacío' : porque);
+      c.terminar(mio, muerte ?? (alguienCayo ? 'Cayó al vacío' : porque));
     }
   }
 

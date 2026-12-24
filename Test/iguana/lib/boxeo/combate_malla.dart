@@ -8,8 +8,8 @@ const ladoJaula = 2.95, _cuelga = 2.94, mallaJaula = 3.28;
 const altoMalla = 3.5, topeMalla = 1.70;
 
 /// Guindado se cansa: cuánta energía gasta por segundo quieto (moviéndose, [_apura] veces más) y cuánta hace
-/// falta para subirse. Con todo el aire aguanta unos diez segundos.
-const gastoMalla = 8.0, _apura = 1.4, energiaTrepar = 20.0;
+/// falta para subirse. Con todo el aire aguanta unos 33 segundos quieto y 25 moviéndose; con la mitad, la mitad.
+const gastoMalla = 3.0, _apura = 1.3, energiaTrepar = 20.0;
 
 /// Lo que duele caerse: sin fuerzas, desde donde esté; y si lo tumban de un golpe (además del golpe).
 const danoCaida = 15.0, danoTumbado = 5.0;
@@ -25,6 +25,11 @@ const _sube = 1.15, _deLado = 1.05;
 extension CombateMalla on Combate {
   /// El punto más cercano a ([x], [z]) donde se puede estar, [margen] m antes del borde.
   (double, double) adentro(double x, double z, [double margen = 0]) {
+    if (fabrica && margen < 0) return (x.clamp(-4.2, 7.5), z.clamp(-2.8, 5.5));
+    if (fabrica && x > 2.7) {
+      final l = medioPlataforma - margen;
+      return (x.clamp(xPlataforma - l, xPlataforma + l), z.clamp(zCadenas - l, zCadenas + l));
+    }
     if (vacio) {
       // Al de otro teléfono ([margen] negativo) se le cree aunque ya vaya por fuera.
       final r = margen < 0 ? radioVacio + 3.5 : radioPie - margen, d = sqrt(x * x + z * z);
@@ -42,6 +47,7 @@ extension CombateMalla on Combate {
 
   void _dentro(Boxeador b) {
     if (vacio) return _pisar(b, 0, radioVacio - .03);
+    if (fabrica) return _dentroFabrica(b);
     final (x, z) = adentro(b.x, b.z);
     b
       ..x = x
@@ -59,7 +65,7 @@ extension CombateMalla on Combate {
 
   /// Pegado a la malla, con las manos vacías y sin nada que agarrar cerca.
   bool puedeTrepar(Boxeador b) =>
-      jaula && peleando && b.puedeActuar && b.golpe == null && b.lleva == null && b._pide < 0 && b.agotado <= 0 && b.energia >= energiaTrepar && b.alto <= 0 && !sujeto(b) && _haciaLaMalla(b.x, b.z) > ladoJaula - .25 && alcanzable(b) == null;
+      jaula && peleando && b.puedeActuar && !b.manco && b.golpe == null && b.lleva == null && b._pide < 0 && b.agotado <= 0 && b.energia >= energiaTrepar && b.alto <= 0 && !sujeto(b) && _haciaLaMalla(b.x, b.z) > ladoJaula - .25 && alcanzable(b) == null;
 
   bool trepar(Boxeador b) {
     if (!puedeTrepar(b)) return false;
@@ -139,7 +145,7 @@ extension CombateMalla on Combate {
 
   /// Lo que no está agarrado de la malla se cae. En todos los teléfonos igual.
   void _bajar(Boxeador b, double dt) {
-    if (b.trepado || b.alto <= 0) return;
+    if (b.trepado || b.alto <= 0 || _sostenido(b)) return;
     b
       .._bajando += 9.8 * dt
       ..alto = max(0, b.alto - b._bajando * dt);
@@ -151,6 +157,7 @@ extension CombateMalla on Combate {
     final duele = b._dolera;
     b._dolera = 0;
     sucesos.add(Suceso('azota', aMi: identical(b, yo), quien: b));
+    if (agua > .15) sucesos.add(Suceso('chapuzon', aMi: identical(b, yo), quien: b));
     if (duele <= 0 || !_manda(b) || fase != Fase.pelea) return;
     // Cae de espaldas: lo siente el cuerpo.
     b
@@ -167,7 +174,7 @@ extension CombateMalla on Combate {
   }
 
   /// Hasta dónde llega [g] de [a] a quien está guindado.
-  bool alcanzaAlto(Boxeador a, Boxeador d, Golpe g) => d.alto <= (g.patada ? altoPatadas : altoPunos + (g.conArma ? armaDe(a, g)?.largo ?? 0 : 0));
+  bool alcanzaAlto(Boxeador a, Boxeador d, Golpe g) => (fabrica ? (d.alto - a.alto).abs() : d.alto) <= (g.patada ? altoPatadas : altoPunos + (g.conArma ? armaDe(a, g)?.largo ?? 0 : 0));
 
   /// Desde la malla, cualquier golpe es lo mismo: se lanza sobre el otro con una patada en salto, más fuerte
   /// mientras más arriba estaba.
