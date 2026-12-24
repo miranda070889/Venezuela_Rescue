@@ -65,7 +65,7 @@ extension CombateMalla on Combate {
 
   /// Pegado a la malla, con las manos vacías y sin nada que agarrar cerca.
   bool puedeTrepar(Boxeador b) =>
-      jaula && peleando && b.puedeActuar && !b.manco && b.golpe == null && b.lleva == null && b._pide < 0 && b.agotado <= 0 && b.energia >= energiaTrepar && b.alto <= 0 && !sujeto(b) && _haciaLaMalla(b.x, b.z) > ladoJaula - .25 && alcanzable(b) == null;
+      jaula && peleando && b.puedeActuar && !b.manco && b.golpe == null && b.lleva == null && !b.pidiendo && b.agotado <= 0 && b.energia >= energiaTrepar && b.alto <= 0 && !sujeto(b) && _haciaLaMalla(b.x, b.z) > ladoJaula - .25 && alcanzable(b) == null;
 
   bool trepar(Boxeador b) {
     if (!puedeTrepar(b)) return false;
@@ -145,7 +145,14 @@ extension CombateMalla on Combate {
 
   /// Lo que no está agarrado de la malla se cae. En todos los teléfonos igual.
   void _bajar(Boxeador b, double dt) {
-    if (b.trepado || b.alto <= 0 || _sostenido(b)) return;
+    // En La Fábrica, la altura de los demás la dice su teléfono (ver Enlace): si no, uno que ya estaba en la
+    // plataforma pero aquí se dibujaba llegando, se caía en esta pantalla y no volvía a subir. Aquí solo cae el
+    // que se soltó de una cadena.
+    final ajeno = fabrica && !_manda(b) && !(b.accion == Accion.tumbado && b.porMalla);
+    if (b.trepado || b.alto <= 0 || ajeno || _sostenido(b)) {
+      if (fabrica) b._bajando = 0;
+      return;
+    }
     b
       .._bajando += 9.8 * dt
       ..alto = max(0, b.alto - b._bajando * dt);

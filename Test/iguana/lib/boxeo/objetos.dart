@@ -131,6 +131,9 @@ class Objeto {
   /// Hace cuánto que está así (s), para dibujarlo cayendo.
   double t = 9;
 
+  /// En línea, cuánto lleva quien reparte diciendo que está en otra parte (s).
+  double distinto = 0;
+
   /// Lo que trae la caja.
   final dentro = <Objeto>[];
 }

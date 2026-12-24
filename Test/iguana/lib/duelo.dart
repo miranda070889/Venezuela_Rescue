@@ -340,10 +340,10 @@ class RedFirebase implements Red {
   }
 
   @override
-  Partida partida(String sala, String rival) => _PartidaFirebase(_db.ref('$raizDuelo/partidas/$sala'), _uid!, [rival]);
+  Partida partida(String sala, String rival) => _PartidaFirebase(_db.ref('$raizDuelo/partidas/$sala'), _uid!, [rival], _db.ref('.info/connected'));
 
   @override
-  Partida grupo(String sala, List<String> rivales) => _PartidaFirebase(_db.ref('$raizDuelo/partidas/$sala'), _uid!, rivales);
+  Partida grupo(String sala, List<String> rivales) => _PartidaFirebase(_db.ref('$raizDuelo/partidas/$sala'), _uid!, rivales, _db.ref('.info/connected'));
 
   @override
   Future<({String sala, List<Jugador> jugadores, int puesto})?> buscarTrio(int mision, Jugador yo, Future<void> cancelada, {void Function(int enSala)? alContar}) async {
@@ -476,16 +476,35 @@ class RedFirebase implements Red {
 }
 
 class _PartidaFirebase implements Partida {
-  _PartidaFirebase(this._ref, this._yo, this._rivales) {
+  _PartidaFirebase(this._ref, this._yo, this._rivales, DatabaseReference conectado) {
+    // Cada vez que vuelve la conexión: con un corte de un segundo el servidor ya borró que está vivo.
     final vivo = _ref.child('vivo/$_yo');
-    unawaited(vivo.onDisconnect().remove().then((_) => vivo.set(true)).catchError((Object e) => debugPrint('Duelo: $e')));
+    _subs.add(
+      conectado.onValue.listen((e) {
+        if (e.snapshot.value != true || _cerrada) return;
+        unawaited(
+          vivo.onDisconnect().remove().then((_) async {
+            if (!_cerrada) await vivo.set(true);
+          }).catchError((Object e) => debugPrint('Duelo: $e')),
+        );
+      }, onError: (Object e) => debugPrint('Duelo: $e')),
+    );
     for (final rival in _rivales) {
       void sale(Evento e) => _salida.add(e..de = rival);
       var visto = false;
+      Timer? corte;
+      void sigue() {
+        _cortes.remove(corte);
+        corte?.cancel();
+        corte = null;
+      }
+
       _subs.addAll([
         _ref.child('pos/$rival').onValue.listen((e) {
           final d = _enteros(e.snapshot.value, 4);
-          if (d != null) sale(PoseRival(d));
+          if (d == null) return;
+          sigue();
+          sale(PoseRival(d));
         }),
         // Solo los últimos: en una pelea larga son muchos, y el teléfono los guardaba todos. Pero no
         // tan pocos: si la conexión se traba unos segundos, al volver solo llegan los de la ventana, y
@@ -500,10 +519,17 @@ class _PartidaFirebase implements Partida {
         }),
         _ref.child('vivo/$rival').onValue.listen((e) {
           // Se fue solo si alguna vez estuvo: al principio puede no haber llegado todavía.
-          if (e.snapshot.value == true) {
+          // Al irse de verdad deja un false. Si solo se borró, se le cayó la red: se le espera un poco, que
+          // casi siempre vuelve (antes quedaba fuera en este teléfono, y en el suyo seguía peleando).
+          final v = e.snapshot.value;
+          if (v == true) {
             visto = true;
-          } else if (visto) {
+            sigue();
+          } else if (visto && v == false) {
+            sigue();
             sale(RivalSeFue());
+          } else if (visto && corte == null) {
+            _cortes.add(corte = Timer(_esperaCorte, () => sale(RivalSeFue())));
           }
         }),
       ]);
@@ -515,6 +541,10 @@ class _PartidaFirebase implements Partida {
   final List<String> _rivales;
   final _salida = StreamController<Evento>.broadcast();
   final _subs = <StreamSubscription<Object?>>[];
+
+  /// Los rivales a los que se les cayó la red, mientras se les espera.
+  final _cortes = <Timer?>{};
+  static const _esperaCorte = Duration(seconds: 7);
 
   /// Una lista de al menos [n] enteros, o null si llegó otra cosa.
   static List<int>? _enteros(Object? v, int n) => v is List && v.length >= n && v.every((k) => k is int) ? [for (final k in v) k as int] : null;
@@ -601,11 +631,16 @@ class _PartidaFirebase implements Partida {
   @override
   Future<void> salir() async {
     _cerrada = true;
+    for (final t in _cortes) {
+      t?.cancel();
+    }
     for (final s in _subs) {
       await s.cancel();
     }
     await _salida.close();
     try {
+      // Primero false, que es irse a propósito: los demás no lo esperan.
+      await _ref.child('vivo/$_yo').set(false).catchError((Object e) => debugPrint('Duelo: $e'));
       await _ref.child('vivo/$_yo').remove();
       await _ref.child('vivo/$_yo').onDisconnect().cancel();
       // Lo que mandó este jugador ya no le sirve a nadie: no se deja guardado.

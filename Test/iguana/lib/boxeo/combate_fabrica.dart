@@ -124,7 +124,7 @@ extension CombateFabrica on Combate {
 
   // --- La escalera ----------------------------------------------------------------------------
 
-  bool _suelto(Boxeador b) => fabrica && peleando && b.puedeActuar && b.golpe == null && !b.conCaja && b._pide < 0 && !sujeto(b);
+  bool _suelto(Boxeador b) => fabrica && peleando && b.puedeActuar && b.golpe == null && !b.conCaja && !b.pidiendo && !sujeto(b);
 
   bool puedeSubir(Boxeador b) => _suelto(b) && abajo(b) && pow(b.x - pieEscalera.$1, 2) + pow(b.z - pieEscalera.$2, 2) < .75;
   bool puedeBajar(Boxeador b) => _suelto(b) && enRellano(b) && faltaInundar > 6;

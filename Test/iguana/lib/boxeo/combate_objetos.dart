@@ -2,6 +2,10 @@ part of 'combate.dart';
 
 /// Cuánto dura agacharse a agarrar algo y en qué momento lo toma. Mientras tanto está regalado.
 const durRecoge = .52, _tomaEn = .28;
+
+/// En línea: cuánto más vale lo que se pidió después de la espera (s), y cuánto tiene que durar una diferencia
+/// entre dos teléfonos para corregirla (s). Menos sería corregir lo que solo viene en camino.
+const _pideVale = 6.0, aguantaDiferencia = 2.0;
 const _alcanceCaja = .98, _alcanceArma = .90;
 
 /// A qué velocidad vuela lo que se lanza (m/s), y cuánto hay que correrse para que pase de largo (m).
@@ -44,10 +48,19 @@ extension CombateObjetos on Combate {
           ..t = 0;
       case QueObjeto.pide:
         final quien = de ?? rival;
+        if (delRival && _reparte && o.arma != Arma.botiquin) {
+          final tiene = quien.lleva;
+          if (tiene != null && tiene.t > 3) {
+            // Quien pide tiene las manos vacías: lo que aquí se creía que llevaba, no lo lleva. Si es lo mismo
+            // que pide, no le llegó la respuesta: se le dice otra vez.
+            if (identical(tiene, o)) return _avisa(QueObjeto.toma, o, n: quien.puesto);
+            _avisa(QueObjeto.suelta, tiene, n: tiene.usos, x: quien.x, z: quien.z);
+          }
+        }
         if (delRival && _reparte && o.sitio == Sitio.piso && !objetos!.tapada(o) && (quien.lleva == null || o.arma == Arma.botiquin) && !quien.fuera) _avisa(QueObjeto.toma, o, n: quien.puesto);
       case QueObjeto.toma:
         final b = _numero(a.n);
-        if (delRival && identical(b, yo) && (!yo.enPie || yo._pide != o.id || (yo.lleva != null && o.arma != Arma.botiquin))) {
+        if (delRival && identical(b, yo) && (!yo.puedeActuar && yo.accion != Accion.recoge || fase != Fase.pelea || yo._pide != o.id || (yo.lleva != null && o.arma != Arma.botiquin))) {
           // Llegó tarde: ya lo golpearon, o está en la lona. Se queda en el piso.
           return _avisa(QueObjeto.suelta, o, n: o.usos, x: o.x, z: o.z);
         }
@@ -63,9 +76,9 @@ extension CombateObjetos on Combate {
           sucesos.add(Suceso('cura', numero: sana ? 1 : 0, aMi: identical(b, yo), objeto: o, quien: b));
           return;
         }
-        o
-          ..sitio = Sitio.mano
-          ..t = 0;
+        // De uno solo: quien aquí la tuviera, ya no.
+        quita();
+        o.sitio = Sitio.mano;
         b
           ..lleva = o
           .._pide = -1;
@@ -74,6 +87,7 @@ extension CombateObjetos on Combate {
         // Con el brazo lastimado no la puede cargar: la rompe ahí mismo, para ver qué trae.
         if (b.manco) _soltar(b);
       case QueObjeto.suelta:
+        if (_esMio(o, delRival)) return;
         quita();
         o
           ..sitio = Sitio.piso
@@ -82,6 +96,7 @@ extension CombateObjetos on Combate {
           ..x = a.x
           ..z = a.z;
       case QueObjeto.rompe:
+        if (_esMio(o, delRival)) return;
         quita();
         o
           ..sitio = Sitio.roto
@@ -105,6 +120,9 @@ extension CombateObjetos on Combate {
           ..z = a.z;
     }
   }
+
+  /// Lo tiene este jugador en la mano: ahí manda él, digan lo que digan los otros teléfonos.
+  bool _esMio(Objeto o, bool delRival) => delRival && identical(yo.lleva, o);
 
   /// La granada [o] queda encendida en el piso.
   void _enciende(Objeto o, double x, double z) {
@@ -233,6 +251,36 @@ extension CombateObjetos on Combate {
     if (o == null || identical(b.lleva, o) || o.arma == Arma.botiquin || o.sitio == Sitio.roto || o.sitio == Sitio.vuela || o.sitio == Sitio.viva) return;
     // Recién soltado: ese estado salió antes de soltarlo y llegó tarde.
     if (o.sitio == Sitio.piso && o.t < 1.5) return;
+    // Aquí la tiene otro: puede que ese estado sea viejo. Si sigue diciéndolo, ver [corregirLleva].
+    if (todos.any((k) => identical(k.lleva, o))) return;
+    _ponerEnMano(b, o);
+  }
+
+  /// El teléfono de [b] lleva rato diciendo que tiene [id] en la mano (-1: nada), y aquí se cree otra cosa: en
+  /// su mano manda él.
+  void corregirLleva(Boxeador b, int id) {
+    final o = id < 0 ? null : objetos?.por(id), tenia = b.lleva;
+    if (objetos == null || (identical(o, tenia) && !identical(o, yo.lleva)) || o?.arma == Arma.botiquin) return;
+    if (o != null && identical(yo.lleva, o)) {
+      // Los dos creen tenerla: se la queda el de puesto más bajo, y en todos los teléfonos sale igual.
+      if (yo.puesto < b.puesto) return;
+      yo.lleva = null;
+    }
+    b.lleva = null;
+    // Lo que se creía que llevaba quedó en algún sitio: quien reparte dice dónde.
+    if (tenia != null && !identical(tenia, o) && tenia.sitio == Sitio.mano) {
+      if (_reparte) {
+        final (x, z) = _enSuPiso(b, b.x, b.z, .25);
+        _avisa(QueObjeto.suelta, tenia, n: tenia.usos, x: x, z: z);
+      } else {
+        tenia.t = 0;
+      }
+    }
+    if (o != null) _ponerEnMano(b, o);
+  }
+
+  void _ponerEnMano(Boxeador b, Objeto o) {
+    vuelos.removeWhere((v) => identical(v.o, o));
     for (final k in todos) {
       if (identical(k.lleva, o)) k.lleva = null;
     }
@@ -243,6 +291,69 @@ extension CombateObjetos on Combate {
       ..lleva = o
       .._pide = -1;
     if (o.arma case final arma?) b.ultimaArma = arma;
+  }
+
+  /// Quien reparte recoge lo que quedó en el limbo porque se perdió un aviso: en la mano de nadie, o volando sin
+  /// llegar nunca. Así nada se vuelve imposible de agarrar.
+  void _repasar() {
+    if (!_reparte || fase != Fase.pelea) return;
+    for (final o in objetos?.lista ?? const <Objeto>[]) {
+      if (o.sitio == Sitio.mano && o.t > aguantaDiferencia && !todos.any((b) => identical(b.lleva, o))) {
+        _avisa(QueObjeto.suelta, o, n: o.usos, x: o.x, z: o.z);
+      } else if (o.sitio == Sitio.vuela && o.t > 4 && !vuelos.any((v) => identical(v.o, o))) {
+        _rompe(o, o.x, o.z);
+      }
+    }
+  }
+
+  /// Dónde está cada objeto según quien reparte, para que los demás se corrijan: por cada uno que se ve,
+  /// [objeto, usos·10 + (0: en el piso; si no, el puesto de quien lo lleva + 1), x·1000, z·1000].
+  List<int> tablaObjetos() => [
+    for (final o in objetos?.lista ?? const <Objeto>[])
+      if (o.sitio == Sitio.piso || o.sitio == Sitio.mano)
+        ...[o.id, o.usos * 10 + (o.sitio == Sitio.piso ? 0 : (todos.where((b) => identical(b.lleva, o)).firstOrNull?.puesto ?? -1) + 1), (o.x * 1000).round(), (o.z * 1000).round()],
+  ];
+
+  /// Lo que dice quien reparte. Solo se corrige lo que lleva rato distinto: lo demás viene en camino. Lo que
+  /// alguien lleva en la mano no se toca aquí: eso lo dice su propio teléfono.
+  void leerTabla(List<int> t, double pasaron) {
+    final m = objetos;
+    if (m == null || fase != Fase.pelea) return;
+    final dice = <int, (int, double, double)>{
+      for (var i = 0; i + 3 < t.length; i += 4) t[i]: (t[i + 1], t[i + 2] / 1000, t[i + 3] / 1000),
+    };
+    for (final o in m.lista) {
+      final d = dice[o.id], enMano = todos.any((b) => identical(b.lleva, o));
+      final bool distinto;
+      if (enMano) {
+        distinto = false;
+      } else if (d == null) {
+        // Allá ya no existe (o todavía no sale).
+        distinto = o.sitio == Sitio.piso || o.sitio == Sitio.mano || (o.sitio == Sitio.vuela && o.t > 2);
+      } else {
+        distinto = d.$1 % 10 == 0 && (o.sitio != Sitio.piso || pow(o.x - d.$2, 2) + pow(o.z - d.$3, 2) > .04);
+      }
+      if (!distinto) {
+        o.distinto = 0;
+        continue;
+      }
+      o.distinto += pasaron;
+      if (o.distinto < aguantaDiferencia || (o.t < aguantaDiferencia && o.sitio != Sitio.guardado)) continue;
+      o
+        ..distinto = 0
+        ..t = 0;
+      vuelos.removeWhere((v) => identical(v.o, o));
+      if (d == null) {
+        o.sitio = Sitio.roto;
+      } else {
+        o
+          ..sitio = Sitio.piso
+          ..usos = d.$1 ~/ 10
+          ..x = d.$2
+          ..z = d.$3;
+        if (o.x != o.casaX || o.z != o.casaZ) o.nivel = 0;
+      }
+    }
   }
 
   /// [quien]: en el piso de quién queda (en La Fábrica hay dos).
@@ -285,7 +396,7 @@ extension CombateObjetos on Combate {
     return mejor;
   }
 
-  bool puedeAgarrar(Boxeador b) => objetos != null && peleando && b.puedeActuar && b.golpe == null && !b.conCaja && b._pide < 0 && !sujeto(b) && alcanzable(b) != null;
+  bool puedeAgarrar(Boxeador b) => objetos != null && peleando && b.puedeActuar && b.golpe == null && !b.conCaja && !b.pidiendo && !sujeto(b) && alcanzable(b) != null;
 
   /// La caja médica: devuelve [puntosBotiquin] entre la cabeza y el cuerpo, primero a lo más golpeado, y
   /// cierra las cortadas. También cura la lesión.

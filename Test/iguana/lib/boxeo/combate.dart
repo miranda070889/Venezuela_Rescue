@@ -429,8 +429,13 @@ class Boxeador {
   bool get conCaja => lleva?.caja ?? false;
 
   /// Lo que está agarrando (-1: nada), y cuánto más se espera la respuesta del anfitrión.
+  ///
+  /// Pasada la espera ya puede pedir otra cosa, pero lo pedido sigue en pie un rato más: con la red lenta la
+  /// respuesta llegaba tarde, este teléfono la rechazaba, y los demás le veían en las manos una caja que él no
+  /// tenía.
   int _pide = -1;
   double _esperaPide = 0;
+  bool get pidiendo => _pide >= 0 && _esperaPide > 0;
 
   /// Lo que le suma el cuerpo castigado a la chance de caer con un golpe de poder.
   double get flaqueza => chancePorCuerpo * (1 - cuerpo.clamp(0, 100) / 100);
@@ -1051,6 +1056,7 @@ class Combate {
       o.t += dt;
     }
     _mechas();
+    if (remoto) _repasar();
     if (vacio || fabrica) {
       for (final b in todos) {
         b
@@ -1224,7 +1230,7 @@ class Combate {
       // Sangrar desgasta, pero por sí solo no tumba a nadie.
       if (peleando && b.cabeza > 1) b.cabeza = max(1, b.cabeza - b.cortes * dt / segundosPorPunto);
       if (peleando) _sangrar(b, dt);
-      if ((b._esperaPide -= dt) <= 0) b._pide = -1;
+      if ((b._esperaPide -= dt) <= (remoto && !anfitrion ? -_pideVale : 0)) b._pide = -1;
       b
         .._esperaAbrazo = max(0, b._esperaAbrazo - dt)
         .._esperaClinch = max(0, b._esperaClinch - dt)
@@ -1793,6 +1799,23 @@ class Combate {
     if (r == Resultado.esquivado) d.contra = .8;
     if (r == Resultado.limpio) a.conectados++;
     if (r != Resultado.falla) _mostrar(d, g, cuerpo, r, dano, de: a);
+  }
+
+  /// En la de tres, volvió a dar señales uno que se daba por perdido: solo se le había trancado la red, y en su
+  /// teléfono nunca dejó de pelear. Regresa a la pelea.
+  void regresar(Boxeador b) {
+    if (!trio || fase == Fase.fin || !b.desconectado) return;
+    b
+      ..desconectado = false
+      ..fuera = false
+      ..lugar = 0
+      ..conteo = 0
+      ..accion = Accion.libre
+      ..tAccion = 0;
+    for (final k in todos) {
+      if (k.fuera) k.lugar = 3;
+    }
+    pasarReloj();
   }
 
   int alAzar(int n) => _azar.nextInt(n);

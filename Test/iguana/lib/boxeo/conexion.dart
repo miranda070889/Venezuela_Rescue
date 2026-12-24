@@ -113,6 +113,10 @@ class _Otro {
   double alto = 0, rx = 0, rz = 0, rvx = 0, rvz = 0, hace = 0, silencio = 0;
   bool llego = false;
 
+  /// Cuánto lleva diciendo que tiene en la mano algo distinto de lo que se ve aquí, y hace cuánto que no manda
+  /// dónde están los objetos.
+  double difiere = 0, sinTabla = 0;
+
   /// Cuánto tarda en llegar lo que manda (ms, suavizado; null: no se sabe).
   double? retraso;
 }
@@ -130,6 +134,11 @@ class Enlace {
   late final StreamSubscription<Mensaje> _sub;
 
   static const paso = 1 / 12, _tope = 10.0;
+
+  /// Lo fijo de un estado. Después, en uno de cada [_cadaTabla] de los que manda quien reparte, va dónde está
+  /// cada objeto (ver CombateObjetos.tablaObjetos).
+  static const _fijos = 40, _cadaTabla = 6;
+  int _turnoTabla = 0;
 
   /// En el lugar del golpe, de aquí en adelante es algo que le pasó a un objeto.
   static const _objeto = 100;
@@ -179,6 +188,7 @@ class Enlace {
       y.empuja ? 1 : 0, (y.clinchLado * 100).round(),
       // Lo que tiene lastimado.
       y.lesion.index,
+      if (c.anfitrion && c.objetos != null && c.fase == Fase.pelea && _turnoTabla++ % _cadaTabla == 0) ...c.tablaObjetos(),
     ];
   }
 
@@ -233,6 +243,7 @@ class Enlace {
     c.golpesPorMandar.clear();
     c.resultadosPorMandar.clear();
     for (final o in _otros.values) {
+      o.sinTabla += dt;
       _seguir(o, dt);
     }
   }
@@ -308,7 +319,12 @@ class Enlace {
 
   void _alEstado(List<int> d, _Otro o) {
     final r = o.b;
-    if (r.desconectado) return;
+    if (r.desconectado) {
+      // Se le había dado por perdido y sigue peleando: era la red. Si en su teléfono ya terminó, no.
+      if (!c.trio || c.fase == Fase.fin || d[11] == Fase.fin.index) return;
+      c.regresar(r);
+    }
+    final callado = min(o.silencio, .5);
     final (rx, rz) = c.adentro(d[1] / 1000, d[2] / 1000, -.05);
     o
       ..silencio = 0
@@ -321,7 +337,17 @@ class Enlace {
     // Una versión vieja no lo manda: se calcula aquí.
     if (d.length > 27) c.llegadasDelRival(d[26], d[27], de: r);
     r.sitio = (o.rx, o.rz);
-    if (d.length > 32 && d[32] > 0) c.llevaDeRed(r, d[32] - 1);
+    if (d.length > 32) {
+      if (d[32] > 0) c.llevaDeRed(r, d[32] - 1);
+      // También si este jugador cree tener lo mismo. A lo que se le acaba de dar se le espera más: tiene que ir
+      // el aviso y volver la respuesta.
+      final dice = d[32] - 1;
+      o.difiere = (r.lleva?.id ?? -1) == dice && (dice < 0 || c.yo.lleva?.id != dice) ? 0 : o.difiere + callado;
+      if (o.difiere > aguantaDiferencia && (dice >= 0 || (r.lleva?.t ?? 9) > 2 * aguantaDiferencia)) {
+        o.difiere = 0;
+        c.corregirLleva(r, dice);
+      }
+    }
     final ahora = canal.hora;
     if (d.length > 33 && d[33] > 0 && ahora != null) {
       // Si los relojes no cuadran y sale negativo, no se cuenta.
@@ -355,6 +381,8 @@ class Enlace {
       if (a == Accion.vacio) c.sucesos.add(Suceso('vacio', quien: r));
       if (a == Accion.trepado) c.sucesos.add(Suceso('trepa', quien: r));
       if (a == Accion.tumbado) r.porMalla = d.length > 36 && d[36] == 1;
+      // Se soltó de las cadenas: que aquí no quede parado en el aire, como si pisara la plataforma.
+      if (a == Accion.tumbado && r.porMalla && c.fabrica) r.alto = min(r.alto, pisoAlto - .06);
       if (a == Accion.tumbado && r.porMalla) {
         c.sucesos.add(Suceso('resbala', quien: r));
       } else if (a == Accion.tumbado) {
@@ -419,6 +447,10 @@ class Enlace {
       // Si solo difiere un poco, no se toca.
       final t = d[13] / 1000;
       if (f != c.fase || d[12] != c.asalto || (t - c.restante).abs() > .4) c.cambiarFase(f, d[12], t);
+    }
+    if (manda && !c.anfitrion && d.length > _fijos) {
+      c.leerTabla(d.sublist(_fijos), min(o.sinTabla, 1.5));
+      o.sinTabla = 0;
     }
     if (f == Fase.fin && c.fase != Fase.fin) {
       final alguienCayo = c.todos.any((b) => b.cayendo), muerte = c.todos.map((b) => b.muerte).nonNulls.firstOrNull;
