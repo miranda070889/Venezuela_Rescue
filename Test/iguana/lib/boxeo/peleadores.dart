@@ -4,6 +4,7 @@ library;
 
 import 'dart:math';
 
+import 'molde_dariana.dart';
 import 'molde_joseluis.dart';
 import 'molde_yovanny.dart';
 
@@ -70,6 +71,7 @@ class Rostro {
     this.lunares = const [],
     this.femenino = 0,
     this.trenza = false,
+    this.cola = false,
     this.cuenca = 1,
     this.irisGrande = 1,
     this.coronilla = 0,
@@ -85,6 +87,9 @@ class Rostro {
     this.nucaFicha = 0,
     this.craneoFicha = 0,
     this.surco = 1,
+    this.frente = 0,
+    this.cachetes = 0,
+    this.arcos = 0,
     this.cascoJusto = false,
     required this.iris,
   });
@@ -197,8 +202,17 @@ class Rostro {
   /// Cuánto más redondo y salido va el cráneo por detrás en la pantalla de escoger (.1: un 10 %).
   final double craneoFicha;
 
+  /// Con [trenza]: en vez de trenzado, suelto en una cola lisa que cae por la espalda, sin raya ni mechones.
+  final bool cola;
+
   /// Cuánto se marca el surco de la nariz a la boca (1: normal).
   final double surco;
+
+  /// Cuánto más redonda y salida es la frente arriba, de perfil (m).
+  final double frente;
+
+  /// Cuánto se redondean los cachetes hacia afuera, y cuánto sobresale el hueso de encima de las cejas (m).
+  final double cachetes, arcos;
 
   /// El cabezal se arma sobre la forma del molde, no sobre la cabeza media.
   final bool cascoJusto;
@@ -232,6 +246,10 @@ class Peleador {
     this.velloPiernas = 0,
     this.largoShort = 1,
     this.mujer = false,
+    this.brazos = 1,
+    this.muslos = 1,
+    this.gluteos = 0,
+    this.barriga = 0,
     this.lema = '',
     required this.rostro,
   });
@@ -285,6 +303,12 @@ class Peleador {
   /// Cuerpo de mujer. Pelea con camiseta de manga larga, del color de su short, y el short ajustado.
   final bool mujer;
 
+  /// Cuánto más gruesos son sus brazos, del hombro al codo (1: lo normal).
+  final double brazos;
+
+  /// Lo mismo con sus piernas, y cuánto más salen los glúteos y la barriga (m).
+  final double muslos, gluteos, barriga;
+
   /// Lo que dice la faja de su uniforme (vacío: su nombre).
   final String lema;
   final Rostro rostro;
@@ -300,9 +324,9 @@ class Peleador {
   double get estomago => estatura * .63;
 
   /// Hasta dónde llega un golpe recto, de su centro a la cara del otro. El más alto llega más lejos,
-  /// pero no tanto como miden sus brazos: con la diferencia completa ganaba casi todas las peleas.
+  /// pero solo un poquito (2 cm entre el más alto y el más bajo): con más, ganaba casi todas las peleas.
   /// El más bajo lo compensa dando un pasito al pegar (ver Animador).
-  double get alcance => 1.05 + (estatura - 1.75) * .22;
+  double get alcance => 1.05 + (estatura - 1.75) * .08;
 }
 
 const peleadores = [
@@ -311,7 +335,7 @@ const peleadores = [
     nombre: 'José Luis',
     nacio: (1989, 8, 7),
     porras: ['José Luis te amo', '¡Arriba Carúpano!', '¡José campeón!'],
-    estatura: 1.60,
+    estatura: 1.66,
     peso: 'Medio',
     estilo: 'Pega duro de cerca y se mueve rápido',
     piel: 0xffdba681,
@@ -605,6 +629,77 @@ const peleadores = [
       parpado: 1.3,
       irisClaro: .34,
       iris: 0xff4a4234,
+    ),
+  ),
+  Peleador(
+    id: 'dariana',
+    nombre: 'Dariana',
+    nacio: (1990, 11, 29),
+    porras: ['¡Vamos, Dariana!', '¡Dariana campeona!'],
+    estatura: 1.64,
+    peso: 'Medio',
+    estilo: 'Firme y paciente: no afloja nunca',
+    piel: 0xffdfab88,
+    cuerpo: 1.13,
+    musculo: .25,
+    lleno: 1.25,
+    cuello: 1.16,
+    fuerza: 1.04,
+    velocidad: 1.06,
+    aguante: 1.08,
+    defensa: 1.02,
+    mujer: true,
+    brazos: 1.12,
+    muslos: 1.10,
+    gluteos: .018,
+    barriga: .024,
+    rostro: Rostro(
+      ancho: 1.0,
+      alto: 1.0,
+      mejillas: .95,
+      quijada: .1,
+      menton: .2,
+      femenino: 1,
+      trenza: true,
+      cola: true,
+      fino: true,
+      narizAncho: 1.04,
+      narizLargo: .946,
+      narizBola: 1,
+      perfil: Nariz.gruesa,
+      ojoAncho: .84,
+      ojoAlto: .75,
+      cejaGruesa: .95,
+      cejaCurva: .2,
+      cejaTinta: .85,
+      cejaClara: .30,
+      labios: 1.12,
+      labioArriba: .70,
+      bocaAncha: .92,
+      barba: 0,
+      pelo: 0xff141113,
+      peloAlto: .007,
+      linea: .083,
+      ondas: 0,
+      oreja: Oreja(alto: .0290, ancho: .96, abre: .40, lobulo: .95, pegado: .5, borde: .95, inclina: .16),
+      parpado: 1.4,
+      irisClaro: .10,
+      irisGrande: 1.0,
+      cuenca: .55,
+      surco: 2.0,
+      frente: .0036,
+      cachetes: .0052,
+      arcos: .0024,
+      arrugas: .20,
+      ojeras: .45,
+      labio: 0xffc4636a,
+      iris: 0xff24150e,
+      masAncho: [(-.140, .0), (-.118, .12), (-.102, .37), (-.088, .41), (-.067, .31), (-.045, .20), (-.020, .10), (.010, .05), (.040, .04), (.105, .04)],
+      lunares: [(.0270, -.0490)],
+      ajustes: [(31.0, .0, -2.8, .0, .0), (-31.0, .0, 2.8, .0, .0), (31.0, 18.5, -3.0, .0, .0), (-31.0, 18.5, 3.0, .0, .0)],
+      masAtras: [(-.050, .0), (-.015, .06), (.040, .10), (.085, .06), (.115, .0)],
+      molde: moldeDariana,
+      cabeza: 1.06,
     ),
   ),
 ];

@@ -283,14 +283,14 @@ void main() {
     }
   });
 
-  test('en la calle el descanso repone 22,4 de cabeza y de cuerpo (30 % menos que antes); en el boxeo, 22', () {
+  test('en la calle el descanso repone 22,4 de cabeza y de cuerpo y en el boxeo, 15,4 (30 % menos que antes)', () {
     for (final calle in [true, false]) {
       final c = Combate(mio: peleadores[0], suyo: peleadores[1], objetos: calle ? Objetos(3) : null)..cambiarFase(Fase.pelea, 1, 100);
       c.yo
         ..cabeza = 50
         ..cuerpo = 40;
       c.cambiarFase(Fase.descanso, 1, 30);
-      expect((c.yo.cabeza, c.yo.cuerpo), calle ? (72.4, 62.4) : (72.0, 62.0), reason: calle ? 'calle' : 'boxeo');
+      expect((c.yo.cabeza, c.yo.cuerpo), calle ? (72.4, 62.4) : (65.4, 55.4), reason: calle ? 'calle' : 'boxeo');
     }
   });
 

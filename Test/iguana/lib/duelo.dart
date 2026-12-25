@@ -3,8 +3,8 @@
 ///
 /// Realtime Database (en el proyecto tutoria-a7fe5; todo bajo venezuela_rescue/, el nombre con que
 /// nació: si se cambia, quien no haya actualizado deja de encontrar rivales):
-///   salas/m{1019|1021}/{sala}         {estado: 'espera'|'lista', creada, ta, a: jugador, b: jugador}
-///   salas/m1020/{sala}                la de tres: igual, con c (y tb); queda 'lista' al llegar el tercero
+///   salas/m{mision}/{sala}   {estado: 'espera'|'lista', version, creada, ta, a: jugador, b: jugador}
+///                            la de tres, con c (y tb): queda 'lista' al llegar el último
 ///
 /// ta y tb: la última vez (ms del servidor) que quien espera en a o en b dijo que sigue ahí. Una sala
 /// cuyo dueño calla más de [caducaSala] no sirve: nadie entra, y el primero que la ve la borra.
@@ -101,27 +101,24 @@ abstract class Red {
   /// La hora del servidor (ms), la misma para los dos teléfonos; null: todavía no se sabe.
   int? get hora;
 
-  /// Se une a una sala que esté esperando (devuelve el rival) o crea una nueva (rival null).
-  Future<({String sala, Jugador? rival})> buscarSala(int mision, Jugador yo);
-
-  /// Avisa cuando alguien se une a la sala que creó este jugador.
-  Stream<Jugador> esperarRival(int mision, String sala);
-
-  Future<void> cancelarSala(int mision, String sala);
-
   /// La partida ya empezada: lo que llega del rival y lo que se le manda.
   Partida partida(String sala, String rival);
 
-  /// La pelea de tres: entra a una sala de tres que esté esperando (o abre una) y espera a que lleguen
-  /// todos. Devuelve la sala, los tres en el orden de sus puestos y el puesto de este jugador. Si la sala
-  /// desaparece mientras espera (el que la abrió se fue), busca otra. null: se canceló con [cancelada].
-  /// [alContar]: cada vez que cambia cuántos hay en la sala donde espera (1 a 3).
-  Future<({String sala, List<Jugador> jugadores, int puesto})?> buscarTrio(int mision, Jugador yo, Future<void> cancelada, {void Function(int enSala)? alContar});
+  /// Entra a una sala de [cupo] jugadores (2 o 3) que esté esperando, o abre una, y espera sin límite a que
+  /// lleguen todos. Devuelve la sala, los jugadores en el orden de sus puestos y el puesto de este. null: se
+  /// canceló con [cancelada]. [alContar]: cuántos hay en la sala donde espera, cada vez que cambia.
+  ///
+  /// Solo se juntan los que tienen la misma [version]. [alOtraVersion]: si hay alguien esperando con otra: -1,
+  /// más vieja que esta; 1, más nueva; 0, ya no hay nadie así. [viejas]: las salas de versiones que no la decían.
+  Future<Reunion?> buscar(int mision, Jugador yo, Future<void> cancelada, {int cupo = 2, int version = 0, List<int> viejas = const [], void Function(int enSala)? alContar, void Function(int cual)? alOtraVersion});
 
   /// La partida de tres: lo que llega de los dos rivales (cada evento dice de quién) y lo que se manda
   /// (una vez: lo leen los dos).
   Partida grupo(String sala, List<String> rivales);
 }
+
+/// Los que se juntaron para pelear.
+typedef Reunion = ({String sala, List<Jugador> jugadores, int puesto});
 
 /// Cada cuánto dice que sigue ahí quien espera en una sala, y cuánto silencio se le aguanta (ms).
 const latidoSala = 6000, caducaSala = 25000;
@@ -137,19 +134,25 @@ bool salaVencida(Object? v, int ahora) {
   return v['estado'] != 'espera' || Jugador.deMapa(v['a']) == null || _vencido(v['ta'], ahora);
 }
 
-/// Un intento de entrar a una sala de tres (ver [unirseASala]). [puesto]: el que se toma (1 o 2). Con
-/// [ahora] (la hora del servidor), no se entra a una sala cuyo dueño ya no da señales, y el segundo
-/// que calló pierde su puesto.
+/// Un intento de entrar a una sala de [cupo] jugadores (la función de la transacción). [puesto]: el que se
+/// toma (1 o 2; 0: no se pudo). Con [ahora] (la hora del servidor), no se entra a una sala cuyo dueño ya no da
+/// señales, y en la de tres el segundo que calló pierde su puesto. Solo se entra a las de la misma [version].
+///
+/// Ojo: la primera vez Firebase llama con null porque todavía no tiene la sala en el teléfono.
+/// Ahí no se puede abandonar: se devuelve null sin cambios, el servidor ve que no coincide y
+/// vuelve a llamar con lo que de verdad hay.
 @visibleForTesting
-({Transaction cambio, int puesto}) unirseATrio(Object? v, Jugador yo, {int? ahora}) {
+({Transaction cambio, int puesto}) unirse(Object? v, Jugador yo, {int cupo = 2, int version = 0, int? ahora}) {
   if (v == null) return (cambio: Transaction.success(null), puesto: 0);
-  if (v is! Map || v['estado'] != 'espera' || v['c'] != null) return (cambio: Transaction.abort(), puesto: 0);
+  final no = (cambio: Transaction.abort(), puesto: 0);
+  if (v is! Map || v['estado'] != 'espera' || (v['version'] ?? 0) != version) return no;
   final a = Jugador.deMapa(v['a']), b = Jugador.deMapa(v['b']);
-  if (a == null || a.uid == yo.uid || b?.uid == yo.uid) return (cambio: Transaction.abort(), puesto: 0);
-  if (ahora != null && _vencido(v['ta'], ahora)) return (cambio: Transaction.abort(), puesto: 0);
+  if (a == null || a.uid == yo.uid || b?.uid == yo.uid) return no;
+  if (ahora != null && _vencido(v['ta'], ahora)) return no;
   if (b == null || (ahora != null && _vencido(v['tb'], ahora))) {
-    return (cambio: Transaction.success({...v, 'b': yo.aMapa(), 'tb': ?ahora}), puesto: 1);
+    return (cambio: Transaction.success({...v, 'b': yo.aMapa(), if (cupo == 2) ...{'estado': 'lista', 'llena': ?ahora} else 'tb': ?ahora}), puesto: 1);
   }
+  if (cupo == 2) return no;
   return (cambio: Transaction.success({...v, 'estado': 'lista', 'c': yo.aMapa(), 'llena': ?ahora}), puesto: 2);
 }
 
@@ -186,13 +189,240 @@ Transaction dejarSala(Object? v, Jugador yo, int puesto) {
   );
 }
 
-/// Los tres de una sala llena, en orden (null: todavía no está llena).
-List<Jugador>? _losTres(Object? v) {
+const _letras = ['a', 'b', 'c'];
+
+/// Los de una sala llena, en orden (null: todavía no está llena).
+List<Jugador>? _completos(Object? v, int cupo) {
   if (v is! Map || v['estado'] != 'lista') return null;
-  final l = [
-    for (final k in const ['a', 'b', 'c']) Jugador.deMapa(v[k]),
-  ];
+  final l = [for (final k in _letras.take(cupo)) Jugador.deMapa(v[k])];
   return l.every((j) => j != null) ? l.cast<Jugador>() : null;
+}
+
+/// Dónde se guardan las salas: Firebase, o la memoria para las pruebas.
+abstract class Salas {
+  /// La hora del servidor (ms).
+  int get ahora;
+  String nueva(int mision);
+
+  /// Todas las de una misión, por su clave.
+  Future<Map<String, Object?>> leer(int mision);
+  Future<Object?> una(int mision, String sala);
+  Future<void> poner(int mision, String sala, Map<String, Object?> v);
+  Future<void> borrar(int mision, String sala);
+
+  /// Una transacción: si se hizo, y lo que quedó.
+  Future<({bool hecho, Object? queda})> cambiar(int mision, String sala, Transaction Function(Object? v) f);
+
+  /// Lo que hay en una sala, ahora y cada vez que cambia.
+  Stream<Object?> ver(int mision, String sala);
+
+  /// Que el servidor borre la sala (o el puesto [letra]) si este teléfono se cae, o que ya no.
+  Future<void> alCaerse(int mision, String sala, [String? letra]);
+  Future<void> yaNoAlCaerse(int mision, String sala, [String? letra]);
+
+  /// Borra una sala ya llena cuando a todos les dio tiempo de leerla.
+  void borrarLuego(int mision, String sala);
+}
+
+/// Una búsqueda de rivales, de principio a fin. Vuelve a empezar sola cada vez que su sala deja de servir (se
+/// cayó la red un momento y el servidor la borró, se fue quien la abrió) o si hay otra mejor.
+class Busqueda {
+  Busqueda(this.salas, this.mision, this.yo, {this.cupo = 2, this.version = 0, this.viejas = const [], this.alContar, this.alOtraVersion, this.alCancelarLlena});
+  final Salas salas;
+  final int mision, cupo, version;
+  final Jugador yo;
+  final List<int> viejas;
+  final void Function(int enSala)? alContar;
+  final void Function(int cual)? alOtraVersion;
+
+  /// Se canceló justo cuando se llenaba: hay que avisarles a los demás.
+  final void Function(Reunion r)? alCancelarLlena;
+
+  static const _tope = Duration(seconds: 15), _revisaCada = Duration(seconds: 4), _otraVez = Duration(seconds: 2);
+  bool _cancelada = false;
+  int _otra = 0;
+
+  Future<Reunion?> buscar(Future<void> cancelada) async {
+    unawaited(cancelada.then((_) => _cancelada = true));
+    var entro = false;
+    while (!_cancelada) {
+      final (String, int) lugar;
+      try {
+        await _limpiar();
+        if (_cancelada) return null;
+        lugar = await _entrar().timeout(_tope);
+      } catch (e) {
+        // Al empezar, que se sepa que no hay red; si ya esperaba, se insiste hasta que vuelva.
+        if (!entro) rethrow;
+        debugPrint('Sala: $e');
+        await _pausa(cancelada);
+        continue;
+      }
+      entro = true;
+      final (sala, puesto) = lugar;
+      final l = await _esperar(sala, puesto, cancelada) ?? await _dejar(sala, puesto);
+      if (l == null) continue;
+      final r = (sala: sala, jugadores: l, puesto: puesto);
+      // Ya están todos: la sala deja de existir (la partida sigue en partidas/).
+      _cuidar(salas.yaNoAlCaerse(mision, sala, puesto == 0 ? null : _letras[puesto]));
+      if (puesto == 0) salas.borrarLuego(mision, sala);
+      if (!_cancelada) return r;
+      alCancelarLlena?.call(r);
+    }
+    return null;
+  }
+
+  Future<void> _pausa(Future<void> cancelada) async {
+    final listo = Completer<void>(), t = Timer(_otraVez, listo.complete);
+    await Future.any([listo.future, cancelada]);
+    t.cancel();
+  }
+
+  void _cuidar(Future<void> f) => unawaited(f.catchError((Object e) => debugPrint('Sala: $e')));
+
+  /// Espera en su puesto a que se llene la sala. null: se canceló, o esa sala ya no sirve.
+  Future<List<Jugador>?> _esperar(String sala, int puesto, Future<void> cancelada) async {
+    final llena = Completer<List<Jugador>?>();
+    void acaba(List<Jugador>? l) {
+      if (!llena.isCompleted) llena.complete(l);
+    }
+
+    var solo = puesto == 0;
+
+    // Lo que hay en la sala. Si parece que este jugador ya no está, se le pregunta otra vez al
+    // servidor antes de creerlo: lo primero que llega puede ser de antes de entrar.
+    Future<void> revisa(Object? v, {bool seguro = false}) async {
+      if (llena.isCompleted) return;
+      final l = _completos(v, cupo);
+      if (l != null && l[puesto].uid == yo.uid) return acaba(l);
+      if (l == null && v is Map && Jugador.deMapa(v[_letras[puesto]])?.uid == yo.uid) {
+        final n = _letras.where((k) => v[k] != null).length;
+        solo = n <= 1;
+        return alContar?.call(n);
+      }
+      if (seguro) return acaba(null);
+      try {
+        await revisa(await salas.una(mision, sala).timeout(_tope), seguro: true);
+      } catch (e) {
+        debugPrint('Sala: $e');
+        acaba(null);
+      }
+    }
+
+    // Avisa que sigue ahí. Si al avisar resulta que la sala ya no existe, busca otra: el servidor la borra con
+    // cualquier corte de la red, y el que esperaba se quedaba esperando en una sala que nadie podía ver.
+    Future<void> late() async {
+      try {
+        final r = await salas.cambiar(mision, sala, (v) => latirSala(v, yo, puesto, salas.ahora));
+        if (r.queda == null) acaba(null);
+      } catch (e) {
+        debugPrint('Sala: $e');
+      }
+    }
+
+    // Solo en su sala mientras hay otra con gente: se pasa a esa. Dos que buscan a la vez abren cada uno la suya.
+    Future<void> mira() async {
+      try {
+        final mejor = await _mirar(sala);
+        if (mejor && solo) acaba(null);
+      } catch (e) {
+        debugPrint('Sala: $e');
+      }
+    }
+
+    final sub = salas.ver(mision, sala).listen((v) => unawaited(revisa(v)), onError: (Object e) {
+      debugPrint('Sala: $e');
+      acaba(null);
+    });
+    final latido = puesto < cupo - 1 ? Timer.periodic(const Duration(milliseconds: latidoSala), (_) => unawaited(late())) : null;
+    final muda = Timer.periodic(_revisaCada, (_) => unawaited(mira()));
+    unawaited(mira());
+    try {
+      return await Future.any([llena.future, cancelada.then((_) => null)]);
+    } finally {
+      latido?.cancel();
+      muda.cancel();
+      unawaited(sub.cancel());
+    }
+  }
+
+  /// Antes de buscar: borra las salas que nadie atiende y lo que este jugador dejó de otras veces. Sin
+  /// esto, quien entraba después se encontraba con gente que ya se había ido.
+  Future<void> _limpiar() async {
+    try {
+      for (final MapEntry(key: sala, value: v) in (await salas.leer(mision).timeout(_tope)).entries) {
+        final espera = v is Map && v['estado'] == 'espera';
+        if (salaVencida(v, salas.ahora) || (espera && Jugador.deMapa(v['a'])?.uid == yo.uid)) {
+          await salas.borrar(mision, sala).timeout(_tope);
+        } else if (espera && Jugador.deMapa(v['b'])?.uid == yo.uid) {
+          await salas.cambiar(mision, sala, (x) => dejarSala(x, yo, 1)).timeout(_tope);
+        }
+      }
+    } catch (e) {
+      debugPrint('Sala: $e');
+    }
+  }
+
+  /// Mira las demás salas: dice si hay una mejor que [sala], donde este jugador está solo (una con dos, o una
+  /// más vieja: así solo se mueve uno), y avisa si hay alguien esperando con otra versión del juego.
+  Future<bool> _mirar(String sala) async {
+    final todas = await salas.leer(mision), ahora = salas.ahora;
+    var mejor = false, otra = 0;
+    bool viva(Object? v) => v is Map && v['estado'] == 'espera' && !salaVencida(v, ahora) && _letras.every((k) => Jugador.deMapa(v[k])?.uid != yo.uid);
+    for (final MapEntry(:key, value: v) in todas.entries) {
+      if (key == sala || !viva(v) || v is! Map) continue;
+      final suya = v['version'] ?? 0;
+      if (suya != version) {
+        otra = suya is num && suya > version ? 1 : -1;
+      } else {
+        mejor = mejor || (v['b'] != null && !_vencido(v['tb'], ahora)) || key.compareTo(sala) < 0;
+      }
+    }
+    for (final m in viejas) {
+      if (otra == 0 && (await salas.leer(m)).values.any(viva)) otra = -1;
+    }
+    if (otra != _otra && !_cancelada) alOtraVersion?.call(_otra = otra);
+    return mejor;
+  }
+
+  /// Entra a una sala que esté esperando, o abre una. Devuelve la sala y el puesto.
+  Future<(String, int)> _entrar() async {
+    final todas = await salas.leer(mision);
+    for (final sala in todas.keys.toList()..sort()) {
+      if (unirse(todas[sala], yo, cupo: cupo, version: version, ahora: salas.ahora).puesto == 0) continue;
+      var puesto = 0;
+      final r = await salas.cambiar(mision, sala, (v) {
+        final paso = unirse(v, yo, cupo: cupo, version: version, ahora: salas.ahora);
+        puesto = paso.puesto;
+        return paso.cambio;
+      });
+      if (r.hecho && puesto > 0) {
+        // Si se cae mientras espera, el puesto queda libre para otro.
+        if (puesto < cupo - 1) await salas.alCaerse(mision, sala, _letras[puesto]);
+        return (sala, puesto);
+      }
+    }
+    final nueva = salas.nueva(mision);
+    await salas.alCaerse(mision, nueva);
+    await salas.poner(mision, nueva, {'estado': 'espera', 'version': version, 'creada': salas.ahora, 'ta': salas.ahora, 'a': yo.aMapa()});
+    return (nueva, 0);
+  }
+
+  /// Se sale de una sala que todavía espera (ver [dejarSala]). Si justo se llenó, devuelve a los que están: ya
+  /// cuentan con este jugador.
+  Future<List<Jugador>?> _dejar(String sala, int puesto) async {
+    try {
+      final r = await salas.cambiar(mision, sala, (v) => dejarSala(v, yo, puesto)).timeout(_tope);
+      if (!r.hecho) {
+        final l = _completos(await salas.una(mision, sala).timeout(_tope), cupo);
+        if (l != null && l[puesto].uid == yo.uid) return l;
+      }
+      _cuidar(salas.yaNoAlCaerse(mision, sala, puesto == 0 ? null : _letras[puesto]));
+    } catch (e) {
+      debugPrint('Sala: $e');
+    }
+    return null;
+  }
 }
 
 abstract class Partida {
@@ -206,23 +436,7 @@ abstract class Partida {
 // ---------------------------------------------------------------------------------------------
 // Firebase.
 
-/// Un intento de unirse a una sala (la función de la transacción).
-///
-/// Ojo: la primera vez Firebase llama con null porque todavía no tiene la sala en el teléfono.
-/// Ahí no se puede abandonar: se devuelve null sin cambios, el servidor ve que no coincide y
-/// vuelve a llamar con lo que de verdad hay.
-@visibleForTesting
-({Transaction cambio, Jugador? rival}) unirseASala(Object? v, Jugador yo, {int? ahora}) {
-  if (v == null) return (cambio: Transaction.success(null), rival: null);
-  if (v is! Map || v['estado'] != 'espera' || v['b'] != null) return (cambio: Transaction.abort(), rival: null);
-  final rival = Jugador.deMapa(v['a']);
-  if (rival == null || rival.uid == yo.uid) return (cambio: Transaction.abort(), rival: null);
-  // Quien la abrió ya no da señales: ahí no hay nadie.
-  if (ahora != null && _vencido(v['ta'], ahora)) return (cambio: Transaction.abort(), rival: null);
-  return (cambio: Transaction.success({...v, 'estado': 'lista', 'b': yo.aMapa(), 'llena': ?ahora}), rival: rival);
-}
-
-class RedFirebase implements Red {
+class RedFirebase extends Salas implements Red {
   FirebaseApp? _app;
   String? _uid;
   FirebaseDatabase get _db => FirebaseDatabase.instanceFor(app: _app!, databaseURL: opcionesDuelo.databaseURL);
@@ -253,227 +467,59 @@ class RedFirebase implements Red {
   }
 
   DatabaseReference _salas(int mision) => _db.ref('$raizDuelo/salas/m$mision');
+  DatabaseReference _lugar(int mision, String sala, String? letra) => _salas(mision).child(letra == null ? sala : '$sala/$letra');
 
-  int get _ahora => hora ?? DateTime.now().millisecondsSinceEpoch;
+  @override
+  Future<Reunion?> buscar(int mision, Jugador yo, Future<void> cancelada, {int cupo = 2, int version = 0, List<int> viejas = const [], void Function(int enSala)? alContar, void Function(int cual)? alOtraVersion}) =>
+      Busqueda(this, mision, yo, cupo: cupo, version: version, viejas: viejas, alContar: alContar, alOtraVersion: alOtraVersion, alCancelarLlena: (r) => _despedir(this, r, yo)).buscar(cancelada);
 
-  /// Las salas donde este teléfono espera: cada una con su reloj, que avisa que sigue ahí.
-  final _latidos = <String, Timer>{};
+  @override
+  int get ahora => hora ?? DateTime.now().millisecondsSinceEpoch;
 
-  void _latir(int mision, String sala, Jugador yo, int puesto) {
-    _callar(sala);
-    _latidos[sala] = Timer.periodic(const Duration(milliseconds: latidoSala), (_) {
-      unawaited(_salas(mision).child(sala).runTransaction((v) => latirSala(v, yo, puesto, _ahora), applyLocally: false).then<void>((_) {}).catchError((Object e) => debugPrint('Sala: $e')));
-    });
-  }
+  @override
+  String nueva(int mision) => _salas(mision).push().key!;
 
-  void _callar(String sala) => _latidos.remove(sala)?.cancel();
+  @override
+  Future<Map<String, Object?>> leer(int mision) async => {for (final s in (await _salas(mision).get()).children) s.key!: s.value};
 
-  /// Antes de buscar: borra las salas que nadie atiende y lo que este jugador dejó de otras veces. Sin
-  /// esto, quien entraba después se encontraba con gente que ya se había ido.
-  Future<void> _limpiar(int mision, Jugador yo) async {
-    try {
-      final todas = await _salas(mision).get();
-      final ahora = _ahora;
-      for (final s in todas.children) {
-        final v = s.value, espera = v is Map && v['estado'] == 'espera';
-        if (salaVencida(v, ahora) || (espera && Jugador.deMapa(v['a'])?.uid == yo.uid)) {
-          await s.ref.remove();
-        } else if (espera && Jugador.deMapa(v['b'])?.uid == yo.uid) {
-          await s.ref.runTransaction((x) => dejarSala(x, yo, 1), applyLocally: false);
-        }
-      }
-    } catch (e) {
-      debugPrint('Sala: $e');
-    }
+  @override
+  Future<Object?> una(int mision, String sala) async => (await _salas(mision).child(sala).get()).value;
+
+  /// La hora la pone el servidor: la de este teléfono todavía puede no estar ajustada.
+  @override
+  Future<void> poner(int mision, String sala, Map<String, Object?> v) => _salas(mision).child(sala).set({...v, 'creada': ServerValue.timestamp, 'ta': ServerValue.timestamp});
+
+  @override
+  Future<void> borrar(int mision, String sala) => _salas(mision).child(sala).remove();
+
+  @override
+  Future<({bool hecho, Object? queda})> cambiar(int mision, String sala, Transaction Function(Object? v) f) async {
+    final r = await _salas(mision).child(sala).runTransaction(f, applyLocally: false);
+    return (hecho: r.committed, queda: r.snapshot.value);
   }
 
   @override
-  Future<({String sala, Jugador? rival})> buscarSala(int mision, Jugador yo) async {
-    await _limpiar(mision, yo);
-    final libre = await _unirse(mision, yo);
-    if (libre != null) return libre;
-    final nueva = _salas(mision).push();
-    await nueva.onDisconnect().remove();
-    await nueva.set({'estado': 'espera', 'creada': ServerValue.timestamp, 'ta': ServerValue.timestamp, 'a': yo.aMapa()});
-    // Los dos buscaron casi a la vez y cada uno abrió su sala: el de la sala más nueva se pasa
-    // a la más vieja (solo uno se mueve, así no se cruzan).
-    final otra = await _unirse(mision, yo, antesDe: nueva.key);
-    if (otra != null) {
-      await cancelarSala(mision, nueva.key!);
-      return otra;
-    }
-    _latir(mision, nueva.key!, yo, 0);
-    return (sala: nueva.key!, rival: null);
-  }
-
-  /// Entra a una sala que esté esperando; con [antesDe], solo a las creadas antes que esa.
-  Future<({String sala, Jugador rival})?> _unirse(int mision, Jugador yo, {String? antesDe}) async {
-    final esperando = await _salas(mision).orderByChild('estado').equalTo('espera').limitToFirst(6).get();
-    for (final s in esperando.children) {
-      if (antesDe != null && s.key!.compareTo(antesDe) >= 0) continue;
-      Jugador? rival;
-      final r = await s.ref.runTransaction((v) {
-        final paso = unirseASala(v, yo, ahora: _ahora);
-        rival = paso.rival;
-        return paso.cambio;
-      }, applyLocally: false);
-      if (r.committed && rival != null) return (sala: s.key!, rival: rival!);
-    }
-    return null;
-  }
+  Stream<Object?> ver(int mision, String sala) => _salas(mision).child(sala).onValue.map((e) => e.snapshot.value);
 
   @override
-  Stream<Jugador> esperarRival(int mision, String sala) => _salas(mision).child('$sala/b').onValue.map((e) => Jugador.deMapa(e.snapshot.value)).where((j) => j != null).cast<Jugador>().take(1).map((j) {
-    // Ya están los dos: la sala deja de existir (la partida sigue en partidas/).
-    _callar(sala);
-    final ref = _salas(mision).child(sala);
-    unawaited(ref.onDisconnect().cancel().then((_) => ref.remove()).catchError((Object e) => debugPrint('Sala: $e')));
-    return j;
-  });
+  Future<void> alCaerse(int mision, String sala, [String? letra]) => _lugar(mision, sala, letra).onDisconnect().remove();
 
   @override
-  Future<void> cancelarSala(int mision, String sala) async {
-    _callar(sala);
-    final ref = _salas(mision).child(sala);
-    await ref.remove();
-    await ref.onDisconnect().cancel();
-  }
+  Future<void> yaNoAlCaerse(int mision, String sala, [String? letra]) => _lugar(mision, sala, letra).onDisconnect().cancel();
+
+  /// Un rato después: si se borra enseguida, a uno con la red lenta le puede llegar ya borrada.
+  @override
+  void borrarLuego(int mision, String sala) => unawaited(Future<void>.delayed(const Duration(seconds: 15), () => borrar(mision, sala)).catchError((Object e) => debugPrint('Sala: $e')));
 
   @override
   Partida partida(String sala, String rival) => _PartidaFirebase(_db.ref('$raizDuelo/partidas/$sala'), _uid!, [rival], _db.ref('.info/connected'));
 
   @override
   Partida grupo(String sala, List<String> rivales) => _PartidaFirebase(_db.ref('$raizDuelo/partidas/$sala'), _uid!, rivales, _db.ref('.info/connected'));
-
-  @override
-  Future<({String sala, List<Jugador> jugadores, int puesto})?> buscarTrio(int mision, Jugador yo, Future<void> cancelada, {void Function(int enSala)? alContar}) async {
-    var cancelado = false;
-    unawaited(cancelada.then((_) => cancelado = true));
-    await _limpiar(mision, yo);
-    while (!cancelado) {
-      final (sala, puesto) = await _entrarTrio(mision, yo);
-      final ref = _salas(mision).child(sala), mia = puesto == 0 ? ref : ref.child(puesto == 1 ? 'b' : 'c');
-      final letra = const ['a', 'b', 'c'][puesto];
-      final llena = Completer<List<Jugador>?>();
-      var solo = puesto == 0;
-
-      // Lo que hay en la sala. Si parece que este jugador ya no está, se le pregunta otra vez al
-      // servidor antes de creerlo: lo primero que llega puede ser de antes de entrar.
-      Future<void> revisa(Object? v, {bool seguro = false}) async {
-        if (llena.isCompleted) return;
-        final l = _losTres(v);
-        if (l != null && l[puesto].uid == yo.uid) return llena.complete(l);
-        if (l == null && v is Map && Jugador.deMapa(v[letra])?.uid == yo.uid) {
-          final n = const ['a', 'b', 'c'].where((k) => v[k] != null).length;
-          solo = n <= 1;
-          alContar?.call(n);
-          return;
-        }
-        if (!seguro) {
-          try {
-            return await revisa((await ref.get()).value, seguro: true);
-          } catch (e) {
-            debugPrint('Sala: $e');
-          }
-        }
-        // La sala ya no está, o ya no está este jugador en ella.
-        if (!llena.isCompleted) llena.complete(null);
-      }
-
-      final sub = ref.onValue.listen(
-        (e) => unawaited(revisa(e.snapshot.value)),
-        onError: (Object e) {
-          if (!llena.isCompleted) llena.completeError(e);
-        },
-      );
-      if (puesto < 2) _latir(mision, sala, yo, puesto);
-      // Solo en su sala mientras hay otra con gente esperando: se pasa a esa, para no quedarse cada uno
-      // en la suya.
-      final muda = puesto != 0
-          ? null
-          : Timer.periodic(const Duration(seconds: 5), (_) async {
-              if (solo && !llena.isCompleted && await _hayOtra(mision, sala, yo) && solo && !llena.isCompleted) llena.complete(null);
-            });
-      List<Jugador>? l;
-      try {
-        l = await Future.any([llena.future, cancelada.then((_) => null)]);
-      } finally {
-        muda?.cancel();
-        _callar(sala);
-        await sub.cancel();
-      }
-      if (l != null) {
-        // Ya están los tres: la sala deja de existir (la partida sigue en partidas/).
-        await mia.onDisconnect().cancel();
-        // Un rato después: si se borra enseguida, a uno con la red lenta le puede llegar ya borrada.
-        if (puesto == 0) unawaited(Future<void>.delayed(const Duration(seconds: 15), ref.remove).catchError((Object e) => debugPrint('Sala: $e')));
-        return (sala: sala, jugadores: l, puesto: puesto);
-      }
-      await _dejarTrio(mision, sala, puesto, yo);
-    }
-    return null;
-  }
-
-  /// Hay otra sala de tres esperando, mejor que la de este jugador (que está solo en la suya): una con
-  /// dos, o una más vieja.
-  Future<bool> _hayOtra(int mision, String sala, Jugador yo) async {
-    try {
-      final esperando = await _salas(mision).orderByChild('estado').equalTo('espera').limitToFirst(6).get();
-      final ahora = _ahora;
-      return esperando.children.any((s) {
-        final v = s.value;
-        if (s.key == sala || v is! Map || salaVencida(v, ahora) || v['c'] != null) return false;
-        if ([v['a'], v['b']].any((j) => Jugador.deMapa(j)?.uid == yo.uid)) return false;
-        return (v['b'] != null && !_vencido(v['tb'], ahora)) || s.key!.compareTo(sala) < 0;
-      });
-    } catch (e) {
-      debugPrint('Sala: $e');
-      return false;
-    }
-  }
-
-  /// Entra a una sala de tres que esté esperando, o abre una. Devuelve la sala y el puesto.
-  Future<(String, int)> _entrarTrio(int mision, Jugador yo, {String? antesDe}) async {
-    final esperando = await _salas(mision).orderByChild('estado').equalTo('espera').limitToFirst(6).get();
-    for (final s in esperando.children) {
-      if (antesDe != null && s.key!.compareTo(antesDe) >= 0) continue;
-      var puesto = 0;
-      final r = await s.ref.runTransaction((v) {
-        final paso = unirseATrio(v, yo, ahora: _ahora);
-        puesto = paso.puesto;
-        return paso.cambio;
-      }, applyLocally: false);
-      if (r.committed && puesto > 0) {
-        // Si se cae mientras espera, el puesto queda libre para otro.
-        if (puesto == 1) await s.ref.child('b').onDisconnect().remove();
-        return (s.key!, puesto);
-      }
-    }
-    if (antesDe != null) return ('', 0);
-    final nueva = _salas(mision).push();
-    await nueva.onDisconnect().remove();
-    await nueva.set({'estado': 'espera', 'creada': ServerValue.timestamp, 'ta': ServerValue.timestamp, 'a': yo.aMapa()});
-    // Si otro abrió una casi a la vez, el de la sala más nueva se pasa a la más vieja.
-    final otra = await _entrarTrio(mision, yo, antesDe: nueva.key);
-    if (otra.$2 > 0) {
-      await cancelarSala(mision, nueva.key!);
-      return otra;
-    }
-    return (nueva.key!, 0);
-  }
-
-  /// Se sale de una sala de tres que todavía espera (ver [dejarSala]).
-  Future<void> _dejarTrio(int mision, String sala, int puesto, Jugador yo) async {
-    if (puesto > 1) return;
-    final ref = _salas(mision).child(sala);
-    try {
-      await ref.runTransaction((v) => dejarSala(v, yo, puesto), applyLocally: false);
-      await (puesto == 0 ? ref : ref.child('b')).onDisconnect().cancel();
-    } catch (e) {
-      debugPrint('Sala: $e');
-    }
-  }
 }
+
+/// Se canceló justo cuando se llenaba la sala: que los demás no se queden esperando a este jugador.
+void _despedir(Red red, Reunion r, Jugador yo) => unawaited(red.grupo(r.sala, [for (final j in r.jugadores) if (j.uid != yo.uid) j.uid]).salir().catchError((Object e) => debugPrint('Duelo: $e')));
 
 class _PartidaFirebase implements Partida {
   _PartidaFirebase(this._ref, this._yo, this._rivales, DatabaseReference conectado) {
@@ -657,15 +703,22 @@ class _PartidaFirebase implements Partida {
 // En memoria: dos jugadores del mismo proceso (pruebas).
 
 class ServidorLocal {
+  /// [retardo]: cuánto tarda cada viaje al servidor o de vuelta.
+  ServidorLocal({this.retardo = Duration.zero});
+  final Duration retardo;
+
+  /// Cada sala lleva aparte su 'mision'.
   final salas = <String, Map<String, Object?>>{};
   final _cambios = StreamController<void>.broadcast(sync: true);
   final partidas = <String, StreamController<(String, Evento)>>{};
   int _n = 0;
+  int Function() hora = () => DateTime.now().millisecondsSinceEpoch;
 
   StreamController<(String, Evento)> _partida(String sala) => partidas[sala] ??= StreamController.broadcast(sync: true);
+  void _avisa() => scheduleMicrotask(() => _cambios.add(null));
 }
 
-class RedLocal implements Red {
+class RedLocal extends Salas implements Red {
   RedLocal(this.servidor, this.uid);
   final ServidorLocal servidor;
   final String uid;
@@ -677,96 +730,117 @@ class RedLocal implements Red {
   Future<String> conectar() async => uid;
 
   @override
-  int? get hora => DateTime.now().millisecondsSinceEpoch;
+  int? get hora => servidor.hora();
 
   @override
-  Future<({String sala, Jugador? rival})> buscarSala(int mision, Jugador yo) async {
-    for (final e in servidor.salas.entries) {
-      final s = e.value;
-      if (s['mision'] != mision || s['estado'] != 'espera' || (s['a']! as Jugador).uid == uid) continue;
-      s
-        ..['estado'] = 'lista'
-        ..['b'] = yo;
-      servidor._cambios.add(null);
-      return (sala: e.key, rival: s['a'] as Jugador);
+  int get ahora => servidor.hora();
+
+  /// Lo que el servidor borra si este teléfono se cae.
+  final _alCaer = <(String, String?)>{};
+  bool _sinRed = false;
+
+  /// Se cae la red: el servidor borra lo que tenía que borrar, y no llega ni sale nada hasta [volver].
+  void cortar() {
+    _sinRed = true;
+    for (final (sala, letra) in _alCaer) {
+      letra == null ? servidor.salas.remove(sala) : servidor.salas[sala]?.remove(letra);
     }
-    final sala = 's${servidor._n++}';
-    servidor.salas[sala] = {'mision': mision, 'estado': 'espera', 'a': yo};
-    return (sala: sala, rival: null);
+    _alCaer.clear();
+    servidor._avisa();
+  }
+
+  void volver() {
+    _sinRed = false;
+    servidor._avisa();
+  }
+
+  Future<T> _viaje<T>(T Function() f) async {
+    if (servidor.retardo > Duration.zero) await Future<void>.delayed(servidor.retardo);
+    if (_sinRed) throw StateError('sin red');
+    final r = f();
+    if (servidor.retardo > Duration.zero) await Future<void>.delayed(servidor.retardo);
+    return r;
+  }
+
+  Object? _copia(String sala, [int? mision]) {
+    final s = servidor.salas[sala];
+    return s == null || (mision != null && s['mision'] != mision) ? null : ({...s}..remove('mision'));
   }
 
   @override
-  Stream<Jugador> esperarRival(int mision, String sala) async* {
-    while (true) {
-      final b = servidor.salas[sala]?['b'];
-      if (b is Jugador) {
-        servidor.salas.remove(sala);
-        yield b;
-        return;
-      }
-      if (!servidor.salas.containsKey(sala)) return;
-      await servidor._cambios.stream.first;
-    }
-  }
+  Future<Reunion?> buscar(int mision, Jugador yo, Future<void> cancelada, {int cupo = 2, int version = 0, List<int> viejas = const [], void Function(int enSala)? alContar, void Function(int cual)? alOtraVersion}) =>
+      Busqueda(this, mision, yo, cupo: cupo, version: version, viejas: viejas, alContar: alContar, alOtraVersion: alOtraVersion, alCancelarLlena: (r) => _despedir(this, r, yo)).buscar(cancelada);
 
   @override
-  Future<void> cancelarSala(int mision, String sala) async {
+  String nueva(int mision) => 's${'${servidor._n++}'.padLeft(4, '0')}';
+
+  @override
+  Future<Map<String, Object?>> leer(int mision) => _viaje(() => {
+    for (final k in servidor.salas.keys)
+      if (_copia(k, mision) case final v?) k: v,
+  });
+
+  @override
+  Future<Object?> una(int mision, String sala) => _viaje(() => _copia(sala, mision));
+
+  @override
+  Future<void> poner(int mision, String sala, Map<String, Object?> v) => _viaje(() {
+    servidor.salas[sala] = {...v, 'mision': mision};
+    servidor._avisa();
+  });
+
+  @override
+  Future<void> borrar(int mision, String sala) => _viaje(() {
     servidor.salas.remove(sala);
-    servidor._cambios.add(null);
+    servidor._avisa();
+  });
+
+  @override
+  Future<({bool hecho, Object? queda})> cambiar(int mision, String sala, Transaction Function(Object? v) f) => _viaje(() {
+    // Como Firebase: la primera vez, con null.
+    final antes = _copia(sala, mision);
+    var t = f(null);
+    if (!t.aborted && antes != null) t = f(antes);
+    if (t.aborted) return (hecho: false, queda: antes);
+    final v = t.value;
+    v is Map ? servidor.salas[sala] = {...v.cast<String, Object?>(), 'mision': mision} : servidor.salas.remove(sala);
+    servidor._avisa();
+    return (hecho: true, queda: v);
+  });
+
+  @override
+  Stream<Object?> ver(int mision, String sala) {
+    late final StreamController<Object?> c;
+    StreamSubscription<void>? sub;
+    void manda() {
+      if (!_sinRed && !c.isClosed) c.add(_copia(sala, mision));
+    }
+
+    c = StreamController(
+      onListen: () {
+        sub = servidor._cambios.stream.listen((_) => manda());
+        manda();
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return c.stream;
   }
+
+  @override
+  Future<void> alCaerse(int mision, String sala, [String? letra]) => _viaje(() => _alCaer.add((sala, letra)));
+
+  @override
+  Future<void> yaNoAlCaerse(int mision, String sala, [String? letra]) => _viaje(() => _alCaer.remove((sala, letra)));
+
+  /// Se queda: los demás todavía tienen que leerla (ya no la encuentra nadie que busque).
+  @override
+  void borrarLuego(int mision, String sala) {}
 
   @override
   Partida partida(String sala, String rival) => _PartidaLocal(servidor._partida(sala), uid, [rival]);
 
   @override
   Partida grupo(String sala, List<String> rivales) => _PartidaLocal(servidor._partida(sala), uid, rivales);
-
-  @override
-  Future<({String sala, List<Jugador> jugadores, int puesto})?> buscarTrio(int mision, Jugador yo, Future<void> cancelada, {void Function(int enSala)? alContar}) async {
-    var cancelado = false;
-    // Fuera del aviso que se está dando: el controlador no deja avisar dos veces a la vez.
-    void avisa() => scheduleMicrotask(() => servidor._cambios.add(null));
-    unawaited(
-      cancelada.then((_) {
-        cancelado = true;
-        avisa();
-      }),
-    );
-    String? sala;
-    var puesto = 0;
-    for (final e in servidor.salas.entries) {
-      final s = e.value;
-      if (s['mision'] != mision || s['estado'] != 'espera' || s['c'] != null || [s['a'], s['b']].any((j) => j is Jugador && j.uid == uid)) continue;
-      sala = e.key;
-      puesto = s['b'] == null ? 1 : 2;
-      s[puesto == 1 ? 'b' : 'c'] = yo;
-      if (puesto == 2) s['estado'] = 'lista';
-      avisa();
-      break;
-    }
-    if (sala == null) {
-      sala = 's${servidor._n++}';
-      servidor.salas[sala] = {'mision': mision, 'estado': 'espera', 'a': yo};
-    }
-    while (true) {
-      final s = servidor.salas[sala];
-      if (s != null && s['estado'] == 'lista') {
-        // Se queda: los otros dos todavía tienen que leerla (ya no la encuentra nadie que busque).
-        final l = [
-          for (final k in const ['a', 'b', 'c']) s[k]! as Jugador,
-        ];
-        return (sala: sala, jugadores: l, puesto: puesto);
-      }
-      if (cancelado) {
-        if (puesto == 0) servidor.salas.remove(sala);
-        if (puesto == 1) s?.remove('b');
-        avisa();
-        return null;
-      }
-      if (s != null) alContar?.call(const ['a', 'b', 'c'].where((k) => s[k] != null).length);
-      await servidor._cambios.stream.first;
-    }
-  }
 }
 
 class _PartidaLocal implements Partida {

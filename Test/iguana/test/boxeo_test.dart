@@ -45,7 +45,7 @@ Combate pelea([double d = .85]) {
 void main() {
   group('reglas', () {
     test('las fichas son las pedidas', () {
-      expect((jose.nombre, jose.edad, jose.estatura), ('José Luis', jose.edadEl(DateTime.now()), 1.60));
+      expect((jose.nombre, jose.edad, jose.estatura), ('José Luis', jose.edadEl(DateTime.now()), 1.66));
       expect((yovanny.nombre, yovanny.edad, yovanny.estatura), ('Yovanny', yovanny.edadEl(DateTime.now()), 1.85));
       // La edad cambia sola el día del cumpleaños.
       int el(Peleador p, int a, int m, int d) => p.edadEl(DateTime(a, m, d));
@@ -307,6 +307,32 @@ void main() {
         }
       }
       expect(ko / (n - 400), closeTo(chanceNocaut, .025));
+    });
+
+    test('el recto limpio a la cabeza tumba el 3 % de las veces, con conteo; tapado o al cuerpo, nunca', () {
+      expect(chanceRecto, .03);
+      (int, int) tira(int n, {bool tapado = false, bool cuerpo = false}) {
+        var cae = 0, entra = 0;
+        for (var i = 0; i < n; i++) {
+          final c = Combate(mio: jose, suyo: yovanny, semilla: i)..cambiarFase(Fase.pelea, 2, 90);
+          c.yo.x = -.38;
+          c.rival.x = .38;
+          c.rival.caidasAsalto = 2;
+          c.bloquear(c.rival, tapado);
+          c.lanzar(c.yo, Golpe.recto, cuerpo: cuerpo);
+          corre(c, .4);
+          if (c.yo.conectados > 0) entra++;
+          if (!c.rival.enPie) cae++;
+          expect(c.fase, Fase.pelea, reason: 'ni en la tercera caída del asalto acaba ahí mismo');
+        }
+        return (cae, entra);
+      }
+
+      final (cae, entra) = tira(4000);
+      expect(entra, 4000);
+      expect(cae / entra, closeTo(chanceRecto, .01));
+      expect(tira(500, tapado: true).$1, 0);
+      expect(tira(500, cuerpo: true).$1, 0);
     });
 
     test('en el primer asalto el volado tumba, pero con conteo: no acaba la pelea', () {
@@ -572,9 +598,8 @@ void main() {
         ..yo.sePara = true;
       corre(c, 4, () => c.empujon(c.yo));
       expect(c.yo.enPie, isTrue);
-      // Se para tocado: con un 20 % menos que antes, y el cuerpo no mejora.
-      expect(c.yo.cabeza, closeTo(48 * .8, .01));
-      expect(c.yo.cuerpo, closeTo(80, .01));
+      // Se para con 20 puntos, de cabeza y de cuerpo, por más que tuviera.
+      expect((c.yo.cabeza, c.yo.cuerpo), (20.0, 20.0));
       c.derribar(c.yo);
       final reloj = c.restante;
       corre(c, 5);

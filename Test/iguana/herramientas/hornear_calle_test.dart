@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'pintar_calle.dart';
 
 void main() {
-  for (final (nombre, pintar) in [('calle', pintarCalle), ('vista_hermosa', pintarVista), ('jaula', pintarJaula), ('vacio', pintarVacio), ('fabrica', pintarFabrica)]) {
+  for (final (nombre, pintar) in [('calle', pintarCalle), ('vista_hermosa', pintarVista), ('jaula', pintarJaula), ('vacio', pintarVacio), ('fabrica', pintarFabrica), ('placa', pintarPlaca)]) {
     testWidgets('hornear $nombre', (t) async {
       await t.runAsync(() async {
         final letra = File('C:/Windows/Fonts/segoeuib.ttf');

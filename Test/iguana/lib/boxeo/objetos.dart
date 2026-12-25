@@ -76,7 +76,7 @@ const mechaGranada = 1.0, radioGranada = 1.35, danoGranada = 25.0, radioCajas = 
 
 /// En cada descanso, cuánto se recupera de cabeza y cuánto de cuerpo. En la calle eran 32: el usuario pidió un
 /// 30 % menos, para no tener que volver a quitarle lo mismo al otro.
-const recargaBoxeo = 22.0, recargaCalle = 22.4;
+const recargaBoxeo = 15.4, recargaCalle = 22.4;
 
 /// Cuántos golpes que toquen al otro aguanta un objeto.
 const usosArma = 5;

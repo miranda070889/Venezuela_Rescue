@@ -175,11 +175,12 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect((ec!.peleador, ea!.peleador, eb), ('joseluis', 'arnaldo', null));
     // Cancelar quita la sala de su modalidad.
-    expect(s.salas.values.single['mision'], salaDe(Modalidad.calle));
+    Iterable<Object?> esperan() => s.salas.values.where((v) => v['estado'] == 'espera').map((v) => v['mision']);
+    expect(esperan().single, salaDe(Modalidad.calle));
     await b.cancelar();
     await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(s.salas, isEmpty);
-    expect(salaDe(Modalidad.calle), isNot(1001), reason: 'ahí quedan las versiones sin patadas');
+    expect(esperan(), isEmpty);
+    expect({salaDe(Modalidad.boxeo), salaDe(Modalidad.calle), salaDe(Modalidad.calle, jugadores: 3)}, hasLength(3));
   });
 
   Future<void> hasta(WidgetTester t, bool Function() f) async {

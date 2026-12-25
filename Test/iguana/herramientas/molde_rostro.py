@@ -34,13 +34,32 @@ PUNTOS = {'yovanny': [
     ((0, -59.8), (-.099, -.160)), ((5.0, -58.6), (-.150, -.140)), ((-5.0, -58.6), (-.048, -.142)), ((0, -66.2), (-.099, -.181)), ((10.7, -66.2), (-.198, -.181)), ((-10.7, -66.2), (-.0055, -.186)),
     ((21.1, -66.2), (-.299, -.178)), ((-21.1, -66.2), (.0825, -.207)), ((0, -76.5), (-.110, -.264)), ((0, -82.5), (-.110, -.299)),
     ((0, -98.5), (-.110, -.430)), ((0, 45.0), (-.072, .635)),
+], 'dariana': [
+    ((46.3, -1.0), (-.303, .247)), ((-46.3, -1.0), (.1706, .249)), ((16.7, -1.2), (-.144, .243)), ((-16.7, -1.2), (.0206, .244)),
+    ((30.5, 3.5), (-.215, .275)), ((-30.5, 3.5), (.088, .275)), ((32.5, -3.2), (-.212, .241)), ((-32.5, -3.2), (.082, .241)),
+    ((31.0, 16.5), (-.218, .329)), ((-31.0, 16.5), (.097, .333)), ((50.0, 15.0), (-.310, .325)), ((-50.0, 15.0), (.190, .325)),
+    ((12.5, 12.5), (-.150, .311)), ((-12.5, 12.5), (.030, .312)),
+    ((0, 11.0), (-.062, .300)), ((0, -35.0), (-.050, .115)), ((0, -45.0), (-.053, .028)),
+    ((19.3, -37.0), (-.157, .090)), ((-19.3, -37.0), (.050, .090)), ((8.7, -42.0), (-.100, .068)), ((-8.7, -42.0), (.009, .070)),
+    ((0, -60.2), (-.047, -.038)), ((5.0, -59.2), (-.0735, -.029)), ((-5.0, -59.2), (-.018, -.027)), ((0, -66.2), (-.047, -.059)), ((12.0, -66.2), (-.112, -.054)), ((-12.0, -66.2), (.018, -.054)),
+    ((22.5, -66.2), (-.177, -.047)), ((-22.5, -66.2), (.060, -.050)), ((0, -75.6), (-.047, -.096)), ((0, -83.0), (-.050, -.130)),
+    ((0, -98.5), (-.050, -.250)), ((0, 45.0), (-.064, .475)),
 ]}
 # Lo que se afina contra las fotos: cuánto se le devuelve a los lados y a la quijada, y la copa (angosta, alta).
 # Dónde está cada oreja en la cabeza ya acomodada (su izquierda, su derecha: z, y en metros), si no se encuentra sola.
-OREJAS = {'joseluis': ((-.0240, -.0205), (-.0160, -.0195))}
-AFINA = {'yovanny': (.055, .015, .07, .0025), 'joseluis': (-.035, -.05, .05, 0)}
+OREJAS = {'joseluis': ((-.0240, -.0205), (-.0160, -.0195)), 'dariana': ((-.0290, -.0215), (-.0290, -.0215))}
+AFINA = {'yovanny': (.055, .015, .07, .0025), 'joseluis': (-.035, -.05, .05, 0), 'dariana': (.02, .08, .06, 0)}
 # Con el pelo al ras, también las sienes salen del modelo y la copa baja con él. Y cuánto se angosta la boca.
 AL_RAS, BOCA = {'joseluis'}, {'joseluis': .13}
+# De cara llena: se le alisan los cachetes, el entrecejo y la papada. LISAS: además, sin tocar el pelo.
+LISAS = AL_RAS | {'dariana'}
+
+
+# La silueta de cada oreja marcada sobre el modelo visto de lado (z, y): su izquierda, su derecha. Con ella, la
+# oreja sale con su forma y su tamaño, no en un óvalo.
+SILUETAS = {'dariana': (
+    [(-.10, -.02), (-.06, 0), (-.05, .03), (-.08, .07), (-.095, .13), (-.095, .20), (-.105, .25), (-.15, .283), (-.20, .272), (-.245, .235), (-.262, .19), (-.248, .13), (-.21, .07), (-.17, .02), (-.14, -.01)],
+    [(-.10, -.03), (-.06, -.01), (-.05, .03), (-.085, .08), (-.082, .13), (-.09, .20), (-.09, .24), (-.13, .268), (-.19, .262), (-.235, .23), (-.257, .18), (-.237, .12), (-.20, .06), (-.16, .01), (-.13, -.02)])}
 
 
 def leer(ruta):
@@ -135,7 +154,7 @@ Y = np.where(sirve[:, None], W + d * ((cerca - W) * d).sum(1)[:, None], W)
 g = np.degrees(np.abs(ang)); toco = sirve.copy()
 sirve &= alto < np.where(g < 66, raya - .0035, .049)
 sirve &= ~(g > 118)
-sirve &= ~((g > 60) & (alto < -.060))
+sirve &= ~((g > (82 if quien == 'dariana' else 60)) & (alto < (-.090 if quien == 'dariana' else -.060)))
 sirve &= ~((g > 66) & (g < 120) & (alto > -.052) & (alto < .013))
 sirve &= alto < .0505
 sirve &= np.linalg.norm(Y - W, axis=1) < .030
@@ -159,11 +178,14 @@ for _ in range(4000):
 xy = piel.reshape(FILAS, COLS, 3)
 fosa = np.exp(-(np.maximum(0, np.abs(xy[..., 0]) - .012) / .006) ** 2) * np.exp(-((xy[..., 1] + .041) / .0065) ** 2)
 liso_ = np.stack([gaussian_filter(v[..., i], 1.5) for i in range(3)], -1); v = v + (liso_ - v) * (.9 * fosa)[..., None]
-if quien in AL_RAS:
+if quien == 'dariana':
+    # Toda la cara un poco más lisa: el borde de la nariz salía dentado.
+    v = np.stack([gaussian_filter(v[..., i], (.8, 1.1), mode='nearest') for i in range(3)], -1)
+if quien in LISAS:
     # Los cachetes y la bóveda, lisos: los hoyitos y mechones del modelo ensucian.
     cachete = (np.maximum(suave(.024, .034, np.abs(xy[..., 0])) * suave(.006, -.006, xy[..., 1]), suave(-.030, -.012, alto.reshape(FILAS, COLS) - raya.reshape(FILAS, COLS))))[..., None]
     v = v + (np.stack([gaussian_filter(v[..., i], 3.2, mode=('nearest', 'wrap')) for i in range(3)], -1) - v) * cachete
-if quien in AL_RAS:
+if quien in LISAS:
     # La frente, el entrecejo y debajo de los ojos, lisos: los pliegues del modelo lo envejecían.
     ax, ay = np.abs(xy[..., 0]), xy[..., 1]
     joven = np.maximum(suave(.020, .027, ay), suave(.017, .010, ax) * suave(.000, .008, ay))
@@ -183,13 +205,13 @@ fin = piel.reshape(FILAS, COLS, 3) + np.where(m[..., None], v * suave(.5, .95, b
 # De la quijada al cuello, por los lados: una curva suave.
 zona = (suave(58, 74, gg) * suave(-.012, -.030, hh) * suave(-.114, -.100, hh))[..., None]
 fin = fin + (np.stack([gaussian_filter(fin[..., i], (7, 2), mode='nearest') for i in range(3)], -1) - fin) * zona
-if quien in AL_RAS:
+if quien in LISAS:
     # Los lados del mentón y la papada, sin bultos.
     zona = (suave(20, 44, gg) * suave(-.046, -.086, hh))[..., None]
     # La papada y el cuello, llenos como en las fotos.
     fin[..., 0] *= 1 + .085 * suave(-.030, -.074, hh) * suave(34, 70, gg) * (1 - suave(-.098, -.118, hh))
     for _ in range(2): fin = fin + (np.stack([gaussian_filter(fin[..., i], (3.5, 4), mode='nearest') for i in range(3)], -1) - fin) * zona
-if quien in AL_RAS:
+if quien in LISAS:
     # El borde de abajo, donde nace el cuello, queda como siempre: si no, el cuello sale arrugado.
     P0 = piel.reshape(FILAS, COLS, 3); fin = P0 + (fin - P0) * suave(-.114, -.096, hh)[..., None]
 # Más arriba va el pelo corto: tan angosto como venga la cabeza de abajo.
@@ -244,7 +266,17 @@ for l in (-1, 1):
         # Lo que sale la oreja se mide desde la piel que la rodea, y se apoya en la cabeza.
         aro = ((dz / .0165) ** 2 + (dy / .0265) ** 2); aro = (aro > 1.25) & (aro < 1.9) & (M > 0)
         plano, *_ = np.linalg.lstsq(np.stack([zz[aro], yy[aro], np.ones(aro.sum())], 1), M[aro], rcond=None)
-        M = np.where(M > 0, liso + .0010 + .62 * (M - (plano[0] * zz + plano[1] * yy + plano[2])), M)
+        M = np.where(M > 0, liso + .0010 + (.95 if quien == 'dariana' else .62) * (M - (plano[0] * zz + plano[1] * yy + plano[2])), M)
+    if quien in SILUETAS:
+        from PIL import Image, ImageDraw
+        T = np.array([(.36 * -l * -1, y, z) for z, y in SILUETAS[quien][l > 0]])
+        T = (T - ca) @ G.T * esc + cb; dib = Image.new('L', (nz, ny))
+        ImageDraw.Draw(dib).polygon([((z + .06) / PASO, (y + .07) / PASO) for _, y, z in T], fill=1)
+        marca = np.array(dib) > 0
+        # Se apoya en la cara por delante, donde nace: lo que salga de ahí es oreja.
+        M = mapa(A); fila = np.abs(yy - np.median(yy[marca])) < .012
+        nace = np.median([M[j, np.where(marca[j])[0].max()] - liso[j, np.where(marca[j])[0].max()] for j in range(ny) if marca[j].any() and fila[j].any()])
+        M = np.where(M > 0, np.maximum(liso + .0010, M - nace), M)
     # Lo más grande de la mancha: la oreja.
     from scipy.ndimage import binary_closing, binary_fill_holes, label
     n_, _ = label(marca); cual = np.argmax(np.bincount(n_.ravel())[1:]) + 1; marca = binary_fill_holes(binary_closing(n_ == cual, iterations=5))
@@ -257,7 +289,7 @@ for l in (-1, 1):
     radio = np.array(radio); radio = gaussian_filter(radio, 1.3, mode='wrap') - .0004
     # El lóbulo, redondo: abajo no termina en punta.
     aa = 2 * np.pi * np.arange(N_OREJA) / N_OREJA; abajo = np.exp(-((aa - 1.5 * np.pi) / .75) ** 2)
-    radio = radio + abajo * (np.minimum(radio + .0045, .0225) - radio) * (np.abs(aa - 1.5 * np.pi) > .12)
+    if quien not in SILUETAS: radio = radio + abajo * (np.minimum(radio + .0045, .0225) - radio) * (np.abs(aa - 1.5 * np.pi) > .12)
     radio = gaussian_filter(radio, 1.6, mode='wrap')
     Ml = gaussian_filter(np.where(M > 0, M, liso), 1.5)
     en = lambda X, z, y: X[((y + .07) / PASO).astype(int).clip(0, ny - 1), ((z + .06) / PASO).astype(int).clip(0, nz - 1)]
@@ -274,7 +306,7 @@ for l in (-1, 1):
             t_ = suave(1.05, 2.0, s); x = (filo - .0022) * (1 - t_) + base * t_
         filas.append(np.stack([x * l, y, z], 1))
     # En las fotos se ven más grandes que en el modelo.
-    o = np.stack(filas); medio = np.array([0, cy, cz]); o[..., 1:] = medio[1:] + (o[..., 1:] - medio[1:]) * (1.22 if quien in OREJAS else 1.08)
+    o = np.stack(filas); medio = np.array([0, cy, cz]); o[..., 1:] = medio[1:] + (o[..., 1:] - medio[1:]) * ({'dariana': 1.08}.get(quien, 1.22) if quien in OREJAS else 1.08)
     pega = en(liso, o[..., 2], o[..., 1]); o[..., 0] = l * (pega + (o[..., 0] * l - pega) * np.where(o[..., 0] * l > pega, 1 if quien in OREJAS else 1.15, 1))
     orejas.append(o); print(f'oreja {l}: centro {cz * 1000:.0f}, {cy * 1000:.0f}; alto {np.ptp(filas[S_OREJA.index(1.0)][:, 1]) * 1000:.0f} mm, sale {(filas[S_OREJA.index(1.0)][:, 0] * l - en(liso, filas[S_OREJA.index(1.0)][:, 2], filas[S_OREJA.index(1.0)][:, 1])).max() * 1000:.0f} mm')
 fin = np.concatenate([fin.ravel(), np.stack(orejas).ravel()])

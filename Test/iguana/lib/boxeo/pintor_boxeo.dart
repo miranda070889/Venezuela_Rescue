@@ -30,7 +30,8 @@ enum Escenario {
   vistaHermosa('Vista Hermosa'),
   jaula('La Jaula'),
   vacio('El Vacío'),
-  fabrica('La Fábrica');
+  fabrica('La Fábrica'),
+  placa('La Placa');
 
   const Escenario(this.nombre);
   final String nombre;
@@ -157,6 +158,7 @@ class PintorBoxeo {
       Escenario.jaula => planoJaula,
       Escenario.vacio => planoVacio,
       Escenario.fabrica => planoFabrica,
+      Escenario.placa => planoPlaca,
     };
     if (plano != null) return PintorBoxeo._(a, b, im, await _nada(), await _nada(), p.escala, null, null, await Calle.abrir(plano), c);
     return PintorBoxeo._(a, b, im, await abrirImagen('publico'), await abrirImagen('lona'), p.escala, null, await Pancartas.crear(mio, suyo), null, c);

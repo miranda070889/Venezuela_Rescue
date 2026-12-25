@@ -9,6 +9,7 @@
 ///
 /// La Jaula (jaula.dart) no es una calle: es un patio cuadrado con el octágono en el medio. El Vacío
 /// (vacio.dart) tampoco: un disco que flota sobre una ciudad. Ni La Fábrica (fabrica.dart): una nave cerrada.
+/// La Placa (placa.dart) es el techo de una casa: se mira el barrio desde arriba, en todas las direcciones.
 library;
 
 import 'dart:math';
@@ -21,6 +22,7 @@ import 'pieles.dart';
 part 'calle_paez.dart';
 part 'fabrica.dart';
 part 'jaula.dart';
+part 'placa.dart';
 part 'vacio.dart';
 part 'vista_hermosa.dart';
 
@@ -57,7 +59,7 @@ const anchoCalle = 2048;
   return ({for (final z in orden) z.nombre: z}, y);
 }
 
-Zona _zona(String nombre) => _zonasPaez.$1[nombre] ?? _zonasVista.$1[nombre] ?? _zonasJaula.$1[nombre] ?? _zonasVacio.$1[nombre] ?? _zonasFabrica.$1[nombre]!;
+Zona _zona(String nombre) => _zonasPaez.$1[nombre] ?? _zonasVista.$1[nombre] ?? _zonasJaula.$1[nombre] ?? _zonasVacio.$1[nombre] ?? _zonasPlaca.$1[nombre] ?? _zonasFabrica.$1[nombre]!;
 
 /// Algo suelto, de pie y más o menos de cara a la cámara. [gira]: cuánto puede voltearse a mirarla.
 typedef _Suelto = ({String z, double x, double z0, double y, double mira, double gira});

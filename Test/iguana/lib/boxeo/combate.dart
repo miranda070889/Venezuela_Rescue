@@ -162,6 +162,12 @@ const escalaDano = .16;
 /// menos uno por asalto), y con qué frecuencia noquea si llega limpio.
 const voladosPorPelea = 5, chanceNocaut = .08;
 
+/// El recto limpio a la cabeza: con qué frecuencia tumba (con conteo). Para cuando ya no quedan volados.
+const chanceRecto = .03;
+
+/// Con cuánta vida, como mucho, vuelve el que se para de la lona: la cabeza y el cuerpo.
+const vidaAlPararse = 20.0;
+
 /// Con el cuerpo castigado se aguanta menos un golpe de poder: con el cuerpo en cero, hasta esto más
 /// de chance de que un volado limpio noquee o de que el golpe que cierra un combo lo tumbe.
 const chancePorCuerpo = .12;
@@ -1332,9 +1338,8 @@ class Combate {
         ..resucita = false
         ..accion = Accion.libre
         ..tAccion = 0
-        // Lo acaban de tumbar: se para tocado, y cada vez más.
-        ..cabeza = max(22, (58 - 10.0 * b.caidas) * .8)
-        ..cuerpo = max(50, b.cuerpo * .8)
+        ..cabeza = vidaAlPararse
+        ..cuerpo = vidaAlPararse
         ..energia = min(70, b.fondo)
         ..agotado = 0
         ..mareo = 0
@@ -1596,6 +1601,10 @@ class Combate {
       }
     } else if (a.combo != null && r == Resultado.limpio && _azar.nextDouble() < d.chanceCaer(0)) {
       derribar(d);
+      return dano;
+    } else if (g == Golpe.recto && r == Resultado.limpio && !cuerpo && _azar.nextDouble() < chanceRecto) {
+      // Siempre con conteo: la tercera caída del asalto, si es por un recto, no acaba la pelea ahí mismo.
+      derribar(d, conConteo: true);
       return dano;
     }
     if (d.cabeza <= 0 || d.cuerpo <= 0) {

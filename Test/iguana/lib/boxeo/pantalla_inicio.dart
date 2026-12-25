@@ -10,6 +10,7 @@ import 'fondo_arena.dart';
 import 'modalidad.dart';
 import 'pantalla_boxeo.dart';
 import 'pintor_boxeo.dart';
+import 'version.dart';
 
 class PantallaInicio extends StatefulWidget {
   const PantallaInicio({super.key, this.conexion, this.sonido = true});
@@ -77,7 +78,13 @@ class _PantallaInicioState extends State<PantallaInicio> {
         ),
         Align(
           alignment: Alignment.bottomCenter,
-          child: IconButton(tooltip: 'Créditos de los sonidos', onPressed: () => _creditos(context), icon: const Icon(Icons.info, color: Colors.white)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Total Boxing v$versionApp', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 6), Shadow(blurRadius: 2)])),
+              IconButton(tooltip: 'Créditos de los sonidos', visualDensity: VisualDensity.compact, iconSize: 20, onPressed: () => _creditos(context), icon: const Icon(Icons.info, color: Colors.white)),
+            ],
+          ),
         ),
         ]),
       ),

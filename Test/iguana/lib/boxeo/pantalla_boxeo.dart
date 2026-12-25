@@ -18,6 +18,7 @@ import 'peleadores.dart';
 import 'pintor_boxeo.dart';
 import 'registro.dart';
 import 'sonido_boxeo.dart';
+import 'version.dart';
 import 'vibracion.dart';
 
 const _oro = Color(0xffffc43a), _fondo = Color(0xff0b0d14), _panel = Color(0xcc10141f), _rojo = Color(0xffd2262b), _azul = Color(0xff2a62d8), _fucsia = Color(0xffd92a7c), _verde = Color(0xff16a457);
@@ -40,7 +41,7 @@ const _letraGrande = TextStyle(
 );
 
 /// Dónde se pelea en la calle: el ring es solo del boxeo.
-const _lugaresCalle = [Escenario.calle, Escenario.vistaHermosa, Escenario.jaula, Escenario.vacio, Escenario.fabrica];
+const _lugaresCalle = [Escenario.calle, Escenario.vistaHermosa, Escenario.placa, Escenario.jaula, Escenario.vacio, Escenario.fabrica];
 
 enum _Etapa { escoger, buscando, cargando, pelea }
 
@@ -85,7 +86,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   };
   List<Atuendo> get _ropa => _ropas[widget.modalidad]!;
   static final _habilidad = [for (final _ in peleadores) Habilidad.recuperacion];
-  static Atuendo _ropaDeFabrica(int i) => peleadores[i].mujer ? Atuendo(shorts.indexWhere((s) => s.dibujo == Dibujo.ribete), 2, diseno: 5) : Atuendo(2 + i % 3, i % guantes.length);
+  static Atuendo _ropaDeFabrica(int i) => peleadores[i].id == 'dariana' ? const Atuendo(3, 0, diseno: 1) : peleadores[i].mujer ? Atuendo(shorts.indexWhere((s) => s.dibujo == Dibujo.ribete), 2, diseno: 5) : Atuendo(2 + i % 3, i % guantes.length);
 
   /// A quiénes ya se les cambió algo desde que se abrió la app: lo guardado no se lo quita.
   static final _tocados = <(Modalidad, int)>{};
@@ -137,6 +138,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   /// Lo que se está buscando es una pelea de tres, y cuántos hay ya en la sala (0: no se sabe).
   bool _buscandoTrio = false;
+
+  /// Hay alguien esperando con otra versión del juego (-1: más vieja; 1: más nueva; 0: nadie).
+  int _otraVersion = 0;
   int _enSala = 0;
 
   /// Salió de la aplicación mientras buscaba: deja la sala (que nadie se encuentre con quien no está
@@ -461,7 +465,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     setState(() {
       _etapa = _Etapa.buscando;
       _buscandoTrio = jugadores == 3;
-      _enSala = 0;
+      _enSala = _otraVersion = 0;
       _error = null;
     });
     try {
@@ -476,6 +480,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         jugadores: jugadores,
         alContar: (n) {
           if (mounted && _etapa == _Etapa.buscando && n != _enSala) setState(() => _enSala = n);
+        },
+        alOtraVersion: (n) {
+          if (mounted && _etapa == _Etapa.buscando) setState(() => _otraVersion = n);
         },
       );
       if (e == null) return;
@@ -1231,8 +1238,10 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                       const SizedBox(width: 12),
                       Flexible(
                         child: Text(
-                          !_buscandoTrio
-                              ? 'Esperando a que otro jugador entre a pelear…'
+                          _otraVersion != 0
+                              ? 'Hay alguien esperando con otra versión del juego. ${_otraVersion < 0 ? 'Tiene que actualizar la suya' : 'Actualiza la tuya'} (aquí: v$versionApp)'
+                              : !_buscandoTrio
+                              ? 'Esperando a que otro jugador entre a pelear… (v$versionApp)'
                               : (_enSala >= 2 ? 'En la sala: 2 de 3. Falta un jugador…' : 'En la sala: 1 de 3. Esperando a otros dos jugadores…'),
                           style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
                         ),

@@ -76,7 +76,10 @@ const mSangre = mEspalda + filasEspalda, mTrenza = mSangre + 1, nudosTrenza = 10
 const mCabezal = mTrenza + nudosTrenza, mMentonera = mCabezal + 1, mBanda = mMentonera + 1;
 
 /// La cortada del estómago: va encima de la piel, fila por fila con el torso, como el tatuaje.
-const filasVientre = 7, _filaVientre = 9, mVientre = mBanda + 1, totalMarcos = mVientre + filasVientre;
+const filasVientre = 7, _filaVientre = 9, mVientre = mBanda + 1;
+
+/// Los glúteos van con la cadera, por encima del borde del torso y de donde nacen las piernas.
+const mGluteo = mVientre + filasVientre, totalMarcos = mGluteo + 1;
 
 /// Filas del torso que se usan por su nombre.
 const mPelvis = 2, mBarriga = 11, mPecho = 14, _mHombros = 22;
@@ -85,7 +88,7 @@ const mPelvis = 2, mBarriga = 11, mPecho = 14, _mHombros = 22;
 /// siempre la misma y el borde sale limpio.
 final adelantos = [
   for (var i = 0; i < totalMarcos; i++)
-    if (i >= mVientre) .014 else if (i == mBanda) .057 else if (i >= mCabezal) .045 else if (i >= mTrenza) .030 else if (i == mSangre) .027 else if (i >= mEspalda) .012 else if (i >= mPiernaI && i < mPiernaI + 4 || i >= mPiernaD && i < mPiernaD + 4) .05 else if (i == mPulgarI || i == mPulgarD) .075 else if (i == mGuanteI || i == mGuanteD) .057 else if (i >= mBrazoI && i < mPiernaI) (i - mBrazoI) % filasBrazo > 15 ? .048 : .034 else if (i == mOreja) .032 else if (i == mCabeza) .02 else 0.0,
+    if (i == mGluteo) .062 else if (i >= mVientre) .014 else if (i == mBanda) .057 else if (i >= mCabezal) .045 else if (i >= mTrenza) .030 else if (i == mSangre) .027 else if (i >= mEspalda) .012 else if (i >= mPiernaI && i < mPiernaI + 4 || i >= mPiernaD && i < mPiernaD + 4) .05 else if (i == mPulgarI || i == mPulgarD) .075 else if (i == mGuanteI || i == mGuanteD) .057 else if (i >= mBrazoI && i < mPiernaI) (i - mBrazoI) % filasBrazo > 15 ? .048 : .034 else if (i == mOreja) .032 else if (i == mCabeza) .02 else 0.0,
 ];
 
 /// A qué parte pertenece cada marco (una parte no se hace sombra a sí misma). La punta del cuello
@@ -379,7 +382,7 @@ class CuerpoBoxeador {
     final cu = y > .5 ? g + (p.cuello - g) * suave(.5, .56, y) : g;
     var w = curva(_w, y) * cu;
     // La contextura: barriga, costados y pecho más llenos.
-    final gordo = p.lleno * (.030 * campana(y - .150, .075) + .010 * campana(y - .34, .05)), costado = p.lleno * (.017 * campana(y - .135, .070) + .006 * campana(y - .30, .08));
+    final gordo = p.lleno * (.030 * campana(y - .150, .075) + .010 * campana(y - .34, .05)) + p.barriga * campana(y - .135, .085), costado = p.lleno * (.017 * campana(y - .135, .070) + .006 * campana(y - .30, .08));
     w += costado;
     final x = w * sa.sign * pow(sa.abs(), .88);
     var z = ca >= 0 ? (curva(_f, y) * cu + gordo * (.75 + .25 * ca)) * pow(ca, .80) : -(curva(_b, y) * cu + costado * .5) * pow(-ca, .82);
@@ -406,6 +409,10 @@ class CuerpoBoxeador {
       z += k * .008 * campana(ax, .012) * suave(.08, .16, y) * (1 - suave(.44, .50, y)); // Columna.
       z -= k * (.006 + .006 * m) * campana(ax - .085, .035) * campana(y - .395, .045); // Omóplatos.
       z -= k * .005 * m * campana(ax - .045, .020) * campana(y - .16, .08); // Lumbares.
+    }
+    if (ca < 0 && p.gluteos > 0) {
+      // Los glúteos: dos, llenos y más abajo que la faja, con su hendidura en el medio.
+      z -= p.gluteos * suave(0, .55, -ca) * curva(const [(-.10, .70), (-.06, .60), (-.02, .35), (.025, .20), (.075, .0)], y) * (.72 + .28 * campana(ax - .080, .050));
     }
     if (ca < 0) z -= p.joroba * .075 * campana(y - .425, .060) * suave(0, .6, -ca); // La espalda encorvada.
     return V3(x * 1.0, 0, z);
@@ -491,24 +498,57 @@ class CuerpoBoxeador {
       }
       m.rejilla(ini, filasEspalda, 2 * _colsEspalda + 1, alReves: true);
 
+      // Los glúteos: dos, redondos, de la faja al muslo, con el mismo dibujo del short.
+      if (p.gluteos > 0) {
+        for (final lado in const [-1.0, 1.0]) {
+          final cg = V3(lado * .072 * p.cuerpo, -.070, -.040), rg = V3(.100 * p.cuerpo, .128, .110 + p.gluteos);
+          const fg = 15, vg = 17;
+          final ini = m.cuantos;
+          for (var i = 0; i < fg; i++) {
+            final u = i / (fg - 1) * pi;
+            for (var k = 0; k < vg; k++) {
+              final v = pi + k / (vg - 1) * pi, d = V3(sin(u) * cos(v), cos(u), sin(u) * sin(v));
+              // Solo la mitad de atrás, y cada uno de su lado: se juntan en una línea limpia.
+              final q = V3(lado * max(0, (cg.x + d.x * rg.x) * lado), cg.y + d.y * rg.y, cg.z + d.z * rg.z);
+              // Del lado de atrás el ángulo no salta: la costura del dibujo cae en la hendidura.
+              final a = atan2(lado * max(.0005, q.x * lado), min(-.0005, q.z)), y = q.y.clamp(-.098, .060);
+              m.vertice(
+                V3(q.x, q.y - _yTorso[mPelvis], q.z) * s,
+                // La luz, casi como en el torso: un bulto suave y no una bola.
+                V3(d.x / rg.x * .62, d.y / rg.y * .55, d.z / rg.z).unidad,
+                marco: mGluteo,
+                uv: corto + Offset((.5 - a / (2 * pi)) * (anchoShort - 8) + 4, zonaCadera.top + 3 + (.062 - y) / .162 * (zonaCadera.height - 6)),
+                brillo: .10,
+              );
+            }
+          }
+          m.rejilla(ini, fg, vg);
+        }
+      }
+
       // Piernas.
       for (final l in const [0, 1]) {
         final base = l == 0 ? mPiernaI : mPiernaD;
         final k = (.5 + .5 * p.cuerpo + .10 * p.lleno) * s, lado = l == 0 ? -1.0 : 1.0;
+        // El muslo más lleno, y menos la pantorrilla.
+        double lleno(int f) => 1 + (p.muslos - 1) * const [1.0, 1.0, 1.0, 1.0, 1.0, .9, .6, .6, .8, .5, .4, .2, .1][f];
+        // Por detrás y arriba, el glúteo sigue en la pierna: así no termina en un escalón.
+        double gluteo(int f, double sb) => sb < 0 ? p.gluteos * .85 * const [.50, .70, .45, .0][f] * -sb : 0;
         // La pierna del short: suelta y con ondas en el ruedo. El frente va al centro del dibujo.
         final zona = (l == 0 ? zonaPiernaI : zonaPiernaD).shift(corto), tela = m.cuantos;
         const vueltas = 24;
         for (var f = 0; f < 4; f++) {
-          final (_, x, y) = pierna[f];
+          final (_, x0, y0) = pierna[f];
+          final x = x0 * lleno(f), y = y0 * lleno(f);
           final onda = p.mujer ? 0.0 : const [0.0, .006, .018, .030][f];
           // Con el mono, la tela baja derecho hasta casi el grosor de la pierna.
-          final t = const [0.0, .3, .65, 1.0][f], xm = x + (pierna[4].$2 * 1.01 - x) * t, ym = y + (pierna[4].$3 * 1.01 - y) * t;
+          final t = const [0.0, .3, .65, 1.0][f], xm = x + (pierna[4].$2 * lleno(4) * 1.01 - x) * t, ym = y + (pierna[4].$3 * lleno(4) * 1.01 - y) * t;
           for (var c = 0; c <= vueltas; c++) {
             final b = pi / 2 + (c / vueltas * 2 - 1) * pi, o = 1 + onda * 1.6 * sin(b * 6 + l) + onda, cb = cos(b), sb = sin(b);
             final u = .5 + lado * (b - pi / 2) / (2 * pi);
-            _anota.pierna.add((m.cuantos, V3(lado * cb * xm * k, sb * ym * k, 0), V3(lado * cb / xm, sb / ym, f == 0 ? -4 : 0).unidad));
+            _anota.pierna.add((m.cuantos, V3(lado * cb * xm * k, sb * ym * k - gluteo(f, sb) * s, 0), V3(lado * cb / xm, sb / ym, f == 0 ? -4 : 0).unidad));
             m.vertice(
-              V3(lado * cb * x * k * o, sb * y * k * o, 0),
+              V3(lado * cb * x * k * o, sb * y * k * o - gluteo(f, sb) * s, 0),
               V3(lado * cb / x - lado * .9 * onda * cos(b * 6 + l) * 60 * sb, sb / y + .9 * onda * cos(b * 6 + l) * 60 * cb, f == 0 ? -4 : 0).unidad,
               marco: base + f,
               uv: Offset(zona.left + 3 + u * (zona.width - 6), zona.top + 3 + (_pierna[f].$1 + .10) / .68 * (zona.height - 6)),
@@ -522,7 +562,8 @@ class CuerpoBoxeador {
         final op = origenPierna(n, l), tubo = m.cuantos;
         const cols = 14;
         for (var f = 4; f < pierna.length; f++) {
-          final (t, x, y) = pierna[f];
+          final (t, x0, y0) = pierna[f];
+          final x = x0 * lleno(f), y = y0 * lleno(f);
           for (var c = 0; c <= cols; c++) {
             final a = l == 0 ? c / cols * 2 * pi : pi - c / cols * 2 * pi, ca = cos(a), sa = sin(a);
             final extra = f > 6 && f < 10 ? V3(0, -.012 * campana(f - 8.0, 1) * max(0, -sa), 0) * s : V3.cero;
@@ -637,7 +678,7 @@ class CuerpoBoxeador {
 
   V3 _pielBrazo(double lado, double t, double a) {
     final g = _grosorBrazo, fuerte = (.45 + .85 * p.musculo) * s, f = cos(a), q = sin(a);
-    final hombro = p.mujer ? 1 - .17 * campana(t - .04, .26) : 1.0, rx = curva(_anchoBrazo, t) * g * hombro, ry = curva(_altoBrazo, t) * g * hombro, d = _musculos(t, f, q) * fuerte * suave(-.18, -.05, t);
+    final hombro = (p.mujer ? 1 - .17 * campana(t - .04, .26) : 1.0) * (1 + (p.brazos - 1) * (1 - suave(1.1, 1.8, t))), rx = curva(_anchoBrazo, t) * g * hombro, ry = curva(_altoBrazo, t) * g * hombro, d = _musculos(t, f, q) * fuerte * suave(-.18, -.05, t);
     return V3(-lado * f * (rx + d), q * (ry + d), t * .275 * s);
   }
 
@@ -671,12 +712,27 @@ class CuerpoBoxeador {
 
   /// La trenza: un tubo con los tres cabos que se cruzan (bultos que se alternan a cada lado), la liga
   /// y la punta suelta. Cada tramo cuelga de su propio nudo (ver [_colgarTrenza]).
+  double get largoTrenza => p.rostro.cola ? _largoCola : _largoTrenza;
+
   void _trenza(ConstructorMalla m) {
     final base = tono(p.rostro.pelo), azar = Random(19);
     Tono tinte(double k) => (min(1.0, base.$1 * k), min(1.0, base.$2 * k), min(1.0, base.$3 * k));
     const filas = 92, cols = 14, vueltas = 8.5, fin = .90;
     final desde = m.cuantos;
+    final cola = p.rostro.cola;
+    // Negro arriba y castaño hacia las puntas.
+    Tono tinta(double k, double t) {
+      final u = .75 * suave(.25, .95, t), c = tono(0xff43281c);
+      double v(double a, double b) => min(1.0, (a + (b - a) * u) * k);
+      return (v(base.$1, c.$1), v(base.$2, c.$2), v(base.$3, c.$3));
+    }
+
     (V3, double) en(double t, double a) {
+      if (cola) {
+        // Lisa: apretada en la liga, se llena y se afina hacia la punta, con surcos entre los mechones.
+        final grueso = curva(const [(0.0, .0180), (.03, .0160), (.06, .0190), (.15, .0340), (.45, .0375), (.75, .0310), (.90, .0150)], t) * s, surco = campana(sin(a * 2.5 + 1.1 + t * 1.6), .30) * suave(.05, .16, t);
+        return (V3(cos(a) * grueso * 1.25 * (1 - .10 * surco), sin(a) * grueso * .80 * (1 - .10 * surco), 0), .30 * surco);
+      }
       final grueso = curva(const [(0.0, .0215), (.15, .0205), (.6, .0180), (.86, .0135), (.885, .0085), (.90, .0080)], t) * s;
       final x = cos(a), y = sin(a), lado = x >= 0 ? 0.0 : .5;
       // Cada cabo baja en diagonal, del borde hacia el medio.
@@ -687,23 +743,41 @@ class CuerpoBoxeador {
     }
 
     for (var i = 0; i < filas; i++) {
-      final t = i / (filas - 1) * fin, donde = t * (nudosTrenza - 1), k = min(nudosTrenza - 2, donde.floor()), largo = _largoTrenza / (nudosTrenza - 1) * s;
+      final t = i / (filas - 1) * fin, donde = t * (nudosTrenza - 1), k = min(nudosTrenza - 2, donde.floor()), largo = largoTrenza / (nudosTrenza - 1) * s;
       for (var c = 0; c < cols; c++) {
         final a = c / cols * 2 * pi, q1 = en(min(fin, t + .006), a).$1, q0 = en(max(0, t - .006), a).$1, qa = en(t, a + .12).$1, qb = en(t, a - .12).$1;
         final (q, hondo) = en(t, a);
-        var n = (qa - qb).cruz(V3(q1.x - q0.x, q1.y - q0.y, .012 * _largoTrenza * s)).unidad;
+        var n = (qa - qb).cruz(V3(q1.x - q0.x, q1.y - q0.y, .012 * largoTrenza * s)).unidad;
         if (n.x * q.x + n.y * q.y < 0) n = n * -1;
         // Las hebras de cada cabo.
-        final hebra = .86 + .24 * sin(a * 9 + t * 150 * (cos(a) >= 0 ? 1 : -1));
-        final liga = t > .862 && t < .888;
-        m.vertice(V3(q.x, q.y, (donde - k) * largo), n, marco: mTrenza + k, brillo: .16, color: liga ? const (.89, .33, .60) : tinte(hebra * (1.12 - .72 * hondo)));
+        final hebra = cola ? .95 + .35 * sin(a * 11 + t * 3) + .20 * sin(a * 23 - t * 5) : .86 + .24 * sin(a * 9 + t * 150 * (cos(a) >= 0 ? 1 : -1));
+        final liga = cola ? t > .012 && t < .052 : t > .862 && t < .888;
+        m.vertice(V3(q.x, q.y, (donde - k) * largo), n, marco: mTrenza + k, brillo: .16, color: liga ? (cola ? const (.80, .10, .12) : const (.89, .33, .60)) : cola ? tinta(hebra * (1.05 - .60 * hondo), t) : tinte(hebra * (1.12 - .72 * hondo)));
       }
     }
     m.rejilla(desde, filas, cols, cierra: true);
+    if (cola) {
+      // Hebras sueltas a todo lo largo, por encima del bulto.
+      for (var h = 0; h < 48; h++) {
+        const tramos = 22;
+        final a0 = azar.nextDouble() * 2 * pi, hasta = .74 + .24 * azar.nextDouble(), luz = azar.nextDouble() < .3 ? 2.2 + azar.nextDouble() : .8 + .9 * azar.nextDouble(), ola = azar.nextDouble() * 6, sale = 1.02 + .13 * azar.nextDouble(), primero = m.cuantos;
+        for (var i = 0; i < tramos; i++) {
+          final t = .055 + (hasta - .055) * i / (tramos - 1), donde = t * (nudosTrenza - 1), k = min(nudosTrenza - 2, donde.floor()), a = a0 + .16 * sin(t * 7 + ola);
+          final (q, _) = en(min(t, fin), a);
+          final n = V3(cos(a), sin(a), 0), ancho = .0014 * s * (1 - .7 * suave(.7, 1, i / (tramos - 1)));
+          for (final e in const [-1.0, 1.0]) {
+            m.vertice(V3(q.x * sale - sin(a) * ancho * e, q.y * sale + cos(a) * ancho * e, (donde - k) * largoTrenza / (nudosTrenza - 1) * s), (n + V3(-sin(a), cos(a), 0) * (.5 * e)).unidad, marco: mTrenza + k, brillo: .20, color: tinta(luz, t));
+          }
+        }
+        m
+          ..rejilla(primero, tramos, 2)
+          ..rejilla(primero, tramos, 2, alReves: true);
+      }
+    }
     for (var i = 0; i < 70; i++) {
-      final a = azar.nextDouble() * 2 * pi, rr = .0065 * s * sqrt(azar.nextDouble()), p0 = V3(cos(a) * rr, sin(a) * rr, (.02 + .25 * azar.nextDouble()) * .03 * s);
+      final a = azar.nextDouble() * 2 * pi, rr = (cola ? .0100 : .0065) * s * sqrt(azar.nextDouble()), p0 = V3(cos(a) * rr, sin(a) * rr, (.02 + .25 * azar.nextDouble()) * .03 * s);
       final d = V3(cos(a) * .22, sin(a) * .22, 1).unidad, luz = .75 + .75 * azar.nextDouble();
-      m.mecha(p0, d, V3(cos(a) * -.25, sin(a) * -.25, 0), V3(cos(a), sin(a), 0), (.040 + .026 * azar.nextDouble()) * s, .0022 * s, marco: mTrenza + nudosTrenza - 2, raiz: tinte(luz * .85), punta: tinte(luz * 1.15));
+      m.mecha(p0, d, V3(cos(a) * -.25, sin(a) * -.25, 0), V3(cos(a), sin(a), 0), (.040 + .026 * azar.nextDouble()) * s, .0022 * s, marco: mTrenza + nudosTrenza - 2, raiz: cola ? tinta(luz * .9, 1) : tinte(luz * .85), punta: cola ? tinta(luz * 1.2, 1) : tinte(luz * 1.15));
     }
   }
 
@@ -1686,6 +1760,7 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
   }
   // Piernas.
   final pelvis = m[mPelvis];
+  m[mGluteo] = pelvis;
   for (final l in const [0, 1]) {
     final sg = l == 0 ? -1.0 : 1.0, izq = l == 0;
     final abre = izq == q.pataIzq ? q.abreCadera : 0.0;
@@ -1738,14 +1813,26 @@ List<Marco> esqueleto(CuerpoBoxeador b, Postura q) {
 }
 
 /// Cuánto mide la trenza, del nudo a la liga (m, en una persona de 1,75).
-const _largoTrenza = .42;
+const _largoTrenza = .42, _largoCola = .50;
 
 /// La trenza sale del nudo de atrás, pasa sobre el hombro y cae por delante del pecho, del lado que
 /// ve la cámara (el derecho en el jugador, el izquierdo en el rival).
 void _colgarTrenza(CuerpoBoxeador b, List<Marco> m, Postura q, Marco cabeza) {
   final s = b.s, l = b.n == 0 ? 1.0 : -1.0, e = b.escalaCabeza, alto = b.p.rostro.alto;
   V3 pecho(int fila, double x, double z, [double y = 0]) => m[fila].punto(V3(l * x, y, z) * s);
-  final paso = [
+  final cola = b.p.rostro.cola, g = b.p.cuerpo, largoTrenza = b.largoTrenza;
+  final paso = cola ? [
+    cabeza.punto(b.forma.nudoCola * e),
+    cabeza.punto((b.forma.nudoCola + V3(l * .002, .004, -.030)) * e),
+    cabeza.punto((b.forma.nudoCola + V3(l * .005, -.050, -.048)) * e),
+    cabeza.punto((b.forma.nudoCola + V3(l * .008, -.115, -.044)) * e),
+    pecho(_mHombros, .012, -.150 * g, .010),
+    pecho(19, .014, -.154 * g),
+    pecho(17, .014, -.152 * g),
+    pecho(15, .012, -.144 * g),
+    pecho(13, .010, -.134 * g),
+    pecho(11, .010, -.128 * g),
+  ] : [
     cabeza.punto(V3(l * .004, -.014 * alto, -.112) * e),
     cabeza.punto(V3(l * .036, -.062 * alto, -.100) * e),
     cabeza.punto(V3(l * .064, -.112 * alto, -.060) * e),
@@ -1766,7 +1853,7 @@ void _colgarTrenza(CuerpoBoxeador b, List<Marco> m, Postura q, Marco cabeza) {
     }
   }
   fino.add(paso.last);
-  final tramo = _largoTrenza / (nudosTrenza - 1) * s, puntos = [fino.first];
+  final tramo = largoTrenza / (nudosTrenza - 1) * s, puntos = [fino.first];
   var falta = tramo;
   for (var i = 1; i < fino.length && puntos.length <= nudosTrenza; i++) {
     var desde = fino[i - 1];
@@ -1786,14 +1873,15 @@ void _colgarTrenza(CuerpoBoxeador b, List<Marco> m, Postura q, Marco cabeza) {
   final torso = m[_mHombros];
   for (var i = 0; i < puntos.length; i++) {
     final k = pow(suave(.40, 1, i / nudosTrenza), 1.3) * s;
-    puntos[i] = puntos[i] + torso.ex * (q.trenzaX * k) + torso.ez * (max(0.0, q.trenzaZ) * k);
+    puntos[i] = puntos[i] + torso.ex * (q.trenzaX * k) + torso.ez * ((cola ? -1 : 1) * max(0.0, q.trenzaZ) * k);
   }
   for (var i = 0; i < nudosTrenza; i++) {
     final t = i / (nudosTrenza - 1);
-    final d = (puntos[i + 1] - puntos[max(0, i - 1)]).unidad;
+    // En la cola cada tramo llega justo donde empieza el otro: lisa como es, los cortes se verían.
+    final d = (puntos[i + 1] - puntos[cola ? i : max(0, i - 1)]).unidad;
     // La cara plana mira hacia atrás en la nuca y hacia adelante en el pecho, pasando por fuera.
     final polo = torso.ez * (2 * suave(.15, .65, t) - 1) + torso.ex * (l * 1.2 * sin(pi * suave(0, .8, t))) + torso.ey * .2;
-    m[mTrenza + i] = Marco.eje(puntos[i], d, polo);
+    m[mTrenza + i] = Marco.eje(puntos[i], d, cola ? d.cruz(torso.ex) : polo);
   }
 }
 
