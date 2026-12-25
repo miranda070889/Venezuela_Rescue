@@ -7,6 +7,8 @@ library;
 
 import 'dart:math';
 
+import 'casa_mapa.dart';
+
 /// Lo que se puede llevar en la mano. [rapido] y [fuerte]: cuánta vida quita cada golpe, de 100 (ver
 /// [topeArma]). [largo]: cuánto más lejos llega (m), lo mismo para brazos cortos o largos.
 ///
@@ -117,6 +119,9 @@ class Objeto {
   bool get caja => arma == null;
   double x, z, giro;
 
+  /// A qué altura está el piso donde quedó (solo en La Casa), y la de donde salió.
+  double y = 0, casaY = 0;
+
   /// La granada, de dónde viene rodando (para dibujarla).
   double desdeX = 0, desdeZ = 0;
 
@@ -165,7 +170,21 @@ class Objetos {
     }
   }
 
-  Objetos(int semilla) {
+  /// En La Casa: repartidas por todos los rincones (ver [cajasCasa]), en el mismo orden en todos los teléfonos.
+  void porLaCasa() {
+    final azar = Random(semilla + 7), l = [...cajasCasa.take(5).toList()..shuffle(azar), ...cajasCasa.skip(5).toList()..shuffle(azar)];
+    for (final o in lista.where((o) => o.caja)) {
+      final (x, z, piso) = l[(o.nivel > 0 ? 0 : o.id) % l.length];
+      o
+        ..x = o.casaX = x
+        ..z = o.casaZ = z
+        ..y = o.casaY = alturaDePiso(x, z, piso);
+    }
+  }
+
+  final int semilla;
+
+  Objetos(this.semilla) {
     final azar = Random(semilla);
     // Alrededor, por donde se camina poco, y lejos de donde empieza cada uno.
     final puestos = [(-2.25, 2.0), (-.55, 2.38), (.95, 2.32), (2.30, 1.75), (2.36, -1.55), (1.05, -2.36), (-.65, -2.34), (-2.30, -1.75), (2.42, .10), (-2.42, .20), (-1.45, 2.30), (1.75, -2.22)]..shuffle(azar);
@@ -223,7 +242,7 @@ class Objetos {
   int get cajas => lista.where((o) => o.caja && o.sitio != Sitio.guardado && o.sitio != Sitio.roto).length;
 
   /// Encima tiene otra: primero hay que quitar esa.
-  bool tapada(Objeto o) => o.caja && enPiso.any((k) => k.caja && k.nivel > o.nivel && k.x == o.x && k.z == o.z);
+  bool tapada(Objeto o) => o.caja && enPiso.any((k) => k.caja && k.nivel > o.nivel && k.x == o.x && k.z == o.z && k.y == o.y);
 
   /// A dónde cae la cosa número [k] de una caja que se rompe en ([x], [z]): repartidas para todos
   /// lados, que ninguno las tenga siempre más a mano. Nunca encima de donde va una caja (quedaba
@@ -254,10 +273,11 @@ class Objetos {
 /// Lo que le pasa a un objeto y tiene que saber el otro teléfono (viaja el número: lo nuevo, al final).
 /// En el piso manda el anfitrión: si dos quieren lo mismo, él dice de quién es ([toma]). En la mano
 /// manda quien lo lleva: él dice cuándo se le cae o se rompe.
-enum QueObjeto { aparece, pide, toma, suelta, rompe, ceba }
+enum QueObjeto { aparece, pide, toma, suelta, rompe, ceba, puerta }
 
 /// [n]: en [QueObjeto.toma], de quién (0: el anfitrión); en [QueObjeto.suelta], los usos que le quedan;
 /// en [QueObjeto.rompe], cuántas cosas salen de la caja. [QueObjeto.ceba]: la granada quedó encendida ahí.
+/// [QueObjeto.puerta], solo en La Casa: el id es la puerta, y n, si quedó abierta.
 typedef AvisoObjeto = ({QueObjeto que, int id, int n, double x, double z});
 
 /// Algo que va por el aire: lo lanzó [de], hacia [a].

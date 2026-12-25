@@ -22,7 +22,9 @@ extension CombateObjetos on Combate {
   Boxeador _numero(int n) => todos.firstWhere((b) => b.puesto == n, orElse: () => yo);
 
   /// Algo que decide este teléfono: pasa aquí y se le avisa al otro.
-  void _avisa(QueObjeto que, Objeto o, {int n = 0, double x = 0, double z = 0}) {
+  /// [alto]: en La Casa, a qué altura queda (sin decirlo, donde estaba).
+  void _avisa(QueObjeto que, Objeto o, {int n = 0, double x = 0, double z = 0, double? alto}) {
+    z = _zConPiso(z, alto ?? o.y);
     // Lo mismo que va a leer el otro.
     final a = (que: que, id: o.id, n: n, x: (x * 1000).round() / 1000, z: (z * 1000).round() / 1000);
     if (remoto) objetosPorMandar.add(a);
@@ -31,6 +33,7 @@ extension CombateObjetos on Combate {
 
   /// Le pasa algo a un objeto. También la llama la red: [de] dice quién lo mandó (sin decirlo, el rival).
   void objeto(AvisoObjeto a, {bool delRival = false, Boxeador? de}) {
+    if (a.que == QueObjeto.puerta) return _ponerPuerta(a.id, a.n == 1);
     final o = objetos?.por(a.id);
     if (o == null || o.sitio == Sitio.roto) return;
     void quita() {
@@ -54,7 +57,7 @@ extension CombateObjetos on Combate {
             // Quien pide tiene las manos vacías: lo que aquí se creía que llevaba, no lo lleva. Si es lo mismo
             // que pide, no le llegó la respuesta: se le dice otra vez.
             if (identical(tiene, o)) return _avisa(QueObjeto.toma, o, n: quien.puesto);
-            _avisa(QueObjeto.suelta, tiene, n: tiene.usos, x: quien.x, z: quien.z);
+            _avisa(QueObjeto.suelta, tiene, n: tiene.usos, x: quien.x, z: quien.z, alto: quien.alto);
           }
         }
         if (delRival && _reparte && o.sitio == Sitio.piso && !objetos!.tapada(o) && (quien.lleva == null || o.arma == Arma.botiquin) && !quien.fuera) _avisa(QueObjeto.toma, o, n: quien.puesto);
@@ -92,32 +95,35 @@ extension CombateObjetos on Combate {
         o
           ..sitio = Sitio.piso
           ..nivel = 0
-          ..usos = a.n
-          ..x = a.x
-          ..z = a.z;
+          ..usos = a.n;
+        _poner(o, a.x, a.z);
       case QueObjeto.rompe:
         if (_esMio(o, delRival)) return;
         quita();
-        o
-          ..sitio = Sitio.roto
-          ..x = a.x
-          ..z = a.z;
+        o.sitio = Sitio.roto;
+        _poner(o, a.x, a.z);
         for (final (k, d) in o.dentro.take(a.n).indexed) {
-          final (rx, rz) = objetos!.riega(o, k, a.x, a.z);
-          final (x, z) = adentro(rx, rz, .3);
+          final double x, z;
+          if (casa) {
+            (x, z) = _riegaCasa(o, k);
+          } else {
+            final (rx, rz) = objetos!.riega(o, k, a.x, a.z);
+            (x, z) = adentro(rx, rz, .3);
+          }
           d
             ..sitio = Sitio.piso
             ..x = x
             ..z = z
+            ..y = casa ? alturaDePiso(x, z, pisoDeCasa(o.y)) : 0
             ..t = 0;
         }
         sucesos.add(Suceso('rompe', objeto: o));
+      case QueObjeto.puerta:
+        return; // No es un objeto: ya se atendió arriba.
       case QueObjeto.ceba:
         // Si aquí ya cayó, sigue su cuenta: solo se corrige dónde está.
         if (o.sitio != Sitio.viva) _enciende(o, a.x, a.z);
-        o
-          ..x = a.x
-          ..z = a.z;
+        _poner(o, a.x, a.z);
     }
   }
 
@@ -133,11 +139,11 @@ extension CombateObjetos on Combate {
     }
     o
       ..sitio = Sitio.viva
-      ..t = 0
-      ..x = x
-      ..z = z
-      ..desdeX = v?.x1 ?? x
-      ..desdeZ = v?.z1 ?? z;
+      ..t = 0;
+    _poner(o, x, z);
+    o
+      ..desdeX = v?.x1 ?? o.x
+      ..desdeZ = v?.z1 ?? o.z;
     sucesos.add(Suceso('ceba', objeto: o));
   }
 
@@ -174,7 +180,7 @@ extension CombateObjetos on Combate {
       }
     }
     if (!_reparte) return;
-    for (final k in objetos!.enPiso.where((k) => k.caja && sqrt(pow(k.x - o.x, 2) + pow(k.z - o.z, 2)) < radioCajas).toList()) {
+    for (final k in objetos!.enPiso.where((k) => k.caja && sqrt(pow(k.x - o.x, 2) + pow(k.z - o.z, 2)) < radioCajas && (!casa || pisoDeCasa(k.y) == pisoDeCasa(o.y))).toList()) {
       _rompe(k, k.x, k.z);
     }
   }
@@ -242,7 +248,7 @@ extension CombateObjetos on Combate {
   Objeto? amenaza(Boxeador b, [double margen = 0]) => objetos?.lista.where((o) => o.sitio == Sitio.viva && _hastaGranada(b, o) < radioGranada + margen).firstOrNull;
 
   /// Qué tan lejos tiene [b] la granada [o]: guindado arriba en la malla también cuenta la altura.
-  double _hastaGranada(Boxeador b, Objeto o) => sqrt(pow(o.x - b.x, 2) + pow(o.z - b.z, 2) + pow(b.alto - alturaDe(o), 2));
+  double _hastaGranada(Boxeador b, Objeto o) => casa && !libreCasa(CombateCasa._pecho(b), V3(o.x, o.y + .5, o.z), cerradas: cerradas) ? 99 : sqrt(pow(o.x - b.x, 2) + pow(o.z - b.z, 2) + pow(b.alto - alturaDe(o), 2));
 
   /// El teléfono de [b] dice que lleva el objeto [id] en la mano: si aquí no se supo (se perdió el
   /// aviso), se le pone. Solo hacia ese lado: soltarlo o lanzarlo siempre llega con su propio aviso.
@@ -271,7 +277,7 @@ extension CombateObjetos on Combate {
     if (tenia != null && !identical(tenia, o) && tenia.sitio == Sitio.mano) {
       if (_reparte) {
         final (x, z) = _enSuPiso(b, b.x, b.z, .25);
-        _avisa(QueObjeto.suelta, tenia, n: tenia.usos, x: x, z: z);
+        _avisa(QueObjeto.suelta, tenia, n: tenia.usos, x: x, z: z, alto: b.alto);
       } else {
         tenia.t = 0;
       }
@@ -311,7 +317,7 @@ extension CombateObjetos on Combate {
   List<int> tablaObjetos() => [
     for (final o in objetos?.lista ?? const <Objeto>[])
       if (o.sitio == Sitio.piso || o.sitio == Sitio.mano)
-        ...[o.id, o.usos * 10 + (o.sitio == Sitio.piso ? 0 : (todos.where((b) => identical(b.lleva, o)).firstOrNull?.puesto ?? -1) + 1), (o.x * 1000).round(), (o.z * 1000).round()],
+        ...[o.id, o.usos * 10 + (o.sitio == Sitio.piso ? 0 : (todos.where((b) => identical(b.lleva, o)).firstOrNull?.puesto ?? -1) + 1), (o.x * 1000).round(), (_zConPiso(o.z, o.y) * 1000).round()],
   ];
 
   /// Lo que dice quien reparte. Solo se corrige lo que lleva rato distinto: lo demás viene en camino. Lo que
@@ -331,7 +337,7 @@ extension CombateObjetos on Combate {
         // Allá ya no existe (o todavía no sale).
         distinto = o.sitio == Sitio.piso || o.sitio == Sitio.mano || (o.sitio == Sitio.vuela && o.t > 2);
       } else {
-        distinto = d.$1 % 10 == 0 && (o.sitio != Sitio.piso || pow(o.x - d.$2, 2) + pow(o.z - d.$3, 2) > .04);
+        distinto = d.$1 % 10 == 0 && (o.sitio != Sitio.piso || pow(o.x - d.$2, 2) + pow(_zConPiso(o.z, o.y) - d.$3, 2) > .04);
       }
       if (!distinto) {
         o.distinto = 0;
@@ -348,19 +354,19 @@ extension CombateObjetos on Combate {
       } else {
         o
           ..sitio = Sitio.piso
-          ..usos = d.$1 ~/ 10
-          ..x = d.$2
-          ..z = d.$3;
+          ..usos = d.$1 ~/ 10;
+        _poner(o, d.$2, d.$3);
         if (o.x != o.casaX || o.z != o.casaZ) o.nivel = 0;
       }
     }
   }
 
   /// [quien]: en el piso de quién queda (en La Fábrica hay dos).
-  void _rompe(Objeto o, double x, double z, {Boxeador? quien}) {
-    (x, z) = quien == null ? adentro(x, z) : _enSuPiso(quien, x, z);
+  /// [alto]: en La Casa, a qué altura (sin decirlo, la de [quien] o la que tenía).
+  void _rompe(Objeto o, double x, double z, {Boxeador? quien, double? alto}) {
+    if (alto == null) (x, z) = quien == null ? adentro(x, z) : _enSuPiso(quien, x, z);
     final caben = max(0, armasEnElPiso - objetos!.enPiso.where((k) => !k.caja).length);
-    _avisa(QueObjeto.rompe, o, n: min(o.dentro.length, caben), x: x, z: z);
+    _avisa(QueObjeto.rompe, o, n: min(o.dentro.length, caben), x: x, z: z, alto: alto ?? quien?.alto);
   }
 
   /// Se le cae el arma, a un lado y hacia atrás. Una caja se rompe a sus pies.
@@ -370,7 +376,7 @@ extension CombateObjetos on Combate {
     if (o.caja) return _rompe(o, b.x + sin(b.giro) * .30, b.z + cos(b.giro) * .30, quien: b);
     final a = b.giro + (alAzar(2) == 0 ? 1.9 : -1.9);
     final (x, z) = _enSuPiso(b, b.x + sin(a) * lejos, b.z + cos(a) * lejos, .25);
-    _avisa(QueObjeto.suelta, o, n: o.usos, x: x, z: z);
+    _avisa(QueObjeto.suelta, o, n: o.usos, x: x, z: z, alto: b.alto);
   }
 
   /// Lo que [b] tiene al alcance de la mano (null: nada). Primero la caja médica, después las armas y
@@ -387,7 +393,7 @@ extension CombateObjetos on Combate {
       if (b.lleva != null && o.arma != Arma.botiquin) continue;
       if (b.manco && !o.caja && o.arma != Arma.botiquin) continue;
       if (!mismoPiso(b, o)) continue;
-      if (k > 1 || o.t <= .35 || m.tapada(o)) continue;
+      if (k > 1 || o.t <= .35 || m.tapada(o) || !veObjeto(b, o)) continue;
       if (mejor == null || orden(o) < orden(mejor) || (orden(o) == orden(mejor) && k < d)) {
         mejor = o;
         d = k;
@@ -519,6 +525,7 @@ extension CombateObjetos on Combate {
     o
       ..sitio = Sitio.vuela
       ..t = 0;
+    if (casa) return _despegarEnCasa(a, d, o);
     final x = a.x + sin(a.giro) * .45, z = a.z + cos(a.giro) * .45;
     final lejos = sqrt(pow(d.x - x, 2) + pow(d.z - z, 2));
     vuelos.add(Vuelo(a, o, a.serie, x, z, d.x, d.z, (lejos / _vuelo).clamp(.06, .60), a: d)
@@ -544,15 +551,15 @@ extension CombateObjetos on Combate {
         return;
       }
       // No hace daño: le rebota al que la recibe, o sigue rodando un poco, y queda encendida.
-      final toca = sqrt(pow(d.x - v.x1, 2) + pow(d.z - v.z1, 2)) <= _anchoVuelo;
+      final toca = sqrt(pow(d.x - v.x1, 2) + pow(d.z - v.z1, 2)) <= _anchoVuelo && (!casa || (d.alto - v.alto1).abs() < .9);
       final l = max(.01, sqrt(pow(v.x1 - v.x0, 2) + pow(v.z1 - v.z0, 2))), k = (toca ? -.28 : .35) / l;
-      final (x, z) = _enSuPiso(d, v.x1 + (v.x1 - v.x0) * k, v.z1 + (v.z1 - v.z0) * k, .1);
+      final (x, z) = casa ? _hastaDondeQuepa(v.x1, v.z1, v.x1 + (v.x1 - v.x0) * k, v.z1 + (v.z1 - v.z0) * k, v.alto1) : _enSuPiso(d, v.x1 + (v.x1 - v.x0) * k, v.z1 + (v.z1 - v.z0) * k, .1);
       // Quien la lanzó dice dónde quedó; en los otros teléfonos se ve caer ya, y después se corrige.
-      _manda(a) ? _avisa(QueObjeto.ceba, v.o, x: x, z: z) : _enciende(v.o, x, z);
+      _manda(a) ? _avisa(QueObjeto.ceba, v.o, x: x, z: z, alto: v.alto1) : _enciende(v.o, x, _zConPiso(z, v.alto1));
       return;
     }
     final corrido = sqrt(pow(d.x - v.x1, 2) + pow(d.z - v.z1, 2));
-    final r = !d.enPie || fase != Fase.pelea || corrido > _anchoVuelo
+    final r = !d.enPie || fase != Fase.pelea || corrido > _anchoVuelo || (casa && (d.alto - v.alto1).abs() > .9)
         ? Resultado.falla
         : d.evita(Golpe.lanza, false) || d.intocable > 0
         ? Resultado.esquivado
@@ -573,6 +580,10 @@ extension CombateObjetos on Combate {
     if (_manda(a)) {
       // Si pasó de largo, cae un poco más allá.
       final sigue = r == Resultado.falla || r == Resultado.esquivado ? .45 : 0.0, l = max(.01, sqrt(pow(v.x1 - v.x0, 2) + pow(v.z1 - v.z0, 2)));
+      if (casa) {
+        final (x, z) = _hastaDondeQuepa(v.x1, v.z1, v.x1 + (v.x1 - v.x0) / l * sigue, v.z1 + (v.z1 - v.z0) / l * sigue, v.alto1);
+        return _rompe(v.o, x, z, alto: v.alto1);
+      }
       _rompe(v.o, v.x1 + (v.x1 - v.x0) / l * sigue, v.z1 + (v.z1 - v.z0) / l * sigue, quien: d);
     }
   }
@@ -611,13 +622,13 @@ extension CombateObjetos on Combate {
   /// Las cajas no se atraviesan.
   void _rodear(Boxeador b) {
     final m = objetos;
-    if (m == null || !b.enPie || (b.alto > .5 && !fabrica) || b.trepado || CombateFabrica._enCamino(b) || !_manda(b)) return;
+    if (m == null || !b.enPie || (b.alto > .5 && !_conPisos) || b.accion == Accion.muro || b.trepado || CombateFabrica._enCamino(b) || !_manda(b)) return;
     for (final o in m.enPiso) {
       if (!o.caja || o.nivel > 0 || o.t < .3 || !mismoPiso(b, o)) continue;
       final dx = b.x - o.x, dz = b.z - o.z, d = sqrt(dx * dx + dz * dz);
       if (d >= radioCaja) continue;
       // Un poco hacia el centro: que nadie se quede atrapado contra el borde.
-      final (cx, cz) = arriba(b) ? (o.x - xPlataforma, o.z - zCadenas) : (o.x, o.z);
+      final (cx, cz) = casa ? (0.0, 0.0) : arriba(b) ? (o.x - xPlataforma, o.z - zCadenas) : (o.x, o.z);
       final l = max(.01, sqrt(cx * cx + cz * cz));
       final ax = (d < .01 ? 0 : dx / d) - cx / l * .35, az = (d < .01 ? 0 : dz / d) - cz / l * .35;
       final k = min(radioCaja - d, .05) / max(.01, sqrt(ax * ax + az * az));
@@ -643,7 +654,7 @@ extension CombateObjetos on Combate {
       b._pide = -1;
       if (b.accion == Accion.recoge) b.accion = Accion.libre;
       final o = b.lleva;
-      if (f == Fase.descanso && o != null && o.caja) _avisa(QueObjeto.suelta, o, n: usosArma, x: o.casaX, z: o.casaZ);
+      if (f == Fase.descanso && o != null && o.caja) _avisa(QueObjeto.suelta, o, n: usosArma, x: o.casaX, z: o.casaZ, alto: o.casaY);
       if (f == Fase.pelea) {
         // En la esquina les cerraron las heridas: se siguen viendo, pero ya no sangran.
         b.cerradas = b.heridas;

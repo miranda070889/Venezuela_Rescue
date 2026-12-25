@@ -75,11 +75,11 @@ class Canal implements CanalBoxeo {
 
 /// La pelea en los tres teléfonos.
 class Mesa {
-  Mesa(int semilla, {bool fabrica = false, bool jaula = false, bool vacio = false, bool trancones = true, double pierde = 0, double demora = .07, this.n = 3}) : red = Red(Random(semilla), trancones: trancones, pierde: pierde, demora: demora) {
+  Mesa(int semilla, {bool fabrica = false, bool jaula = false, bool vacio = false, bool casa = false, bool trancones = true, double pierde = 0, double demora = .07, this.n = 3}) : red = Red(Random(semilla), trancones: trancones, pierde: pierde, demora: demora) {
     final ps = [peleadores[0], peleadores[1], peleadores[4]];
     for (var i = 0; i < n; i++) {
       final otros = [for (var k = 0; k < n; k++) if (k != i) ps[k]];
-      final c = Combate(mio: ps[i], suyo: otros[0], mas: [...otros.skip(1)], anfitrion: i == 0, puesto: i, remoto: true, jaula: jaula, vacio: vacio, fabrica: fabrica, correr: true, semilla: semilla * 7 + i, objetos: Objetos(semilla));
+      final c = Combate(mio: ps[i], suyo: otros[0], mas: [...otros.skip(1)], anfitrion: i == 0, puesto: i, remoto: true, jaula: jaula, vacio: vacio, fabrica: fabrica, casa: casa, correr: true, semilla: semilla * 7 + i, objetos: Objetos(semilla));
       cs.add(c);
       canales.add(Canal(red, i));
       es.add(Enlace(c, canales[i]));
@@ -132,13 +132,15 @@ class Diferencias {
   }
 }
 
-void main() {
-  for (final (n, lugar) in [for (final l in ['calle', 'jaula', 'vacio', 'fabrica']) for (final n in [2, 3]) (n, l)]) {
+/// Peleas completas en [lugar] de a [n], con la red mala: ninguna diferencia dura mucho.
+void igualesEn(String lugar, int n, {List<int>? semillas}) {
     test('en $lugar de a $n, con la red mala, todos ven lo mismo: dónde está cada uno y qué lleva', () {
       final d = Diferencias();
-      for (var s = 0; s < (n == 3 ? 4 : 2); s++) {
-        final m = Mesa(n == 3 ? s : s * 3, n: n, fabrica: lugar == 'fabrica', jaula: lugar == 'jaula', vacio: lugar == 'vacio', pierde: s.isOdd ? .06 : 0, demora: s >= 2 ? .45 : .07);
+      for (final s in semillas ?? [for (var k = 0; k < (n == 3 ? 4 : 2); k++) k]) {
+        final m = Mesa(n == 3 ? s : s * 3, n: n, fabrica: lugar == 'fabrica', jaula: lugar == 'jaula', vacio: lugar == 'vacio', casa: lugar == 'casa', pierde: s.isOdd ? .06 : 0, demora: s >= 2 ? .45 : .07);
         var corte = 20.0;
+        // En La Casa se camina largo: se compara con por dónde pasó de verdad hace un momento (lo que tarda la red).
+        final pasos = [for (var k = 0; k < n; k++) <(double, double, double)>[]];
         while (m.t < 600 && m.cs.any((c) => c.fase != Fase.fin)) {
           m.paso();
           // A uno se le cae la red un instante: a los demás les llega que se fue, y él sigue peleando.
@@ -147,14 +149,19 @@ void main() {
             m.canales[m.red.azar.nextInt(3)].manda(MensajeSeFue.new);
           }
           final pelea = m.cs.every((c) => c.fase == Fase.pelea);
+          for (final (k, l) in pasos.indexed) {
+            final y = m.cs[k].yo;
+            l.add((y.x, y.alto, y.z));
+            if (l.length > (lugar == 'casa' ? 90 : 1)) l.removeAt(0);
+          }
           for (final (i, c) in m.cs.indexed) {
             for (final b in c.otros) {
               final y = m.cs[b.puesto].yo, q = 's$s, $i ve a ${b.puesto}';
               final sirve = pelea && !b.fuera && !y.fuera && !y.cayendo && !b.cayendo;
               String di() => 't ${m.t.toStringAsFixed(1)}, aquí (${b.x.toStringAsFixed(2)}, ${b.alto.toStringAsFixed(2)}, ${b.z.toStringAsFixed(2)}) ${b.accion.name} lleva ${b.lleva?.id}; de verdad (${y.x.toStringAsFixed(2)}, ${y.alto.toStringAsFixed(2)}, ${y.z.toStringAsFixed(2)}) ${y.accion.name} lleva ${y.lleva?.id}';
               d
-                ..mira('altura', q, sirve && y.accion != Accion.trepado && (b.alto - y.alto).abs() > .15, 1 / 60, di)
-                ..mira('sitio', q, sirve && sqrt(pow(b.x - y.x, 2) + pow(b.z - y.z, 2)) > .8, 1 / 60, di)
+                ..mira('altura', q, sirve && y.accion != Accion.trepado && pasos[b.puesto].every((v) => (b.alto - v.$2).abs() > .15), 1 / 60, di)
+                ..mira('sitio', q, sirve && pasos[b.puesto].every((v) => sqrt(pow(b.x - v.$1, 2) + pow(b.z - v.$3, 2)) > .8), 1 / 60, di)
                 ..mira('lleva', q, sirve && b.lleva?.id != y.lleva?.id, 1 / 60, di)
                 ..mira('fuera', q, pelea && b.fuera != y.fuera, 1 / 60, di);
             }
@@ -176,6 +183,13 @@ void main() {
         expect(e.value, lessThan(e.key == 'objeto' ? 12 : 7), reason: '${e.key}: ${d.donde[e.key]}');
       }
     }, timeout: const Timeout(Duration(minutes: 4)));
+}
+
+void main() {
+  for (final l in ['calle', 'jaula', 'vacio', 'fabrica']) {
+    for (final n in [2, 3]) {
+      igualesEn(l, n);
+    }
   }
 
   // Los cuatro fallos que se vieron jugando de a tres.

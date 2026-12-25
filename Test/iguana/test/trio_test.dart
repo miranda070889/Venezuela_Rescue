@@ -103,7 +103,8 @@ void main() {
       expect(c.fase, Fase.fin, reason: 'semilla $s');
       final lugares = [for (final b in c.todos) b.lugar]..sort();
       expect(lugares, [1, 2, 3], reason: 'semilla $s: $fuera, ${c.motivo}');
-      expect(c.todos.where((b) => b.lugar == 1).single.fuera, isFalse);
+      // Si los dos últimos se noquean a la vez no queda nadie en pie: gana el que aguantó más.
+      expect(c.todos.where((b) => b.lugar == 1).single.fuera, c.todos.every((b) => b.fuera), reason: 'semilla $s');
     }
   });
 

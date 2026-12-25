@@ -211,7 +211,8 @@ class Animador {
     _cae = b.enPie || b.cayendo ? hacia(_cae, 0, 3.2) : min(1, _cae + dt * (b.accion == Accion.tumbado ? 2.0 + 2.6 * _cae : 1.1 + 2.6 * _cae));
     _celebra = hacia(_celebra, festeja && !b.trepado ? 1 : 0, 4);
     // En la malla, cada brazada va con lo que sube o se corre.
-    _trepa = hacia(_trepa, b.trepado ? 1 : 0, b.trepado ? 12 : 18);
+    final muro = b.accion == Accion.muro;
+    _trepa = hacia(_trepa, b.trepado || (muro && b.tAccion < durMuro * .72) ? 1 : 0, b.trepado || muro ? 12 : 18);
     _brazada += dt * 7.5 * min(1.3, (b.alto - _altoAntes).abs() / max(dt, .001) + (b.trepado ? sqrt(b.vx * b.vx + b.vz * b.vz) : 0));
     _altoAntes = b.alto;
 

@@ -16,9 +16,12 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'casa_mapa.dart';
 import 'motor3d.dart';
 import 'pieles.dart';
 
+part 'casa.dart';
+part 'casa_cuartos.dart';
 part 'calle_paez.dart';
 part 'fabrica.dart';
 part 'jaula.dart';
@@ -59,7 +62,7 @@ const anchoCalle = 2048;
   return ({for (final z in orden) z.nombre: z}, y);
 }
 
-Zona _zona(String nombre) => _zonasPaez.$1[nombre] ?? _zonasVista.$1[nombre] ?? _zonasJaula.$1[nombre] ?? _zonasVacio.$1[nombre] ?? _zonasPlaca.$1[nombre] ?? _zonasFabrica.$1[nombre]!;
+Zona _zona(String nombre) => _zonasPaez.$1[nombre] ?? _zonasVista.$1[nombre] ?? _zonasJaula.$1[nombre] ?? _zonasVacio.$1[nombre] ?? _zonasPlaca.$1[nombre] ?? _zonasFabrica.$1[nombre] ?? _zonasCasa.$1[nombre]!;
 
 /// Algo suelto, de pie y más o menos de cara a la cámara. [gira]: cuánto puede voltearse a mirarla.
 typedef _Suelto = ({String z, double x, double z0, double y, double mira, double gira});
@@ -76,7 +79,7 @@ class _Volumen {
 
 /// Todo lo que hace falta para dibujar una calle.
 class Plano {
-  Plano._(this.imagen, this._zonas, {this.cielo = 'cielo', required this._suelo, required this._lados, required this._fondo, required this._sueltos, required this._tendidos, this._volumenes = const [], this._luces = const [], this._fuegos = const [], this._malla = const [], this._carteles = const [], this._isla = const [], this._piezas = const [], this.bruma, this._dobla = _derecha, this._angulo = _nada});
+  Plano._(this.imagen, this._zonas, {this.cielo = 'cielo', required this._suelo, required this._lados, required this._fondo, required this._sueltos, required this._tendidos, this._volumenes = const [], this._luces = const [], this._fuegos = const [], this._malla = const [], this._carteles = const [], this._isla = const [], this._piezas = const [], this.bruma, Arbol Function()? arbol, this._dobla = _derecha, this._angulo = _nada}) : _arbol = arbol;
 
   /// El nombre de su atlas en assets/boxeo/.
   final String imagen;
@@ -109,6 +112,9 @@ class Plano {
   /// Lo que puede quedar delante o detrás de un peleador, y se dibuja aparte (ver [Calle.pieza]).
   final List<List<_Cara>> _piezas;
   final int? bruma;
+
+  /// La Casa: todo lo que se camina, ordenado para verlo desde cualquier sitio (ver casa.dart).
+  final Arbol Function()? _arbol;
 
   /// Los cables de la luz: desde, hasta y cuánto cuelgan.
   final List<(V3, V3, double)> _tendidos;
@@ -181,14 +187,41 @@ class Calle {
   static Future<Calle> abrir(Plano p) async => Calle._(p, await abrirImagen(p.imagen));
 
   final Plano _plano;
+  late final Arbol? _arbol = _plano._arbol?.call();
+
+  /// La Casa: por qué paso de su giro va cada puerta (ver [pasosHoja]).
+  List<int> hojas = List.filled(puertasCasa.length, 0);
+
+  /// En La Casa, a quién mira la cámara; y cuánto se ven las rejas que le quedan por delante.
+  V3? mira;
+  final Map<_Cara, double> _velos = Map.identity();
 
   /// El reloj, para lo que se mueve (el fuego).
   double t = 0;
   final Image _im;
   final Paint _pincel;
+  late final Paint _borra = Paint()
+    ..shader = _pincel.shader
+    ..filterQuality = FilterQuality.medium
+    ..blendMode = BlendMode.dstOut;
   void soltar() => _im.dispose();
 
   // --- Del mundo a la pantalla ----------------------------------------------------------------
+
+  /// La Casa: la cámara está adentro, se ve de un lado al otro por la puerta, y los bordes de ese hueco.
+  bool _adentro = false, _cruza = false, _todoTapa = false;
+  List<V3> _porPuerta = const [];
+
+  /// Cuánto se deja doblar una línea antes de partir el triángulo.
+  double _fino = .008;
+
+  /// Al recortar un cuerpo: hasta qué distancia de la cámara cuenta lo que lo tapa.
+  double _hasta = 0;
+
+  /// La Casa: cuántos vértices llevó el cuadro anterior, y cuánto se afloja por eso el partir las caras.
+  int _llevadosAntes = 0;
+  double _apuro = 1;
+  Canvas? _lienzo;
 
   static const _tope = 30000;
   final _xy = Float32List(_tope * 2), _uv = Float32List(_tope * 2), _col = Int32List(_tope);
@@ -260,7 +293,7 @@ class Calle {
   /// así las líneas no se doblan.
   void _triangulo(Float64List a, Float64List b, Float64List c, int color, int nivel) {
     final ab = _falla(a, b), bc = _falla(b, c), ca = _falla(c, a), m = max(ab, max(bc, ca));
-    if (m > _cam.foco * .008 && nivel < 16) {
+    if (m > _cam.foco * _fino && nivel < 16) {
       final (p, q, r) = m == ab ? (a, b, c) : (m == bc ? (b, c, a) : (c, a, b));
       final x = _medio(p, q);
       _triangulo(p, x, r, color, nivel + 1);
@@ -295,6 +328,8 @@ class Calle {
     _der = (t.width - cam.cx) / cam.foco + aire;
     _arr = cam.cy / cam.foco + aire;
     _aba = (t.height - cam.cy) / cam.foco + aire;
+
+    if (_arbol case final a?) return _pintarCasa(c, a);
 
     // El cielo siempre queda igual de lejos. La imagen se repite dos veces alrededor.
     const lados = 24, r = 60.0;

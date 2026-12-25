@@ -78,11 +78,12 @@ extension CombateFabrica on Combate {
   bool _sostenido(Boxeador b) => _enCamino(b) || arriba(b) || enRellano(b);
 
   /// A qué altura está el piso donde quedó un objeto.
-  double alturaDe(Objeto o) => fabrica && o.x > 2.7 ? pisoAlto : 0;
-  bool mismoPiso(Boxeador b, Objeto o) => !fabrica || (alturaDe(o) - b.alto).abs() < .6;
+  double alturaDe(Objeto o) => casa ? o.y : fabrica && o.x > 2.7 ? pisoAlto : 0;
+  bool mismoPiso(Boxeador b, Objeto o) => !_conPisos || (alturaDe(o) - b.alto).abs() < .6;
 
   /// El punto más cercano a ([x], [z]) en el mismo piso donde está [b].
   (double, double) _enSuPiso(Boxeador b, double x, double z, [double margen = 0]) {
+    if (casa) return _hastaDondeQuepa(b.x, b.z, x, z, b.alto);
     if (!fabrica) return adentro(x, z, margen);
     return arriba(b) ? adentro(max(x, xPlataforma - medioPlataforma), z, margen) : adentro(min(x, medioRing), z, margen);
   }

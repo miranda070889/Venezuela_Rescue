@@ -138,7 +138,7 @@ class Enlace {
 
   /// Lo fijo de un estado. Después, en uno de cada [_cadaTabla] de los que manda quien reparte, va dónde está
   /// cada objeto (ver CombateObjetos.tablaObjetos).
-  static const _fijos = 40, _cadaTabla = 6;
+  static const _fijos = 41, _cadaTabla = 6;
   int _turnoTabla = 0;
 
   /// En el lugar del golpe, de aquí en adelante es algo que le pasó a un objeto.
@@ -189,6 +189,8 @@ class Enlace {
       y.empuja ? 1 : 0, (y.clinchLado * 100).round(),
       // Lo que tiene lastimado.
       y.lesion.index,
+      // En La Casa, las puertas cerradas.
+      c.cerradas,
       if (c.anfitrion && c.objetos != null && c.fase == Fase.pelea && _turnoTabla++ % _cadaTabla == 0) ...c.tablaObjetos(),
     ];
   }
@@ -257,10 +259,10 @@ class Enlace {
       final k = (dt * 14).clamp(0.0, 1.0), t = o.hace.clamp(0.0, _sigue);
       var (x, z) = c.adentro(o.rx + o.rvx * t, o.rz + o.rvz * t, -.05);
       // Trepado va por donde diga su teléfono; al soltarse, cae solo (ver Combate).
-      if (r.trepado || (c.fabrica && !r.cayendo && !(r.accion == Accion.tumbado && r.porMalla))) r.alto += (o.alto - r.alto) * k;
+      if (c.casa || r.trepado || (c.fabrica && !r.cayendo && !(r.accion == Accion.tumbado && r.porMalla))) r.alto += (o.alto - r.alto) * k;
       // Sin meterse en el de este lado.
       final dx = x - c.yo.x, dz = z - c.yo.z, d = sqrt(dx * dx + dz * dz);
-      if (c.peleando && r.enPie && c.yo.enPie && d < distanciaMinima && d > .01 && !r.agarra && !c.yo.agarra && r.accion != Accion.ahogado && c.yo.accion != Accion.ahogado && (c.fabrica ? (r.alto - c.yo.alto).abs() : max(r.alto, c.yo.alto)) < .3) {
+      if (c.peleando && r.enPie && c.yo.enPie && d < distanciaMinima && d > .01 && !r.agarra && !c.yo.agarra && r.accion != Accion.ahogado && c.yo.accion != Accion.ahogado && (c.fabrica || c.casa ? (r.alto - c.yo.alto).abs() : max(r.alto, c.yo.alto)) < .3) {
         x = c.yo.x + dx / d * distanciaMinima;
         z = c.yo.z + dz / d * distanciaMinima;
       }
@@ -293,7 +295,8 @@ class Enlace {
         if (datos.length < 6) return;
         final que = datos[2] - _objeto;
         if (que >= 0 && que < QueObjeto.values.length) {
-          final (x, z) = c.adentro(datos[4] / 1000, datos[5] / 1000);
+          // En La Casa la z trae también el piso (ver CombateCasa).
+          final (x, z) = c.casa ? (datos[4] / 1000, datos[5] / 1000) : c.adentro(datos[4] / 1000, datos[5] / 1000);
           return c.objeto((que: QueObjeto.values[que], id: datos[3] ~/ 100, n: datos[3] % 100, x: x, z: z), delRival: true, de: r);
         }
         if (datos[2] < 0 || datos[2] >= Golpe.values.length) return;
@@ -331,7 +334,7 @@ class Enlace {
       ..silencio = 0
       ..rx = rx
       ..rz = rz
-      ..alto = d.length > 35 ? (d[35] / 1000).clamp(0.0, c.fabrica ? pisoAlto + .5 : topeMalla) : 0
+      ..alto = d.length > 35 ? (d[35] / 1000).clamp(0.0, c.casa ? 9.0 : c.fabrica ? pisoAlto + .5 : topeMalla) : 0
       ..rvx = d[17] / 1000
       ..rvz = d[18] / 1000
       ..hace = 0;
@@ -364,6 +367,7 @@ class Enlace {
       r
         ..x = o.rx
         ..z = o.rz;
+      if (c.casa) r.alto = o.alto;
     }
     final a = _uno(Accion.values, d[3], Accion.libre);
     if (a != r.accion) {
@@ -449,6 +453,7 @@ class Enlace {
       final t = d[13] / 1000;
       if (f != c.fase || d[12] != c.asalto || (t - c.restante).abs() > .4) c.cambiarFase(f, d[12], t);
     }
+    if (manda && !c.anfitrion && c.casa && d.length > 40) c.puertasDeRed(d[40]);
     if (manda && !c.anfitrion && d.length > _fijos) {
       c.leerTabla(d.sublist(_fijos), min(o.sinTabla, 1.5));
       o.sinTabla = 0;

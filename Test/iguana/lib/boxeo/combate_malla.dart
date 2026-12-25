@@ -25,6 +25,7 @@ const _sube = 1.15, _deLado = 1.05;
 extension CombateMalla on Combate {
   /// El punto más cercano a ([x], [z]) donde se puede estar, [margen] m antes del borde.
   (double, double) adentro(double x, double z, [double margen = 0]) {
+    if (casa) return (x.clamp(cxCalle0, cxCalle1), z.clamp(czCalle0, czFin));
     if (fabrica && margen < 0) return (x.clamp(-4.2, 7.5), z.clamp(-2.8, 5.5));
     if (fabrica && x > 2.7) {
       final l = medioPlataforma - margen;
@@ -46,6 +47,7 @@ extension CombateMalla on Combate {
   }
 
   void _dentro(Boxeador b) {
+    if (casa) return _dentroCasa(b);
     if (vacio) return _pisar(b, 0, radioVacio - .03);
     if (fabrica) return _dentroFabrica(b);
     final (x, z) = adentro(b.x, b.z);
@@ -145,6 +147,8 @@ extension CombateMalla on Combate {
 
   /// Lo que no está agarrado de la malla se cae. En todos los teléfonos igual.
   void _bajar(Boxeador b, double dt) {
+    // En La Casa la altura va con el piso (ver _porLaCasa), y la de los demás la dice su teléfono.
+    if (casa) return;
     // En La Fábrica, la altura de los demás la dice su teléfono (ver Enlace): si no, uno que ya estaba en la
     // plataforma pero aquí se dibujaba llegando, se caía en esta pantalla y no volvía a subir. Aquí solo cae el
     // que se soltó de una cadena.
@@ -181,7 +185,7 @@ extension CombateMalla on Combate {
   }
 
   /// Hasta dónde llega [g] de [a] a quien está guindado.
-  bool alcanzaAlto(Boxeador a, Boxeador d, Golpe g) => (fabrica ? (d.alto - a.alto).abs() : d.alto) <= (g.patada ? altoPatadas : altoPunos + (g.conArma ? armaDe(a, g)?.largo ?? 0 : 0));
+  bool alcanzaAlto(Boxeador a, Boxeador d, Golpe g) => sinEstorbo(a, d) && (_conPisos ? (d.alto - a.alto).abs() : d.alto) <= (g.patada ? altoPatadas : altoPunos + (g.conArma ? armaDe(a, g)?.largo ?? 0 : 0));
 
   /// Desde la malla, cualquier golpe es lo mismo: se lanza sobre el otro con una patada en salto, más fuerte
   /// mientras más arriba estaba.

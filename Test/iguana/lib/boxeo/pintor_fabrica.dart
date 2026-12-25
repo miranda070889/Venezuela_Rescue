@@ -9,7 +9,7 @@ extension _PintorFabrica on PintorBoxeo {
   static const _colorPeligro = Color(0xffff3a28);
 
   /// Una altura del piso en ese punto (m).
-  double _pisoEn(double x) => (_c?.fabrica ?? false) && x > 2.7 ? pisoAlto : 0;
+  double _pisoEn(double x, double z, double y) => _enCasa ? sueloCasa(x, z, y) : (_c?.fabrica ?? false) && x > 2.7 ? pisoAlto : 0;
 
   /// Va con los de arriba: después de las plataformas. El que sube la escalera pasa por delante del rellano.
   bool _deArriba(Boxeador b) => b.accion == Accion.escala ? camara.o.y > pisoAlto - .1 && b.alto > .8 : b.alto > 1.3;

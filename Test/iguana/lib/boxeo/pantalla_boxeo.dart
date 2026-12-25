@@ -41,7 +41,7 @@ const _letraGrande = TextStyle(
 );
 
 /// Dónde se pelea en la calle: el ring es solo del boxeo.
-const _lugaresCalle = [Escenario.calle, Escenario.vistaHermosa, Escenario.placa, Escenario.jaula, Escenario.vacio, Escenario.fabrica];
+const _lugaresCalle = [Escenario.calle, Escenario.vistaHermosa, Escenario.placa, Escenario.jaula, Escenario.vacio, Escenario.fabrica, Escenario.casa];
 
 enum _Etapa { escoger, buscando, cargando, pelea }
 
@@ -442,7 +442,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     final valeTodo = widget.modalidad.valeTodo;
     Habilidad? cualquiera() => valeTodo ? Habilidad.values[azar.nextInt(Habilidad.values.length)] : null;
     final c = Combate(
-      jaula: _miLugar == Escenario.jaula, vacio: _miLugar == Escenario.vacio, fabrica: _miLugar == Escenario.fabrica,
+      jaula: _miLugar == Escenario.jaula, vacio: _miLugar == Escenario.vacio, fabrica: _miLugar == Escenario.fabrica, casa: _miLugar == Escenario.casa,
       mio: peleadores[_cual],
       suyo: suyo,
       semilla: DateTime.now().millisecondsSinceEpoch,
@@ -496,7 +496,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       final valeTodo = widget.modalidad.valeTodo;
       // Se pelea donde diga el primero que entró a la sala (una versión vieja puede decir el estadio).
       final lugar = e.anfitrion || !valeTodo ? _miLugar : _lugarDe(e);
-      final c = Combate(jaula: lugar == Escenario.jaula, vacio: lugar == Escenario.vacio, fabrica: lugar == Escenario.fabrica, mio: peleadores[_cual], suyo: peleadorDe(e.peleador), anfitrion: e.anfitrion, remoto: true, miHabilidad: _miHabilidad, suHabilidad: valeTodo ? Habilidad.leer(e.habilidad) : null, combos: valeTodo, rafagas: valeTodo, patadas: valeTodo, correr: valeTodo, objetos: valeTodo ? Objetos(e.semilla) : null);
+      final c = Combate(jaula: lugar == Escenario.jaula, vacio: lugar == Escenario.vacio, fabrica: lugar == Escenario.fabrica, casa: lugar == Escenario.casa, mio: peleadores[_cual], suyo: peleadorDe(e.peleador), anfitrion: e.anfitrion, remoto: true, miHabilidad: _miHabilidad, suHabilidad: valeTodo ? Habilidad.leer(e.habilidad) : null, combos: valeTodo, rafagas: valeTodo, patadas: valeTodo, correr: valeTodo, objetos: valeTodo ? Objetos(e.semilla) : null);
       // Los dos teléfonos hacen la misma cuenta: el anfitrión conserva sus guantes.
       final suya = _permitido(Atuendo.leer(e.atuendo, const Atuendo(1, 1)));
       if (e.anfitrion) {
@@ -539,7 +539,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     // Se pelea donde diga el primero que entró a la sala.
     final lugar = e.puesto == 0 ? _miLugar : _lugarDe(e);
     final c = Combate(
-      jaula: lugar == Escenario.jaula, vacio: lugar == Escenario.vacio, fabrica: lugar == Escenario.fabrica,
+      jaula: lugar == Escenario.jaula, vacio: lugar == Escenario.vacio, fabrica: lugar == Escenario.fabrica, casa: lugar == Escenario.casa,
       mio: peleadores[_cual],
       suyo: peleadorDe(u.peleador),
       mas: [peleadorDe(v.peleador)],
@@ -688,8 +688,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       _enlace?.cuadro(1 / 60);
     }
     for (final s in c.sucesos) {
-      p.suceso(s);
-      _alSuceso(s, c);
+      final cerca = c.cercaDeMi(s);
+      if (cerca) p.suceso(s);
+      if (cerca || _seAnuncia.contains(s.tipo)) _alSuceso(s, c);
     }
     c.sucesos.clear();
     p.cuadro(c, dt);
@@ -757,11 +758,32 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
       ..quiereClinch = c.enLoAlto(c.yo) && (_corre || tecla);
     // Guindado en la malla: la palanca es la malla misma, vista desde adentro.
     if (c.yo.trepado) return c.mover(c.yo, -p.dy, p.dx);
+    if (c.casa) {
+      // La palanca va con la cámara: hacia arriba, hacia donde se está mirando.
+      final g = _rumboPalanca(c, p);
+      c
+        ..moverHacia(c.yo, cos(g) * p.dx - sin(g) * p.dy, -sin(g) * p.dx - cos(g) * p.dy)
+        ..bloquear(c.yo, cubre, abajo: abajo);
+      return;
+    }
     // En las cadenas la cámara no gira: a la derecha, la plataforma; a la izquierda, de vuelta.
     if (c.yo.accion == Accion.cadena) return c.mover(c.yo, p.dx, 0);
     c
       ..mover(c.yo, deLado ? p.dx : -p.dy, deLado ? p.dy : p.dx)
       ..bloquear(c.yo, cubre, abajo: abajo);
+  }
+
+  /// Hacia dónde queda "arriba" en la palanca. Peleando, la cámara se pone de lado y va girando con los dos: si la palanca
+  /// girara igual, al que se quiere ir lo devolvería a la pelea. Mientras la tenga apretada, casi no cambia.
+  double? _arribaEs;
+  double _rumboPalanca(Combate c, Offset p) {
+    final g = _pintor?.giroCamara ?? 0, antes = _arribaEs;
+    if (p.distance < .15) {
+      _arribaEs = null;
+      return g;
+    }
+    if (antes == null || (_pintor?.conOjos ?? false)) return _arribaEs = g;
+    return _arribaEs = antes + atan2(sin(g - antes), cos(g - antes)) * (1 - exp(-(c.enGuardia(c.yo) ? 1.2 : 12) / 60));
   }
 
   void _di(String s, double t) {
@@ -776,6 +798,9 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
     final (apodo, nombre) = identical(b, c.rival) ? (_apodoRival, _nombreRival) : (_apodoTercero, _nombreTercero);
     return apodo.isNotEmpty ? apodo : (nombre.startsWith('Máquina') || nombre.startsWith('Rival') ? b.p.nombre : nombre);
   }
+
+  /// Lo que se anuncia aunque haya pasado lejos.
+  static const _seAnuncia = {'asalto', 'campana', 'cae', 'conteo', 'sube', 'fin', 'fuera', 'lesion', 'cura'};
 
   void _alSuceso(Suceso s, Combate c) {
     // En la de tres, lo que pasa entre los otros dos se oye, pero no se anuncia como si fuera de uno.
@@ -809,7 +834,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         if (duro && (s.fuerza > 1.05 || s.golpe!.volado)) _sonido.suena('ovacion');
       case 'asalto':
         _sonido.suena('campana');
-        _di('ASALTO ${s.numero}\n¡Pelea!', 1.6);
+        _di(c.casa ? 'ASALTO ${s.numero}\n${c.trio ? '¡Búscalos por la casa!' : '¡Búscalo por la casa!'}' : 'ASALTO ${s.numero}\n¡Pelea!', c.casa ? 2.2 : 1.6);
       case 'campana':
         _sonido.suena('campana');
         _di('Fin del asalto ${s.numero}', 2);
@@ -851,6 +876,10 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
           ..suena('ovacion');
         if (s.aMi) vibrar(420, 1);
         _di(s.aMi ? '¡Te alcanzó la explosión!' : '¡La explosión tumbó a ${_nombre(c, s.quien)}!', 1.3);
+      case 'puerta':
+        _sonido.suena('madera');
+      case 'aterriza':
+        _sonido.suena('caida');
       case 'trepa':
         _sonido.suena('malla');
         if (s.aMi) _di('¡A la malla!\nMuévete con la palanca · Un golpe: saltarle encima', 1.8);
@@ -979,8 +1008,17 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   /// En La Fábrica, lo que toca ahora: ahogar, saltar a la cadena que sigue o subir la escalera (null: nada).
   ({String texto, IconData icono, Color color, bool Function() hace})? _enFabrica(Combate c) {
-    if (!c.fabrica || !c.yo.enPie) return null;
+    if (!c.yo.enPie) return null;
     final yo = c.yo;
+    // En La Casa, junto al murito de la placa.
+    if (c.casa) {
+      if (c.puedeMuro(yo)) return (texto: 'TREPAR', icono: Icons.file_upload, color: const Color(0xffc77a08), hace: () => c.treparMuro(yo));
+      final i = c.puertaCerca(yo);
+      if (i == null || (!c.puertaCerrada(i) && c.puertaTrancada(i))) return null;
+      final cerrada = c.puertaCerrada(i);
+      return (texto: cerrada ? 'ABRIR' : 'CERRAR', icono: cerrada ? Icons.meeting_room : Icons.door_front_door, color: const Color(0xff8a5428), hace: () => c.moverPuerta(yo));
+    }
+    if (!c.fabrica) return null;
     if (c.puedeAhogar(yo)) return (texto: 'AHOGAR', icono: Icons.water, color: const Color(0xff0f6fd0), hace: () => c.ahogar(yo));
     if (c.puedeSubir(yo)) return (texto: 'SUBIR', icono: Icons.stairs, color: const Color(0xffc77a08), hace: () => c.subir(yo));
     if (yo.accion == Accion.cadena || yo.accion == Accion.salta || c.puedeSaltar(yo)) {
@@ -1381,8 +1419,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                 ),
               ),
             ),
-            // Entre la palanca y los golpes, grande: lo que toca hacer en La Fábrica.
-            if (c.fabrica)
+            // Entre la palanca y los golpes, grande: lo que toca hacer en La Fábrica o en La Casa.
+            if (c.fabrica || c.casa)
               Positioned(
                 right: 316 * u,
                 bottom: 26 * u,

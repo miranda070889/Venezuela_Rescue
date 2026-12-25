@@ -309,8 +309,8 @@ void main() {
       expect(ko / (n - 400), closeTo(chanceNocaut, .025));
     });
 
-    test('el recto limpio a la cabeza tumba el 3 % de las veces, con conteo; tapado o al cuerpo, nunca', () {
-      expect(chanceRecto, .03);
+    test('el recto limpio a la cabeza tumba el 2 % de las veces, con conteo; tapado o al cuerpo, nunca', () {
+      expect(chanceRecto, .02);
       (int, int) tira(int n, {bool tapado = false, bool cuerpo = false}) {
         var cae = 0, entra = 0;
         for (var i = 0; i < n; i++) {
@@ -330,7 +330,7 @@ void main() {
 
       final (cae, entra) = tira(4000);
       expect(entra, 4000);
-      expect(cae / entra, closeTo(chanceRecto, .01));
+      expect(cae / entra, closeTo(chanceRecto, .008));
       expect(tira(500, tapado: true).$1, 0);
       expect(tira(500, cuerpo: true).$1, 0);
     });
@@ -598,8 +598,8 @@ void main() {
         ..yo.sePara = true;
       corre(c, 4, () => c.empujon(c.yo));
       expect(c.yo.enPie, isTrue);
-      // Se para con 20 puntos, de cabeza y de cuerpo, por más que tuviera.
-      expect((c.yo.cabeza, c.yo.cuerpo), (20.0, 20.0));
+      // Se para con 30 puntos de cabeza y 50 de cuerpo, tuviera lo que tuviera.
+      expect((c.yo.cabeza, c.yo.cuerpo), (30.0, 50.0));
       c.derribar(c.yo);
       final reloj = c.restante;
       corre(c, 5);
