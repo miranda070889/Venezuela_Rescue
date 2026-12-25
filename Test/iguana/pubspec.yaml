@@ -1,7 +1,7 @@
 name: iguana
 description: "Total Boxing: juego de boxeo."
 publish_to: 'none'
-version: 1.1.15+15
+version: 1.1.16+16
 
 environment:
   sdk: ^3.13.5
