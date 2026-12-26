@@ -2,12 +2,20 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
+
+import 'package:firebase_database/firebase_database.dart' show Transaction;
+import 'package:flutter/foundation.dart';
 
 import 'boxeo/conexion.dart';
+import 'boxeo/impostor/conexion_impostor.dart';
+import 'boxeo/impostor/reglas.dart';
 import 'boxeo/modalidad.dart';
 import 'boxeo/registro.dart';
 import 'boxeo/version.dart';
 import 'duelo.dart';
+
+part 'impostor_conexion.dart';
 
 /// La sala de cada pelea. Ya no cambia de número con cada versión: cuando cambiaba, dos teléfonos con versiones
 /// distintas esperaban para siempre, cada uno en la suya, sin saber por qué.
@@ -26,6 +34,9 @@ class ConexionDuelo implements ConexionBoxeo {
   ConexionDuelo(this.red, {required this.nombre, this.sexo = 'm'});
   final Red red;
   final String nombre, sexo;
+
+  /// Las salas del Impostor, por la misma red.
+  late final impostor = ConexionImpostorDuelo(red, nombre: nombre);
 
   static const _tope = Duration(seconds: 15);
 

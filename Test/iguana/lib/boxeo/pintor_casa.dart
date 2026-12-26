@@ -41,7 +41,7 @@ extension PintorCasa on PintorBoxeo {
   /// Las puertas cerradas, para lo que ve la cámara. Quien está metido en el closet ve el cuarto a través de sus puertas;
   /// nadie más.
   int get _cerradas => (_c?.cerradas ?? 0) & ~(_escondido ? 1 << puertaCloset : 0);
-  bool get _escondido => _c != null && _c!.escondido(_c!.yo);
+  bool get _escondido => _c != null && _c!.escondido(sigue ?? _c!.yo);
 
   /// Se ve desde la cámara (los barrotes no tapan). Fuera de La Casa, siempre.
   bool _seVe(V3 p) {
@@ -260,7 +260,7 @@ extension PintorCasa on PintorBoxeo {
   /// Andando solo va detrás del jugador y se acomoda sola hacia donde camina; con alguien enfrente se pone de lado, como
   /// en los demás escenarios, por donde quepa. Nunca se mete en una pared.
   void _camaraCasa(Combate c, double dt) {
-    final a = c.yo, e = _ojoCasa, aqui = V3(a.x, a.alto, a.z);
+    final a = sigue ?? c.yo, e = _ojoCasa, aqui = V3(a.x, a.alto, a.z);
     _moverHojas(dt);
     _calle?.mira = aqui + const V3(0, 1.1, 0);
     final oculto = c.escondido(a);
@@ -271,11 +271,11 @@ extension PintorCasa on PintorBoxeo {
     final b = c.blancoDe(a), pelea = c.enGuardia(a) && c.fase != Fase.presentacion;
     if (nueva) _giroCam = a.giro;
     V3 donde(Boxeador k, List<Marco>? m) => k.enPie || m == null ? V3(k.x, k.alto, k.z) : V3(m[mPecho].o.x, k.alto, m[mPecho].o.z);
-    final mio = donde(a, _mYo);
+    final mio = donde(a, _marcosDe(a));
     double giro, lejos, baja, foco;
     V3 centro;
     if (pelea) {
-      final l = [mio, for (final o in c.otros) if (identical(o, b) || (!o.fuera && (V3(o.x, o.alto, o.z) - aqui).largo < 3.6 && _seVenTodos(c, o))) donde(o, _marcosDe(o))];
+      final l = [mio, for (final o in sigue == null ? c.otros : c.todos.where((o) => !identical(o, a))) if (identical(o, b) || (!o.fuera && (V3(o.x, o.alto, o.z) - aqui).largo < 3.6 && _seVenTodos(c, o))) donde(o, _marcosDe(o))];
       centro = l.reduce((p, q) => p + q) * (1 / l.length);
       var d = 0.0;
       for (final p in l) {

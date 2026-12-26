@@ -1,4 +1,4 @@
-/// Lo primero de la app: escoger entre el boxeo y la pelea callejera.
+/// Lo primero de la app: escoger entre el boxeo, la pelea callejera y el Impostor.
 library;
 
 import 'dart:async';
@@ -7,14 +7,16 @@ import 'package:flutter/material.dart';
 
 import 'conexion.dart';
 import 'fondo_arena.dart';
+import 'impostor/conexion_impostor.dart';
 import 'modalidad.dart';
 import 'pantalla_boxeo.dart';
 import 'pintor_boxeo.dart';
 import 'version.dart';
 
 class PantallaInicio extends StatefulWidget {
-  const PantallaInicio({super.key, this.conexion, this.sonido = true});
+  const PantallaInicio({super.key, this.conexion, this.impostor, this.sonido = true});
   final ConexionBoxeo? conexion;
+  final ConexionImpostor? impostor;
   final bool sonido;
   @override
   State<PantallaInicio> createState() => _PantallaInicioState();
@@ -22,11 +24,12 @@ class PantallaInicio extends StatefulWidget {
 
 class _PantallaInicioState extends State<PantallaInicio> {
   /// La que se tocó: mientras se arman sus boxeadores se ve marcada y con el círculo girando.
-  Modalidad? _abriendo;
+  _Modo? _abriendo;
 
-  Future<void> _abrir(Modalidad m) async {
+  Future<void> _abrir(_Modo cual) async {
     if (_abriendo != null) return;
-    setState(() => _abriendo = m);
+    setState(() => _abriendo = cual);
+    final m = cual.m;
     List<PintorBoxeo>? retratos;
     try {
       retratos = await PantallaBoxeoState.prepararRetratos(m);
@@ -40,7 +43,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
       }
       return;
     }
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaBoxeo(modalidad: m, conexion: widget.conexion, sonido: widget.sonido, retratos: retratos)));
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => cual == _Modo.impostor ? PantallaImpostor(red: widget.impostor, sonido: widget.sonido, retratos: retratos) : PantallaBoxeo(modalidad: m, conexion: widget.conexion, sonido: widget.sonido, retratos: retratos)));
     if (mounted) setState(() => _abriendo = null);
   }
 
@@ -57,10 +60,11 @@ class _PantallaInicioState extends State<PantallaInicio> {
               Expanded(
                 child: Row(
                   children: [
-                    for (final m in Modalidad.values) ...[
-                      if (m.index > 0) const Expanded(flex: 30, child: _Marca()),
+                    const Expanded(flex: 25, child: _Marca()),
+                    for (final m in _Modo.values) ...[
+                      if (m.index > 0) const SizedBox(width: 12),
                       Expanded(
-                        flex: 35,
+                        flex: 25,
                         child: _Tarjeta(
                           key: Key('modo_${m.name}'),
                           m: m,
@@ -76,11 +80,13 @@ class _PantallaInicioState extends State<PantallaInicio> {
             ],
           ),
         ),
+        // Debajo del logo.
         Align(
-          alignment: Alignment.bottomCenter,
+          alignment: Alignment.bottomLeft,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const SizedBox(width: 34),
               const Text('Total Boxing v$versionApp', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 6), Shadow(blurRadius: 2)])),
               IconButton(tooltip: 'Créditos de los sonidos', visualDensity: VisualDensity.compact, iconSize: 20, onPressed: () => _creditos(context), icon: const Icon(Icons.info, color: Colors.white)),
             ],
@@ -106,13 +112,13 @@ void _creditos(BuildContext context) => showDialog<void>(
   ),
 );
 
-/// El logo, en medio de las dos tarjetas.
+/// El logo, al lado de las tarjetas.
 class _Marca extends StatelessWidget {
   const _Marca();
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 10),
+    padding: const EdgeInsets.only(right: 14),
     child: Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -132,9 +138,27 @@ class _Marca extends StatelessWidget {
   );
 }
 
+/// Lo que se puede escoger al abrir la app. El Impostor no es una [Modalidad]: se pelea con las reglas de la calle.
+enum _Modo {
+  boxeo(Modalidad.boxeo),
+  calle(Modalidad.calle),
+  impostor(Modalidad.calle);
+
+  const _Modo(this.m);
+  final Modalidad m;
+  String get nombre => this == impostor ? 'Impostor' : m.nombre;
+  String get lema => this == impostor ? '¿Quién es?' : m.lema;
+  String get reglas => this == impostor ? 'De 3 a 6 jugadores: guarden las gemas y descubran quién los está matando' : m.reglas;
+  Color get color => switch (this) {
+    boxeo => const Color(0xffd2262b),
+    calle => const Color(0xffe8641a),
+    impostor => const Color(0xff8a4be0),
+  };
+}
+
 class _Tarjeta extends StatelessWidget {
   const _Tarjeta({super.key, required this.m, required this.alTocar, this.abriendo = false, this.apagada = false});
-  final Modalidad m;
+  final _Modo m;
 
   /// Se tocó y está cargando; o se tocó la otra.
   final bool abriendo, apagada;
@@ -142,7 +166,7 @@ class _Tarjeta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = abriendo ? const Color(0xffffd83a) : (m.valeTodo ? const Color(0xffe8641a) : const Color(0xffd2262b));
+    final color = abriendo ? const Color(0xffffd83a) : m.color;
     return Semantics(
       button: true,
       label: '${m.nombre}: ${m.reglas}${abriendo ? '. Cargando' : ''}',
@@ -170,7 +194,7 @@ class _Tarjeta extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 14),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.end,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,9 +206,12 @@ class _Tarjeta extends StatelessWidget {
                         style: const TextStyle(color: Colors.white, fontSize: 36, height: 1.1, fontWeight: FontWeight.w900, letterSpacing: 1.5, shadows: [Shadow(blurRadius: 10)]),
                       ),
                     ),
-                    Text(m.lema, style: const TextStyle(color: Color(0xffffc43a), fontSize: 16, fontWeight: FontWeight.w900)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(m.lema, style: const TextStyle(color: Color(0xffffc43a), fontSize: 16, fontWeight: FontWeight.w900)),
+                    ),
                     const SizedBox(height: 2),
-                    Text(m.reglas, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+                    Text(m.reglas, style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.25, fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),

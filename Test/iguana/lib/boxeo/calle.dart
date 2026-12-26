@@ -26,6 +26,7 @@ part 'casa_calles.dart';
 part 'casa_cuartos.dart';
 part 'calle_paez.dart';
 part 'fabrica.dart';
+part 'impostor/casa_aprisa.dart';
 part 'jaula.dart';
 part 'placa.dart';
 part 'vacio.dart';
@@ -218,6 +219,12 @@ class Calle {
 
   /// Las casas que tapan a otras, para no dibujar lo de atrás (ver [CasaDibujada]). Se apaga solo en las pruebas.
   bool quitaLoTapado = true;
+
+  /// La Casa por el camino corto (ver impostor/casa_aprisa.dart). Solo lo prende el Impostor.
+  bool aprisa = false;
+
+  /// Por ese camino, cuánto se simplifica lo pequeño y lo lejano (1: nada) cuando el teléfono va justo.
+  double suelta = 1;
   final _tapias = <Macizo>[];
   final Map<_Cara, double> _velos = Map.identity();
 

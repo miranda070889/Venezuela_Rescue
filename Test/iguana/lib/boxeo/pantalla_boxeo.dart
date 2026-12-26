@@ -20,6 +20,10 @@ import 'registro.dart';
 import 'sonido_boxeo.dart';
 import 'version.dart';
 import 'vibracion.dart';
+import 'impostor/conexion_impostor.dart';
+import 'impostor/reglas.dart';
+
+part 'impostor/pantalla_impostor.dart';
 
 const _oro = Color(0xffffc43a), _fondo = Color(0xff0b0d14), _panel = Color(0xcc10141f), _rojo = Color(0xffd2262b), _azul = Color(0xff2a62d8), _fucsia = Color(0xffd92a7c), _verde = Color(0xff16a457);
 
@@ -360,7 +364,8 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
 
   /// El grupo del ropero que se está viendo, y si ya se tocó: mientras se le cambia algo, el
   /// boxeador se muestra por donde lo lleva.
-  late int _grupo = widget.modalidad.valeTodo ? _gruposCalle.first : _gruposBoxeo.first;
+  late int _grupo = _grupos.first;
+  List<int> get _grupos => widget.modalidad.valeTodo ? _gruposCalle : _gruposBoxeo;
   bool _vistiendo = false;
 
   void _verGrupo(int g) {
@@ -1144,7 +1149,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
   );
 
   Widget _verEscoger() {
-    final buscando = _etapa == _Etapa.buscando, enLinea = widget.conexion?.disponible ?? false, valeTodo = widget.modalidad.valeTodo;
+    final buscando = _etapa == _Etapa.buscando, valeTodo = widget.modalidad.valeTodo;
     return FondoArena(
       modalidad: widget.modalidad,
       child: SafeArea(
@@ -1196,7 +1201,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                     const SizedBox(width: 10),
                     Expanded(
                       flex: 56,
-                      child: _Selector(grupos: valeTodo ? _gruposCalle : _gruposBoxeo, grupo: _grupo, alCambiar: buscando ? null : _verGrupo),
+                      child: _Selector(grupos: _grupos, grupo: _grupo, alCambiar: buscando ? null : _verGrupo),
                     ),
                   ],
                 ),
@@ -1245,7 +1250,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                           mujer: peleadores[_cual].mujer,
                           grupo: _grupo,
                           alCambiar: buscando ? null : _vestir,
-                          alPasar: buscando ? null : (d) => _verGrupo(_vecino(valeTodo ? _gruposCalle : _gruposBoxeo, _grupo, d)),
+                          alPasar: buscando ? null : (d) => _verGrupo(_vecino(_grupos, _grupo, d)),
                         ),
                       ),
                     ),
@@ -1307,28 +1312,7 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          // En Street Fight: practicar (contra una o dos máquinas), 1 vs 1 y 1 vs 2 en línea.
-                          if (valeTodo) ...[
-                            Flexible(
-                              child: _BotonAncho(key: const Key('boxeo_practicar'), texto: 'Practicar', icono: Icons.smart_toy, color: _fucsia, alTocar: _escogerPractica),
-                            ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: _BotonAncho(key: const Key('boxeo_linea'), texto: enLinea ? '1 vs 1' : 'Sin conexión', icono: enLinea ? Icons.sports_mma : Icons.wifi_off, color: _verde, alTocar: enLinea ? _enLinea : null),
-                            ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: _BotonAncho(key: const Key('boxeo_trio'), texto: enLinea ? '1 vs 2' : 'Sin conexión', icono: enLinea ? Icons.groups : Icons.wifi_off, color: _azul, alTocar: enLinea ? () => _enLinea(jugadores: 3) : null),
-                            ),
-                          ] else ...[
-                            Flexible(
-                              child: _BotonAncho(key: const Key('boxeo_practicar'), texto: 'Vs com', icono: Icons.smart_toy, color: _fucsia, alTocar: _practicar),
-                            ),
-                            const SizedBox(width: 16),
-                            Flexible(
-                              child: _BotonAncho(key: const Key('boxeo_linea'), texto: enLinea ? 'PVP' : 'Sin conexión', icono: enLinea ? Icons.sports_mma : Icons.wifi_off, color: _verde, alTocar: enLinea ? _enLinea : null),
-                            ),
-                          ],
+                          ..._botonesDeJugar(),
                         ],
                       ),
                     ),
@@ -1339,6 +1323,35 @@ class PantallaBoxeoState extends State<PantallaBoxeo> with SingleTickerProviderS
         ),
       ),
     );
+  }
+
+  /// Las maneras de jugar, al pie de la pantalla de escoger.
+  List<Widget> _botonesDeJugar() {
+    final enLinea = widget.conexion?.disponible ?? false, valeTodo = widget.modalidad.valeTodo;
+    return [
+      // En Street Fight: practicar (contra una o dos máquinas), 1 vs 1 y 1 vs 2 en línea.
+      if (valeTodo) ...[
+        Flexible(
+          child: _BotonAncho(key: const Key('boxeo_practicar'), texto: 'Practicar', icono: Icons.smart_toy, color: _fucsia, alTocar: _escogerPractica),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: _BotonAncho(key: const Key('boxeo_linea'), texto: enLinea ? '1 vs 1' : 'Sin conexión', icono: enLinea ? Icons.sports_mma : Icons.wifi_off, color: _verde, alTocar: enLinea ? _enLinea : null),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: _BotonAncho(key: const Key('boxeo_trio'), texto: enLinea ? '1 vs 2' : 'Sin conexión', icono: enLinea ? Icons.groups : Icons.wifi_off, color: _azul, alTocar: enLinea ? () => _enLinea(jugadores: 3) : null),
+        ),
+      ] else ...[
+        Flexible(
+          child: _BotonAncho(key: const Key('boxeo_practicar'), texto: 'Vs com', icono: Icons.smart_toy, color: _fucsia, alTocar: _practicar),
+        ),
+        const SizedBox(width: 16),
+        Flexible(
+          child: _BotonAncho(key: const Key('boxeo_linea'), texto: enLinea ? 'PVP' : 'Sin conexión', icono: enLinea ? Icons.sports_mma : Icons.wifi_off, color: _verde, alTocar: enLinea ? _enLinea : null),
+        ),
+      ],
+    ];
   }
 
   Widget _verCargando() {

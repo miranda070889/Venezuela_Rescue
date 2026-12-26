@@ -257,7 +257,7 @@ extension CombateCasa on Combate {
   /// Abre o cierra la que tenga al lado, y se les avisa a los otros teléfonos.
   bool moverPuerta(Boxeador b) {
     final i = puertaCerca(b);
-    if (i == null || (!puertaCerrada(i) && puertaTrancada(i))) return false;
+    if (i == null || trancada(i) || (!puertaCerrada(i) && puertaTrancada(i))) return false;
     final abre = puertaCerrada(i);
     if (remoto) objetosPorMandar.add((que: QueObjeto.puerta, id: i, n: abre ? 1 : 0, x: 0, z: 0));
     _ponerPuerta(i, abre, quien: b);
