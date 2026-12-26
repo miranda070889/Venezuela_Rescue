@@ -64,7 +64,17 @@ final _zonasDentro = [
   Zona('dEstante', .95, 1.80, 96),
   Zona('dGavetero', .52, 1.10, 100),
   Zona('dTv', 1.50, .86, 60),
-  Zona('dEscaparate', 1.37, 2.03, 88),
+  Zona('dHojaCloset', .62, 2.2, 100),
+  Zona('dVino', .6, 1.1, 70),
+  Zona('dRopa', 1.2, 1.1, 130),
+  Zona('dGorras', .5, .5, 40),
+  // El baño.
+  Zona('dAzulejo', 1.0, 1.32, 110),
+  Zona('dPisoBano', 1.2, 1.2, 84),
+  Zona('dVidrioR', .60, 1.9, 90),
+  Zona('dRosado', .5, .5, 60),
+  Zona('dOvalo', .36, .54, 120),
+  Zona('dGabinete', .34, .44, 130),
   Zona('dAspas', .58, .58, 130),
   Zona('dRejilla', .26, .16, 100),
   Zona('dSillaEsp', .44, .56, 110),
@@ -531,15 +541,17 @@ final List<_Cara> _carasDentro = () {
   // --- La oficina ---
   t('dCrema', (q) => _frenteEn(q, dxOficina, dxDer, dzCuarto, y0, yG, atras: true));
   t('dCrema', (q) => _costado(q, dxDer, dzCuarto, dzFondo, y0, yG, true));
-  t('dCrema', (q) => _frenteEn(q, dxPared1, dxDer, dzFondo, y0, yG));
+  t('dCrema', (q) => _frenteEn(q, dxPared1, banoPuerta0, dzFondo, y0, yG));
+  t('dCrema', (q) => _frenteEn(q, banoPuerta1, dxDer, dzFondo, y0, yG));
   t('dCrema', (q) => _costado(q, dxOficina, dzCuarto, 18.92, y0, yG, false));
   t('dCrema', (q) => _costado(q, dxOficina, 19.85, dzNicho0, y0, yG, false));
   t('dCrema', (q) => _frenteEn(q, dxPared1, dxOficina, dzNicho0, y0, yG, atras: true));
   t('dCrema', (q) => _costado(q, dxPared1, dzNicho0, dzFondo, y0, yG, false));
   l
     ..add(_piso('dColchaB', camaB.x0, camaB.x1, camaB.z0, camaB.z1, dyCama))
-    ..add(_frenteEn('dPuertaBano', 2.60, 3.45, dzFondo - .012, y0, altoPuerta))
-    ..add(_frenteEn('dEscaparate', escaparate.x0, escaparate.x1, escaparate.z1, y0, escaparate.y, atras: true));
+    // El marco de la puerta del baño, que sale un poquito de la pared.
+    ..add(_frenteEn('dBlanco', banoPuerta0 - .08, banoPuerta0, dzFondo - .012, y0, altoPuerta + .08, luz: .9))
+    ..add(_frenteEn('dBlanco', banoPuerta1, banoPuerta1 + .08, dzFondo - .012, y0, altoPuerta + .08, luz: .9));
   tele(const V3(dxDer, 1.86, 21.10), const V3(-1, 0, 0), 1.60, .92, sale: .13, cae: .06);
   // El monitor, con su pata, y la laptop abierta.
   {
@@ -604,7 +616,136 @@ final List<_Cara> _carasDentro = () {
     }
   }
   caja(camaB.x0, camaB.x1, y0, dyCama, camaB.z0, camaB.z1, frente: 'dColchon', der: 'dColchon', luz: .95);
-  caja(escaparate.x0, escaparate.x1, y0, escaparate.y, escaparate.z0, escaparate.z1, izq: 'dOscura', der: 'dOscura', tapa: 'dOscura', luz: 1.2);
+  // El escaparate: el cajón, la puerta que no se abre con su gaveta, y por dentro la ropa colgada.
+  {
+    const e = escaparate, alto = closetAlto;
+    caja(e.x0, e.x1, y0, e.y - .05, e.z0, e.z1, izq: 'dVino', der: 'dVino');
+    bloque('dVino', e.x0 - .03, e.x1 + .03, e.y - .05, e.y, e.z0, e.z1 + .03, luz: .8, abajo: true);
+    l
+      ..add(_frenteEn('dVino', e.x0, e.x1, e.z1, alto, e.y - .05, atras: true, luz: .8))
+      ..add(_frenteEn('dVino', closetX1, e.x1, e.z1, y0, alto, atras: true, luz: .8))
+      ..add(_frenteEn('dVino', e.x0, closetX0, e.z1, y0, .42, atras: true, luz: 1.0))
+      ..add(_frenteEn('hNegro', e.x0 + .01, closetX0 - .01, e.z1 + .002, .415, .425, atras: true))
+      ..add(_Cara('dHojaCloset', V3(closetX0 - .005, .42, e.z1 + .012), V3(e.x0, .42, e.z1 + .012), V3(closetX0 - .005, alto, e.z1 + .012), v0: .12));
+    torno('dAcero', (e.x0 + closetX0) / 2, e.z1 + .02, .28, const [(.0, 0), (.02, .008), (.02, .024), (.0, .03)], n: 8, luz: 1.8);
+    // Por dentro.
+    l
+      ..add(_frenteEn('dVino', closetX0, closetX1, closetZ0, y0, alto, atras: true, luz: .62))
+      ..add(_costado('dVino', closetX0, closetZ0, e.z1, y0, alto, false, luz: .70))
+      ..add(_costado('dVino', closetX1, closetZ0, e.z1, y0, alto, true, luz: .58))
+      ..add(_cielorraso('dVino', closetX0, closetX1, closetZ0, e.z1, alto, luz: .4))
+      ..add(_piso('dVino', closetX0, closetX1, closetZ0, e.z1, y0 + .03, luz: .6))
+      ..add(_frenteEn('dVino', closetX0, closetX1, e.z1, y0, y0 + .03, atras: true, luz: .8));
+    viga('dAcero', const V3(closetX0, 2.10, 18.98), const V3(closetX1, 2.10, 18.98), .028, luz: 1.3);
+    l
+      ..add(_frenteEn('dRopa', closetX0 + .02, closetX1 - .02, 18.86, 1.0, 2.10, atras: true, siempre: true, luz: .78))
+      ..add(_Cara('dRopa', const V3(closetX0 + .04, 1.04, 18.97), const V3(closetX1 - .04, 1.04, 18.97), const V3(closetX0 + .04, 2.11, 18.97), siempre: true, luz: .95));
+    // Las gorras de arriba y una bolsa.
+    for (final (x, z, r, tono) in const [(2.75, 19.15, .12, 1.0), (3.05, 19.22, .11, .55), (3.55, 19.12, .19, .8)]) {
+      torno('dGorras', x, z, e.y, [(r, 0), (r * 1.02, r * .35), (r * .86, r * .72), (r * .5, r * .98), (.002, r * 1.06)], n: 10, luz: tono);
+      l.add(_piso('dGorras', x - r * .8, x + r * .8, z + r * .6, z + r * 1.7, e.y + .02, luz: tono * .8));
+    }
+    bloque('dBlanco', 3.85, 4.20, e.y, e.y + .06, 19.0, 19.3, luz: .85);
+  }
+
+  // --- El baño ---
+  {
+    const a = dzBano, f = banoZ1, w = 'dAzulejo';
+    t(w, (q) => _costado(q, banoX0, a, f, y0, yG, false, luz: .95));
+    t(w, (q) => _costado(q, banoX1, a, f, y0, yG, true, luz: .90));
+    t(w, (q) => _frenteEn(q, banoX0, banoX1, f, y0, yG));
+    t(w, (q) => _frenteEn(q, banoX0, banoPuerta0, a, y0, yG, atras: true, luz: .86));
+    t(w, (q) => _frenteEn(q, banoPuerta1, banoX1, a, y0, yG, atras: true, luz: .86));
+    t('dPisoBano', (q) => _piso(q, banoX0, banoX1, a, f, y0));
+    t('dTecho', (q) => _cielorraso(q, banoX0, banoX1, a, f, yG, luz: .95));
+    // La cenefa marrón, que da toda la vuelta.
+    bloque('dMadera', banoX0, banoX1, 2.24, 2.275, f - .02, f, luz: .55, abajo: true);
+    bloque('dMadera', banoX0, banoX0 + .02, 2.24, 2.275, a, f, luz: .55, abajo: true);
+    bloque('dMadera', banoX1 - .02, banoX1, 2.24, 2.275, a, f, luz: .55, abajo: true);
+    // El desagüe, el bombillo y el suiche.
+    l.add(_piso('hNegro', 2.86, 3.0, 23.93, 24.07, y0 + .004, luz: 1.8));
+    torno('dBlanco', 2.95, 24.5, yG - .13, const [(.002, 0), (.035, .015), (.045, .05), (.03, .09), (.055, .10), (.055, .13)], n: 10);
+    bloque('dCrema', 3.62, 3.70, 1.36, 1.49, a, a + .012, abajo: true);
+    bloque('dBlanco', 3.65, 3.67, 1.40, 1.44, a + .012, a + .026, abajo: true);
+
+    /// Algo ovalado: en cada altura, su medio ancho, su medio fondo y cuánto se corre hacia la puerta.
+    void ovalo(double cx, double cz, List<(double, double, double, double)> p, {int n = 14, double luz = 1, bool adentro = false}) {
+      V3 en(int k, int i) => V3(cx + p[i].$2 * sin(k * 2 * pi / n), p[i].$1, cz - p[i].$4 + p[i].$3 * cos(k * 2 * pi / n));
+      for (var i = 0; i < p.length - 1; i++) {
+        final sube = (p[i].$2 - p[i + 1].$2) / max(.02, (p[i + 1].$1 - p[i].$1).abs());
+        for (var k = 0; k < n; k++) {
+          final g = (k + .5) * 2 * pi / n, brillo = luz * (adentro ? .72 - .1 * cos(g) : (.78 - .16 * cos(g) + .08 * sin(g) + .10 * sube.clamp(-1.5, 1.5))), j = adentro ? k : k + 1, h = adentro ? k + 1 : k;
+          // En dos: así cada pedazo es plano.
+          cuatro('dRosado', en(j, i), en(h, i), en(h, i + 1), en(h, i + 1), luz: brillo);
+          cuatro('dRosado', en(j, i), en(h, i + 1), en(j, i + 1), en(j, i + 1), luz: brillo);
+        }
+      }
+    }
+
+    // El lavamanos: la columna, la taza ovalada con su hueco y las llaves.
+    {
+      final cx = (lavamanos.x0 + lavamanos.x1) / 2;
+      const cz = banoZ1 - .22;
+      ovalo(cx, cz + .04, [(y0, .12, .10, 0), (.24, .09, .08, 0), (.66, .075, .07, 0), (.76, .10, .09, 0)], n: 10);
+      ovalo(cx, cz, [(.74, .09, .08, 0), (.84, .22, .17, .02), (.93, .265, .215, .02), (.965, .27, .22, .02), (.975, .255, .205, .02), (.965, .235, .185, .02)]);
+      ovalo(cx, cz, [(.85, .06, .05, .02), (.90, .17, .13, .02), (.968, .235, .185, .02)], adentro: true, luz: .95);
+      l.add(_piso('dRosado', cx - .06, cx + .06, cz - .07, cz + .03, .852, luz: .6));
+      bloque('dRosado', cx - .24, cx + .24, .88, .975, f - .11, f, luz: .97, abajo: true);
+      bloque('dAcero', cx - .10, cx + .10, .975, .99, f - .09, f - .04, luz: 1.8);
+      for (final x in [cx - .08, cx + .08]) {
+        torno('dAcero', x, f - .065, .99, const [(.018, 0), (.03, .012), (.03, .035), (.012, .045), (.002, .046)], n: 8, luz: 2);
+      }
+      viga('dAcero', V3(cx, .99, f - .065), V3(cx, 1.05, f - .10), .028, luz: 1.9);
+      viga('dAcero', V3(cx, 1.05, f - .10), V3(cx, 1.03, f - .20), .024, luz: 1.9);
+      viga('dBlanco', V3(cx + .06, .62, cz + .06), V3(cx + .20, .56, f - .01), .025);
+      l.add(_frenteEn('dOvalo', cx - .02, cx + .36, f - .012, 1.32, 1.86, siempre: true));
+    }
+    // La poceta: el pie, la taza, la tapa cerrada, el tanque y su papel.
+    {
+      final cx = (poceta.x0 + poceta.x1) / 2;
+      const cz = banoZ1 - .43;
+      ovalo(cx, cz, [(y0, .13, .24, .02), (.22, .12, .21, .02), (.34, .13, .20, .04), (.46, .19, .25, .06), (.53, .205, .28, .07)]);
+      ovalo(cx, cz, [(.53, .215, .29, .07), (.565, .215, .29, .07), (.585, .19, .26, .07), (.59, .002, .002, .07)], luz: 1.05);
+      bloque('dRosado', cx - .14, cx + .14, .42, .60, f - .26, f - .02, luz: .9);
+      caja(cx - .20, cx + .20, .60, .95, f - .20, f, frente: 'dRosado', izq: 'dRosado', der: 'dRosado', luz: .97);
+      l.add(_cielorraso('dRosado', cx - .20, cx + .20, f - .20, f, .60, luz: .5));
+      bloque('dRosado', cx - .215, cx + .215, .95, .99, f - .215, f, abajo: true);
+      torno('dAcero', cx + .04, f - .11, .99, const [(.025, 0), (.022, .008), (.002, .01)], n: 8, luz: 2);
+      torno('dBlanco', cx - .08, f - .11, .99, const [(.055, 0), (.055, .10), (.018, .101)], n: 12);
+      torno('dOscura', cx - .08, f - .11, 1.092, const [(.018, 0), (.002, .001)], n: 8);
+      viga('dBlanco', V3(cx - .22, .30, f - .015), V3(cx - .16, .62, f - .06), .018);
+    }
+    // La papelera roja, con su tapa.
+    torno('dRojo', 2.82, f - .17, y0, const [(.105, 0), (.115, .10), (.12, .27), (.128, .275), (.128, .30), (.09, .335), (.002, .345)], n: 14, luz: 1.35);
+    bloque('dRojo', 2.79, 2.85, y0 + .01, y0 + .03, f - .33, f - .27, luz: 1.1);
+    // El gabinetico rosado de la pared.
+    caja(3.02, 3.36, 1.42, 1.86, f - .11, f, izq: 'dRosado', der: 'dRosado', tapa: 'dRosado', luz: .9);
+    l
+      ..add(_cielorraso('dRosado', 3.02, 3.36, f - .11, f, 1.42, luz: .55))
+      ..add(_frenteEn('dGabinete', 3.02, 3.36, f - .112, 1.42, 1.86));
+    // La división de la ducha: el riel de arriba, el de abajo, los parales y el vidrio fijo.
+    const x0 = duchaX0 - .02, x1 = duchaX1 + .02;
+    bloque('dBlanco', x0, x1, duchaAlto, duchaAlto + .10, a, f, luz: .98, abajo: true);
+    bloque('dBlanco', x0, x1, y0, y0 + .045, a, f, luz: .9);
+    for (final z in const [a, f - .04]) {
+      bloque('dBlanco', x0, x1, y0, duchaAlto, z, z + .04, luz: .94);
+    }
+    void panel(double x, double z0, double z1) {
+      l
+        ..add(_Cara('dVidrioR', V3(x + .012, y0 + .045, z0), V3(x + .012, y0 + .045, z1), V3(x + .012, duchaAlto, z0), siempre: false))
+        ..add(_costado('dVidrioR', x - .012, z0, z1, y0 + .045, duchaAlto, true));
+    }
+
+    panel(duchaX1 - .012, duchaMedio - .03, f - .04);
+    // Los frascos que están encima del riel, la llave azul y el tubo.
+    for (final (z, r, h, q) in const [(25.52, .028, .19, 'dAmarillo'), (25.44, .030, .22, 'dBlanco'), (25.35, .027, .20, 'dBlanco')]) {
+      torno(q, 3.95, z, duchaAlto + .10, [(r, 0), (r, h * .72), (r * .4, h * .82), (r * .45, h), (.002, h + .001)], n: 8);
+    }
+    viga('dBlanco', const V3(4.55, 1.95, f - .02), const V3(4.55, 1.95, f - .13), .04);
+    viga('dBlanco', const V3(4.55, 1.95, f - .13), const V3(4.55, 1.86, f - .15), .035);
+    torno('dAzul', 4.55, f - .07, 1.97, const [(.012, 0), (.035, .015), (.035, .03), (.002, .032)], n: 8, luz: .8);
+    l.add(_piso('hNegro', 4.45, 4.57, 24.5, 24.62, y0 + .004, luz: 1.8));
+  }
   caja(escritorio.x0, escritorio.x1, escritorio.y - .05, escritorio.y, escritorio.z0, escritorio.z1, frente: 'dTablas', atras: 'dTablas', izq: 'dTablas', tapa: 'dTablas', luz: 1.15);
   for (final z in [escritorio.z0 + .02, escritorio.z1 - .06]) {
     caja(escritorio.x0 + .05, escritorio.x1, y0, escritorio.y - .05, z, z + .04, frente: 'dOscura', atras: 'dOscura', izq: 'dOscura');
@@ -615,17 +756,28 @@ final List<_Cara> _carasDentro = () {
   }
 
   // --- Los huecos de las puertas: el canto de la pared y el dintel ---
-  for (final p in puertasCasa) {
+  for (final (i, p) in puertasCasa.indexed) {
+    // La de la ducha y las del closet llevan lo suyo aparte.
+    if (p.alto != altoPuerta) continue;
     final desde = l.length;
+    if (p.aLoAncho) {
+      l
+        ..add(_costado('dCrema', p.x0, p.z0, p.z1, y0, altoPuerta, false, luz: .85))
+        ..add(_costado('dCrema', p.x1, p.z0, p.z1, y0, altoPuerta, true, luz: .85))
+        ..add(_frenteEn('dCrema', p.x0, p.x1, p.z0, altoPuerta, yG))
+        ..add(_frenteEn('dAzulejo', p.x0, p.x1, p.z1, altoPuerta, yG, atras: true, luz: .86));
+    } else {
+      l
+        ..add(_frenteEn('dCrema', p.x0, p.x1, p.z1, y0, altoPuerta, luz: .85))
+        ..add(_frenteEn('dCrema', p.x0, p.x1, p.z0, y0, altoPuerta, atras: true, luz: .85))
+        ..add(_costado(i == 1 ? 'dAzul' : 'dCrema', p.x0, p.z0, p.z1, altoPuerta, yG, true))
+        ..add(_costado(i == 0 ? 'hEstuco' : 'dCrema', p.x1, p.z0, p.z1, altoPuerta, yG, false));
+    }
     l
-      ..add(_frenteEn('dCrema', p.x0, p.x1, p.z1, y0, altoPuerta, luz: .85))
-      ..add(_frenteEn('dCrema', p.x0, p.x1, p.z0, y0, altoPuerta, atras: true, luz: .85))
       ..add(_cielorraso('dCrema', p.x0, p.x1, p.z0, p.z1, altoPuerta, luz: .75))
-      ..add(_costado(p.haciaDer || p.z0 < 12 ? 'dCrema' : 'dAzul', p.haciaDer ? p.x0 : p.x0, p.z0, p.z1, altoPuerta, yG, true))
-      ..add(_costado(p.z0 < 12 ? 'hEstuco' : 'dCrema', p.x1, p.z0, p.z1, altoPuerta, yG, false));
-    // El umbral.
-    l.add(_piso('dOscura', p.x0, p.x1, p.z0, p.z1, y0 + .004, luz: .9));
-    if (identical(p, puertasCasa.first)) {
+      // El umbral.
+      ..add(_piso('dOscura', p.x0, p.x1, p.z0, p.z1, y0 + .004, luz: .9));
+    if (i == 0) {
       for (final k in l.skip(desde)) {
         _delVano[k] = true;
       }
@@ -638,20 +790,44 @@ final List<_Cara> _carasDentro = () {
 final List<_Cara> _carasHojas = () {
   final l = <_Cara>[];
   for (final (i, p) in puertasCasa.indexed) {
-    final q = const ['hPuerta', 'dPuertaLisa', 'dPuertaOsc'][i], ancho = p.z1 - p.z0 - .02;
-    final h = V3(p.haciaDer ? p.x1 - .03 : p.x0 + .03, cyGarage + .01, p.bisagraFin ? p.z1 - .01 : p.z0 + .01);
-    final cierra = V3(0, 0, p.bisagraFin ? -1 : 1), abre = V3(p.haciaDer ? 1 : -1, 0, 0);
+    final q = const ['hPuerta', 'dPuertaLisa', 'dPuertaOsc', 'dPuertaBano', 'dVidrioR', 'dHojaCloset'][i];
+    final largo = p.aLoAncho ? p.x1 - p.x0 : p.z1 - p.z0;
     for (var k = 0; k < pasosHoja; k++) {
-      final a = p.abre * k / (pasosHoja - 1), d = cierra * cos(a) + abre * sin(a), punta = h + d * ancho;
-      const alto = V3(0, altoPuerta - cyGarage - .02, 0);
-      // El lado desde donde se ve una cara que va de la punta a las bisagras, y el otro.
-      final t = d * -1.0, lado = V3(t.z, 0, -t.x) * .02;
-      for (final c in [
-        _Cara(q, punta + lado, h + lado, punta + lado + alto),
-        _Cara(q, h - lado, punta - lado, h - lado + alto, u0: 1, u1: 0, luz: .92),
-      ]) {
+      void pon(_Cara c) {
         _hojaDe[c] = (i, k);
         l.add(c);
+      }
+
+      final va = k / (pasosHoja - 1);
+      if (p.corre) {
+        // Rueda hacia el fondo, por delante del vidrio fijo.
+        final z0 = p.z0 + .04 + va * (largo - .10), z1 = z0 + largo - .04, x = p.x0 + .012;
+        pon(_costado(q, x - .010, z0, z1, cyGarage + .045, p.alto, true));
+        pon(_Cara(q, V3(x + .010, cyGarage + .045, z0), V3(x + .010, cyGarage + .045, z1), V3(x + .010, p.alto, z0)));
+        pon(_frenteEn('dBlanco', x - .010, x + .010, z0, cyGarage + .045, p.alto));
+        // La agarradera: la barra que sale del vidrio.
+        pon(_costado('dBlanco', x - .035, z0 + .02, z1 - .04, 1.02, 1.09, true));
+        pon(_piso('dBlanco', x - .035, x - .010, z0 + .02, z1 - .04, 1.09, luz: 1));
+        continue;
+      }
+      for (final fin in p.doble ? const [false, true] : [p.bisagraFin]) {
+        final ancho = (p.doble ? largo / 2 : largo) - (p.doble ? .006 : .02), s = fin ? -1.0 : 1.0, m = p.haciaMas ? 1.0 : -1.0;
+        final V3 h, cierra, abre;
+        if (p.aLoAncho) {
+          h = V3(fin ? p.x1 - .01 : p.x0 + .01, cyGarage + .01, p.haciaMas ? p.z1 - .025 : p.z0 + .025);
+          cierra = V3(s, 0, 0);
+          abre = V3(0, 0, m);
+        } else {
+          h = V3(p.haciaMas ? p.x1 - .03 : p.x0 + .03, cyGarage + .01, fin ? p.z1 - .01 : p.z0 + .01);
+          cierra = V3(0, 0, s);
+          abre = V3(m, 0, 0);
+        }
+        final a = p.abre * va, d = cierra * cos(a) + abre * sin(a), punta = h + d * ancho, alto = V3(0, p.alto - cyGarage - .02, 0);
+        // El lado desde donde se ve una cara que va de la punta a las bisagras, y el otro.
+        final t = d * -1.0, lado = V3(t.z, 0, -t.x) * .02;
+        pon(_Cara(q, punta + lado, h + lado, punta + lado + alto));
+        pon(_Cara(q, h - lado, punta - lado, h - lado + alto, u0: 1, u1: 0, luz: .92));
+        pon(_Cara(i == puertaCloset ? 'dVino' : 'dOscura', punta - lado, punta + lado, punta - lado + alto, siempre: true, luz: .8));
       }
     }
   }

@@ -122,12 +122,12 @@ const puntosRecuperacion = 70.0, _curaPorSegundo = 45.0;
 /// Resurrección: hasta qué número del conteo sirve. Letal: con qué frecuencia tumba si entra limpio.
 const conteoResurreccion = 9, chanceLetal = .60;
 
-/// En Street Fight, al que se para de su segunda caída le queda lastimado un brazo o una pierna, al azar: con el
+/// En Street Fight, al que se para de su tercera caída le queda lastimado un brazo o una pierna, al azar: con el
 /// brazo no pega con las manos (ni armas, ni malla, ni clinch), y con la pierna cojea y no patea. Una sola vez
 /// por pelea, y la caja médica la cura. Viaja en línea por su número: las nuevas, al final.
 enum Lesion { ninguna, brazo, pierna }
 
-const caidasLesion = 2;
+const caidasLesion = 3;
 
 /// Qué tan rápido camina el que cojea.
 const pasoCojo = .80;

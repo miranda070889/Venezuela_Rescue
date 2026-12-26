@@ -125,6 +125,7 @@ extension CombateCasa on Combate {
         ..alto = max(suelo, b.alto - b._bajando * dt);
       // Al bajarse de la placa se va despegando del borde, para no rozarlo con la espalda.
       if (b.x < cxMed0 && b.z < czAlero && b.z > czAlero - radioCuerpo - .02 && b.alto > cyPatio1) b.z -= 1.7 * dt;
+      _dentroCasa(b);
       if (b.alto <= suelo) {
         if (b._bajando > 3) sucesos.add(Suceso('aterriza', aMi: identical(b, yo), quien: b));
         b._bajando = 0;
@@ -230,10 +231,20 @@ extension CombateCasa on Combate {
   /// La puerta que [b] tiene al alcance, por cualquiera de los dos lados (null: ninguna).
   int? puertaCerca(Boxeador b) {
     if (!casa || b.alto > 1.0 || !b.puedeActuar || b.golpe != null || b.pidiendo || sujeto(b) || !peleando) return null;
+    // Si alcanza dos, la que tenga más cerca. Del otro lado de una pared, ninguna.
+    int? mejor;
+    var cerca = 9.0;
     for (final (i, p) in puertasCasa.indexed) {
-      if ((b.x - p.cx).abs() < 1.05 && b.z > p.z0 - .45 && b.z < p.z1 + .45) return i;
+      final dx = max(0.0, max(p.x0 - b.x, b.x - p.x1)), dz = max(0.0, max(p.z0 - b.z, b.z - p.z1));
+      final (fondo, lado) = p.aLoAncho ? (dz, dx) : (dx, dz);
+      if (fondo > .97 || lado > .45) continue;
+      final d = fondo + lado;
+      if (d < cerca && (i < 3 || libreCasa(V3(b.x, b.alto + 1.1, b.z), V3(p.cx, b.alto + 1.1, p.cz), cerradas: cerradas & ~(1 << i)))) {
+        cerca = d;
+        mejor = i;
+      }
     }
-    return null;
+    return mejor;
   }
 
   /// Alguien (o una caja) está parado en el hueco: así no se puede cerrar.
@@ -263,6 +274,9 @@ extension CombateCasa on Combate {
 
   /// Se oye desde donde está este jugador.
   bool cercaDePuerta(int i) => yo.alto < 1.6 && sqrt(pow(yo.x - puertasCasa[i].cx, 2) + pow(yo.z - puertasCasa[i].cz, 2)) < 5;
+
+  /// Metido en el closet con las puertas cerradas: nadie sabe que está ahí.
+  bool escondido(Boxeador b) => casa && puertaCerrada(puertaCloset) && enElCloset(b.x, b.z, b.alto);
 
   /// Lo que dice quien lleva el reloj: si hace rato que aquí nadie las toca y no coinciden, vale lo suyo.
   void puertasDeRed(int suyas) {
@@ -355,7 +369,7 @@ class _Buscadora {
     final a = _ruta.isEmpty ? m : sitiosCasa[_ruta.first], dx = a.x - p.x, dz = a.z - p.z, l = max(.01, sqrt(dx * dx + dz * dz)), v = min(1.0, l * 4);
     // Una puerta cerrada en el camino: la abre.
     final i = c.puertaCerca(b);
-    if (i != null && c.puertaCerrada(i) && dx * (puertasCasa[i].cx - p.x) > 0 && (l > (puertasCasa[i].cx - p.x).abs() - .1)) c.moverPuerta(b);
+    if (i != null && c.puertaCerrada(i) && hojasCasa[i].corta(V3(p.x, p.y + 1, p.z), V3(a.x, p.y + 1, a.z), .12) != null) c.moverPuerta(b);
     c.moverHacia(b, dx / l * v, dz / l * v);
   }
 }

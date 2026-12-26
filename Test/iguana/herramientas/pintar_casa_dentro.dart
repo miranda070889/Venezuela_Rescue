@@ -63,14 +63,32 @@ final Map<String, void Function(Canvas, double, double)> _dentro = {
   },
   'dPuertaOsc': (c, w, h) => _dPuerta(c, w, h, 0xff34221c),
   'dPuertaLisa': _dPuertaLisa,
-  'dPuertaBano': (c, w, h) => _dPuerta(c, w, h, 0xff5a3220, lisa: true),
+  'dPuertaBano': _dPuertaBano,
   'dColchaA': _dColchaA,
   'dColchaB': _dColchaB,
   'dColchon': _dColchon,
   'dEstante': _dEstante,
   'dGavetero': _dGavetero,
   'dTv': (c, w, h) => _dTv(c, _b(0, 0, w, h)),
-  'dEscaparate': _dEscaparate,
+  'dHojaCloset': _dHojaCloset,
+  'dVino': (c, w, h) => _dMadera(c, _b(0, 0, w, h), 0xff4c1e1c, parada: true),
+  'dRopa': _dRopa,
+  'dGorras': (c, w, h) {
+    c.drawRect(_b(0, 0, w, h), _p(0xff5c6068));
+    for (var x = 0.0; x < w; x += w / 6) {
+      c.drawLine(Offset(x, 0), Offset(x, h), _raya(0x66202428, .008));
+    }
+    _grano(c, _b(0, 0, w, h), 260, .005, .2);
+  },
+  'dAzulejo': _dAzulejo,
+  'dPisoBano': _dPisoBano,
+  'dVidrioR': _dVidrioR,
+  'dRosado': (c, w, h) {
+    c.drawRect(_b(0, 0, w, h), _p(0xffdda8a4));
+    _manchas(c, _b(0, 0, w, h), 8, 0xffffffff, .16, alfa: .16);
+  },
+  'dOvalo': _dOvalo,
+  'dGabinete': _dGabinete,
   'dAspas': _dAspas,
   'dRejilla': (c, w, h) {
     for (var x = .008; x < w; x += .032) {
@@ -109,39 +127,23 @@ void _dMadera(Canvas c, Rect z, int color, {bool parada = false}) {
 // --- Las casas de los lados (fotos 60 a 62) ------------------------------------------------------------------
 
 void _vNaranja(Canvas c, double w, double h) {
-  // El muro gris de la izquierda, con la escalera que sube hacia la derecha.
-  final m = _b(0, 0, 4.1, h);
-  c.drawRect(m, _baja(m, const [0xffa9a8ae, 0xff9b9aa2, 0xff8b8a90]));
-  _manchas(c, m, 40, 0xff5c5c64, .4, alfa: .22);
-  _manchas(c, m, 26, 0xffe0dee0, .4, alfa: .16);
-  for (var i = 0; i < 9; i++) {
-    final x = 1.0 + i * .27, y = h - .98 - i * .16;
-    c
-      ..drawRect(_b(x, y, x + .42, h - .70 - i * .10), _p(0xff77736e))
-      ..drawRect(_b(x - .03, y - .05, x + .40, y + .02), _p(0xffd2cdc2))
-      ..drawRect(_b(x - .03, y + .02, x + .40, y + .05), _p(0x66000000));
-  }
-  // Debajo de la escalera, la sombra y una ventanita.
+  // Toda naranja (fotos 21 y 31): la ventana grande de la reja negra, la otra, y la puerta metida. La escalera va aparte,
+  // de verdad (casa_barrio.dart).
+  final z = _b(0, 0, w, h);
+  c.drawRect(z, _baja(z, const [0xffd97a2c, 0xffe07c28, 0xffc9661c]));
+  _manchas(c, z, 60, 0xff8a3c0c, .45, alfa: .16);
+  _manchas(c, z, 30, 0xfff4a860, .4, alfa: .16);
+  _chorreras(c, 0, w - 1, 0, 1.1, 16, 0x7c3c10);
+  _grano(c, z, 2600, .010, .16);
+  _ventana(c, _b(1.05, h - 2.10, 2.45, h - .85), 0xffb4682c, 0xff20242c, reja: 0xff2c2e34);
+  _ventana(c, _b(3.55, h - 2.05, 4.20, h - 1.05), 0xffd8d4c8, 0xff20242c, reja: 0xffd0d0ca);
   c
-    ..drawPath(_poli([(1.5, h), (1.5, h - .70), (3.75, h - 1.75), (4.1, h - 1.75), (4.1, h)]), _baja(m, const [0xff4e4a48, 0xff6c6660]))
-    ..drawRect(_b(3.05, h - 1.55, 3.6, h - .95), _p(0xff22252c));
-  _barrotes(c, _b(3.05, h - 1.55, 3.6, h - .95), .10, 0xff50545a, .014, travesanos: 0);
-  // La pared naranja, con su ventana, la puerta metida y el tubo blanco.
-  final n = _b(4.1, 0, w, h);
-  c
-    ..drawRect(n, _baja(n, const [0xffd97a2c, 0xffe07c28, 0xffc9661c]))
-    ..drawRect(_b(4.1, 0, 4.55, h), _cruza(_b(4.1, 0, 4.55, 1), const [0xfff0c070, 0xffe89a48]));
-  _manchas(c, n, 30, 0xff8a3c0c, .35, alfa: .20);
-  _ventana(c, _b(4.75, h - 2.05, 5.40, h - 1.05), 0xffd8d4c8, 0xff20242c, reja: 0xffd0d0ca);
-  c
-    ..drawRect(_b(5.95, h - 2.15, w, h), _p(0xffb2540f))
-    ..drawRect(_b(6.10, h - 2.05, w - .02, h), _p(0xff6e6c70))
-    ..drawRect(_b(6.10, h - 2.05, 6.14, h), _p(0x66000000))
-    ..drawRect(_b(4.06, 0, 4.16, h), _p(0xfff2f0ea))
-    ..drawRect(_b(4.14, 0, 4.16, h), _p(0x44000000));
+    ..drawRect(_b(w - .90, h - 2.15, w, h), _p(0xffb2540f))
+    ..drawRect(_b(w - .75, h - 2.05, w - .02, h), _p(0xff6e6c70))
+    ..drawRect(_b(w - .75, h - 2.05, w - .71, h), _p(0x66000000));
   // La matica de la entrada.
-  _follaje(c, Offset(5.05, h - .45), .75, .55, 0xff3f8a3a, 60, .10);
-  c.drawPath(_poli([(4.93, h - .24), (5.17, h - .24), (5.13, h), (4.97, h)]), _p(0xff1f6b46));
+  _follaje(c, Offset(3.0, h - .45), .75, .55, 0xff3f8a3a, 60, .10);
+  c.drawPath(_poli([(2.88, h - .24), (3.12, h - .24), (3.08, h), (2.92, h)]), _p(0xff1f6b46));
   _sombra(c, _b(0, 0, w, .9), .55);
   _pie(c, w, h, .18);
 }
@@ -881,15 +883,170 @@ void _dGavetero(Canvas c, double w, double h) {
   }
 }
 
-void _dEscaparate(Canvas c, double w, double h) {
-  c.drawRect(_b(0, 0, w, h), _p(0xff24100e));
-  for (var i = 0; i < 3; i++) {
-    _dMadera(c, _b(i * w / 3 + .008, .07, (i + 1) * w / 3 - .008, h - .04), 0xff4c1e1c, parada: true);
+/// Una puerta del escaparate (foto 18): madera color vino y su agarradera curva.
+void _dHojaCloset(Canvas c, double w, double h) {
+  final z = _b(0, 0, w, h);
+  _dMadera(c, z, 0xff4c1e1c, parada: true);
+  c
+    ..drawRect(z, _cruza(z, const [0x2affc0b0, 0x00000000, 0x33100404]))
+    ..drawRect(z, _raya(0xaa1c0a0a, .014));
+  for (final (g, k) in const [(.030, 0xff5a5652), (.018, 0xffe8e6e2)]) {
+    c.drawArc(Rect.fromCenter(center: Offset(.075, h * .54), width: .06, height: .24), pi / 2, pi, false, _raya(k, g));
   }
-  c.drawRect(_b(0, 0, w, .06), _p(0xff2e1412));
-  for (final x in [w / 3 - .05, w / 3 + .05, w * 2 / 3 + .05]) {
-    c.drawArc(Rect.fromCenter(center: Offset(x, h * .52), width: .05, height: .20), pi / 2, pi, false, _raya(0xffd8d8d8, .016));
+  // Dos o tres calcomanías viejas.
+  for (final (x, y, k) in const [(.36, .52, 0xffd8d4cc), (.44, .60, 0xffd8c060), (.40, .82, 0xffc8c4c0)]) {
+    c.drawCircle(Offset(x, y), .011, _p(k));
   }
+}
+
+/// La ropa colgada (foto 18): camisas y chaquetas en sus ganchos, una al lado de la otra.
+void _dRopa(Canvas c, double w, double h) {
+  const tela = [0xffeef0ec, 0xffb8ccd0, 0xff2c2f5e, 0xff74745c, 0xff7894b4, 0xffd8dce0, 0xff2a2e48, 0xffe8b4c0, 0xff8ea8b8];
+  final n = tela.length, paso = (w - .16) / (n - 1);
+  for (var i = 0; i < n; i++) {
+    final x = .08 + i * paso, largo = h * const [.86, .92, .88, .96, .80, .84, .90, .97, .82][i], a = .085 + .012 * (i % 3), k = tela[i];
+    // El gancho.
+    c.drawPath(
+      Path()
+        ..moveTo(x, .10)
+        ..lineTo(x, .045)
+        ..arcToPoint(Offset(x + .02, .02), radius: const Radius.circular(.022)),
+      _raya(0xffa8acb0, .009),
+    );
+    final cuerpo = Path()
+      ..moveTo(x - .022, .10)
+      ..quadraticBezierTo(x - a, .13, x - a, .24)
+      ..lineTo(x - a * .96, largo)
+      ..quadraticBezierTo(x, largo + .02, x + a * .9, largo - .01)
+      ..lineTo(x + a, .23)
+      ..quadraticBezierTo(x + a * .9, .13, x + .022, .10)
+      ..close();
+    final z = _b(x - a, .1, x + a, largo);
+    c
+      ..drawPath(cuerpo, _cruza(z, [_tono(k, .62), _tono(k, 1.06), _tono(k, .9), _tono(k, .55)], const [0, .35, .7, 1]))
+      ..save()
+      ..clipPath(cuerpo);
+    if (i == 6) {
+      for (var y = .30; y < largo; y += .07) {
+        c.drawRect(_b(x - a, y, x + a, y + .03), _p(0xffe4e6e8));
+      }
+    }
+    for (var q = 0; q < 5; q++) {
+      final px = _r(x - a * .8, x + a * .8);
+      c.drawLine(Offset(px, _r(.25, .5)), Offset(px + _r(-.02, .02), largo), _raya(0x44000000, .010));
+    }
+    c
+      ..drawLine(Offset(x, .12), Offset(x, largo), _raya(0x55000000, .006))
+      ..restore()
+      // La manga que cuelga por delante.
+      ..drawLine(Offset(x + a * .75, .22), Offset(x + a * .82, largo * .82), _raya(_tono(k, .74), .052))
+      ..drawLine(Offset(x + a * .68, .23), Offset(x + a * .74, largo * .80), _raya(_tono(k, .98), .026));
+  }
+}
+
+/// La puerta del baño (fotos 8 y 13): tabla lisa barnizada, con el pie astillado y su pomo.
+void _dPuertaBano(Canvas c, double w, double h) {
+  final z = _b(0, 0, w, h);
+  _dMadera(c, z, 0xff4e2a18, parada: true);
+  c.drawRect(z, _baja(z, const [0x55b07838, 0x33804c20, 0x00000000, 0x33180804], const [0, .25, .55, 1]));
+  for (var i = 0; i < 26; i++) {
+    final x = _r(0, w);
+    c.drawPath(
+      Path()
+        ..moveTo(x, 0)
+        ..cubicTo(x + _r(-.05, .05), h * .3, x + _r(-.05, .05), h * .6, x + _r(-.04, .04), h),
+      _raya(const [0x33180804, 0x22d09850][i % 2], _r(.004, .014)),
+    );
+  }
+  c.drawPath(_poli([(w * .42, h), (w * .46, h - .10), (w * .49, h - .03), (w * .53, h - .15), (w * .56, h - .04), (w * .60, h)]), _p(0xffc09a68));
+  c
+    ..drawRect(z, _raya(0xaa180c08, .016))
+    ..drawCircle(Offset(.075, h * .53), .042, _p(0xff6c6a68))
+    ..drawCircle(Offset(.072, h * .528), .033, _p(0xffd4d4d2))
+    ..drawCircle(Offset(.064, h * .522), .012, _p(0xffffffff));
+}
+
+/// Los azulejos (foto 3): beige con vetas marrones, y la junta clara.
+void _dAzulejo(Canvas c, double w, double h) {
+  c.drawRect(_b(0, 0, w, h), _p(0xffe0cdb4));
+  final a = w / 4, b = h / 4;
+  for (var i = 0; i < 4; i++) {
+    for (var j = 0; j < 4; j++) {
+      final z = _b(i * a + .004, j * b + .004, (i + 1) * a - .004, (j + 1) * b - .004);
+      c
+        ..save()
+        ..clipRect(z)
+        ..drawRect(z, _p(_tono(0xffc8a888, _r(.95, 1.05))));
+      _manchas(c, z, 7, 0xffe4d0b4, .09, alfa: .6);
+      _manchas(c, z, 7, 0xff966c4a, .07, alfa: .5);
+      for (var k = 0; k < 4; k++) {
+        _grieta(c, Offset(_r(z.left, z.right), _r(z.top, z.bottom)), _r(0, 6.3), _r(.08, .22), .004, 0x66805a3c, ramas: 1);
+      }
+      c
+        ..drawRect(z, Paint()..shader = Gradient.linear(z.topLeft, z.bottomRight, const [Color(0x30ffffff), Color(0x00ffffff), Color(0x18000000)], const [0, .5, 1]))
+        ..restore();
+    }
+  }
+}
+
+void _dPisoBano(Canvas c, double w, double h) {
+  final z = _b(0, 0, w, h);
+  c
+    ..drawRect(z, _p(0xffd8c69a))
+    ..save()
+    ..clipRect(z);
+  _manchas(c, z, 40, 0xfff0e4c0, .12, alfa: .5);
+  _manchas(c, z, 40, 0xffa88c58, .10, alfa: .35);
+  // En diagonal.
+  for (var i = -4; i < 8; i++) {
+    c
+      ..drawLine(Offset(i * .30, 0), Offset(i * .30 + h, h), _raya(0xff9c8660, .009))
+      ..drawLine(Offset(i * .30, 0), Offset(i * .30 - h, h), _raya(0xff9c8660, .009));
+  }
+  c.restore();
+}
+
+/// El vidrio rosado de la ducha (fotos 10 y 14): granulado, con su marco de aluminio blanco.
+void _dVidrioR(Canvas c, double w, double h) {
+  final z = _b(0, 0, w, h);
+  c.drawRect(z, _cruza(z, const [0xffb07878, 0xffc89090, 0xffb87e80, 0xffa87072], const [0, .3, .65, 1]));
+  for (var i = 0; i < 5200; i++) {
+    c.drawCircle(Offset(_r(0, w), _r(0, h)), _r(.002, .005), _p(i.isEven ? 0x38ffffff : 0x30582c30));
+  }
+  c
+    ..drawRect(_b(w * .22, 0, w * .34, h), _p(0x30ffffff, .03))
+    ..drawRect(z.deflate(.02), _raya(0xffc4c4c2, .046))
+    ..drawRect(z.deflate(.017), _raya(0xffeeeeec, .034));
+}
+
+/// El espejo ovalado, sin marco: solo refleja los azulejos.
+void _dOvalo(Canvas c, double w, double h) {
+  final z = _b(.012, .012, w - .012, h - .012);
+  c
+    ..drawOval(z.shift(const Offset(.006, .008)), _p(0x66403020, .006))
+    ..drawOval(z, _p(0xffe8eeee))
+    ..drawOval(z.deflate(.007), Paint()..shader = Gradient.linear(z.topLeft, z.bottomRight, const [Color(0xffc8ccc8), Color(0xff9ca4a8), Color(0xffb8a894), Color(0xffd8dcd8)], const [0, .4, .7, 1]))
+    ..save()
+    ..clipPath(Path()..addOval(z.deflate(.01)))
+    ..drawPath(_poli([(w * .2, 0), (w * .45, 0), (w * .1, h), (-.1, h)]), _p(0x44ffffff, .01))
+    ..restore();
+}
+
+/// El gabinetico: marco rosado, tapa transparente y los cepillos adentro.
+void _dGabinete(Canvas c, double w, double h) {
+  c
+    ..drawRect(_b(0, 0, w, h), _p(0xffd89a98))
+    ..drawRRect(_red(.012, .012, w - .012, h - .012, .06), _p(0xffe0a8a4))
+    ..drawRRect(_red(.035, .035, w - .035, h - .075, .045), _p(0xff9c6c70))
+    ..drawRRect(_red(.045, .045, w - .045, h - .085, .04), _p(0xffb88890))
+    ..drawRect(_b(.05, .17, w - .12, .185), _p(0xffd8a0a0))
+    ..drawRect(_b(w - .13, .06, w - .12, .19), _p(0xffd8a0a0));
+  for (final (x, k) in const [(.07, 0xff3868b0), (.11, 0xfff0f0f0), (.15, 0xff2c5490), (.20, 0xffe8e8ec)]) {
+    c.drawLine(Offset(x, h - .10), Offset(x + .08, h - .115), _raya(k, .014));
+  }
+  c
+    ..drawPath(_poli([(.06, .05), (.15, .05), (.09, h - .10), (.05, h - .10)]), _p(0x40ffffff))
+    ..drawRRect(_red(w / 2 - .03, h - .055, w / 2 + .03, h - .035, .01), _p(0xff7c4c50));
 }
 
 

@@ -12,10 +12,14 @@ library;
 
 import 'dart:math';
 
+import 'casa_barrio.dart';
 import 'casa_dentro.dart';
+import 'macizo.dart';
 import 'motor3d.dart';
 
+export 'casa_barrio.dart';
 export 'casa_dentro.dart';
+export 'macizo.dart';
 
 // --- Las medidas ------------------------------------------------------------------------------------------
 
@@ -45,72 +49,16 @@ const czPasa0 = 15.10, czPasa1 = 16.05, cyPasa = 4.95;
 /// El alero de la placa, por dónde se trepa (al lado del aire), y hasta dónde llega el muro beige: de punta a punta de la placa.
 const czAlero = 15.90, cxTrepa0 = -3.95, cxTrepa1 = -1.85, czMuro = czFin, cyMuro = 6.35;
 
-/// Por dónde se camina en la calle.
-const cxCalle0 = -11.0, cxCalle1 = 13.0, czCalle0 = -6.0, czVecino = 9.5, czNaranja = 10.4;
-
-/// Lo que ocupa un peleador, y lo más alto que sube de un paso.
-const radioCuerpo = .30, pasoAlto = .36;
+/// Lo que ocupa un peleador.
+const radioCuerpo = .30;
 
 // --- Lo macizo ---------------------------------------------------------------------------------------------
-
-/// Una caja que no se atraviesa. [reja]: se ve a través de ella (barrotes); [nada]: ni se ve ni tapa, solo es el
-/// final del camino.
-class Macizo {
-  const Macizo(this.x0, this.x1, this.y0, this.y1, this.z0, this.z1, {this.reja = false, this.nada = false, this.ojo = false, this.paso = pasoAlto});
-  final double x0, x1, y0, y1, z0, z1;
-  /// Es puro aire, pero la cámara tampoco pasa: por encima de la media pared se saldría de la casa y miraría la pelea
-  /// con el muro por delante.
-  final bool ojo;
-
-  final bool reja, nada;
-
-  /// Lo más alto que puede quedar por encima de los pies sin que estorbe: a una cama se sube de un paso.
-  final double paso;
-
-  /// En qué parte del camino de [a] a [b] (0..1) se choca con ella (null: no la toca). [gordo]: lo que se infla.
-  double? corta(V3 a, V3 b, [double gordo = 0]) {
-    var t0 = 0.0, t1 = 1.0;
-    for (final (p, d, m, n) in [(a.x, b.x - a.x, x0 - gordo, x1 + gordo), (a.y, b.y - a.y, y0 - gordo, y1 + gordo), (a.z, b.z - a.z, z0 - gordo, z1 + gordo)]) {
-      if (d.abs() < 1e-9) {
-        if (p <= m || p >= n) return null;
-        continue;
-      }
-      var u = (m - p) / d, v = (n - p) / d;
-      if (u > v) (u, v) = (v, u);
-      if (u > t0) t0 = u;
-      if (v < t1) t1 = v;
-      if (t0 >= t1) return null;
-    }
-    return t0;
-  }
-}
 
 const _huella = (czEsc1 - czEsc0) / escalonesCasa, _contra = (cyAlto - cyDescanso) / escalonesCasa;
 
 final List<Macizo> macizosCasa = [
-  // La calle: las casas de enfrente, las de los lados y hasta dónde se camina.
-  const Macizo(-40, 60, -1, 4, -9, czCalle0),
-  const Macizo(cxCalle0 - 1, cxCalle0, -1, 9, -9, 30, nada: true),
-  const Macizo(cxCalle1, cxCalle1 + 1, -1, 9, -9, 30, nada: true),
-  const Macizo(-40, cxCalle0, -1, 3.4, czFuera, 14),
-  // La casa naranja, metida hacia adentro: su techo de lámina, los dos postes y la escalera de al lado.
-  // (Lo que está detrás de sus fachadas, hasta el techo, es de La Casa por dentro: ver dxIzq.)
-  const Macizo(cxCalle0, cxIzqF, -1, 3.4, czNaranja, dzAncho),
-  const Macizo(cxCalle0, dxIzq, -1, cyTechoG, dzAncho, czFin),
-  const Macizo(cxCalle0, cxIzqF, cyTechoG, 3.4, dzAncho, 14),
-  const Macizo(-9.9, cxIzqF, 2.62, 2.95, 6.5, czNaranja),
-  const Macizo(-9.84, -9.76, -1, 2.7, 6.6, 6.68),
-  const Macizo(-11, -10.1, -1, 1.0, 8.6, czNaranja),
-  const Macizo(-4.95, cxIzqF, -1, 1.25, 6.34, 6.62),
-  const Macizo(cxDerF, 9.6, -1, 4, czVecino, dzSala),
-  const Macizo(dxDer, 9.6, -1, cyTechoG, dzSala, czFin),
-  const Macizo(cxDerF, 9.6, cyTechoG, 4, dzSala, 18),
-  const Macizo(9.5, 9.7, -1, 2.95, czFuera, czVecino),
-  const Macizo(12.48, 12.72, -1, 8, 4.88, 5.12),
-  // El letrero de la vecina y su murito.
-  const Macizo(8.15, 8.95, -1, 1.2, 6.55, 6.85),
-  const Macizo(9.02, 9.42, -1, 1.15, 6.38, 6.72),
-  const Macizo(9.6, 60, -1, 3.1, czFuera, 14),
+  // Las calles, con todas sus casas (ver casa_barrio.dart).
+  ...barrio.macizos,
 
   // La fachada de abajo: la ventana del porche y la entrada.
   const Macizo(cxIzqF, -3.35, -1, cyAlto, czFuera, czDentro),
@@ -187,7 +135,7 @@ final _macizosDentro = [
   const Macizo(cxIzqF, dxPared1, -1, cyTechoG, czPorche, dzCom),
   const Macizo(dxPared0, dxPared1, -1, cyTechoG, dzCom, 8.90),
   const Macizo(dxPared0, dxPared1, -1, cyTechoG, 9.90, dzSala),
-  for (final p in puertasCasa) Macizo(p.x0, p.x1, altoPuerta, cyTechoG, p.z0, p.z1),
+  for (final p in puertasCasa) if (p.alto == altoPuerta) Macizo(p.x0, p.x1, altoPuerta, cyTechoG, p.z0, p.z1),
   // Por los nichos se ve, pero no se pega.
   const Macizo(dxPared0, dxPared1, -1, .55, dzSala, dzNicho),
   const Macizo(dxPared0, dxPared1, .55, 2.40, dzSala, dzNicho, reja: true),
@@ -232,34 +180,45 @@ final _macizosDentro = [
   Macizo(camaB.x0, camaB.x1, -1, dyCama, camaB.z0, camaB.z1, paso: pasoCama),
   Macizo(estante.x0, estante.x1, -1, estante.y, estante.z0, estante.z1),
   Macizo(gavetero.x0, gavetero.x1, -1, gavetero.y, gavetero.z0, gavetero.z1),
-  Macizo(escaparate.x0, escaparate.x1, -1, escaparate.y, escaparate.z0, escaparate.z1),
+  // El escaparate: las dos puertas de la izquierda (vistas desde el cuarto) se abren y se cabe adentro; la otra, no.
+  Macizo(escaparate.x0, closetX0, -1, escaparate.y, escaparate.z0, escaparate.z1),
+  Macizo(closetX1, escaparate.x1, -1, escaparate.y, escaparate.z0, escaparate.z1),
+  Macizo(closetX0, closetX1, -1, escaparate.y, escaparate.z0, closetZ0),
+  Macizo(closetX0, closetX1, closetAlto, escaparate.y, escaparate.z0, escaparate.z1),
+  // El baño: sus paredes, lo que tiene al fondo y el vidrio fijo de la ducha.
+  const Macizo(dxIzq, banoPuerta0, -1, cyTechoG, dzFondo, dzBano),
+  const Macizo(banoPuerta1, banoX1 + .15, -1, cyTechoG, dzFondo, dzBano),
+  const Macizo(banoX0 - .15, banoX0, -1, cyTechoG, dzBano, banoZ1 + .15),
+  const Macizo(banoX1, banoX1 + .15, -1, cyTechoG, dzBano, banoZ1 + .15),
+  const Macizo(banoX0, banoX1, -1, cyTechoG, banoZ1, banoZ1 + .15),
+  const Macizo(banoX0, banoX1, cyTechoG, cyTechoG + .02, dzFondo, banoZ1 + .15),
+  const Macizo(duchaX0, duchaX1, -1, duchaAlto + .10, duchaMedio, banoZ1),
+  const Macizo(duchaX0, duchaX1, duchaAlto, duchaAlto + .10, dzBano, duchaMedio),
+  Macizo(lavamanos.x0, lavamanos.x1, -1, lavamanos.y, lavamanos.z0, banoZ1),
+  Macizo(poceta.x0, poceta.x1, -1, .60, poceta.z0, banoZ1),
+  Macizo(poceta.x0, poceta.x1, -1, 1.0, banoZ1 - .22, banoZ1),
   Macizo(escritorio.x0, escritorio.x1, -1, escritorio.y, escritorio.z0, escritorio.z1),
   Macizo(silla.x0, silla.x1, -1, 1.05, silla.z0, silla.z1),
   Macizo(ventilador.x0, ventilador.x1, -1, 1.4, ventilador.z0, ventilador.z1),
 ];
 
-/// Lo que está cerrado por ahora: el día que se abran el cuarto de la izquierda del pasillito, el baño o lo de más
-/// atrás, sale de aquí.
-const _macizosCerrados = [
-  Macizo(dxIzq, dxPared1, -1, cyTechoG, dzCuarto, czFin),
-  Macizo(dxIzq, dxDer, -1, cyTechoG, dzFondo, czFin),
-];
+/// Lo que está cerrado por ahora: el día que se abra el cuarto de la izquierda del pasillito, sale de aquí.
+const _macizosCerrados = [Macizo(dxIzq, dxPared1, -1, cyTechoG, dzCuarto, czFin)];
 
 /// Cada puerta, cerrada.
-final hojasCasa = [for (final p in puertasCasa) Macizo(p.x0 + .03, p.x1 - .03, -1, altoPuerta, p.z0, p.z1)];
+final hojasCasa = [for (final p in puertasCasa) p.aLoAncho ? Macizo(p.x0, p.x1, -1, p.alto, p.z0, p.z1) : Macizo(p.x0 + (p.corre ? 0 : .03), p.x1 - (p.corre ? 0 : .03), -1, p.alto, p.z0, p.z1)];
 
 /// Todo lo que estorba con esas puertas cerradas ([cerradas]: un bit por cada una).
-final _conPuertas = [
-  for (var k = 0; k < 1 << puertasCasa.length; k++) [...macizosCasa, for (final (i, h) in hojasCasa.indexed) if (k & 1 << i != 0) h],
-];
+List<Macizo> _con(int cerradas) => _conPuertas[cerradas] ??= [...macizosCasa, for (final (i, h) in hojasCasa.indexed) if (cerradas & 1 << i != 0) h];
+final _conPuertas = <int, List<Macizo>>{};
 
 /// Lo que hay cerca de cada cuadro de [_cuadro] metros: para caminar no hace falta revisar la casa entera.
 const _cuadro = 1.5;
-final _cercaDe = [for (final _ in _conPuertas) <int, List<Macizo>>{}];
+final _cercaDe = <int, Map<int, List<Macizo>>>{};
 List<Macizo> _alrededor(double x, double z, int cerradas) {
   final i = (x / _cuadro).floor(), j = (z / _cuadro).floor();
-  return _cercaDe[cerradas][(i + 500) * 1000 + j + 500] ??= [
-    for (final m in _conPuertas[cerradas])
+  return (_cercaDe[cerradas] ??= {})[(i + 500) * 1000 + j + 500] ??= [
+    for (final m in _con(cerradas))
       if (m.x1 > i * _cuadro - 1 && m.x0 < (i + 1) * _cuadro + 1 && m.z1 > j * _cuadro - 1 && m.z0 < (j + 1) * _cuadro + 1) m,
   ];
 }
@@ -281,6 +240,7 @@ final _suelos = [
   _Suelo(2.60, 60, 4.3, 60, (_, _) => .14),
   _Suelo(-4, cxDer, czFuera, dzFondo, (_, _) => cyGarage),
   _Suelo(dxIzq, dxDer, dzAncho, dzFondo, (_, _) => cyGarage),
+  _Suelo(banoX0, banoX1, dzFondo, banoZ1, (_, _) => cyGarage),
   _Suelo(camaA.x0, camaA.x1, camaA.z0, camaA.z1, (_, _) => dyCama, pasoCama),
   _Suelo(camaB.x0, camaB.x1, camaB.z0, camaB.z1, (_, _) => dyCama, pasoCama),
   _Suelo(1.98, cxMed0, 6.50, czBanco, (_, _) => cyBanco),
@@ -290,6 +250,7 @@ final _suelos = [
   _Suelo(cxMed0, cxDer, czEsc1, czLava, (_, _) => cyAlto),
   _Suelo(cxIzq, cxMed0, czTurq1, czAtras0, (x, _) => patioEn(x)),
   _Suelo(cxIzqF, cxDerF, czAlero, czFin, (_, _) => cyPlaca),
+  for (final (x0, x1, z0, z1, alto) in barrio.suelos) _Suelo(x0, x1, z0, z1, alto),
 ];
 
 /// El piso que pisa alguien en ([x], [z]) si tiene los pies en [y]: el más alto que alcance de un paso.
@@ -344,7 +305,7 @@ double alturaDePiso(double x, double z, int piso) => sueloCasa(x, z, const [.9, 
 
 /// Hay camino recto por el aire entre [a] y [b]. [rejas]: los barrotes también estorban (para pegar o lanzar).
 bool libreCasa(V3 a, V3 b, {bool rejas = true, int cerradas = 0}) {
-  for (final m in _conPuertas[cerradas]) {
+  for (final m in _con(cerradas)) {
     if (m.nada || (m.reja && !rejas)) continue;
     if (m.corta(a, b) != null) return false;
   }
@@ -355,7 +316,7 @@ bool libreCasa(V3 a, V3 b, {bool rejas = true, int cerradas = 0}) {
 /// [camara]: es para ella (ver [Macizo.ojo]).
 double hastaPared(V3 a, V3 b, {double gordo = 0, bool rejas = true, int cerradas = 0, bool camara = false}) {
   var t = 1.0;
-  for (final m in _conPuertas[cerradas]) {
+  for (final m in _con(cerradas)) {
     if ((m.nada && !(camara && m.ojo)) || (m.reja && !rejas)) continue;
     final k = m.corta(a, b, gordo);
     if (k != null && k < t) t = k;
@@ -393,6 +354,21 @@ final sitiosCasa = <V3>[
     (-4.45, 11.6, 0), (-4.4, 13.3, 0), (1.2, 13.0, 0), (3.4, 13.2, 0), (.6, 15.62, 0), (.3, 17.1, 0), (1.5, 17.0, 0), (3.4, 16.9, 0), // la cocina
     (-.40, 15.62, 0), (-1.6, 15.62, 0), (-3.0, 16.0, 0), (-2.2, 17.2, 0), (-4.0, 17.7, 0), // el primer cuarto
     (-.1, 18.3, 0), (-.1, 19.38, 0), (1.35, 19.38, 0), (2.0, 19.8, 0), (3.3, 19.9, 0), (2.6, 22.2, 0), (.3, 22.2, 0), (.0, 20.55, 0), // el pasillito y la oficina
+    (3.0, 22.6, 0), (3.02, 24.0, 0), (2.55, 24.6, 0), (4.5, 24.0, 0), (4.5, 25.1, 0), (3.74, 20.0, 0), (3.74, 19.14, 0), // el baño, la ducha y el closet
+    // La cuadra, hacia los dos lados, y el callejón.
+    (12.0, 1.5, 0), (19.0, .5, 0), (26.0, .5, 0), (12.0, 7.6, 0), (12.2, 9.0, 0), (-14.0, .5, 0), (-18.6, .0, 0), (-25.5, .5, 0), (-32.0, .5, 0), (-38.5, .5, 0), //
+    (-23.0, 7.4, 0), (-20.1, 7.4, 0), (-21.5, 9.0, 0), (-29.5, 7.6, 0), (-7.5, 8.6, 0), // el garage turquesa, el jardín y el de la naranja
+    (-10.1, 6.6, 0), (-10.1, 8.85, 0), (-10.45, 9.6, 0), (-10.45, 12.9, 1), // la escalera de la naranja
+    (-24.3, -7.2, 0), (-26.2, -8.8, 0), // las celosías
+    // La calle A.
+    (-18.6, -7.2, 0), (-18.6, -14.5, 0), (-18.6, -21.5, 0), (-18.6, -28.5, 0), (-18.6, -35.5, 0), (-18.6, -42.5, 0), (-18.6, -49.5, 0), (-18.6, -55.6, 0), //
+    (-22.5, -7.2, 0), (-24.9, -16.5, 0), (-25.0, -20.6, 0), (-29.5, -20.6, 0), (-24.8, -47.0, 0), (-29.6, -47.5, 0), (-29.0, -53.8, 0), // el jardín, el paso y la placita
+    // La azul y verde, y el porche de las columnas.
+    (-6.0, -5.2, 0), (-5.6, -7.9, 0), (-11.8, -7.9, 0), (7.9, -5.2, 0), (7.9, -8.2, 0), (5.2, -8.6, 0), (11.0, -8.2, 0), (1.0, -5.2, 0), //
+    // La calle B.
+    (14.7, -3.0, 0), (14.7, -7.5, 0), (14.7, -14.5, 0), (14.7, -21.5, 0), (14.7, -28.5, 0), (14.7, -35.5, 0), (14.7, -42.5, 0), (14.7, -49.5, 0), (14.7, -55.6, 0), //
+    (11.0, -25.4, 0), (8.6, -25.6, 0), (8.6, -29.8, 0), (18.5, -28.2, 0), (21.9, -28.2, 0), (22.0, -31.0, 0), // el porche verde y la terraza rosada
+    (23.4, -5.2, 0), (23.45, -7.0, 0), (24.4, -9.6, 0), (20.8, -9.4, 0), // las rejas negras
   ])
     V3(x, alturaDePiso(x, z, piso), z),
 ];
@@ -476,4 +452,7 @@ const cajasCasa = [
   (-.35, 10.2, 0), (-3.5, 10.35, 1), (-3.4, 11.6, 1), (-3.3, 22.7, 2), (-4.8, 2.6, 0), //
   (1.7, 7.0, 1), (6.8, 8.6, 0), (1.7, 11.6, 1), (-3.3, 19.6, 2), (-3.5, 6.95, 0), (6.6, -3.2, 0), (-1.2, -3.4, 0), (1.8, 10.6, 0), (2.9, 17.0, 2),
   (-4.5, 13.8, 0), (3.2, 17.1, 0), (-3.9, 15.5, 0), (2.4, 22.7, 0),
+  (2.2, 24.2, 0), (4.6, 25.2, 0), (-7.0, 9.7, 0), (-10.45, 13.0, 1), (-22.8, 10.0, 0), (-32.5, 7.2, 0), (-40.0, 1.5, 0), (12.6, 9.4, 0), (28.5, 1.0, 0), //
+  (-27.6, -9.8, 0), (-12.4, -8.4, 0), (5.0, -9.6, 0), (21.0, -10.4, 0), (-25.2, -17.8, 0), (-30.6, -20.7, 0), (-20.4, -34.0, 0), (-27.0, -50.4, 0), //
+  (8.0, -31.0, 0), (22.8, -26.0, 0), (13.0, -38.5, 0), (16.6, -52.5, 0),
 ];

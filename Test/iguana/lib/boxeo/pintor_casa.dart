@@ -37,7 +37,11 @@ class _Cosa {
 /// paredes, rejas y escalones que de verdad le quedan por delante.
 extension PintorCasa on PintorBoxeo {
   bool get _enCasa => _c?.casa ?? false;
-  int get _cerradas => _c?.cerradas ?? 0;
+
+  /// Las puertas cerradas, para lo que ve la cámara. Quien está metido en el closet ve el cuarto a través de sus puertas;
+  /// nadie más.
+  int get _cerradas => (_c?.cerradas ?? 0) & ~(_escondido ? 1 << puertaCloset : 0);
+  bool get _escondido => _c != null && _c!.escondido(_c!.yo);
 
   /// Se ve desde la cámara (los barrotes no tapan). Fuera de La Casa, siempre.
   bool _seVe(V3 p) {
@@ -259,6 +263,8 @@ extension PintorCasa on PintorBoxeo {
     final a = c.yo, e = _ojoCasa, aqui = V3(a.x, a.alto, a.z);
     _moverHojas(dt);
     _calle?.mira = aqui + const V3(0, 1.1, 0);
+    final oculto = c.escondido(a);
+    _calle?.traslucida = oculto ? puertaCloset : null;
     final nueva = _primera || (aqui - e.antes).largo > 1.6;
     e.antes = aqui;
     _primera = false;
@@ -311,15 +317,20 @@ extension PintorCasa on PintorBoxeo {
       centro = mio + V3(0, a.enPie ? 1.42 : .7, 0);
       lejos = c.fase == Fase.presentacion ? 3.2 : 2.7;
       foco = 1.0;
+      // Escondido en el closet: desde el cuarto, de frente a sus puertas.
+      if (oculto) {
+        centro = V3((closetX0 + closetX1) / 2, centro.y - .1, 19.75);
+        _giroCam += _gira(pi, _giroCam) * (nueva ? 1 : 1 - exp(-5 * dt));
+      }
       // Con el techo bajito, casi derecha.
       final aire = hastaPared(centro, centro + const V3(0, 1.6, 0), rejas: false, cerradas: _cerradas, camara: true);
       baja = .07 + .13 * suave(.55, 1.4, aire);
       final v = sqrt(a.vx * a.vx + a.vz * a.vz);
       // Caminando hacia la cámara no gira: se puede retroceder.
-      if (v > .4 && a.accion != Accion.muro) _giroCam += sin(_gira(atan2(a.vx, a.vz), _giroCam)) * min(1, v / 2.2) * 2.1 * dt;
+      if (v > .4 && !oculto && a.accion != Accion.muro) _giroCam += sin(_gira(atan2(a.vx, a.vz), _giroCam)) * min(1, v / 2.2) * 2.1 * dt;
       double cabe(double g) => hastaPared(centro, centro - Marco.giro(V3.cero, g, baja).ez * lejos, gordo: .12, cerradas: _cerradas, camara: true);
       final n = cabe(_giroCam);
-      if (n < 1.5) {
+      if (n < 1.5 && !oculto) {
         // Hay una pared detrás: se va abriendo hacia donde haya más sitio.
         final i = cabe(_giroCam - .7), d = cabe(_giroCam + .7);
         if (max(i, d) > n + .1) _giroCam += (d > i ? 1 : -1) * 1.5 * (1.5 - n) * dt;
@@ -378,7 +389,7 @@ extension PintorCasa on PintorBoxeo {
   /// Gira las hojas de las puertas hasta donde les toca.
   void _moverHojas(double dt) {
     for (var i = 0; i < puertasCasa.length; i++) {
-      final meta = _cerradas & 1 << i != 0 ? 0.0 : 1.0, d = meta - _ojoCasa.hojas[i];
+      final meta = (_c?.cerradas ?? 0) & 1 << i != 0 ? 0.0 : 1.0, d = meta - _ojoCasa.hojas[i];
       _ojoCasa.hojas[i] += d.clamp(-dt / .30, dt / .30);
     }
     _calle?.hojas = [for (final h in _ojoCasa.hojas) (h * (pasosHoja - 1)).round()];

@@ -54,12 +54,16 @@ class _Canal implements CanalBoxeo {
 }
 
 void main() {
-  test('al pararse de la segunda caída, una sola, al azar; en el boxeo, nunca', () {
+  test('al pararse de la tercera caída, una sola, al azar; en el boxeo, nunca', () {
     final vistas = <Lesion>{};
     for (var s = 1; s < 14; s++) {
       final c = _pelea(semilla: s);
-      _cae(c, c.yo);
-      expect(c.yo.lesion, Lesion.ninguna);
+      for (var k = 0; k < 2; k++) {
+        _cae(c, c.yo);
+        expect(c.yo.lesion, Lesion.ninguna);
+      }
+      // A la tercera en el mismo asalto ya no se para: la lesión llega en el que sigue.
+      c.yo.caidasAsalto = 0;
       _cae(c, c.yo);
       expect(c.yo.lesion, isNot(Lesion.ninguna));
       expect(c.sucesos.where((x) => x.tipo == 'lesion').length, 1);
@@ -75,6 +79,8 @@ void main() {
     expect(vistas, {Lesion.brazo, Lesion.pierna});
     final b = _pelea(calle: false);
     _cae(b, b.yo);
+    _cae(b, b.yo);
+    b.yo.caidasAsalto = 0;
     _cae(b, b.yo);
     expect(b.yo.lesion, Lesion.ninguna);
   });
@@ -181,7 +187,8 @@ void main() {
       }
 
       corre(1);
-      for (var i = 0; i < 2; i++) {
+      for (var i = 0; i < 3; i++) {
+        a.rival.caidasAsalto = b.yo.caidasAsalto = i % 2;
         b.derribar(b.yo);
         b.yo.sePara = true;
         corre(9);

@@ -75,29 +75,13 @@ final _zonasCasa = _acomodar([
   Zona('hpTierra', 14, 14, 16),
   Zona('hpCielo', 100, 18, 10),
   // La calle.
-  Zona('hvNaranja', cxIzqF - cxCalle0, 3.1, 72),
+  Zona('hvNaranja', cxIzqF - exTramo, 3.1, 80),
   Zona('hvMedidor', .8, 1.11, 76),
   Zona('hvLetrero', .80, 1.12, 150),
-  Zona('hvLadrillo', 8, 3.1, 36),
-  Zona('hvMenta', 5.5, 5.8, 44),
-  Zona('hvAmarilla', 8.5, 3.5, 36),
-  Zona('hvFinIzq', 24, 5.4, 22),
   Zona('hvFinDer', 24, 5.4, 22),
   Zona('hvBlanca', 6.1, 3.9, 76),
-  Zona('hvMuroBlanco', 3.2, 2.9, 50),
-  Zona('hvCarport', 5, 3, 60),
   Zona('hvHileraA', 22, 3.4, 34),
-  Zona('hvPorton', 7.6, 3.1, 84),
-  Zona('hvAzulFondo', 7.6, 2.9, 40),
-  Zona('hvAzul', 9.4, 3.7, 60),
-  Zona('hvCrema', 4.6, 2.75, 72),
-  Zona('hvCremaFondo', 4.6, 2.75, 44),
-  Zona('hvEsquina', 6.5, 2.7, 54),
-  Zona('hvEsquinaLado', 4.5, 3.9, 50),
-  Zona('hvTecho', 6.9, 4.4, 38),
-  Zona('hvTurquesa', 6, 3.3, 46),
   Zona('hvHileraB', 23, 3.4, 34),
-  Zona('hvRejas', 8, 3.4, 44),
   Zona('hvAsfalto', 8.6, 8.6, 60),
   Zona('hvAcera', 4.3, 2, 80),
   Zona('hvPatio', 6, 3.2, 60),
@@ -108,6 +92,7 @@ final _zonasCasa = _acomodar([
   Zona('hvPoste', 1.5, 8, 40),
   Zona('hvPosteDoble', 2, 8.6, 50),
   Zona('hvMonte', .9, .32, 80),
+  ..._zonasBarrio,
   ..._zonasDentro,
 ]);
 
@@ -152,98 +137,13 @@ final List<_Cara> _carasCasa = () {
   void t(String q, _Cara Function(String q) f) => l.addAll(_tapiz(f(q), q));
   const y0 = cyGarage, yG = cyTechoG, yA = cyAlto, ySalon = cyTechoS;
 
-  // --- La calle ---
-  for (var i = -2; i <= 3; i++) {
-    l.add(_piso('hvAsfalto', i * 8.6 - 4.3, i * 8.6 + 4.3, -4.3, 4.3, 0, espejo: i.isOdd));
-  }
-  void aceras(double x0, double x1, bool casa, String borde) {
-    final n = max(1, ((x1 - x0) / 4.3).round()), p = (x1 - x0) / n;
-    for (var i = 0; i < n; i++) {
-      final a = x0 + i * p, b = a + p, e = i.isOdd;
-      l
-        ..add(casa ? _piso('hvAcera', a, b, _borde, _frente, _acera, espejo: e) : _Cara('hvAcera', V3(b, _acera, -_borde), V3(a, _acera, -_borde), V3(b, _acera, -_frente), u0: e ? 1 : 0, u1: e ? 0 : 1))
-        ..add(_pared(borde, a, b, _borde, 0, _acera, casa));
-    }
-  }
-
-  aceras(-22, -.62, true, 'hvBordillo');
-  aceras(2.60, 32, true, 'hvBordillo');
-  aceras(-22, -4.2, false, 'hvBordilloAzul');
-  aceras(-4.2, 32, false, 'hvBordillo');
-  // La rampa del garage.
+  // --- La calle (las casas, en casa_calles.dart) ---
+  // La rampa del garage, y sus cantos.
   l.add(_Cara('hvPatio', const V3(-.62, 0, _borde), const V3(2.60, 0, _borde), const V3(-.62, y0, _frente), u1: .55, v1: .65));
-
-  // Las casas de este lado, con sus techos (desde la placa se ven por encima).
-  void techo(String q, double x0, double x1, double za, double ya, double zb, double yb, {double luz = 1}) => t(q, (q) => za < zb ? _Cara(q, V3(x0, ya, za), V3(x1, ya, za), V3(x0, yb, zb), luz: luz) : _Cara(q, V3(x1, ya, za), V3(x0, ya, za), V3(x1, yb, zb), luz: luz));
-  l
-    ..add(_pared('hvAmarilla', -25, -16.5, _frente, _acera, 3.6, true))
-    ..add(_pared('hvMenta', -16.5, -11, _frente, _acera, 5.9, true))
-    ..add(_traves('hvLadrillo', -11, _frente, _frente + 8, 2.6, 5.7, false))
-    // La casa naranja, metida hacia adentro, con su techo de lámina y la escalera al lado.
-    ..add(_frenteEn('hvNaranja', cxCalle0, cxIzqF, czNaranja, _acera, 3.24))
-    ..add(_piso('hvPatio', cxCalle0, cxIzqF, _frente, czNaranja, _acera + .005))
-    ..add(_costado('hvMuroBlanco', cxCalle0, _frente, czNaranja, _acera, 2.6, false, luz: .82))
-    ..add(_Cara('hpPlateado', const V3(-9.9, 2.66, 6.4), const V3(cxIzqF, 2.66, 6.4), const V3(-9.9, 3.0, czNaranja)))
-    ..add(_Cara('hpPlateado', const V3(cxIzqF, 2.63, 6.4), const V3(-9.9, 2.63, 6.4), const V3(cxIzqF, 2.97, czNaranja), luz: .72))
-    ..add(_frenteEn('hGrisPlano', -9.9, cxIzqF, 6.39, 2.57, 2.67, luz: .7, siempre: true))
-    ..addAll(_cajaDe('hGrisPlano', -9.84, -9.76, _acera, 2.62, 6.6, 6.68, luz: 1.4))
-    ..addAll([for (var i = 0; i < 4; i++) ..._cajaDe('hGrisPlano', -10.98, -10.1, _acera, _acera + .22 * (i + 1), 8.6 + .42 * i, czNaranja, luz: 1.05 - .04 * i)])
-    ..addAll(_cajaDe('hGrisPlano', -4.95, cxIzqF - .01, _acera, 1.25, 6.35, 6.62, luz: 1.2))
-    ..add(_frenteEn('hvMedidor', -4.95, cxIzqF - .01, 6.34, _acera, 1.25))
-    // El letrero de la vecina, recostado de su murito.
-    ..add(_Cara('hvLetrero', const V3(8.15, _acera, 6.52), const V3(8.95, _acera, 6.52), const V3(8.15, 1.22, 6.80)))
-    ..add(_Cara('hNegro', const V3(8.95, _acera, 6.55), const V3(8.15, _acera, 6.55), const V3(8.95, 1.22, 6.83)))
-    ..addAll(_cajaDe('dCrema', 9.02, 9.42, _acera, 1.15, 6.38, 6.72))
-    ..add(_pared('hvBlanca', cxDerF, 9.6, czVecino, _acera, 4.04, true, u0: .066))
-    ..add(_piso('hvPatio', cxDerF, 9.6, _frente, czVecino, _acera + .005))
-    ..add(_traves('hvMuroBlanco', 9.6, _frente, czVecino, _acera, 2.95, true))
-    ..add(_pared('hvCarport', 9.6, 14.6, _frente, _acera, 3.14, true))
-    ..add(_frenteEn('hvMuroBlanco', 9.6, 14.6, _frente + 3, _acera, 2.9, luz: .6))
-    ..add(_pared('hvHileraA', 14.6, 36.6, _frente, _acera, 3.54, true));
-  techo('hpTeja', -25, -16.5, _frente, 3.5, _frente + 7, 4.4);
-  techo('hpPlateado', -11, cxIzqF, czNaranja - .2, 3.05, 14, 3.35);
-  techo('hpTeja', -11, cxIzqF, 14, 3.35, 22, 2.6, luz: .9);
-  techo('hpTejaGris', cxDerF, 9.6, czVecino, 3.95, 15, 4.5);
-  techo('hpPlateado', 9.6, 14.6, _frente, 3.0, 15, 3.5);
-  techo('hpTeja', 14.6, 36.6, _frente, 3.4, _frente + 7, 4.3);
   // El techo de lámina, al lado de la placa.
   l
     ..add(_Cara('hpLamina', const V3(cxDerF, 5.36, 24.2), const V3(cxDerF, 5.36, 15.2), const V3(12.6, 5.20, 24.2)))
-    ..add(_frenteEn('hvMuroBlanco', cxDerF, 12.6, 15.2, 3.2, 5.32));
-
-  // Las de enfrente.
-  l
-    ..add(_pared('hvRejas', -24, -16, _frente + 2.4, _acera, 3.54, false))
-    ..add(_pared('hvAzul', -13.6, -4.2, _frente + _hondo, _acera, 3.84, false))
-    ..add(_Cara('hvPatio', const V3(-4.2, _acera + .004, -_frente), const V3(-24, _acera + .004, -_frente), const V3(-4.2, _acera + .004, -_frente - _hondo), luz: .95))
-    ..add(_pared('hvAzulFondo', -4.2, 3.4, _frente + 3, _acera, 3.04, false))
-    ..add(_traves('hvMuroBlanco', -4.2, -_frente - _hondo, -_frente, _acera, 3.04, true, luz: .85))
-    ..add(_pared('hvPorton', -4.2, 3.4, _frente, _acera, 3.24, false))
-    ..add(_pared('hvCremaFondo', 3.4, _callejon0, _frente + 2.6, _acera, 2.89, false))
-    ..add(_pared('hvCrema', 3.4, _callejon0, _frente, _acera, 2.89, false))
-    ..add(_volado('hvAlero', 3.4, _callejon0 + .3, 2.72, 2.66, .7, false, luz: .75))
-    ..add(_pared('hvMuroBlanco', _callejon0, _callejon1, 13, 0, 2.6, false, luz: .75))
-    ..add(_traves('hvEsquinaLado', _callejon1, -_frente - 4.5, -_frente, 0, 3.9, true))
-    ..add(_pared('hvEsquina', _callejon1, 18, _frente, _acera, 2.84, false))
-    ..add(_pared('hvTurquesa', 18, 24, _frente, _acera, 3.44, false))
-    ..add(_pared('hvHileraB', 24, 47, _frente, _acera, 3.54, false));
-  techo('hpTejaGris', -24, -13.7, -_frente - 2.4, 3.45, -16, 4.3);
-  techo('hpTeja', -13.6, -4.2, -_frente - _hondo + .2, 3.70, -16.5, 4.75);
-  techo('hpPlateado', -4.2, 3.4, -_frente, 3.12, -15, 3.7);
-  techo('hpTeja', 3.4, _callejon0, -_frente, 2.80, -14, 3.8);
-  techo('hvTecho', _callejon1 - .1, 18.2, -_frente + .3, 2.62, -_frente - 4.5, 3.9);
-  techo('hpTeja', 18, 24, -_frente, 3.35, -13, 4.1);
-  techo('hpTejaGris', 24, 47, -_frente, 3.45, -13, 4.2);
-  l
-    ..add(_traves('hvFinIzq', -26, -12, 12, 0, 5.4, false))
-    ..add(_traves('hvFinDer', 40, -12, 12, 0, 5.4, true))
-    ..add(_frenteEn('hvPosteDoble', 11.6, 13.6, 5.0, 0, 8.6, siempre: true))
-    ..add(_costado('hvPosteDoble', 12.6, 4.0, 6.0, 0, 8.6, true, siempre: true))
-    ..add(_frenteEn('hvPoste', -13.4, -11.9, 4.8, 0, 8, siempre: true))
-    ..add(_costado('hvPoste', -12.65, 4.05, 5.55, 0, 8, true, siempre: true));
-  for (final (x, z) in const [(-6.8, -4.2), (-2.6, -4.2), (.9, -4.2), (5.9, 4.24), (8.0, 4.24), (-7.4, 4.24), (10.2, -4.2)]) {
-    l.add(_frenteEn('hvMonte', x - .45, x + .45, z, 0, .32, siempre: true));
-  }
+    ..add(_frenteEn('hGrisPlano', cxDerF, 12.6, 15.2, 3.2, 5.32, luz: 1.2));
 
   // --- La fachada ---
   l
@@ -418,7 +318,14 @@ final List<_Cara> _carasCasa = () {
   t('hBorde', (q) => _costado(q, cxMed0 - .22, czTurq1, czAlero, cyTechoP, cyPlaca, true));
   l.add(_cielorraso('hGrisPlano', cxMed0 - .22, cxMed0, czTurq1, czAlero, cyTechoP, luz: .5));
   t('hBorde', (q) => _frenteEn(q, cxIzqF, cxDerF, czFin, cyTechoP, cyPlaca, atras: true));
-  t('hBeige', (q) => _frenteEn(q, cxIzqF, cxDerF, czFin, 0, cyTechoP, atras: true, luz: .8));
+  // Atrás sobresale el baño: ahí la pared empieza por encima de su techo.
+  for (final (x0, x1, y0) in const [(cxIzqF, banoX0 - .15, .0), (banoX0 - .15, cxDerF, cyTechoG + .12)]) {
+    t('hBeige', (q) => _frenteEn(q, x0, x1, czFin, y0, cyTechoP, atras: true, luz: .8));
+  }
+  t('hBeige', (q) => _frenteEn(q, banoX0 - .15, banoX1 + .15, banoZ1 + .15, 0, cyTechoG + .12, atras: true, luz: .8));
+  t('hBeige', (q) => _costado(q, banoX0 - .15, czFin, banoZ1 + .15, 0, cyTechoG + .12, true, luz: .75));
+  t('hBeige', (q) => _costado(q, banoX1 + .15, czFin, banoZ1 + .15, 0, cyTechoG + .12, false, luz: .85));
+  t('hGrisPlano', (q) => _piso(q, banoX0 - .15, banoX1 + .15, czFin, banoZ1 + .15, cyTechoG + .12));
   // Lo que el techo del salón sube por encima del pasillo.
   l.add(_frenteEn('hGrisPlano', cxMed0, cxDerF, czTurq1, cyTechoP, cyAzotea, atras: true, luz: .8));
   // Los costados por fuera.
@@ -443,17 +350,32 @@ _Cara _mata(String q, double x, double z, double y, {double escala = 1, double l
   return _Cara(q, o - l, o + l, o - l + V3(0, t.alto * escala, 0), luz: luz, siempre: true);
 }
 
-final _fondoCasa = <_Cara>[
-  for (var i = -4; i < 4; i++)
-    for (var j = -3; j < 5; j++) _piso('hpTierra', i * 14.0, i * 14.0 + 14, j * 14.0, j * 14.0 + 14, -.04, espejo: i.isOdd, espejoZ: j.isOdd, luz: .92),
+/// Los cerros y el pueblo del fondo. Van casi con la cámara (ver [_acompana]): quietos, al llegar al final de una de las
+/// calles se tenían encima.
+final _cerrosCasa = <_Cara>[
   for (var i = 0; i < 8; i++) _lejosEn('hpLejos', -22.5 + i * 45.0, 22.5 + i * 45.0, 55, 0, 9.2, espejo: i.isOdd),
   _lejosEn('hpPinos', 248, 285, 49, 0, 17.5, luz: .92),
   _lejosEn('hpPinos', 279, 316, 48, 0, 16.6, espejo: true),
   _lejosEn('hpPinos', 310, 342, 49, 0, 14.8),
   for (var i = 0; i < 6; i++) _lejosEn(i.isEven ? 'hpPuebloA' : 'hpPuebloB', -15 + i * 32.0, 17 + i * 32.0, 43, 1.2, 7.1, espejo: i % 3 == 1, luz: .95),
   for (var i = 0; i < 5; i++) _lejosEn(i.isEven ? 'hpPuebloB' : 'hpPuebloA', 2 + i * 32.0, 34 + i * 32.0, 35, .4, 6.0, espejo: i.isOdd),
+];
+
+/// Los mangos del solar de atrás. Desde las otras calles se ven más bajitos: les queda la sombra de abajo a la vista.
+final _mangosCasa = <_Cara>[
   _lejosEn('hpMangoFondo', 176, 216, 27, 0, 13.4, luz: .72),
   _lejosEn('hpMangoFondo', 212, 250, 26, 0, 13.6, espejo: true, luz: .62),
+];
+
+/// Qué parte de lo que camina la cámara la siguen los cerros.
+const _acompana = .88;
+
+/// Los árboles que asoman detrás de las casas de las otras calles; siempre de frente. Dibujo, x, z y tamaño.
+const _arbolesCasa = [('hpMango', -40.0, -40.0, .95), ('hpMangoMata', -38.0, -24.0, .8), ('hpMango', -48.0, 12.0, .8), ('hpMangoMata', -2.0, -38.0, .7), ('hpMango', 33.0, -38.0, .8), ('hpMangoMata', 34.0, 17.0, .8), ('hpMangoMata', -12.0, -76.0, .8), ('hpMango', 16.0, -77.0, .8)];
+
+final _fondoCasa = <_Cara>[
+  for (var i = -5; i < 5; i++)
+    for (var j = -6; j < 5; j++) _piso('hpTierra', i * 14.0, i * 14.0 + 14, j * 14.0, j * 14.0 + 14, -.04, espejo: i.isOdd, espejoZ: j.isOdd, luz: .92),
   _mata('hpMangoMata', -12.5, 22, .4, luz: .74),
   _mata('hpMangoMata', -2.6, 32.5, 1.2, escala: 1.1),
   _mata('hpMango', -8.2, 28.5, 1.4, escala: 1.05),
@@ -465,14 +387,33 @@ const _tendidosCasa = [
   (V3(-12.6, 6.5, 4.92), V3(12.6, 6.7, 5.12), .80),
   (V3(12.6, 5.8, 5.0), V3(30, 5.6, 4.8), .6),
   (V3(12.6, 6.15, 5.0), V3(30, 6.0, 4.8), .6),
-  (V3(-12.6, 5.6, 4.8), V3(-25, 5.6, 4.8), .5),
+  (V3(-12.6, 5.6, 4.8), V3(-27.2, 5.6, 4.8), .5),
+  (V3(-12.6, 5.95, 4.8), V3(-27.2, 5.95, 4.8), .6),
+  (V3(-27.2, 5.6, 4.8), V3(-44, 5.4, 4.8), .5),
+  (V3(-12.65, 6.4, 4.8), V3(-22.3, 6.2, -33.4), .9),
+  (V3(-12.65, 6.1, 4.8), V3(-22.3, 5.9, -33.4), 1.0),
+  (V3(-22.3, 6.2, -33.4), V3(-21.5, 6.6, -63.4), .8),
+  (V3(-22.3, 5.9, -33.4), V3(-21.5, 6.2, -63.4), .9),
+  (V3(12.6, 6.4, 5.0), V3(18.3, 6.2, -34), 1.0),
+  (V3(12.6, 6.1, 5.0), V3(18.3, 5.9, -34), 1.1),
+  (V3(18.3, 6.2, -34), V3(10.6, 6.6, -63.4), .8),
+  (V3(-21.5, 6.6, -63.4), V3(10.6, 6.6, -63.4), .9),
+  (V3(-21.5, 6.9, -63.4), V3(10.6, 6.9, -63.4), .8),
+  (V3(10.6, 6.6, -63.4), V3(44, 6.4, -63.4), .9),
+];
+
+/// Las que sirven para [CasaDibujada._queTapa]: grandes y sin huecos.
+final tapiasCasa = [
+  for (final m in macizosCasa)
+    if (!m.reja && !m.nada && !m.ojo && !m.hueco && m.y1 - max(m.y0, 0) > 1.6 && max(m.x1 - m.x0, m.z1 - m.z0) > 1.5)
+      Macizo(m.x0 + min(.03, (m.x1 - m.x0) * .2), m.x1 - min(.03, (m.x1 - m.x0) * .2), m.y0, m.y1 - .45, m.z0 + min(.03, (m.z1 - m.z0) * .2), m.z1 - min(.03, (m.z1 - m.z0) * .2)),
 ];
 
 final planoCasa = Plano._('casa', _zonasCasa, cielo: 'hpCielo', suelo: const [], lados: const [], fondo: _fondoCasa, sueltos: const [], tendidos: _tendidosCasa, arbol: () {
   for (final k in _carasDentro) {
     _deAdentro[k] = true;
   }
-  return Arbol([..._carasCasa, ..._carasDentro, ..._carasHojas]);
+  return Arbol([..._carasCasa, ..._carasDentro, ..._carasHojas], [for (final r in barrio.retazos) ..._cortar(r)]);
 });
 
 // --- El árbol --------------------------------------------------------------------------------------------
@@ -505,7 +446,7 @@ class _Trozo {
 /// donde no está la cámara, sale todo de atrás hacia adelante, esté ella donde esté.
 class Arbol {
   // ignore: library_private_types_in_public_api
-  Arbol(List<_Cara> l) : caras = [for (final k in l) _Trozo.de(k)] {
+  Arbol(List<_Cara> l, [List<_Trozo> mas = const []]) : caras = [for (final k in l) _Trozo.de(k), ...mas] {
     _raiz = _arma(caras);
   }
 
@@ -624,10 +565,23 @@ extension CasaDibujada on Calle {
     // Si el cuadro anterior salió muy cargado (en la puerta se ve adentro y afuera a la vez), este se parte menos menudo.
     _apuro = (_llevadosAntes > 21000 ? _apuro * 1.12 : (_llevadosAntes < 16000 ? _apuro * .96 : _apuro)).clamp(1.0, 2.3);
     _velar(a);
-    if (_afuera) _plano._fondo.forEach(_poner);
+    if (_afuera) {
+      _cam.o = V3(o.x * (1 - _acompana), o.y, 5 + (o.z - 5) * (1 - _acompana));
+      _cerrosCasa.forEach(_poner);
+      final casa = max((-3.5 - o.z) / 4, (o.x.abs() - 7) / 6).clamp(0.0, 1.0);
+      _cam.o = _cam.o + V3(0, 6.5 * casa, 0);
+      _mangosCasa.forEach(_poner);
+      _cam.o = o;
+      _plano._fondo.forEach(_poner);
+      for (final (q, x, z, e) in _arbolesCasa) {
+        final t = _zona(q), d = V3(x - o.x, 0, z - o.z).unidad, l = V3(d.z, 0, -d.x) * (t.ancho * e / 2), p = V3(x, 0, z);
+        _poner(_Cara(q, p - l, p + l, p - l + V3(0, t.alto * e, 0), luz: .92, siempre: true));
+      }
+    }
     _soltarVertices(c);
     _n = 0;
     if (_afuera) _cables(c);
+    _queTapa();
     _lienzo = c;
     _recorre(a._raiz);
     _lienzo = null;
@@ -679,7 +633,7 @@ extension CasaDibujada on Calle {
 
   // --- Los barrotes pegados a la cámara ---------------------------------------------------------------------
 
-  static const _conBarrotes = {'hBaranda', 'hPuertaEsc', 'hRejaP', 'hPorton', 'hRejaPorche'};
+  static const _conBarrotes = {'hBaranda', 'hPuertaEsc', 'hRejaP', 'hPorton', 'hRejaPorche', 'bReja', 'bRizos', 'bCelosia', 'bListones', 'bFlor', 'bMalla', 'bBalaustre'};
 
   /// Las rejas que quedan entre la cámara y el jugador se aclaran cuanto más cerca las tiene: si no, son rayas negras que
   /// cruzan la pantalla.
@@ -702,6 +656,58 @@ extension CasaDibujada on Calle {
       final f = ((d.abs() - .5) / 1.5).clamp(0.0, 1.0);
       _velos[k] = 1 - cerca * .9 * (1 - f * f * (3 - 2 * f));
     }
+  }
+
+  // --- Lo que queda detrás de una casa ----------------------------------------------------------------------
+
+  /// Las casas y paredes grandes que hay por delante, un poquito encogidas: lo que queda entero detrás de una no se dibuja.
+  void _queTapa() {
+    final o = _cam.o;
+    _tapias.clear();
+    if (!quitaLoTapado) return;
+    final l = <(double, Macizo)>[];
+    for (final m in tapiasCasa) {
+      final c = V3((m.x0 + m.x1) / 2, (m.y0 + m.y1) / 2, (m.z0 + m.z1) / 2), r = V3(m.x1 - m.x0, m.y1 - m.y0, m.z1 - m.z0).largo / 2;
+      if (!_aLaVista(c, r)) continue;
+      final dx = max(0.0, max(m.x0 - o.x, o.x - m.x1)), dy = max(0.0, max(m.y0 - o.y, o.y - m.y1)), dz = max(0.0, max(m.z0 - o.z, o.z - m.z1)), d2 = dx * dx + dy * dy + dz * dz;
+      // Con la cámara metida en ella no tapa nada.
+      if (d2 < .0025) continue;
+      final ancho = dz > dx ? m.x1 - m.x0 : m.z1 - m.z0;
+      l.add((min(ancho, 12.0) * min(m.y1 - max(m.y0, 0), 4.0) / d2, m));
+    }
+    l.sort((a, b) => b.$1.compareTo(a.$1));
+    _tapias.addAll([for (final (_, m) in l.take(22)) m]);
+  }
+
+  bool _escondida(_Trozo t) {
+    for (var i = 0; i < _tapias.length; i++) {
+      final m = _tapias[i];
+      if (!t.p.every((q) => _tapa(m, q))) continue;
+      // Las vecinas de esta caen casi siempre detrás de la misma: que sea la primera en probarse.
+      if (i > 0) {
+        _tapias[i] = _tapias[0];
+        _tapias[0] = m;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /// La mirada hacia [q] atraviesa [m], y [q] queda por lo menos medio metro más atrás de donde entra.
+  bool _tapa(Macizo m, Float64List q) {
+    final o = _cam.o, dx = q[0] - o.x, dy = q[1] - o.y, dz = q[2] - o.z;
+    var a = .0, b = 1.0;
+    bool lado(double p, double d, double m0, double m1) {
+      if (d.abs() < 1e-9) return p > m0 && p < m1;
+      final u = (m0 - p) / d, v = (m1 - p) / d;
+      a = max(a, min(u, v));
+      b = min(b, max(u, v));
+      return a < b;
+    }
+
+    if (!lado(o.x, dx, m.x0, m.x1) || !lado(o.z, dz, m.z0, m.z1) || !lado(o.y, dy, m.y0, m.y1)) return false;
+    final l = 1 - a;
+    return l * l * (dx * dx + dy * dy + dz * dz) > .25;
   }
 
   bool get _afuera => !_adentro || _cruza;
@@ -727,7 +733,13 @@ extension CasaDibujada on Calle {
   void _trozo(_Trozo t) {
     final k = t.k;
     if (!k.siempre && k.n.punto(_cam.o - k.a) >= 0) return;
-    if (!_aLaVista(t.centro, t.radio) || (!_todoTapa && !_toca(t))) return;
+    if (!_todoTapa) {
+      final lejos = (t.centro - _cam.o).largo;
+      // Lo que ya no llega ni a dos puntos en la pantalla tampoco hace falta.
+      if (lejos > k.lejos || t.radio * _cam.foco < lejos * (lejos > 25 ? 2.6 : 1.1)) return;
+    }
+    final velo = t.hoja != null && t.hoja!.$1 == traslucida ? .22 : _velos[k] ?? 1.0;
+    if (!_aLaVista(t.centro, t.radio) || (!_todoTapa && (!_toca(t) || _escondida(t)))) return;
     var p = [for (final q in t.p) _punto(V3(q[0], q[1], q[2]), q[3], q[4])];
     for (final f in _bordes) {
       p = Calle._corta(p, f);
@@ -739,7 +751,7 @@ extension CasaDibujada on Calle {
     }
     // Adentro todo queda muy cerca: lo que tiene dibujo, si no se parte más menudo, parece derretirse al caminar.
     _fino = _adentro && !t.liso ? .006 * _apuro : .014;
-    final l = (255 * k.luz).clamp(0, 255).toInt(), alfa = (255 * (_velos[k] ?? 1)).round(), color = alfa << 24 | l << 16 | l << 8 | l;
+    final alfa = (255 * velo).round(), color = alfa << 24 | k.color;
     for (var i = 1; i < p.length - 1; i++) {
       _triangulo(p[0], p[i], p[i + 1], color, 0);
     }

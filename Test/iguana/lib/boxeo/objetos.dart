@@ -70,6 +70,9 @@ const chanceMandarria = .784;
 /// cuántas peleas de cada cien viene una. Nunca hay más de una por pelea.
 const puntosBotiquin = 60.0, chanceBotiquin = .85, chanceOtroBotiquin = .20;
 
+/// En La Casa, que es grande, lo que pidió el usuario: como mínimo una por pelea y como máximo tres.
+const minCurasCasa = 1, maxCurasCasa = 3;
+
 /// La granada: cuánto tarda en explotar desde que cae (s), hasta dónde alcanza (m) y cuánta vida le quita a
 /// cada uno que esté ahí, también al que la lanzó: toda de la cabeza (repartida entre las dos barras casi no se
 /// notaba). No se puede tapar:
@@ -179,6 +182,24 @@ class Objetos {
         ..x = o.casaX = x
         ..z = o.casaZ = z
         ..y = o.casaY = alturaDePiso(x, z, piso);
+    }
+    _curasDeLaCasa();
+  }
+
+  /// En La Casa siempre hay cajas médicas: entre [minCurasCasa] y [maxCurasCasa] por pelea, en cajas distintas. La primera
+  /// va en una de las que salen al empezar, para que de verdad aparezca; las otras, en las de los asaltos siguientes.
+  void _curasDeLaCasa() {
+    final azar = Random(semilla + 11), n = minCurasCasa + azar.nextInt(maxCurasCasa - minCurasCasa + 1);
+    lista.removeWhere((o) => o.arma == Arma.botiquin);
+    final cajas = lista.where((o) => o.caja).toList();
+    for (final c in cajas) {
+      c.dentro.removeWhere((o) => o.arma == Arma.botiquin);
+    }
+    final luego = [for (var i = cajasAlEmpezar; i < cajasAlEmpezar + 8; i++) i]..shuffle(azar);
+    for (final i in [azar.nextInt(cajasAlEmpezar), ...luego.take(n - 1)]) {
+      final o = Objeto(_idDe(i, 4), Arma.botiquin, giro: azar.nextDouble() * 2 * pi);
+      cajas[i].dentro.insert(0, o);
+      lista.add(o);
     }
   }
 

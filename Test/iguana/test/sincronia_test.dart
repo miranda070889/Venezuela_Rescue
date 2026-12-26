@@ -132,6 +132,10 @@ class Diferencias {
   }
 }
 
+/// Un arma que ya se rompió, o que se quedó sin salir de su caja: para quien juega es lo mismo, no está. Si sale después,
+/// [CombateObjetos.leerTabla] la repone.
+bool noEsta(Objeto o) => !o.caja && (o.sitio == Sitio.roto || o.sitio == Sitio.guardado);
+
 /// Peleas completas en [lugar] de a [n], con la red mala: ninguna diferencia dura mucho.
 void igualesEn(String lugar, int n, {List<int>? semillas}) {
     test('en $lugar de a $n, con la red mala, todos ven lo mismo: dónde está cada uno y qué lleva', () {
@@ -168,7 +172,7 @@ void igualesEn(String lugar, int n, {List<int>? semillas}) {
             if (i == 0) continue;
             for (final o in c.objetos!.lista) {
               final h = m.cs[0].objetos!.por(o.id)!;
-              d.mira('objeto', 's$s, $i, ${o.id}', pelea && !c.yo.fuera && o.sitio != h.sitio, 1 / 60, () => 't ${m.t.toStringAsFixed(1)} ${o.sitio.name} y en el anfitrión ${h.sitio.name}');
+              d.mira('objeto', 's$s, $i, ${o.id}', pelea && !c.yo.fuera && o.sitio != h.sitio && !(noEsta(o) && noEsta(h)), 1 / 60, () => 't ${m.t.toStringAsFixed(1)} ${o.sitio.name} y en el anfitrión ${h.sitio.name}');
             }
           }
         }

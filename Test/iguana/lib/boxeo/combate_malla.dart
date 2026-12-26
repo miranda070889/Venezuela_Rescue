@@ -25,7 +25,7 @@ const _sube = 1.15, _deLado = 1.05;
 extension CombateMalla on Combate {
   /// El punto más cercano a ([x], [z]) donde se puede estar, [margen] m antes del borde.
   (double, double) adentro(double x, double z, [double margen = 0]) {
-    if (casa) return (x.clamp(cxCalle0, cxCalle1), z.clamp(czCalle0, czFin));
+    if (casa) return (x.clamp(bxFondo, bxFinal), z.clamp(bzFin, banoZ1));
     if (fabrica && margen < 0) return (x.clamp(-4.2, 7.5), z.clamp(-2.8, 5.5));
     if (fabrica && x > 2.7) {
       final l = medioPlataforma - margen;

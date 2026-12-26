@@ -2,9 +2,9 @@
 library;
 
 /// La que se ve en la pantalla de inicio. Se sube en cada APK, junto con la de pubspec.yaml.
-const versionApp = '1.1.16';
+const versionApp = '1.1.17';
 
 /// La versión de las reglas. Se sube solo cuando cambia algo que dos teléfonos distintos no harían igual (daños,
 /// golpes, objetos, peleadores, lo que viaja por la red): solo se juntan los que tienen la misma, y al que
 /// espera con otra se le dice.
-const versionReglas = 16;
+const versionReglas = 17;

@@ -7,6 +7,7 @@ import 'package:iguana/boxeo/calle.dart';
 import 'package:iguana/boxeo/casa_mapa.dart';
 
 part 'pintar_casa.dart';
+part 'pintar_casa_barrio.dart';
 part 'pintar_casa_dentro.dart';
 part 'pintar_jaula.dart';
 part 'pintar_vacio.dart';

@@ -18,9 +18,11 @@ import 'dart:ui';
 
 import 'casa_mapa.dart';
 import 'motor3d.dart';
+import 'obra.dart';
 import 'pieles.dart';
 
 part 'casa.dart';
+part 'casa_calles.dart';
 part 'casa_cuartos.dart';
 part 'calle_paez.dart';
 part 'fabrica.dart';
@@ -48,11 +50,17 @@ const anchoCalle = 2048;
   final puestos = <Rect>[];
   for (final z in orden) {
     Rect? mejor;
-    for (final x in [4.0, for (final p in puestos) ...[p.left, p.right]]) {
-      for (final y in [4.0, for (final p in puestos) ...[p.top, p.bottom]]) {
-        final r = Rect.fromLTWH(x, y, z.w + aire * 1.0, z.h + aire * 1.0);
-        if (r.right > anchoCalle + 4 || puestos.any((p) => p.overlaps(r))) continue;
+    final w = z.w + aire * 1.0, h = z.h + aire * 1.0, xs = {4.0, for (final p in puestos) ...[p.left, p.right]}, ys = {4.0, for (final p in puestos) ...[p.top, p.bottom]}.toList()..sort();
+    for (final x in xs) {
+      if (x + w > anchoCalle + 4) continue;
+      // Solo estorban los de esa franja; y de arriba abajo, el primer hueco es el mejor de ella.
+      final franja = [for (final p in puestos) if (p.left < x + w && p.right > x) p];
+      for (final y in ys) {
+        if (mejor != null && y + h > mejor.bottom) break;
+        final r = Rect.fromLTWH(x, y, w, h);
+        if (franja.any((p) => p.overlaps(r))) continue;
         if (mejor == null || r.bottom < mejor.bottom || (r.bottom == mejor.bottom && r.left < mejor.left)) mejor = r;
+        break;
       }
     }
     puestos.add(mejor!);
@@ -150,7 +158,7 @@ _Cara _piso(String z, double x0, double x1, double z0, double z1, double y, {boo
 /// Una cara plana: [a] abajo a la izquierda, [b] abajo a la derecha y [d] arriba a la izquierda, vista
 /// de frente. Por detrás no se ve.
 class _Cara {
-  _Cara(String zona, this.a, this.b, this.d, {this.luz = 1, double u0 = 0, double u1 = 1, double v0 = 0, double v1 = 1, this.siempre = false}) : c = b + (d - a), n = (b - a).cruz(d - a) {
+  _Cara(String zona, this.a, this.b, this.d, {this.luz = 1, double u0 = 0, double u1 = 1, double v0 = 0, double v1 = 1, this.siempre = false, this.tinte = 0xffffff, this.lejos = double.infinity}) : c = b + (d - a), n = (b - a).cruz(d - a) {
     final z = _zona(zona), o = z.origen;
     // Medio píxel hacia adentro: que no se cuele el dibujo de al lado.
     uA = o.dx + .5 + (z.w - 1) * u0;
@@ -158,7 +166,7 @@ class _Cara {
     vA = o.dy + .5 + (z.h - 1) * (1 - v0);
     vD = o.dy + .5 + (z.h - 1) * (1 - v1);
   }
-  _Cara._en(_Cara k, this.a, this.b, this.c, this.d) : n = (b - a).cruz(d - a), luz = k.luz, siempre = k.siempre, uA = k.uA, uB = k.uB, vA = k.vA, vD = k.vD;
+  _Cara._en(_Cara k, this.a, this.b, this.c, this.d) : n = (b - a).cruz(d - a), luz = k.luz, siempre = k.siempre, tinte = k.tinte, lejos = k.lejos, uA = k.uA, uB = k.uB, vA = k.vA, vD = k.vD;
 
   /// La misma, en la parte de la calle que dobla y baja.
   _Cara get doblada => _Cara._en(this, _dobla(a), _dobla(b), _dobla(c), _dobla(d));
@@ -166,7 +174,17 @@ class _Cara {
   final V3 a, b, c, d, n;
   final double luz;
   final bool siempre;
+
+  /// El color que la tiñe, y más allá de qué distancia ya no se dibuja (ver [Retazo]).
+  final int tinte;
+  final double lejos;
   late final double uA, uB, vA, vD;
+
+  /// La luz y el tinte juntos, como los quiere el lienzo.
+  late final int color = () {
+    int f(int s) => ((tinte >> s & 255) * luz).clamp(0, 255).toInt() << s;
+    return f(16) | f(8) | f(0);
+  }();
 }
 
 /// Lo que se dibuja junto, de atrás hacia adelante. Entre dos grupos del mismo lado de la calle va
@@ -194,6 +212,13 @@ class Calle {
 
   /// En La Casa, a quién mira la cámara; y cuánto se ven las rejas que le quedan por delante.
   V3? mira;
+
+  /// La puerta que se dibuja casi transparente: la del closet, para quien está escondido adentro.
+  int? traslucida;
+
+  /// Las casas que tapan a otras, para no dibujar lo de atrás (ver [CasaDibujada]). Se apaga solo en las pruebas.
+  bool quitaLoTapado = true;
+  final _tapias = <Macizo>[];
   final Map<_Cara, double> _velos = Map.identity();
 
   /// El reloj, para lo que se mueve (el fuego).

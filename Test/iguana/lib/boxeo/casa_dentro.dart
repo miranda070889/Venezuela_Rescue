@@ -65,24 +65,40 @@ const enfriador = (x0: -.82, x1: -.46, z0: 11.37, z1: 11.75);
 const banquito = (x0: 3.45, x1: 3.79, z0: 11.50, z1: 11.82), bancoAmarillo = (x0: -2.30, x1: -1.96, z0: 14.45, z1: 14.79);
 const estante = (x0: -1.38, x1: -1.05, z0: 17.55, z1: 18.50, y: 1.95);
 const gavetero = (x0: -5.06, x1: -4.60, z0: 15.04, z1: 15.56, y: 1.25);
-const escaparate = (x0: 2.65, x1: 4.35, z0: 18.75, z1: 19.35, y: 2.32);
+const escaparate = (x0: 2.52, x1: 4.40, z0: 18.75, z1: 19.50, y: 2.36);
+
+/// Por dentro del escaparate, de lado a lado y desde la tabla del fondo: caben los hombros de quien se esconde.
+const closetX0 = 3.12, closetX1 = 4.36, closetZ0 = 18.78, closetAlto = 2.24;
+
+/// El baño, detrás de la pared del fondo de la oficina: por dentro, su puerta, y la división de la ducha (el vidrio fijo va
+/// de [duchaMedio] al fondo; el que rueda, del otro lado). Un poco más grande que el de verdad, para poder moverse.
+const dzBano = 23.40, banoX0 = 1.85, banoX1 = 5.05, banoZ1 = 25.75, banoPuerta0 = 2.60, banoPuerta1 = 3.45;
+const duchaX0 = 3.92, duchaX1 = 3.98, duchaMedio = 24.55, duchaAlto = 2.08;
+const lavamanos = (x0: 1.98, x1: 2.52, z0: 25.30, y: .97), poceta = (x0: 3.10, x1: 3.52, z0: 25.03);
 const escritorio = (x0: 4.17, x1: 4.85, z0: 20.05, z1: 21.85, y: .90);
 const silla = (x0: 3.80, x1: 4.20, z0: 20.73, z1: 21.17);
 const ventilador = (x0: 4.20, x1: 4.72, z0: 22.67, z1: 23.17);
 const papelera = (x0: .71, x1: .99, z0: 18.26, z1: 18.54);
 const cornetaX = -3.62, cornetaZ = 8.75, mataX = -1.32, mataZ = 8.62;
 
-/// Una puerta que se abre y se cierra: el hueco (en una pared a lo largo de la casa, entre [dxPared0] y [dxPared1] o
-/// la del pasillito), dónde tiene las bisagras y hacia dónde queda la hoja al abrirla.
+/// Una puerta que se abre y se cierra: el hueco, dónde tiene las bisagras y hacia dónde queda la hoja al abrirla. La
+/// pared va a lo largo de la casa (por x fijo) o, [aLoAncho], de lado a lado (por z fijo).
 class Puerta {
-  const Puerta(this.x0, this.x1, this.z0, this.z1, {required this.bisagraFin, required this.haciaDer, required this.abre});
-  final double x0, x1, z0, z1;
+  const Puerta(this.x0, this.x1, this.z0, this.z1, {required this.bisagraFin, required this.haciaMas, required this.abre, this.aLoAncho = false, this.corre = false, this.doble = false, this.alto = altoPuerta});
+  final double x0, x1, z0, z1, alto;
+  final bool aLoAncho;
 
-  /// Las bisagras están del lado de z1.
+  /// Las bisagras están del lado de z1 (o de x1).
   final bool bisagraFin;
 
-  /// Se abre hacia +x (hacia adentro del cuarto).
-  final bool haciaDer;
+  /// Se abre hacia +x (o hacia +z).
+  final bool haciaMas;
+
+  /// Es de las que ruedan: no gira, se corre hacia z1 detrás del vidrio fijo.
+  final bool corre;
+
+  /// Son dos hojas, cada una con las bisagras de su lado.
+  final bool doble;
 
   /// Cuánto gira (rad).
   final double abre;
@@ -92,20 +108,28 @@ class Puerta {
 
 const altoPuerta = 2.30;
 
-/// La marrón de la entrada, la del primer cuarto y la de la oficina. El orden es el de la red.
+/// La marrón de la entrada, la del primer cuarto, la de la oficina, la del baño, la rodante de la ducha y las del closet.
+/// El orden es el de la red.
 const puertasCasa = [
-  Puerta(dxPared0, dxPared1, 8.90, 9.90, bisagraFin: true, haciaDer: false, abre: 3.05),
-  Puerta(dxPared0, dxPared1, 15.15, 16.10, bisagraFin: false, haciaDer: false, abre: 1.62),
-  Puerta(dxPasillo, dxOficina, 18.92, 19.85, bisagraFin: false, haciaDer: true, abre: 1.62),
+  Puerta(dxPared0, dxPared1, 8.90, 9.90, bisagraFin: true, haciaMas: false, abre: 3.05),
+  Puerta(dxPared0, dxPared1, 15.15, 16.10, bisagraFin: false, haciaMas: false, abre: 1.62),
+  Puerta(dxPasillo, dxOficina, 18.92, 19.85, bisagraFin: false, haciaMas: true, abre: 1.62),
+  Puerta(banoPuerta0, banoPuerta1, dzFondo, dzBano, aLoAncho: true, bisagraFin: false, haciaMas: true, abre: 1.66),
+  Puerta(duchaX0, duchaX1, dzBano, duchaMedio, corre: true, bisagraFin: false, haciaMas: true, abre: 0, alto: duchaAlto),
+  Puerta(closetX0, closetX1, 19.46, 19.50, aLoAncho: true, doble: true, bisagraFin: false, haciaMas: true, abre: 1.75, alto: closetAlto),
 ];
+const puertaDucha = 4, puertaCloset = 5;
 
 /// Los pasos que se ven mientras gira la hoja: 0 es cerrada y este, abierta.
 const pasosHoja = 5;
+
+/// Está metido en el closet.
+bool enElCloset(double x, double z, double y) => y < 1 && x > closetX0 - .05 && x < closetX1 + .05 && z > closetZ0 - .05 && z < 19.48;
 
 /// Está dentro de la casa (planta baja).
 bool dentroDeCasa(V3 p) =>
     p.y < 2.8 &&
     p.x > (p.z > dzAncho ? dxIzq - .1 : -4.1) &&
-    p.x < dxDer + .05 &&
-    p.z < dzFondo + .1 &&
+    p.x < (p.z > dzFondo ? banoX1 : dxDer) + .05 &&
+    p.z < (p.x > banoX0 - .05 ? banoZ1 : dzFondo) + .1 &&
     (p.x < -.975 ? p.z > 8.275 : p.z > 11.275 && !(p.x > hoyoX0 && p.x < hoyoX1 && p.y < hoyoY && p.z < hoyoZ + .03));
