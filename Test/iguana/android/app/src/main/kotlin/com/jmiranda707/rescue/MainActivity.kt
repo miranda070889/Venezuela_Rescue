@@ -9,8 +9,11 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var rally: PuenteRally? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        rally = PuenteRally(this, flutterEngine)
         // La vibración de los golpes del boxeo (lib/boxeo/vibracion.dart).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "boxeo/vibrar").setMethodCallHandler { call, result ->
             if (call.method != "vibrar") {
@@ -31,5 +34,11 @@ class MainActivity : FlutterActivity() {
             }
             result.success(null)
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        rally?.cerrar()
+        rally = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 }

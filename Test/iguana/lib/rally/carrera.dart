@@ -1,0 +1,391 @@
+/// Una carrera completa: las etapas, la salida, los 40 segundos, los puntos y los autos de los demás.
+///
+/// En línea cada teléfono manda en su auto. Lo que se dice:
+///   estado (12 por segundo): dónde va, a qué velocidad y qué daño lleva;
+///   avisos: listo, largada (la hora de salir, la pone quien manda), llegué (con el tiempo) y resultados (quien manda).
+/// Manda el puesto más bajo de los que siguen conectados.
+library;
+
+import 'dart:async';
+import 'dart:math';
+
+import '../duelo.dart' show BalaRival, Evento, Partida, PoseRival, RivalSeFue, TiroRival;
+import 'fisica.dart';
+import 'pista.dart';
+import 'reglas.dart';
+
+enum Momento { espera, cuenta, corre, tabla, podio }
+
+class Corredor {
+  const Corredor(this.apodo, this.color, {this.uid = '', this.maquina = false});
+  final String apodo, uid;
+  final Color4 color;
+  final bool maquina;
+}
+
+/// El auto de otro teléfono: se adelanta con su velocidad y se corrige sin saltos.
+class _Lejano {
+  double x = 0, y = 0, z = 0, vx = 0, vz = 0, rumbo = 0, gira = 0, ex = 0, ez = 0, er = 0;
+  int t = 0;
+  bool hay = false, presente = true;
+}
+
+abstract final class _Aviso {
+  static const listo = 1, largada = 2, llegue = 3, resultados = 4;
+}
+
+class Carrera {
+  Carrera({required this.corredores, required this.yo, required this.etapasTotal, required this.semilla, required this.hora, this.canal}) : campeonato = Campeonato(corredores.length) {
+    _sub = canal?.eventos.listen(_llega);
+    _preparar(0);
+  }
+  final List<Corredor> corredores;
+  final int yo, etapasTotal, semilla;
+
+  /// La hora común (ms): la del servidor en línea.
+  final int Function() hora;
+  final Partida? canal;
+  final Campeonato campeonato;
+  StreamSubscription<Evento>? _sub;
+
+  late Pista pista;
+  late List<Auto> autos;
+  late List<Chofer?> _choferes;
+  final mandos = Mandos();
+  Momento momento = Momento.espera;
+  int etapa = 0;
+
+  /// La hora de salir de esta etapa, y cuándo acaba la espera de ahora.
+  int? inicio;
+  int _desdeEspera = 0, _finTabla = 0;
+  late final _lejanos = [for (final _ in corredores) _Lejano()];
+  final _listos = <int, Set<int>>{}, _largadas = <int, int>{}, _llegadas = <int, Map<int, int>>{}, _resultados = <int, List<int?>>{};
+  double _tEstado = 0;
+  bool _cerrada = false;
+
+  Auto get mio => autos[yo];
+  bool presente(int i) => i == yo || corredores[i].maquina || _lejanos[i].presente;
+  bool get _mando => [for (var i = 0; i < corredores.length; i++) if (presente(i) && !corredores[i].maquina) i].first == yo;
+  int get jugadores => corredores.length;
+
+  /// Ms desde la salida (negativo: falta).
+  int get reloj => inicio == null ? -9999 : hora() - inicio!;
+  Map<int, int> get llegadas => _llegadas[etapa] ??= {};
+  bool get llegue => llegadas.containsKey(yo);
+
+  /// Lo que queda para llegar, si el primero ya llegó (segundos).
+  double? get quedan {
+    final l = llegadas.values;
+    return l.isEmpty ? null : segundosParaLlegar - (reloj - l.reduce(min)) / 1000;
+  }
+
+  /// El puesto de cada uno en la pista ahora mismo.
+  List<int> get enOrden {
+    double q(int i) => llegadas[i] != null ? 1e9 - llegadas[i]! : autos[i].avance;
+    return [for (var i = 0; i < jugadores; i++) i]..sort((a, b) => q(b).compareTo(q(a)));
+  }
+
+  void _preparar(int k) {
+    etapa = k;
+    // Se empieza por cualquiera, y no se repite ninguna en la misma carrera.
+    pista = Pista(etapas[(semilla + k) % etapas.length]);
+    autos = [for (var i = 0; i < jugadores; i++) Auto(i, pista)];
+    final lugar = campeonato.parrilla(semilla);
+    for (final (i, a) in autos.indexed) {
+      a.aLaParrilla(lugar[i]);
+      _lejanos[i]
+        ..hay = false
+        ..ex = 0
+        ..ez = 0
+        ..er = 0;
+    }
+    var m = 0;
+    _choferes = [for (var i = 0; i < jugadores; i++) corredores[i].maquina ? Chofer(autos[i], const [.75, .45, .1][m++ % 3], semilla + i + k * 7) : null];
+    momento = Momento.espera;
+    inicio = null;
+    _desdeEspera = hora();
+  }
+
+  /// Ya cargó la pista y puede salir.
+  void estoyListo() {
+    (_listos[etapa] ??= {}).add(yo);
+    _avisa([_Aviso.listo, etapa, yo]);
+  }
+
+  void _avisa(List<int> d) => canal?.enviarTiro([...d, ...List.filled(max(0, 6 - d.length), 0)]);
+
+  void _llega(Evento e) {
+    if (_cerrada) return;
+    final i = corredores.indexWhere((c) => c.uid.isNotEmpty && c.uid == e.de);
+    if (i < 0 || i == yo) return;
+    final l = _lejanos[i];
+    switch (e) {
+      case PoseRival(:final datos):
+        l.presente = true;
+        if (datos.length >= 14 && datos[0] == etapa) _estado(i, datos);
+      case TiroRival(:final datos):
+        final k = datos[1];
+        switch (datos[0]) {
+          case _Aviso.listo:
+            (_listos[k] ??= {}).add(i);
+          case _Aviso.largada:
+            _largadas[k] = datos[2];
+          case _Aviso.llegue:
+            (_llegadas[k] ??= {})[i] = datos[3];
+          case _Aviso.resultados when datos.length >= 2 + jugadores:
+            _resultados[k] = [for (var j = 0; j < jugadores; j++) datos[2 + j] < 0 ? null : datos[2 + j]];
+        }
+      case BalaRival():
+        break;
+      case RivalSeFue():
+        // Conserva sus puntos: si vuelve a dar señales, sigue corriendo.
+        l.presente = false;
+    }
+  }
+
+  void _estado(int i, List<int> d) {
+    final l = _lejanos[i], a = autos[i], t = d[1];
+    if (l.hay && t <= l.t) return;
+    final x = d[2] / 100, z = d[4] / 100, r = d[5] / 1000, antes = _donde(l);
+    final dt = (t - l.t) / 1000;
+    l.gira = l.hay && dt > .02 && dt < .6 ? (((r - l.rumbo + pi) % (2 * pi) - pi) / dt).clamp(-2.5, 2.5) : 0;
+    l
+      ..x = x
+      ..z = z
+      ..vx = d[6] / 100
+      ..vz = d[7] / 100
+      ..rumbo = r
+      ..t = t;
+    if (l.hay) {
+      final (nx, nz, nr) = _donde(l);
+      l
+        ..ex = antes.$1 + l.ex - nx
+        ..ez = antes.$2 + l.ez - nz
+        ..er = (antes.$3 + l.er - nr + pi) % (2 * pi) - pi;
+      if (l.ex * l.ex + l.ez * l.ez > 200) l.ex = l.ez = l.er = 0;
+    }
+    if (l.hay && dt > .02 && dt < .6) a.vy = d[9] & 2 != 0 ? ((d[3] / 100 - l.y) / dt - 15 * dt / 2).clamp(-20, 12) : 0;
+    l
+      ..y = d[3] / 100
+      ..hay = true;
+    a
+      ..volante = d[8] / 100
+      ..frenando = d[9] & 1 != 0
+      ..enAire = d[9] & 2 != 0
+      ..fantasma = d[9] & 4 != 0 ? .3 : 0
+      ..turbo = d[9] & 8 != 0 ? 1 : 0
+      ..suciedad = d[12] / 100
+      ..avance = d[11] / 10
+      ..y = d[3] / 100;
+    for (var k = 0; k < 4; k++) {
+      final g = d[10] >> (k * 2) & 3;
+      if (g > a.dano[k] && g >= 2) a.sucesos.add((Suceso.vidrio, 12));
+      if (g > a.dano[k]) a.sucesos.add((Suceso.golpe, 10));
+      a.dano[k] = g;
+    }
+  }
+
+  /// Dónde debe ir ahora, según lo último que dijo.
+  (double, double, double) _donde(_Lejano l) {
+    final dt = ((hora() - l.t) / 1000).clamp(0.0, .5), g = l.gira * min(dt, .25), c = cos(g / 2), s = sin(g / 2);
+    return (l.x + (l.vx * c - l.vz * s) * dt, l.z + (l.vx * s + l.vz * c) * dt, l.rumbo + g);
+  }
+
+  void _moverLejano(int i) {
+    const dt = pasoFisica;
+    final l = _lejanos[i], a = autos[i];
+    if (!l.hay) return;
+    final (x, z, r) = _donde(l);
+    final k = max(0.0, 1 - dt * 5);
+    l
+      ..ex *= k
+      ..ez *= k
+      ..er *= k;
+    final antesV = a.haciaAdelante, callado = hora() - l.t > 600;
+    a
+      ..x = x + l.ex
+      ..z = z + l.ez
+      ..rumbo = r + l.er
+      ..vx = callado ? 0 : l.vx
+      ..vz = callado ? 0 : l.vz;
+    final (s, d) = pista.ubicar(a.x, a.z, (a.s - a.avance).abs() > 40 ? a.avance : a.s);
+    a
+      ..s = s
+      ..d = d
+      ..sup = pista.superficie(s, d)
+      ..fantasma = max(0, a.fantasma - dt)
+      ..ruedas = (a.ruedas + a.haciaAdelante * dt / .33) % (2 * pi);
+    final suelo = pista.altura(s, d);
+    // En el aire sigue su caída entre un aviso y otro.
+    if (a.enAire) {
+      a.y += a.vy * dt;
+      a.vy -= 15 * dt;
+    }
+    a.y = a.enAire ? max(suelo, a.y) : suelo;
+    a.cabeceo += (((a.haciaAdelante - antesV) / dt * .004).clamp(-.05, .05) - a.cabeceo) * dt * 5;
+    a.ladeo += (-a.volante * min(a.rapidez, 25) * .5 * .0085 - a.ladeo) * dt * 7;
+  }
+
+  /// Un paso de la física.
+  void paso() {
+    if (_cerrada) return;
+    final ahora = hora();
+    switch (momento) {
+      case Momento.espera:
+        final todos = [for (var i = 0; i < jugadores; i++) if (presente(i) && !corredores[i].maquina) i], listos = _listos[etapa] ?? const <int>{};
+        if (_mando && !_largadas.containsKey(etapa) && listos.contains(yo) && (todos.every(listos.contains) || ahora - _desdeEspera > 15000)) {
+          _largadas[etapa] = ahora + (canal == null ? 3600 : 4600);
+          _avisa([_Aviso.largada, etapa, _largadas[etapa]!]);
+        }
+        if (_largadas[etapa] case final t? when listos.contains(yo)) {
+          inicio = t;
+          momento = Momento.cuenta;
+        }
+      case Momento.cuenta:
+        if (reloj >= 0) momento = Momento.corre;
+      case Momento.corre:
+        _meta();
+        if (_acabo) {
+          momento = Momento.tabla;
+          _finTabla = ahora + 9000;
+          _anotar();
+        }
+      case Momento.tabla:
+        if (_resultados.containsKey(etapa)) _anotar();
+        if (ahora >= _finTabla) {
+          if (etapa + 1 >= etapasTotal) {
+            momento = Momento.podio;
+          } else {
+            _preparar(etapa + 1);
+            alCambiarPista?.call();
+          }
+        }
+      case Momento.podio:
+        break;
+    }
+    _correr();
+  }
+
+  /// Se cambió de etapa: hay otra pista que dibujar.
+  void Function()? alCambiarPista;
+
+  bool get _acabo {
+    if (_resultados.containsKey(etapa)) return true;
+    final faltan = [for (var i = 0; i < jugadores; i++) if (presente(i) && !llegadas.containsKey(i)) i];
+    final q = quedan;
+    // A quien manda se le da un poco más, por los avisos que vienen en camino; a los demás, por si quien manda se fue.
+    final gracia = canal == null ? 0.0 : (_mando ? 1.5 : 5.0);
+    final cerro = faltan.isEmpty ? (canal == null || _mando || hora() - inicio! - llegadas.values.fold(0, max) > 5000) : q != null && q < -gracia || reloj > (topeEtapa + gracia) * 1000;
+    if (!cerro) return false;
+    _resultados[etapa] = [for (var i = 0; i < jugadores; i++) llegadas[i]];
+    if (_mando) _avisa([_Aviso.resultados, etapa, for (var i = 0; i < jugadores; i++) llegadas[i] ?? -1]);
+    return true;
+  }
+
+  void _anotar() => campeonato.anotar(etapa, _resultados[etapa]!);
+
+  void _meta() {
+    for (final (i, a) in autos.indexed) {
+      if (i != yo && !corredores[i].maquina || llegadas.containsKey(i) || a.s < pista.meta || a.avance < pista.meta - 30) continue;
+      // La hora exacta: dentro del paso.
+      final t = max(1, (reloj - (a.s - pista.meta) / max(1, a.rapidez) * 1000).round()), q = quedan;
+      if (q != null && q < 0) continue;
+      llegadas[i] = t;
+      if (i == yo) _avisa([_Aviso.llegue, etapa, yo, t]);
+    }
+  }
+
+  late final _solo = Chofer(autos[yo], 0, 1);
+  Chofer? _frena;
+
+  void _correr() {
+    final suelto = momento == Momento.corre || momento == Momento.tabla || momento == Momento.podio;
+    for (final (i, a) in autos.indexed) {
+      if (i != yo && !corredores[i].maquina) {
+        _moverLejano(i);
+        continue;
+      }
+      var m = i == yo ? mandos : _choferes[i]!.mandos;
+      if (i != yo) _choferes[i]!.pensar(autos);
+      if (llegadas.containsKey(i) || (momento != Momento.corre && suelto)) {
+        // Pasó la meta (o se acabó el tiempo): sigue solo y va frenando.
+        final c = i == yo ? (_frena = identical(_frena?.auto, a) ? _frena! : (identical(_solo.auto, a) ? _solo : Chofer(a, 0, 1))) : _choferes[i]!;
+        if (i == yo) c.pensar(autos);
+        m = c.mandos
+          ..acelera = false
+          ..turbo = false
+          ..frena = a.rapidez > 1.5
+          ..mano = false;
+      }
+      a.paso(m, suelto: suelto);
+    }
+    _choques();
+    if (canal != null) {
+      _tEstado += pasoFisica;
+      if (_tEstado >= 1 / 12) {
+        _tEstado = 0;
+        final a = mio;
+        canal!.enviarPose([
+          etapa, hora(), (a.x * 100).round(), (a.y * 100).round(), (a.z * 100).round(), (a.rumbo * 1000).round(), (a.vx * 100).round(), (a.vz * 100).round(), (a.volante * 100).round(), //
+          (a.frenando ? 1 : 0) | (a.enAire ? 2 : 0) | (a.fantasma > 0 ? 4 : 0) | (a.turbo > 0 ? 8 : 0), a.dano[0] | a.dano[1] << 2 | a.dano[2] << 4 | a.dano[3] << 6, (a.avance * 10).round(), (a.suciedad * 100).round(), 0,
+        ]);
+      }
+    }
+  }
+
+  bool _lleva(int i) => i == yo || corredores[i].maquina;
+
+  void _choques() {
+    for (var vuelta = 0; vuelta < 3; vuelta++) {
+      for (var i = 0; i < jugadores; i++) {
+        for (var j = i + 1; j < jugadores; j++) {
+          if (!presente(i) || !presente(j)) continue;
+          final a = autos[i], b = autos[j];
+          if (_lleva(i) && _lleva(j)) {
+            // Los dos corren aquí: cada uno con la velocidad que el otro traía.
+            final vx = a.vx, vz = a.vz;
+            if (a.chocar(b, parte: .5) <= 0) continue;
+            final nx = a.vx, nz = a.vz;
+            a
+              ..vx = vx
+              ..vz = vz;
+            b.chocar(a);
+            a
+              ..vx = nx
+              ..vz = nz;
+          } else if (_lleva(i)) {
+            a.chocar(b);
+          } else if (_lleva(j)) {
+            b.chocar(a);
+          }
+        }
+      }
+    }
+    // Si el mío quedó apretado contra la valla, el que se corre en esta pantalla es el otro.
+    for (var k = 0; k < jugadores * 2; k++) {
+      final i = k % jugadores;
+      if (_lleva(i) || !presente(i)) continue;
+      for (final j in [for (var q = 0; q < jugadores; q++) if (q != yo) q, yo]) {
+        if (i == j || !presente(j)) continue;
+        final a = autos[i], b = autos[j];
+        if (a.fantasma > 0 || b.fantasma > 0 || (a.y - b.y).abs() > Auto.alturaAuto) continue;
+        final q = Auto.separacion(a, b);
+        if (q == null) continue;
+        final (nx, nz, e) = q;
+        a
+          ..x += nx * e
+          ..z += nz * e;
+        _lejanos[i]
+          ..ex += nx * e
+          ..ez += nz * e;
+      }
+    }
+  }
+
+  Future<void> salir() async {
+    if (_cerrada) return;
+    _cerrada = true;
+    await _sub?.cancel();
+    await canal?.salir();
+  }
+}

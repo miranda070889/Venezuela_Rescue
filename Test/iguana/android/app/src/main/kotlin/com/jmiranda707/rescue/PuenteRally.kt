@@ -1,0 +1,347 @@
+package com.jmiranda707.rescue
+
+import android.app.Activity
+import android.media.AudioAttributes
+import android.media.SoundPool
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
+import android.opengl.GLES30
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.util.Log
+import android.view.WindowManager
+import io.flutter.FlutterInjector
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.BasicMessageChannel
+import io.flutter.plugin.common.BinaryCodec
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.view.TextureRegistry
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Los procesadores gráficos más sencillos. */
+private val SENCILLOS = Regex("PowerVR|Mali-T|Mali-G31|Mali-G51|Adreno \\(TM\\) ([345]\\d\\d|60\\d|61\\d)")
+
+/**
+ * Lleva el Rally de Flutter a la pantalla: un hilo propio con OpenGL ES dibuja en una textura de Flutter, así la carrera
+ * no se frena con la interfaz. También los sonidos, que tienen que repetirse sin corte y cambiar de tono (el motor).
+ */
+class PuenteRally(private val actividad: Activity, private val flutter: FlutterEngine) {
+    private val principal = Handler(Looper.getMainLooper())
+    private var pantalla: Pantalla? = null
+    private var sonidos: Sonidos? = null
+
+    init {
+        val m = flutter.dartExecutor.binaryMessenger
+        MethodChannel(m, "rally/ordenes").setMethodCallHandler(::orden)
+        BasicMessageChannel(m, "rally/datos", BinaryCodec.INSTANCE).setMessageHandler { b, r ->
+            // El buffer de Flutter solo vale durante esta llamada.
+            if (b != null) pantalla?.recibir(copia(b))
+            r.reply(null)
+        }
+        BasicMessageChannel(m, "rally/cuadros", BinaryCodec.INSTANCE).setMessageHandler { b, r ->
+            if (b != null) pantalla?.cuadro(b)
+            r.reply(null)
+        }
+    }
+
+    private fun copia(b: ByteBuffer): ByteBuffer {
+        b.rewind()
+        val c = ByteBuffer.allocateDirect(b.remaining()).order(ByteOrder.nativeOrder())
+        c.put(b)
+        c.rewind()
+        return c
+    }
+
+    private fun orden(c: MethodCall, r: MethodChannel.Result) {
+        when (c.method) {
+            "abrir" -> {
+                cerrar()
+                actividad.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                sonidos = Sonidos(actividad)
+                val p = Pantalla(flutter.renderer.createSurfaceProducer(), c.argument<Int>("an")!!, c.argument<Int>("al")!!, c.argument<Boolean>("liviano") == true)
+                pantalla = p
+                p.abrir { error ->
+                    principal.post { if (error == null) r.success(p.id) else r.error("rally", error, null) }
+                }
+            }
+            "tamano" -> {
+                pantalla?.tamano(c.argument<Int>("an")!!, c.argument<Int>("al")!!)
+                r.success(null)
+            }
+            "basico" -> r.success(pantalla?.basico == true)
+            "alivia" -> {
+                pantalla?.alivia()
+                r.success(null)
+            }
+            "medir" -> r.success(pantalla?.medir() ?: listOf(0.0, 0.0))
+            "suena" -> {
+                sonidos?.suena(c.argument<String>("cual")!!, c.argument<Double>("fuerza")!!.toFloat())
+                r.success(null)
+            }
+            "sigue" -> {
+                sonidos?.sigue(c.argument<String>("cual")!!, c.argument<Double>("fuerza")!!.toFloat(), c.argument<Double>("ritmo")!!.toFloat())
+                r.success(null)
+            }
+            "cerrar" -> {
+                cerrar()
+                r.success(null)
+            }
+            else -> r.notImplemented()
+        }
+    }
+
+    fun cerrar() {
+        pantalla?.cerrar()
+        pantalla = null
+        sonidos?.cerrar()
+        sonidos = null
+        actividad.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private class Pantalla(private val productor: TextureRegistry.SurfaceProducer, private var an: Int, private var al: Int, private val pedido: Boolean) {
+        val id = productor.id()
+        private val hilo = HandlerThread("rally", Thread.MAX_PRIORITY - 2).apply { start() }
+        private val mano = Handler(hilo.looper)
+        private val motor = MotorRally()
+        private var dis: EGLDisplay = EGL14.EGL_NO_DISPLAY
+        private var ctx: EGLContext = EGL14.EGL_NO_CONTEXT
+        private var sup: EGLSurface = EGL14.EGL_NO_SURFACE
+        private lateinit var conf: EGLConfig
+
+        /** Un teléfono de los más sencillos (o que ya se vio que no alcanza): se dibuja con el modo liviano. */
+        @Volatile var basico = false
+            private set
+
+        // El último cuadro que llegó: si se atrasa, los de en medio no se dibujan.
+        private val candado = Any()
+        private var nuevo = floats()
+        private var usado = floats()
+        private var hay = false
+        private var citado = false
+        private var cuantos = 0
+        private var gasto = 0L
+        private var desde = System.nanoTime()
+
+        private fun floats(): ByteBuffer = ByteBuffer.allocateDirect(MotorRally.FLOTANTES * 4).order(ByteOrder.nativeOrder())
+
+        fun abrir(listo: (String?) -> Unit) {
+            productor.setSize(an, al)
+            productor.setCallback(object : TextureRegistry.SurfaceProducer.Callback {
+                override fun onSurfaceAvailable() {
+                    mano.post { superficie() }
+                }
+
+                override fun onSurfaceCleanup() {
+                    // Al irse a otra aplicación Android quita la superficie: hay que soltarla antes de volver de aquí.
+                    val ya = CountDownLatch(1)
+                    if (mano.post { soltarSuperficie(); ya.countDown() }) ya.await(500, TimeUnit.MILLISECONDS)
+                }
+            })
+            mano.post {
+                try {
+                    contexto()
+                    if (basico) motor.aliviar()
+                    superficie()
+                    check(sup != EGL14.EGL_NO_SURFACE) { "Sin superficie" }
+                    motor.iniciar()
+                    listo(null)
+                } catch (e: Throwable) {
+                    Log.e("Rally", "No abrió", e)
+                    listo(e.message ?: e.toString())
+                }
+            }
+        }
+
+        private fun contexto() {
+            dis = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            check(EGL14.eglInitialize(dis, IntArray(1), 0, IntArray(1), 0)) { "EGL no abre" }
+            basico = pedido
+            crear(if (basico) intArrayOf(2, 0) else intArrayOf(4, 2, 0))
+            if (basico) return
+            // Con el contexto puesto se sabe qué procesador gráfico es.
+            val cual = if (EGL14.eglMakeCurrent(dis, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, ctx)) GLES30.glGetString(GLES30.GL_RENDERER) ?: "" else ""
+            Log.i("Rally", "Dibuja: $cual")
+            if (!SENCILLOS.containsMatchIn(cual)) return
+            basico = true
+            EGL14.eglMakeCurrent(dis, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            EGL14.eglDestroyContext(dis, ctx)
+            crear(intArrayOf(2, 0))
+        }
+
+        private fun crear(suavizados: IntArray) {
+            val c = arrayOfNulls<EGLConfig>(1)
+            val n = IntArray(1)
+            for (muestras in suavizados) {
+                val a = intArrayOf(
+                    EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 24,
+                    EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
+                    EGL14.EGL_SAMPLE_BUFFERS, if (muestras > 0) 1 else 0, EGL14.EGL_SAMPLES, muestras, EGL14.EGL_NONE,
+                )
+                if (EGL14.eglChooseConfig(dis, a, 0, c, 0, 1, n, 0) && n[0] > 0) break
+            }
+            conf = checkNotNull(c[0]) { "Este teléfono no tiene OpenGL ES 3" }
+            ctx = EGL14.eglCreateContext(dis, conf, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
+            check(ctx != EGL14.EGL_NO_CONTEXT) { "Este teléfono no abre OpenGL ES 3" }
+        }
+
+        private fun superficie() {
+            if (ctx == EGL14.EGL_NO_CONTEXT) return
+            soltarSuperficie()
+            val s = EGL14.eglCreateWindowSurface(dis, conf, productor.surface, intArrayOf(EGL14.EGL_NONE), 0)
+            if (s == null || s == EGL14.EGL_NO_SURFACE || !EGL14.eglMakeCurrent(dis, s, s, ctx)) {
+                Log.e("Rally", "Superficie: ${EGL14.eglGetError()}")
+                return
+            }
+            sup = s
+        }
+
+        private fun soltarSuperficie() {
+            if (sup == EGL14.EGL_NO_SURFACE) return
+            EGL14.eglMakeCurrent(dis, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            EGL14.eglDestroySurface(dis, sup)
+            sup = EGL14.EGL_NO_SURFACE
+        }
+
+        fun tamano(w: Int, h: Int) {
+            mano.post {
+                soltarSuperficie()
+                an = w
+                al = h
+                productor.setSize(w, h)
+                superficie()
+            }
+        }
+
+        fun alivia() {
+            basico = true
+            mano.post {
+                if (sup == EGL14.EGL_NO_SURFACE) EGL14.eglMakeCurrent(dis, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, ctx)
+                try {
+                    motor.aliviar()
+                } catch (e: Throwable) {
+                    Log.e("Rally", "Liviano", e)
+                }
+            }
+        }
+
+        fun recibir(b: ByteBuffer) {
+            mano.post {
+                // Sin superficie (la aplicación está atrás) el contexto no está puesto: se usa solo, sin dibujar.
+                if (sup == EGL14.EGL_NO_SURFACE) EGL14.eglMakeCurrent(dis, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, ctx)
+                try {
+                    motor.recibir(b)
+                } catch (e: Throwable) {
+                    Log.e("Rally", "Dato malo", e)
+                }
+            }
+        }
+
+        fun cuadro(b: ByteBuffer) {
+            synchronized(candado) {
+                b.rewind()
+                nuevo.clear()
+                nuevo.put(b)
+                nuevo.flip()
+                hay = true
+                if (citado) return
+                citado = true
+            }
+            mano.post(::dibujar)
+        }
+
+        private fun dibujar() {
+            synchronized(candado) {
+                citado = false
+                if (!hay) return
+                hay = false
+                val t = nuevo
+                nuevo = usado
+                usado = t
+            }
+            if (sup == EGL14.EGL_NO_SURFACE) return
+            val t0 = System.nanoTime()
+            try {
+                motor.dibujar(usado.asFloatBuffer(), an, al)
+            } catch (e: Throwable) {
+                Log.e("Rally", "Cuadro", e)
+            }
+            if (!EGL14.eglSwapBuffers(dis, sup)) superficie()
+            synchronized(candado) {
+                cuantos++
+                gasto += System.nanoTime() - t0
+            }
+        }
+
+        fun medir(): List<Double> = synchronized(candado) {
+            val t = System.nanoTime()
+            val r = listOf(cuantos * 1e9 / (t - desde), if (cuantos == 0) 0.0 else gasto / 1e6 / cuantos)
+            Log.i("Rally", "%.0f cuadros, %.1f ms, %d x %d, liviano %b".format(r[0], r[1], an, al, basico))
+            cuantos = 0
+            gasto = 0
+            desde = t
+            r
+        }
+
+        fun cerrar() {
+            val ya = CountDownLatch(1)
+            mano.post {
+                soltarSuperficie()
+                if (ctx != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(dis, ctx)
+                ctx = EGL14.EGL_NO_CONTEXT
+                EGL14.eglReleaseThread()
+                ya.countDown()
+            }
+            ya.await(800, TimeUnit.MILLISECONDS)
+            hilo.quitSafely()
+            productor.release()
+        }
+    }
+
+    private class Sonidos(actividad: Activity) {
+        private val pool = SoundPool.Builder().setMaxStreams(10).setAudioAttributes(
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+        ).build()
+        private val ids = HashMap<String, Int>()
+        private val listos = HashSet<Int>()
+        private val sonando = HashMap<String, Int>()
+
+        init {
+            pool.setOnLoadCompleteListener { _, id, e -> if (e == 0) synchronized(listos) { listos.add(id) } }
+            for (n in listOf("motor", "derrape", "viento", "lluvia", "choque", "toque", "caida", "vidrio", "agua", "pito", "salida")) {
+                try {
+                    val llave = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/rally/$n.wav")
+                    actividad.assets.openFd(llave).use { ids[n] = pool.load(it, 1) }
+                } catch (e: Exception) {
+                    Log.w("Rally", "Sonido $n: $e")
+                }
+            }
+        }
+
+        private fun listo(n: String): Int? = ids[n]?.takeIf { synchronized(listos) { it in listos } }
+
+        fun suena(n: String, v: Float) {
+            pool.play(listo(n) ?: return, v, v, 2, 0, 1f)
+        }
+
+        fun sigue(n: String, v: Float, ritmo: Float) {
+            val id = listo(n) ?: return
+            val s = sonando[n]
+            if (s == null) {
+                if (v > .01f) pool.play(id, v, v, 3, -1, ritmo).let { if (it != 0) sonando[n] = it }
+                return
+            }
+            pool.setVolume(s, v, v)
+            pool.setRate(s, ritmo)
+        }
+
+        fun cerrar() = pool.release()
+    }
+}

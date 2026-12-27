@@ -1,0 +1,238 @@
+// Las pantallas del Rally: menú, sala y una carrera de práctica con sus controles. Guarda fotos en build/capturas/ra_*.png.
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iguana/boxeo/pantalla_inicio.dart';
+import 'package:iguana/duelo.dart';
+import 'package:iguana/rally/carrera.dart';
+import 'package:iguana/rally/motor.dart';
+import 'package:iguana/rally/pantalla_rally.dart';
+import 'package:iguana/rally/reglas.dart';
+import 'package:iguana/rally_conexion.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class MotorMudo implements Motor {
+  int mensajes = 0, cuadros = 0;
+  bool cerrado = false, esBasico = false, aliviado = false;
+  double fps = 60;
+  final tamanos = <int>[];
+  @override
+  Future<bool> basico() async => esBasico;
+  @override
+  void alivia() => aliviado = true;
+  @override
+  Future<int?> abrir(int an, int al, {bool liviano = false}) async => 1;
+  @override
+  void poner(Uint8List m) => mensajes++;
+  @override
+  void cuadro(Cuadro c) => cuadros++;
+  @override
+  void tamano(int an, int al) => tamanos.add(al);
+  @override
+  void suena(String cual, double fuerza) {}
+  @override
+  void sigue(String cual, double fuerza, double ritmo) {}
+  @override
+  Future<(double, double)> medir() async => (fps, 5.0);
+  @override
+  Future<void> cerrar() async => cerrado = true;
+}
+
+final _llave = GlobalKey();
+Future<void> foto(WidgetTester t, String n) => t.runAsync(() async {
+  final im = await (_llave.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 1.5);
+  final d = await im.toByteData(format: ui.ImageByteFormat.png);
+  Directory('build/capturas').createSync(recursive: true);
+  File('build/capturas/ra_$n.png').writeAsBytesSync(d!.buffer.asUint8List());
+});
+
+Widget app(Widget w) => RepaintBoundary(key: _llave, child: MaterialApp(debugShowCheckedModeBanner: false, theme: ThemeData(brightness: Brightness.dark, fontFamily: 'x'), home: w));
+
+Future<void> preparar(WidgetTester t, Size s) async {
+  SharedPreferences.setMockInitialValues({'boxeo_apodo': 'José'});
+  t.view
+    ..physicalSize = s
+    ..devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.runAsync(() async {
+    final f = File('C:/Windows/Fonts/arialbd.ttf').readAsBytesSync();
+    await (FontLoader('x')..addFont(Future.value(ByteData.sublistView(f)))).load();
+    await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  });
+}
+
+Future<void> imagenes(WidgetTester t) async {
+  await t.runAsync(() async {
+    for (final e in find.byType(Image).evaluate()) {
+      await precacheImage((e.widget as Image).image, e);
+    }
+  });
+  await t.pump(const Duration(milliseconds: 300));
+}
+
+void main() {
+  for (final (n, s) in [('ancho', const Size(915, 412)), ('chico', const Size(720, 360))]) {
+    testWidgets('menú principal y menú del Rally ($n)', (t) async {
+      await preparar(t, s);
+      await t.pumpWidget(app(PantallaInicio(sonido: false, rally: (_) => const PantallaRally(sonido: false))));
+      await imagenes(t);
+      await foto(t, 'inicio_$n');
+      await t.tap(find.byKey(const Key('modo_rally')));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await imagenes(t);
+      expect(find.descendant(of: find.byType(PantallaRally), matching: find.byType(SingleChildScrollView)), findsNothing);
+      await foto(t, 'practica_$n');
+      for (var i = 0; i < 5; i++) {
+        await t.tap(find.byKey(const Key('Empezar en+')));
+        await t.pump();
+      }
+      expect(find.textContaining('Niza'), findsOneWidget);
+      await t.tap(find.byKey(const Key('Etapas-')));
+      await t.tap(find.byKey(const Key('rally_en_linea')));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('CREAR SALA'), findsOneWidget);
+      // Todo cabe en la pantalla.
+      for (final x in ['CREAR SALA', 'BUSCAR', 'CÓDIGO']) {
+        final r = t.getRect(find.text(x));
+        expect(Offset.zero & s, predicate<Rect>((p) => p.contains(r.topLeft) && p.contains(r.bottomRight)), reason: x);
+      }
+      await foto(t, 'menu_$n');
+      // Sin conexión lo dice, y no se cae.
+      await t.ensureVisible(find.text('BUSCAR'));
+      await t.tap(find.text('BUSCAR'));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('Puedes practicar sin internet'), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await t.tap(find.byKey(const Key('rally_volver')));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('modo_rally')), findsOneWidget);
+    });
+  }
+
+  testWidgets('la sala: código, colores y empezar', (t) async {
+    await preparar(t, const Size(800, 360));
+    final sv = ServidorLocal(), motores = <MotorMudo>[];
+    await t.pumpWidget(app(PantallaRally(red: ConexionRallyDuelo(RedLocal(sv, 'yo')), sonido: false, motor: () => (motores..add(MotorMudo())).last)));
+    await t.pump();
+    await t.tap(find.byKey(const Key('rally_en_linea')));
+    await t.pump();
+    await t.tap(find.text('CREAR SALA'));
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    final cod = t.widget<Text>(find.byKey(const Key('rally_codigo'))).data!;
+    expect(find.text('FALTA UN JUGADOR'), findsOneWidget);
+    final otro = await ConexionRallyDuelo(RedLocal(sv, 'otro')).entrar(cod, (apodo: 'Darianny', color: Color4.azul));
+    await t.pump(const Duration(milliseconds: 50));
+    await t.pump(const Duration(milliseconds: 50));
+    expect(find.textContaining('Darianny'), findsOneWidget);
+    await imagenes(t);
+    await foto(t, 'sala');
+    await t.ensureVisible(find.text('EMPEZAR CON 2'));
+    await t.tap(find.text('EMPEZAR CON 2'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    expect((await otro.empieza)!.corredores.length, 2);
+    expect(find.byType(PantallaCarrera), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 20));
+    expect(motores.single.cerrado, true);
+  });
+
+  testWidgets('en un teléfono que no alcanza: primero los efectos, luego el modo liviano, y la imagen nunca baja de 500 líneas', (t) async {
+    await preparar(t, const Size(1640, 720));
+    var ms = 0;
+    final m = MotorMudo()..fps = 40;
+    final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+    await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: m, sonido: false)));
+    for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump();
+    }
+    Future<void> corre(double seg) async {
+      for (var i = 0; i < seg * 30; i++) {
+        ms += 33;
+        await t.pump(const Duration(milliseconds: 33));
+      }
+    }
+
+    await corre(16);
+    expect(m.aliviado, true);
+    // Con cuarenta cuadros ya no hace falta quitarle nitidez.
+    expect(m.tamanos, isEmpty);
+    m.fps = 15;
+    await corre(30);
+    expect(m.tamanos, isNotEmpty);
+    expect(m.tamanos.last, greaterThanOrEqualTo(500));
+    expect((await SharedPreferences.getInstance()).getBool('rally_liviano'), true);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('una práctica: sale, acelera con el dedo, dobla y muestra la tabla', (t) async {
+    await preparar(t, const Size(915, 412));
+    var ms = 0;
+    final m = MotorMudo();
+    final c = Carrera(corredores: const [Corredor('José', Color4.azul), Corredor('Turbo', Color4.rojo, maquina: true), Corredor('Ceniza', Color4.verde, maquina: true), Corredor('Rayo', Color4.amarillo, maquina: true)], yo: 0, etapasTotal: 2, semilla: 3, hora: () => ms);
+    await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: m, sonido: false)));
+    for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump();
+    }
+    expect(find.byType(Texture), findsOneWidget);
+    Future<void> corre(double seg) async {
+      for (var i = 0; i < seg * 30; i++) {
+        ms += 33;
+        await t.pump(const Duration(milliseconds: 33));
+      }
+    }
+
+    await corre(1.5);
+    await foto(t, 'cuenta');
+    await corre(3);
+    expect(c.momento, Momento.corre);
+    final gas = await t.startGesture(t.getCenter(find.byKey(const Key('pedal_Acelerar'))));
+    await corre(5);
+    expect(c.mio.rapidez, greaterThan(20));
+    final antes = c.mio.rumbo, der = await t.startGesture(t.getCenter(find.byKey(const Key('pedal_Derecha'))), pointer: 99);
+    await corre(.4);
+    expect(c.mio.volante, greaterThan(.5));
+    expect(c.mio.rumbo, isNot(antes));
+    await foto(t, 'carrera');
+    await der.up();
+    final tu = await t.startGesture(t.getCenter(find.byKey(const Key('pedal_Turbo'))), pointer: 98);
+    await corre(.5);
+    await tu.up();
+    expect(c.mio.turbo, greaterThan(9));
+    await foto(t, 'turbo');
+    await corre(10);
+    expect(c.mio.turbo, 0);
+    await foto(t, 'recarga');
+    await gas.up();
+    // Cerca del final: el primero llega y corren los 40 segundos.
+    c.autos[1]
+      ..ponerEn(c.pista.meta - 60, 0)
+      ..avance = c.pista.meta - 60;
+    await corre(8);
+    expect(c.llegadas.containsKey(1), true);
+    expect(c.quedan, inInclusiveRange(30, 40));
+    await foto(t, 'cierre');
+    await corre(41);
+    expect(c.momento, Momento.tabla);
+    expect([for (var i = 0; i < 4; i++) c.campeonato.puntos(i)], [0, 10, 0, 0]);
+    await foto(t, 'tabla');
+    await corre(10);
+    expect(c.etapa, 1);
+    expect(m.cuadros, greaterThan(500));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+}

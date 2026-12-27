@@ -6,9 +6,7 @@ library;
 
 import 'dart:math';
 
-import 'atuendo.dart' show Atuendo;
 import 'casa_mapa.dart';
-import 'impostor/reglas.dart';
 import 'motor3d.dart';
 import 'objetos.dart';
 import 'peleadores.dart';
@@ -20,7 +18,6 @@ part 'combate_objetos.dart';
 part 'combate_fabrica.dart';
 part 'combate_malla.dart';
 part 'combate_vacio.dart';
-part 'impostor/combate_impostor.dart';
 
 enum Golpe {
   jab('Jab', izquierda: true, impacto: .150, total: .36, dano: 4, gasto: 4, alcance: 1),
@@ -648,13 +645,6 @@ class Combate {
   /// Pelea de tres, todos contra todos.
   bool get trio => otros.length > 1;
 
-  /// Esa puerta no se mueve: la trancó el impostor. En las demás peleas, nunca.
-  bool trancada(int i) => false;
-
-  /// Cuánto más rápido se corre que se camina, y lo que cansa por segundo (el Impostor los cambia).
-  double get rapidezCorrer => rapidezTrote;
-  double get gastoCorrer => gastoTrote;
-
   /// Quien lleva el reloj y da la decisión. En la de tres, si el anfitrión se va, lo pasa a ser el de
   /// puesto más bajo que siga conectado (ver [pasarReloj]).
   bool anfitrion;
@@ -859,7 +849,7 @@ class Combate {
     // Encima del rival no hay a dónde correr hacia adelante.
     final topa = adelante > .5 && distanciaDe(b) < distanciaMinima + .12;
     b.corriendo = correr && !b.cojo && !enLoAlto(b) && b.quiereCorrer && peleando && l > .35 && !topa && b.accion == Accion.libre && b.golpe == null && b.agotado <= 0 && b.energia >= (b.corriendo ? 1 : energiaTrote) && !sujeto(b);
-    if (b.corriendo) v *= rapidezCorrer;
+    if (b.corriendo) v *= rapidezTrote;
     // Con el agua encima cuesta caminar.
     if (abajo(b)) v *= 1 - .36 * min(1, agua / 1.2);
     // Hacia atrás casi igual de rápido: se puede huir.
@@ -1261,7 +1251,7 @@ class Combate {
       if (b.corriendo) {
         // Contra el borde no avanza, y tampoco se cansa.
         final va = sqrt(b.vx * b.vx + b.vz * b.vz) * dt, fue = sqrt(pow(b.x - x0, 2) + pow(b.z - z0, 2));
-        b.energia = max(0, b.energia - gastoCorrer * dt * (va <= 0 ? 0 : min(1, fue / va)) / b.p.aguante);
+        b.energia = max(0, b.energia - gastoTrote * dt * (va <= 0 ? 0 : min(1, fue / va)) / b.p.aguante);
         if (b.energia < 1) b._recargado = true;
       }
       final sube = recargaEnergia * (.5 + .5 * b.cuerpo / 100) * (b.accion == Accion.bloqueo || b.sombra ? .55 : 1) * b.p.aguante;

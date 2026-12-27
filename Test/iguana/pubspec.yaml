@@ -1,7 +1,7 @@
 name: iguana
 description: "Total Boxing: juego de boxeo."
 publish_to: 'none'
-version: 1.1.19+19
+version: 1.4.2+24
 
 environment:
   sdk: ^3.13.5
@@ -24,3 +24,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/boxeo/
+    - assets/rally/

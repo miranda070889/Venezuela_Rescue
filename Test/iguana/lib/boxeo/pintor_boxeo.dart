@@ -13,9 +13,6 @@ import 'calle.dart';
 import 'casa_mapa.dart';
 import 'combate.dart';
 import 'cuerpo.dart';
-import 'impostor/cuerpos.dart';
-import 'impostor/mallas.dart';
-import 'impostor/reglas.dart';
 import 'motor3d.dart';
 import 'objetos_dibujo.dart';
 import 'pancartas.dart';
@@ -25,7 +22,6 @@ import 'rostro.dart';
 
 part 'pintor_casa.dart';
 part 'pintor_fabrica.dart';
-part 'impostor/pintor_impostor.dart';
 
 enum Vista { transmision, ojos }
 
@@ -213,9 +209,6 @@ class PintorBoxeo {
   final _azar = Random(3);
 
   Vista vista = Vista.transmision;
-
-  /// A quién sigue la cámara (null: a quien usa este teléfono). Solo cambia en el Impostor, para el que ya no juega.
-  Boxeador? sigue;
   double _t = 0, _sacude = 0, _golpeado = 0, _giroCam = 0, _distCam = 3, _cerca = 0, _empuje = 0, _quieto = 0, _parejo = 0;
   bool _primera = true;
 

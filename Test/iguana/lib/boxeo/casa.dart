@@ -599,7 +599,7 @@ extension CasaDibujada on Calle {
         _soltarVertices(_lienzo!);
         _n = 0;
       }
-      aprisa ? _trozoAprisa(t) : _trozo(t);
+      _trozo(t);
     }
     _recorre(d > 0 ? k.mas : k.menos);
   }

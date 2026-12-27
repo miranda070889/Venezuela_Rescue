@@ -9,9 +9,6 @@ import 'combate.dart';
 import 'modalidad.dart';
 import 'registro.dart';
 
-part 'impostor/enlace_impostor.dart';
-part 'impostor/maquinas_en_linea.dart';
-
 /// Busca a alguien que también esté buscando pelea.
 abstract class ConexionBoxeo {
   bool get disponible;

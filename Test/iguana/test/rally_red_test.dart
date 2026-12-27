@@ -1,0 +1,191 @@
+// El Rally en línea: salas con código y colores, y cuatro teléfonos que ven la misma carrera con la red lenta.
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iguana/duelo.dart';
+import 'package:iguana/rally/carrera.dart';
+import 'package:iguana/rally/fisica.dart';
+import 'package:iguana/rally/pista.dart';
+import 'package:iguana/rally/reglas.dart';
+import 'package:iguana/rally_conexion.dart';
+
+/// Una red sin reloj de pared: cada mensaje llega un rato después.
+class Aire {
+  Aire(this.retardo, this.azar);
+  final double retardo;
+  final Random azar;
+  double ahora = 0;
+  final canales = <CanalAire>[];
+  final cola = <(double, CanalAire, Evento, String)>[];
+  void pasar() {
+    for (final m in cola.where((m) => m.$1 <= ahora).toList()) {
+      cola.remove(m);
+      if (!m.$2.cortado) m.$2.salida.add(m.$3..de = m.$4);
+    }
+  }
+}
+
+class CanalAire implements Partida {
+  CanalAire(this.aire, this.uid) {
+    aire.canales.add(this);
+  }
+  final Aire aire;
+  final String uid;
+  bool cortado = false;
+  final salida = StreamController<Evento>.broadcast(sync: true);
+  void _manda(Evento Function() e, {bool pose = false}) {
+    if (cortado) return;
+    for (final o in aire.canales) {
+      // La pose se pisa: una de cada veinte se pierde.
+      if (identical(o, this) || (pose && aire.azar.nextInt(20) == 0)) continue;
+      aire.cola.add((aire.ahora + aire.retardo * (pose ? .8 + aire.azar.nextDouble() * .5 : 1.3), o, e(), uid));
+    }
+  }
+
+  @override
+  Stream<Evento> get eventos => salida.stream;
+  @override
+  void enviarPose(List<int> d) => _manda(() => PoseRival([...d]), pose: true);
+  @override
+  void enviarTiro(List<int> d) => _manda(() => TiroRival([...d]));
+  @override
+  void enviarBala(List<int> d) => _manda(() => BalaRival([...d]));
+  @override
+  Future<void> salir() async => _manda(RivalSeFue.new);
+}
+
+class Mesa {
+  Mesa(int n, double retardo, {int etapas = 1}) : aire = Aire(retardo, Random(4)) {
+    final c = [for (var i = 0; i < n; i++) Corredor('J$i', Color4.values[i], uid: 'u$i')];
+    cs = [for (var i = 0; i < n; i++) Carrera(corredores: c, yo: i, etapasTotal: etapas, semilla: 9, hora: () => (aire.ahora * 1000).round() + 5000, canal: CanalAire(aire, 'u$i'))];
+    for (final x in cs) {
+      x.alCambiarPista = x.estoyListo;
+      x.estoyListo();
+    }
+  }
+  final Aire aire;
+  late final List<Carrera> cs;
+  final choferes = <int, Chofer>{};
+  double peor = 0, encima = 0;
+  int choques = 0;
+  void paso() {
+    aire
+      ..ahora += pasoFisica
+      ..pasar();
+    for (final (i, c) in cs.indexed) {
+      if (aire.canales[i].cortado) continue;
+      final ch = identical(choferes[i]?.auto, c.mio) ? choferes[i]! : choferes[i] = Chofer(c.mio, 1 - i * .3, i);
+      ch.pensar(c.autos);
+      c.mandos
+        ..giro = ch.mandos.giro
+        ..acelera = ch.mandos.acelera
+        ..frena = ch.mandos.frena
+        ..turbo = ch.mandos.turbo;
+      c.paso();
+      for (final a in c.autos) {
+        if (a.id == i) choques += a.sucesos.where((s) => s.$1 == Suceso.golpe).length;
+        a.sucesos.clear();
+      }
+      for (var k = 0; k < c.jugadores; k++) {
+        if (k == i || !c.presente(k)) continue;
+        if (c.momento == Momento.corre && c.etapa == cs[k].etapa && !aire.canales[k].cortado) {
+          final a = c.autos[k], b = cs[k].autos[k];
+          peor = max(peor, sqrt(pow(a.x - b.x, 2) + pow(a.z - b.z, 2)));
+        }
+        final s = Auto.separacion(c.mio, c.autos[k]);
+        if (s != null && c.mio.fantasma <= 0 && c.autos[k].fantasma <= 0 && (c.mio.y - c.autos[k].y).abs() < 1.2) encima = max(encima, s.$3);
+      }
+    }
+  }
+}
+
+Future<void> un([int ms = 5]) => Future<void>.delayed(Duration(milliseconds: ms));
+
+void main() {
+  for (final (n, retardo) in [(4, .08), (4, .15), (3, .30)]) {
+    test('$n teléfonos con ${(retardo * 1000).round()} ms: misma tabla, y nadie se atraviesa', () {
+      final m = Mesa(n, retardo);
+      var t = 0;
+      while (m.cs.any((c) => c.momento != Momento.podio) && t++ < 60 * 420) {
+        m.paso();
+      }
+      final tabla = [for (final c in m.cs) [for (var i = 0; i < n; i++) c.campeonato.puntos(i)]];
+      // ignore: avoid_print
+      print('$n con $retardo: $tabla, tiempos ${m.cs.first.campeonato.etapas}, peor diferencia ${m.peor.toStringAsFixed(1)} m, encima ${m.encima.toStringAsFixed(2)} m, golpes ${m.choques}');
+      expect(m.cs.every((c) => c.momento == Momento.podio), true);
+      expect(tabla.every((x) => '$x' == '${tabla.first}'), true);
+      expect(tabla.first.reduce(max), 10);
+      expect(m.encima, lessThan(.25));
+    });
+  }
+
+  test('los puntos siguen de una etapa a otra, quien gana sale último y el que se cae vuelve', () {
+    final m = Mesa(2, .1, etapas: 2);
+    void hasta(bool Function() f, int seg) {
+      for (var t = 0; t < seg * 60 && !f(); t++) {
+        m.paso();
+      }
+      expect(f(), true);
+    }
+
+    hasta(() => m.cs.every((c) => c.momento == Momento.corre), 20);
+    // Se le va la red 9 segundos.
+    m.aire.canales[1].cortado = true;
+    m.aire.canales[0].salida.add(RivalSeFue()..de = 'u1');
+    expect(m.cs[0].presente(1), false);
+    for (var t = 0; t < 60 * 9; t++) {
+      m.paso();
+    }
+    m.aire.canales[1].cortado = false;
+    hasta(() => m.cs[0].presente(1), 3);
+    hasta(() => m.cs.every((c) => c.etapa == 1), 420);
+    final p = [for (var i = 0; i < 2; i++) m.cs[0].campeonato.puntos(i)];
+    expect(p[0], 10);
+    expect(m.cs[0].autos[0].s, lessThan(m.cs[0].autos[1].s));
+    expect(m.cs[0].pista.etapa.nombre, etapas[(9 + 1) % etapas.length].nombre);
+    expect(m.cs[0].mio.dano, [0, 0, 0, 0]);
+    hasta(() => m.cs.every((c) => c.momento == Momento.podio), 420);
+    expect(m.cs[0].campeonato.puntos(0), greaterThan(p[0]));
+    expect([for (var i = 0; i < 2; i++) m.cs[1].campeonato.puntos(i)], [for (var i = 0; i < 2; i++) m.cs[0].campeonato.puntos(i)]);
+  });
+
+  test('salas: cupo, un color para cada uno, y solo empieza quien la abrió', () async {
+    final s = ServidorLocal(), r = [for (var i = 0; i < 4; i++) ConexionRallyDuelo(RedLocal(s, 'u$i'))];
+    final a = await r[0].crear((apodo: 'Ana', color: Color4.azul), cupo: 3, etapas: 5);
+    final b = await r[1].entrar(a.codigo, (apodo: 'Beto', color: Color4.azul));
+    final c = await r[2].entrar(a.codigo.toLowerCase(), (apodo: 'Caro', color: Color4.azul));
+    await un();
+    expect({for (final g in a.gente.value) g.color}.length, 3);
+    expect(a.gente.value.first.color, Color4.azul);
+    await expectLater(r[3].entrar(a.codigo, (apodo: 'Dani', color: Color4.verde)), throwsA(isA<Object>().having((e) => '$e', 'porque', 'La sala está llena')));
+    final libre = Color4.values.firstWhere((x) => a.gente.value.every((g) => g.color != x));
+    expect(await b.escoger(Color4.azul), false);
+    expect(await b.escoger(libre), true);
+    await un();
+    expect(a.gente.value[1].color, libre);
+    expect(b.mando, false);
+    expect(await b.empezar(), false);
+    expect(await a.empezar(), true);
+    final p = await Future.wait([a.empieza, b.empieza, c.empieza]);
+    expect([for (final x in p) x!.yo], [0, 1, 2]);
+    expect({for (final x in p) x!.semilla}.length, 1);
+    expect(p[2]!.etapas, 5);
+    expect(p[2]!.corredores[1].color, libre);
+  });
+
+  test('buscar junta a los que buscan, y al salir se libera el puesto', () async {
+    final s = ServidorLocal(), r = [for (var i = 0; i < 3; i++) ConexionRallyDuelo(RedLocal(s, 'u$i'))];
+    final a = await r[0].cualquiera((apodo: 'A', color: Color4.rojo)), b = await r[1].cualquiera((apodo: 'B', color: Color4.verde));
+    expect(b.codigo, a.codigo);
+    await a.salir();
+    await un();
+    expect(b.mando, true);
+    final c = await r[2].cualquiera((apodo: 'C', color: Color4.rojo));
+    expect(c.codigo, a.codigo);
+    await b.salir();
+    await c.salir();
+    await un();
+    expect(s.salas, isEmpty);
+  });
+}

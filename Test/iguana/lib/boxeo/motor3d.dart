@@ -9,8 +9,6 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-part 'impostor/escena_aprisa.dart';
-
 class V3 {
   const V3(this.x, this.y, this.z);
   final double x, y, z;
@@ -319,9 +317,6 @@ class Escena {
   final _idx = Uint32List(_maxTri * 3), _orden = Uint16List(_maxTri * 3);
   final _cab = Int32List(_cubetas), _sig = Int32List(_maxTri);
   int _nv = 0, _nt = 0;
-
-  /// Cuánto se corre hacia la derecha lo que se lee del atlas (0, menos en el Impostor, que lleva dos atlas en una imagen).
-  double corre = 0;
   int get vertices => _nv;
 
   /// Luz principal (del mundo, hacia la luz) y luz de atrás, que recorta la silueta.
@@ -388,7 +383,7 @@ class Escena {
       final x = pos[p], y = pos[p + 1], z = pos[p + 2];
       final vz = k[j + 8] * x + k[j + 9] * y + k[j + 10] * z + k[j + 11];
       _prof[s] = vz;
-      _uv[s * 2] = uv[i * 2] + corre;
+      _uv[s * 2] = uv[i * 2];
       _uv[s * 2 + 1] = uv[i * 2 + 1];
       if (vz < .05) continue;
       final q = foco / vz;

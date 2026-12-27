@@ -1,0 +1,424 @@
+/// Las figuras del Rally, hechas con código: el auto (el mismo para todos) y lo que se repite por la pista.
+/// Cada vértice ocupa 32 bytes: lugar, normal, uv, material y color. En el auto, material.x es de qué es y
+/// material.z a qué parte pertenece (para el daño); en lo demás, material.x es la textura más uno.
+library;
+
+import 'dart:math';
+import 'dart:typed_data';
+
+typedef P3 = (double, double, double);
+
+/// De qué es cada cara del auto (lo entiende el dibujante de MotorRally.kt).
+abstract final class M {
+  static const pintura = 0, negro = 1, vidrio = 2, stop = 3, farol = 4, metal = 5, placa = 6, goma = 7, rin = 8, hueco = 9;
+}
+
+class MallaRally {
+  MallaRally(this.vertices, this.indices);
+  final Uint8List vertices;
+  final Uint16List indices;
+}
+
+class Taller {
+  final _v = BytesBuilder(copy: false);
+  final _i = <int>[];
+  int _n = 0;
+
+  void _vertice(P3 p, P3 n, double u, double v, int mat, int parte, int color) {
+    final b = ByteData(32);
+    b
+      ..setFloat32(0, p.$1, Endian.little)
+      ..setFloat32(4, p.$2, Endian.little)
+      ..setFloat32(8, p.$3, Endian.little)
+      ..setInt8(12, (n.$1 * 127).round().clamp(-127, 127))
+      ..setInt8(13, (n.$2 * 127).round().clamp(-127, 127))
+      ..setInt8(14, (n.$3 * 127).round().clamp(-127, 127))
+      ..setFloat32(16, u, Endian.little)
+      ..setFloat32(20, v, Endian.little)
+      ..setUint8(24, mat)
+      ..setUint8(26, parte)
+      ..setUint8(28, color >> 16 & 255)
+      ..setUint8(29, color >> 8 & 255)
+      ..setUint8(30, color & 255)
+      ..setUint8(31, 255);
+    _v.add(b.buffer.asUint8List());
+    _n++;
+  }
+
+  static P3 resta(P3 a, P3 b) => (a.$1 - b.$1, a.$2 - b.$2, a.$3 - b.$3);
+  static P3 cruz(P3 a, P3 b) => (a.$2 * b.$3 - a.$3 * b.$2, a.$3 * b.$1 - a.$1 * b.$3, a.$1 * b.$2 - a.$2 * b.$1);
+  static P3 unidad(P3 a) {
+    final l = sqrt(a.$1 * a.$1 + a.$2 * a.$2 + a.$3 * a.$3);
+    return l < 1e-9 ? (0, 1, 0) : (a.$1 / l, a.$2 / l, a.$3 / l);
+  }
+
+  /// Un cuadro a b c d (contra las agujas del reloj visto desde afuera).
+  void cuadro(P3 a, P3 b, P3 c, P3 d, int mat, {int parte = 0, int color = 0xffffff, List<P3>? normales, List<(double, double)>? uv}) {
+    final n = unidad(cruz(resta(c, a), resta(d, b)));
+    final q = [a, b, c, d], i = _n;
+    const u = [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)];
+    for (var k = 0; k < 4; k++) {
+      final (s, t) = (uv ?? u)[k];
+      _vertice(q[k], normales?[k] ?? n, s, t, mat, parte, color);
+    }
+    _i.addAll([i, i + 1, i + 2, i, i + 2, i + 3]);
+  }
+
+  /// Una tela de puntos [filas][columnas], con las normales suavizadas. [mat] dice de qué es cada cuadro (null: no va).
+  void tela(List<List<P3>> p, int? Function(int f, int c) mat, {int Function(int f, int c)? parte, int Function(int f, int c)? color, bool alReves = false, (double, double) Function(P3 p)? uv}) {
+    final f = p.length, c = p[0].length;
+    P3 normal(int i, int j) {
+      final a = resta(p[min(f - 1, i + 1)][j], p[max(0, i - 1)][j]), b = resta(p[i][min(c - 1, j + 1)], p[i][max(0, j - 1)]);
+      final n = unidad(cruz(a, b));
+      return alReves ? (-n.$1, -n.$2, -n.$3) : n;
+    }
+
+    final ns = [for (var i = 0; i < f; i++) [for (var j = 0; j < c; j++) normal(i, j)]];
+    for (var i = 0; i < f - 1; i++) {
+      for (var j = 0; j < c - 1; j++) {
+        final m = mat(i, j);
+        if (m == null) continue;
+        var e = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
+        if (alReves) e = e.reversed.toList();
+        final q = [for (final (a, b) in e) p[a][b]];
+        cuadro(q[0], q[1], q[2], q[3], m, parte: parte?.call(i, j) ?? 0, color: color?.call(i, j) ?? 0xffffff, normales: [for (final (a, b) in e) ns[a][b]], uv: uv == null ? null : [for (final x in q) uv(x)]);
+      }
+    }
+  }
+
+  /// Una caja con el centro en [c] y las medidas enteras [m]. [corre]: cuánto se corren hacia atrás los puntos de arriba.
+  void caja(P3 c, P3 m, int mat, {int parte = 0, int color = 0xffffff, double corre = 0, double angosta = 1, double inclina = 0}) {
+    P3 p(int x, int y, int z) {
+      final s = y > 0 ? angosta : 1.0, dz = z * m.$3 / 2 * s + (y > 0 ? corre : 0);
+      return (c.$1 + x * m.$1 / 2 * s, c.$2 + y * m.$2 / 2 + dz * inclina, c.$3 + dz);
+    }
+
+    void q(P3 a, P3 b, P3 d, P3 e) => cuadro(a, b, d, e, mat, parte: parte, color: color);
+    q(p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1));
+    q(p(1, -1, -1), p(-1, -1, -1), p(-1, 1, -1), p(1, 1, -1));
+    q(p(1, -1, 1), p(1, -1, -1), p(1, 1, -1), p(1, 1, 1));
+    q(p(-1, -1, -1), p(-1, -1, 1), p(-1, 1, 1), p(-1, 1, -1));
+    q(p(-1, 1, 1), p(1, 1, 1), p(1, 1, -1), p(-1, 1, -1));
+    q(p(-1, -1, -1), p(1, -1, -1), p(1, -1, 1), p(-1, -1, 1));
+  }
+
+  /// Un tubo de [a] a [b]; con [tapa], cerrado en [b].
+  void tubo(P3 a, P3 b, double r, int lados, int mat, {double? r2, int? tapa, int parte = 0, int color = 0xffffff, int? colorTapa}) {
+    final e = unidad(resta(b, a)), u = unidad(cruz(e, e.$2.abs() > .9 ? (1, 0, 0) : (0, 1, 0))), v = cruz(e, u);
+    P3 dir(int k) {
+      final t = 2 * pi * k / lados, c = cos(t), s = sin(t);
+      return (u.$1 * c + v.$1 * s, u.$2 * c + v.$2 * s, u.$3 * c + v.$3 * s);
+    }
+
+    P3 en(P3 o, P3 d, double r) => (o.$1 + d.$1 * r, o.$2 + d.$2 * r, o.$3 + d.$3 * r);
+    for (var k = 0; k < lados; k++) {
+      final p = dir(k), q = dir(k + 1), s = r2 ?? r;
+      cuadro(en(a, p, r), en(a, q, r), en(b, q, s), en(b, p, s), mat, parte: parte, color: color, normales: [p, q, q, p], uv: [(k / lados * 3, 0), ((k + 1) / lados * 3, 0), ((k + 1) / lados * 3, 1), (k / lados * 3, 1)]);
+      if (tapa != null) cuadro(en(b, p, s), en(b, q, s), b, b, tapa, parte: parte, color: colorTapa ?? color, normales: [e, e, e, e], uv: [(cos(2 * pi * k / lados), sin(2 * pi * k / lados)), (cos(2 * pi * (k + 1) / lados), sin(2 * pi * (k + 1) / lados)), (0, 0), (0, 0)]);
+    }
+  }
+
+  MallaRally lista() => MallaRally(_v.toBytes(), Uint16List.fromList(_i));
+}
+
+double _tabla(List<(double, double)> t, double x) {
+  if (x <= t.first.$1) return t.first.$2;
+  for (var i = 1; i < t.length; i++) {
+    if (x > t[i].$1) continue;
+    final (x0, y0) = t[i - 1];
+    final (x1, y1) = t[i];
+    final f = (x - x0) / (x1 - x0), a = i > 1 ? (y1 - t[i - 2].$2) / (x1 - t[i - 2].$1) : (y1 - y0) / (x1 - x0), b = i + 1 < t.length ? (t[i + 1].$2 - y0) / (t[i + 1].$1 - x0) : (y1 - y0) / (x1 - x0), h = x1 - x0;
+    final f2 = f * f, f3 = f2 * f;
+    return (2 * f3 - 3 * f2 + 1) * y0 + (f3 - 2 * f2 + f) * h * a + (-2 * f3 + 3 * f2) * y1 + (f3 - f2) * h * b;
+  }
+  return t.last.$2;
+}
+
+const ejeDelante = 1.27, ejeAtras = -1.25, radioRueda = .34, anchoVia = .80;
+
+/// La carrocería, con el frente hacia -z y el piso en y = 0.
+MallaRally carroceria() {
+  final t = Taller();
+  const techo = [(-2.06, .97), (-1.98, 1.03), (-1.6, 1.05), (-1.2, 1.02), (-.4, .97), (.5, .97), (.95, .965), (1.4, .90), (1.75, .815), (1.95, .72), (2.06, .60)];
+  double ancho(double f) => _tabla(const [(-2.06, .80), (-1.9, .87), (-1.4, .905), (-.5, .885), (.4, .885), (1.3, .90), (1.75, .87), (1.95, .80), (2.06, .70)], f);
+  double bulto(double f) => .075 * (exp(-pow((f - ejeDelante) / .44, 2).toDouble()) + exp(-pow((f - ejeAtras) / .46, 2).toDouble()));
+  double arco(double f) {
+    var a = 0.0;
+    for (final e in const [ejeDelante, ejeAtras]) {
+      final d = f - e;
+      if (d.abs() < .43) a = max(a, radioRueda + sqrt(.43 * .43 - d * d) * .98);
+    }
+    return a;
+  }
+
+  final fs = [for (var i = 0; i <= 70; i++) -2.06 + 4.12 * i / 70];
+  List<P3> corte(double f) {
+    final w = ancho(f), b = bulto(f), y = _tabla(techo, f), ar = arco(f), yb = f > 1.5 ? .20 : .23;
+    P3 q(double x, double yy) => (x, max(yy, ar), -f);
+    return [q(w * .90, yb), q(w * .98 + b * .7, yb + .07), q(w + b, .44), q(w + b, .60), q(w * .985 + b * .8, y - .20), (w * .955 + b * .25, y - .09, -f), (w * .90, y - .03, -f), (w * .76, y, -f), (w * .40, y + .018, -f), (0, y + .024, -f)];
+  }
+
+  int parteDe(double f, bool der) => f > 1.0 ? 0 : (f < -1.0 ? 1 : (der ? 3 : 2));
+  for (final der in [true, false]) {
+    final p = [for (final f in fs) [for (final (x, y, z) in corte(f)) (der ? x : -x, y, z)]];
+    t.tela(p, (i, j) => j == 0 ? M.negro : M.pintura, parte: (i, j) => parteDe(fs[i], der), alReves: der);
+    // Las tapas de adelante y de atrás.
+    for (final (k, atras) in [(0, true), (fs.length - 1, false)]) {
+      final c = p[k], z = c[0].$3;
+      for (var j = 0; j < c.length - 1; j++) {
+        final a = c[j], b = c[j + 1], a0 = (0.0, a.$2, z), b0 = (0.0, b.$2, z);
+        final q = der == atras ? [a0, a, b, b0] : [a, a0, b0, b];
+        t.cuadro(q[0], q[1], q[2], q[3], (a.$2 + b.$2) / 2 < .36 ? M.negro : M.pintura, parte: atras ? 1 : 0);
+      }
+    }
+    final l = der ? 1.0 : -1.0;
+    // El borde de los guardabarros y lo oscuro de adentro.
+    for (final e in const [ejeDelante, ejeAtras]) {
+      const n = 14;
+      final fila = <List<P3>>[];
+      for (var k = 0; k <= n; k++) {
+        final a = pi * (-.04 + 1.08 * k / n), f = e + cos(a) * .43, y = radioRueda + sin(a) * .42, w = ancho(f) + bulto(f);
+        fila.add([(l * (w - .30), y - .01, -f), (l * (w + .035), y, -f), (l * (w + .04), radioRueda + sin(a) * .475, -(e + cos(a) * .485)), (l * (w - .02), radioRueda + sin(a) * .52, -(e + cos(a) * .53))]);
+      }
+      t.tela(fila, (i, j) => j == 0 ? M.hueco : M.negro, alReves: !der, parte: (i, j) => e > 0 ? 0 : 1);
+      t.caja((l * .55, .42, -e), (.02, .62, .92), M.hueco);
+      // Faldón contra el barro.
+      t.caja((l * .80, .20, -(e - .50)), (.24, .26, .02), M.negro);
+    }
+    t.caja((l * .90, .235, 0), (.07, .09, 1.62), M.negro);
+    t.caja((l * 1.0, 1.055, -.60), (.20, .12, .10), M.pintura, parte: der ? 3 : 2, corre: .02, angosta: .85);
+    t.caja((l * .90, 1.02, -.60), (.10, .03, .05), M.negro);
+    // Las luces de atrás: finas y largas, con una segunda línea debajo que entra hacia la placa.
+    t.caja((l * .62, .885, 2.045), (.44, .034, .05), M.stop, parte: 1);
+    t.caja((l * .60, .835, 2.052), (.36, .018, .04), M.stop, parte: 1);
+    t.caja((l * .835, .862, 1.985), (.055, .075, .12), M.stop, parte: 1);
+    t.caja((l * .61, .86, 2.03), (.50, .125, .05), M.negro, parte: 1);
+    t.caja((l * .70, .50, 2.045), (.16, .03, .04), M.stop, parte: 1);
+    // Los faros.
+    t.caja((l * .575, .655, -2.0), (.30, .085, .12), M.farol, parte: 0, corre: .05);
+    t.caja((l * .56, .645, -1.985), (.38, .13, .12), M.negro, parte: 0, corre: .05);
+    t.caja((l * .55, .36, -2.055), (.17, .07, .05), M.farol, parte: 0);
+    // Escapes, y soportes y tapas del alerón.
+    t.tubo((l * .46, .30, 1.98), (l * .46, .30, 2.17), .058, 12, M.metal, tapa: M.hueco);
+    t.caja((l * .46, 1.25, 1.80), (.03, .46, .13), M.negro, corre: .10, angosta: .85);
+    t.caja((l * 1.0, 1.50, 1.93), (.025, .16, .34), M.negro, corre: .03);
+    t.caja((l * .30, 1.005, -1.30), (.16, .03, .22), M.negro, corre: .02);
+  }
+  // La cabina.
+  const alto = [(-1.74, 1.045), (-1.45, 1.155), (-1.05, 1.31), (-.7, 1.385), (-.2, 1.405), (.12, 1.375), (.45, 1.22), (.98, .97)];
+  final gs = [for (var i = 0; i <= 34; i++) -1.74 + 2.72 * i / 34];
+  for (final der in [true, false]) {
+    final l = der ? 1.0 : -1.0;
+    final p = [
+      for (final f in gs)
+        () {
+          final y0 = _tabla(techo, f) - .04, y1 = max(y0 + .015, _tabla(alto, f)), h = y1 - y0;
+          final wb = _tabla(const [(-1.74, .70), (-1.2, .78), (0, .80), (.98, .74)], f), wr = _tabla(const [(-1.74, .66), (-1.0, .60), (0, .61), (.98, .70)], f);
+          double x(double k) => wb + (wr - wb) * k;
+          return [(l * wb, y0, -f), (l * x(.14), y0 + h * .14, -f), (l * x(.80), y0 + h * .80, -f), (l * x(.95), y0 + h * .955, -f), (l * (x(1) - .05), y1 - .003, -f), (l * wr * .5, y1 + .008, -f), (0.0, y1 + .012, -f)];
+        }(),
+    ];
+    t.tela(
+      p,
+      (i, j) {
+        final f = (gs[i] + gs[i + 1]) / 2;
+        if (j == 1) return f > -1.28 && f < .62 && (f + .32).abs() > .05 ? M.vidrio : ((f + .32).abs() <= .05 ? M.negro : M.pintura);
+        if (j >= 4) return (f > .10 && f < .93) || (f < -.98 && f > -1.70) ? M.vidrio : M.pintura;
+        return f > .75 || f < -1.62 ? M.negro : M.pintura;
+      },
+      parte: (i, j) => j >= 4 ? (gs[i] > 0 ? 0 : 1) : (der ? 3 : 2),
+      alReves: der,
+      uv: (q) => (q.$1 * .5 + .5, (q.$2 - .95) * 1.3 + q.$3.abs() * .2),
+    );
+  }
+  // El alerón grande, la toma de aire del techo y la del capó.
+  t.caja((0, 1.50, 1.92), (2.0, .035, .32), M.negro, inclina: .16);
+  t.caja((0, 1.565, 2.09), (1.98, .05, .03), M.negro);
+  t.caja((0, 1.445, .02), (.42, .085, .42), M.pintura, corre: .06, angosta: .86);
+  t.caja((0, 1.445, -.20), (.36, .06, .02), M.hueco);
+  t.caja((0, .945, -1.12), (.46, .06, .30), M.negro, corre: .06, angosta: .8);
+  // Atrás: la placa, su marco y el difusor. Adelante: la parrilla y el labio.
+  t.caja((0, .715, 2.05), (.70, .235, .05), M.negro, parte: 1);
+  t.cuadro((-.315, .625, 2.085), (.315, .625, 2.085), (.315, .805, 2.085), (-.315, .805, 2.085), M.placa, parte: 1);
+  t.caja((0, .29, 2.05), (1.30, .17, .14), M.negro, parte: 1, corre: -.03);
+  for (final x in const [-.28, -.10, .10, .28]) {
+    t.caja((x, .24, 2.10), (.018, .13, .16), M.negro, parte: 1);
+  }
+  t.caja((0, .47, -2.05), (1.0, .17, .05), M.negro, parte: 0);
+  t.caja((0, .645, -2.03), (.62, .07, .06), M.negro, parte: 0);
+  t.caja((0, .20, -2.03), (1.5, .05, .22), M.negro, parte: 0);
+  t.cuadro((-.8, .23, -2.0), (.8, .23, -2.0), (.8, .23, 2.0), (-.8, .23, 2.0), M.hueco);
+  return t.lista();
+}
+
+/// Una rueda, con el eje en x y la cara de afuera hacia +x.
+MallaRally rueda() {
+  final t = Taller();
+  const r = radioRueda, w = .12;
+  t.tubo((-w, 0, 0), (w * .7, 0, 0), r, 22, M.goma);
+  t.tubo((w * .7, 0, 0), (w, 0, 0), r, 22, M.goma, r2: r * .93);
+  t.tubo((w, 0, 0), (w * 1.02, 0, 0), r * .93, 22, M.goma, r2: r * .72);
+  t.tubo((w * .75, 0, 0), (w * .76, 0, 0), r * .74, 22, M.rin, tapa: M.rin);
+  return t.lista();
+}
+
+/// Lo que se repite por la pista. El orden es el de [Cosa].
+/// Media vuelta del túnel, del piso al techo (a lo ancho, a lo alto).
+const _tubo = <(double, double)>[(6.72, -.4), (6.64, 1.2), (6.55, 3.0), (5.9, 4.5), (4.3, 5.7), (2.2, 6.35), (0.0, 6.55)];
+
+enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino }
+
+const _tierra = 1, _roca = 4, _liso = 0;
+
+MallaRally cosa(Cosa c) {
+  final t = Taller();
+  switch (c) {
+    case Cosa.riel: // Cuatro metros a lo largo de -z, desde el origen.
+      const perfil = [(.0, .46), (.07, .52), (.0, .60), (.0, .64), (.07, .72), (.0, .78)];
+      t.tela([for (final z in [0.0, -4.0]) [for (final (x, y) in perfil) (x, y, z)]], (i, j) => _liso, color: (i, j) => 0xa9adb0, alReves: true);
+      t.tela([for (final z in [0.0, -4.0]) [for (final (x, y) in perfil) (x - .02, y, z)]], (i, j) => _liso, color: (i, j) => 0x6f7376);
+      t.caja((-.08, .36, -2), (.09, .80, .12), _liso, color: 0x777b7e);
+    case Cosa.cerca:
+      for (final y in const [.45, .82]) {
+        t.caja((0, y, -2), (.05, .13, 4.02), _tierra, color: 0xb89a78);
+      }
+      for (final z in const [-.4, -2.4]) {
+        t.caja((-.06, .42, z), (.12, 1.08, .12), _tierra, color: 0x9c8064);
+      }
+    case Cosa.roca:
+      final azar = Random(4), g = (1 + sqrt(5)) / 2;
+      var ps = [for (final a in const [-1.0, 1.0]) for (final b in [-g, g]) ...[(0.0, a, b), (a, b, 0.0), (b, 0.0, a)]].map(Taller.unidad).toList();
+      var ts = <(P3, P3, P3)>[
+        for (var i = 0; i < 12; i++)
+          for (var j = i + 1; j < 12; j++)
+            for (var k = j + 1; k < 12; k++)
+              if ([(i, j), (j, k), (i, k)].every((e) {
+                final d = Taller.resta(ps[e.$1], ps[e.$2]);
+                return d.$1 * d.$1 + d.$2 * d.$2 + d.$3 * d.$3 < 1.3;
+              }))
+                (ps[i], ps[j], ps[k]),
+      ];
+      P3 medio(P3 a, P3 b) => Taller.unidad((a.$1 + b.$1, a.$2 + b.$2, a.$3 + b.$3));
+      ts = [for (final (a, b, d) in ts) ...[(a, medio(a, b), medio(a, d)), (b, medio(a, b), medio(b, d)), (d, medio(a, d), medio(b, d)), (medio(a, b), medio(b, d), medio(a, d))]];
+      final cortes = [for (var k = 0; k < 13; k++) (Taller.unidad((azar.nextDouble() - .5, azar.nextDouble() - .4, azar.nextDouble() - .5)), .72 + azar.nextDouble() * .2)];
+      P3 forma(P3 p) {
+        var r = 1.12;
+        for (final (n, d) in cortes) {
+          final q = p.$1 * n.$1 + p.$2 * n.$2 + p.$3 * n.$3;
+          if (q > .1) r = min(r, d / q);
+        }
+        return (p.$1 * r * 1.1, p.$2 * r * .85 + .25, p.$3 * r);
+      }
+      for (final (a, b, d) in ts) {
+        var q = [forma(a), forma(b), forma(d)];
+        final n = Taller.cruz(Taller.resta(q[1], q[0]), Taller.resta(q[2], q[0]));
+        if (n.$1 * a.$1 + n.$2 * a.$2 + n.$3 * a.$3 < 0) q = [q[0], q[2], q[1]];
+        final m = Taller.unidad(Taller.cruz(Taller.resta(q[1], q[0]), Taller.resta(q[2], q[0])));
+        P3 suave(P3 p) => Taller.unidad((m.$1 + p.$1 * .5, m.$2 + p.$2 * .5, m.$3 + p.$3 * .5));
+        t.cuadro(q[0], q[1], q[2], q[2], _roca, normales: [for (final p in [q[0], q[1], q[2], q[2]]) suave(p)], uv: [for (final p in [q[0], q[1], q[2], q[2]]) (p.$1 * .5 + p.$3 * .3, p.$2 * .5 + p.$3 * .4)]);
+      }
+    case Cosa.flecha: // Un cartel con la flecha hacia +x, que mira a +z.
+      t.caja((0, .5, 0), (.09, 1.2, .07), _tierra, color: 0x9c8064);
+      t.caja((0, 1.25, .03), (1.5, .62, .05), _liso, color: 0xd42a1e);
+      for (final x in const [-.42, .02, .46]) {
+        t.cuadro((x - .16, 1.0, .06), (x, 1.0, .06), (x + .18, 1.25, .06), (x + .02, 1.25, .06), _liso, color: 0xf6f2ea);
+        t.cuadro((x + .02, 1.25, .06), (x + .18, 1.25, .06), (x, 1.5, .06), (x - .16, 1.5, .06), _liso, color: 0xf6f2ea);
+      }
+    case Cosa.cono:
+      t.caja((0, .03, 0), (.46, .06, .46), _liso, color: 0x26262a);
+      const r = [.17, .125, .09, .03], y = [.06, .32, .50, .78];
+      for (var k = 0; k < 3; k++) {
+        t.tubo((0, y[k], 0), (0, y[k + 1], 0), r[k], 10, _liso, r2: r[k + 1], color: k == 1 ? 0xf4f0e8 : 0xf0560e);
+      }
+    case Cosa.llantas:
+      for (var k = 0; k < 4; k++) {
+        final c = k.isEven ? 0x232326 : 0xd9d5cc, y = k * .21;
+        t.tubo((0, y, 0), (0, y + .10, 0), .33, 12, _liso, r2: .39, color: c);
+        t.tubo((0, y + .10, 0), (0, y + .205, 0), .39, 12, _liso, r2: .33, color: c);
+      }
+      t.tubo((0, .82, 0), (0, .83, 0), .33, 12, _liso, tapa: _liso, color: 0x18181a);
+    case Cosa.arco: // Salida y meta: 16 metros de ancho.
+      for (final x in const [-8.0, 8.0]) {
+        t.caja((x, 2.8, 0), (.7, 5.8, .7), _liso, color: 0xc81e1e);
+        t.caja((x, .5, 0), (1.3, 1.2, 1.3), _liso, color: 0x22242c);
+      }
+      t.caja((0, 6.0, 0), (16.8, 1.7, .55), _liso, color: 0x14161e);
+      for (var i = 0; i < 28; i++) {
+        for (var j = 0; j < 2; j++) {
+          final x = -8.2 + i * .5857, y = 5.45 + j * .55;
+          if ((i + j).isEven) t.cuadro((x, y, .29), (x + .5857, y, .29), (x + .5857, y + .55, .29), (x, y + .55, .29), _liso, color: 0xf5f5f5);
+        }
+      }
+    case Cosa.palmera:
+      P3 tronco(double y) => (y * y * .022, y, y * .04);
+      for (var k = 0; k < 4; k++) {
+        t.tubo(tronco(k * 1.7 - .3), tronco(k * 1.7 + 1.4), .20 - k * .025, 6, _tierra, r2: .16 - k * .02, color: 0xa08a70);
+      }
+      final (cx, cy, cz) = tronco(6.5);
+      for (var k = 0; k < 9; k++) {
+        final g = k * 2 * pi / 9 + (k.isEven ? .2 : 0), c = cos(g), s = sin(g), cae = k.isEven ? 1.0 : .55;
+        P3 p(double r, double y, double w) => (cx + c * r - s * w, cy + y, cz + s * r + c * w);
+        final col = k.isEven ? 0x4f7a2c : 0x6a9438;
+        const n = <P3>[(0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0)];
+        t.cuadro(p(0, 0, -.10), p(1.5, .55 * cae, -.42), p(1.5, .55 * cae, .42), p(0, 0, .10), _liso, color: col, normales: n);
+        t.cuadro(p(1.5, .55 * cae, -.42), p(3.1, -.75 * cae, -.05), p(3.1, -.75 * cae, .05), p(1.5, .55 * cae, .42), _liso, color: col, normales: n);
+      }
+    case Cosa.molino: // Las aspas miran a +z.
+      t.tubo((0, -1, 0), (0, 8.6, 0), 2.9, 8, _liso, r2: 1.7, color: 0x8a5a44);
+      t.tubo((0, 8.6, 0), (0, 10.4, 0), 2.0, 8, _liso, r2: .3, color: 0x3a3430);
+      t.tubo((0, 2.7, 0), (0, 2.95, 0), 3.4, 8, _liso, r2: 3.4, tapa: _liso, color: 0xe8e2d6);
+      t.caja((0, 1.2, 2.7), (1.1, 2.2, .4), _liso, color: 0x2f5a3c);
+      t.caja((0, 5.6, 2.05), (.8, .9, .3), _liso, parte: 1, color: 0x2c343c);
+      t.tubo((0, 8.6, 1), (0, 8.6, 3), .28, 6, _liso, tapa: _liso, color: 0x4a3a30);
+      for (var k = 0; k < 4; k++) {
+        final g = k * pi / 2 + .5, c = cos(g), s = sin(g);
+        P3 p(double r, double w, double z) => (c * r - s * w, 8.6 + s * r + c * w, z);
+        t.cuadro(p(.2, -.09, 2.9), p(7.4, -.09, 2.9), p(7.4, .09, 2.9), p(.2, .09, 2.9), _liso, color: 0x4a3a30);
+        t.cuadro(p(1.5, .09, 2.85), p(7.2, .09, 2.85), p(7.2, 1.25, 2.85), p(1.5, 1.25, 2.85), _liso, color: 0xe6dcc6);
+      }
+    case Cosa.casa: // Una casa baja de azotea, con la puerta hacia +z. La parte 1 son las ventanas, que de noche alumbran.
+      t.caja((0, 1.2, 0), (7.5, 4.8, 6), _liso, color: 0xeae2d4);
+      t.caja((0, 3.65, 0), (7.8, .3, 6.3), _liso, color: 0xb4674a);
+      t.caja((-1.9, 4.6, -.8), (3.2, 1.9, 3.6), _liso, color: 0xded4c2);
+      t.caja((-1.9, 5.6, -.8), (3.4, .2, 3.8), _liso, color: 0xb4674a);
+      t.caja((.2, 1.0, 3.0), (1.1, 2.2, .1), _liso, color: 0x3f6a86);
+      for (final x in const [-2.4, 2.5]) {
+        t.caja((x, 1.7, 3.0), (1.2, 1.2, .1), _liso, parte: 1, color: 0x2c343c);
+      }
+      for (final l in const [-1.0, 1.0]) {
+        t.caja((3.75 * l, 1.8, .4), (.1, 1.1, 1.2), _liso, parte: 1, color: 0x2c343c);
+      }
+      t.caja((-1.9, 4.7, 1.02), (1.0, .9, .1), _liso, parte: 1, color: 0x2c343c);
+    case Cosa.tunel: // Ocho metros de túnel, hacia -z. La parte 1 es la lámpara.
+      for (final l in const [-1.0, 1.0]) {
+        for (var k = 0; k < _tubo.length - 1; k++) {
+          final (x, y) = _tubo[k];
+          final (u, v) = _tubo[k + 1];
+          t.cuadro((x * l, y, 0), (x * l, y, -8), (u * l, v, -8), (u * l, v, 0), _roca, color: 0xb4aca2, uv: [(0, k * .5), (2.5, k * .5), (2.5, k * .5 + .5), (0, k * .5 + .5)]);
+        }
+        t.cuadro((6.58 * l, .85, 0), (6.58 * l, .85, -8), (6.55 * l, 1.15, -8), (6.55 * l, 1.15, 0), _liso, color: 0xe8b830);
+      }
+      t.caja((0, 6.42, -4), (.7, .12, 2.6), _liso, parte: 1);
+    case Cosa.boca: // El frente de piedra del túnel, que mira a +z.
+      const fuera = <(double, double)>[(16.0, -1.0), (16.0, 2.0), (16.0, 6.0), (16.0, 12.0), (9.0, 13.5), (4.5, 14.5), (0.0, 15.0)];
+      for (final l in const [-1.0, 1.0]) {
+        for (var k = 0; k < _tubo.length - 1; k++) {
+          final (x, y) = _tubo[k];
+          final (u, v) = _tubo[k + 1];
+          final (a, b) = fuera[k];
+          final (c, d) = fuera[k + 1];
+          (double, double) uv(double x, double y) => (x * .28, y * .28);
+          P3 m(double x, double y, double z) => (x * l, y, z);
+          t.cuadro(m(x, y, 0), m(a, b, 0), m(c, d, 0), m(u, v, 0), _roca, color: 0xc8c0b4, normales: const [(0, .1, 1), (0, .1, 1), (0, .1, 1), (0, .1, 1)], uv: [uv(x, y), uv(a, b), uv(c, d), uv(u, v)]);
+          final (ex, ey, eu, ev) = (x * 1.10, y * 1.10, u * 1.10, v * 1.10);
+          t.cuadro(m(x, y, .3), m(ex, ey, .3), m(eu, ev, .3), m(u, v, .3), _liso, color: k.isEven ? 0xb8b2a8 : 0xa29c92, normales: const [(0, .1, 1), (0, .1, 1), (0, .1, 1), (0, .1, 1)]);
+          t.cuadro(m(x, y, .3), m(u, v, .3), m(u, v, -.1), m(x, y, -.1), _liso, color: 0x6a665f);
+          t.cuadro(m(ex, ey, .3), m(eu, ev, .3), m(eu, ev, -.1), m(ex, ey, -.1), _liso, color: 0x8a857c);
+        }
+      }
+    case Cosa.tronco:
+      t.tubo((-1, .42, 0), (1, .42, 0), .46, 11, _tierra, tapa: _tierra, color: 0x8b6f55, colorTapa: 0xd9b98c);
+      t.tubo((1, .42, 0), (-1, .42, 0), .455, 11, _tierra, tapa: _tierra, color: 0x8b6f55, colorTapa: 0xd9b98c);
+  }
+  return t.lista();
+}

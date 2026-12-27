@@ -1,4 +1,4 @@
-/// Lo primero de la app: escoger entre el boxeo, la pelea callejera y el Impostor.
+/// Lo primero de la app: escoger entre el boxeo, la pelea callejera y el Rally.
 library;
 
 import 'dart:async';
@@ -7,16 +7,17 @@ import 'package:flutter/material.dart';
 
 import 'conexion.dart';
 import 'fondo_arena.dart';
-import 'impostor/conexion_impostor.dart';
 import 'modalidad.dart';
 import 'pantalla_boxeo.dart';
 import 'pintor_boxeo.dart';
 import 'version.dart';
 
 class PantallaInicio extends StatefulWidget {
-  const PantallaInicio({super.key, this.conexion, this.impostor, this.sonido = true});
+  const PantallaInicio({super.key, this.conexion, this.rally, this.sonido = true});
   final ConexionBoxeo? conexion;
-  final ConexionImpostor? impostor;
+
+  /// La pantalla del Rally: la pone quien arma la app, para que esta carpeta no dependa de otro juego.
+  final WidgetBuilder? rally;
   final bool sonido;
   @override
   State<PantallaInicio> createState() => _PantallaInicioState();
@@ -28,6 +29,10 @@ class _PantallaInicioState extends State<PantallaInicio> {
 
   Future<void> _abrir(_Modo cual) async {
     if (_abriendo != null) return;
+    if (cual == _Modo.rally) {
+      if (widget.rally case final r?) await Navigator.of(context).push(MaterialPageRoute<void>(builder: r));
+      return;
+    }
     setState(() => _abriendo = cual);
     final m = cual.m;
     List<PintorBoxeo>? retratos;
@@ -43,7 +48,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
       }
       return;
     }
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => cual == _Modo.impostor ? PantallaImpostor(red: widget.impostor, sonido: widget.sonido, retratos: retratos) : PantallaBoxeo(modalidad: m, conexion: widget.conexion, sonido: widget.sonido, retratos: retratos)));
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaBoxeo(modalidad: m, conexion: widget.conexion, sonido: widget.sonido, retratos: retratos)));
     if (mounted) setState(() => _abriendo = null);
   }
 
@@ -129,7 +134,7 @@ class _Marca extends StatelessWidget {
           child: const Padding(
             padding: EdgeInsets.symmetric(horizontal: 14, vertical: 5),
             child: FittedBox(
-              child: Text('¿Cómo quieres pelear?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white)),
+              child: Text('¿Qué quieres jugar?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Colors.white)),
             ),
           ),
         ),
@@ -138,21 +143,22 @@ class _Marca extends StatelessWidget {
   );
 }
 
-/// Lo que se puede escoger al abrir la app. El Impostor no es una [Modalidad]: se pelea con las reglas de la calle.
+/// Lo que se puede escoger al abrir la app. El Rally no es una [Modalidad]:
+/// no es una pelea, y su [m] no se usa.
 enum _Modo {
   boxeo(Modalidad.boxeo),
   calle(Modalidad.calle),
-  impostor(Modalidad.calle);
+  rally(Modalidad.calle);
 
   const _Modo(this.m);
   final Modalidad m;
-  String get nombre => this == impostor ? 'Impostor' : m.nombre;
-  String get lema => this == impostor ? '¿Quién es?' : m.lema;
-  String get reglas => this == impostor ? 'De 3 a 6 jugadores: guarden las gemas y descubran quién los está matando' : m.reglas;
+  String get nombre => this == rally ? 'Rally' : m.nombre;
+  String get lema => this == rally ? '¡A toda velocidad!' : m.lema;
+  String get reglas => this == rally ? 'Carreras por etapas para 1 a 4 jugadores: choques, barro y saltos' : m.reglas;
   Color get color => switch (this) {
     boxeo => const Color(0xffd2262b),
     calle => const Color(0xffe8641a),
-    impostor => const Color(0xff8a4be0),
+    rally => const Color(0xff1f8fe0),
   };
 }
 
@@ -187,7 +193,7 @@ class _Tarjeta extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               // La dibuja herramientas/portadas_inicio_test.dart.
-              Image.asset('assets/boxeo/portada_${m.name}.webp', fit: BoxFit.cover, alignment: const Alignment(0, -.5)),
+              Image.asset(m == _Modo.rally ? 'assets/rally/portada_rally.webp' : 'assets/boxeo/portada_${m.name}.webp', fit: BoxFit.cover, alignment: Alignment(m == _Modo.rally ? .1 : 0, -.5)),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [.35, .72, 1], colors: [Color(0x00000000), Color(0xd0080a12), Color(0xf5080a12)]),
