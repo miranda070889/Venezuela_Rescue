@@ -275,9 +275,8 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
       minimumSize: const Size(0, 32),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
     ),
-    child: Text(t),
+    child: Text(t, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
   );
 
   /// Un renglón con su valor entre dos flechas.
