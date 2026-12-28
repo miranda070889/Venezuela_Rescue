@@ -84,7 +84,7 @@ class ConexionRallyDuelo implements ConexionRally {
     final letra = r.letra, q = t.queda;
     if (!t.hecho || letra == null || q is! Map) throw RallyNoSePudo(r.porque.isEmpty ? 'No se pudo entrar a la sala' : r.porque);
     await _salas.alCaerse(salaRally, codigo, letra).timeout(_tope);
-    return _Sala(this, codigo, yo, letra, cupo: _entero(q['cupo'], maxAutos, 2, maxAutos), etapas: _entero(q['etapas'], 3, 1, maxEtapas));
+    return _Sala(this, codigo, yo, letra, cupo: _entero(q['cupo'], maxAutos, 2, maxAutos), etapas: _entero(q['etapas'], etapasPorDefecto, 1, maxEtapas));
   }
 
   String _codigoNuevo(Iterable<String> usados) {
@@ -116,7 +116,7 @@ class ConexionRallyDuelo implements ConexionRally {
         continue; // Se llenó o empezó justo ahora.
       }
     }
-    return _sentar(_codigoNuevo(l.keys), yo, crea: (cupo: maxAutos, etapas: 3, abierta: true));
+    return _sentar(_codigoNuevo(l.keys), yo, crea: (cupo: maxAutos, etapas: etapasPorDefecto, abierta: true));
   }
 
   @override

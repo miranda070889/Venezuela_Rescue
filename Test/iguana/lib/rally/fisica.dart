@@ -66,12 +66,12 @@ class Auto {
     enAire = false;
   }
 
-  /// Un auto nuevo, en su lugar de la parrilla.
-  void aLaParrilla(int lugar) {
+  /// Un auto nuevo, en su carril de la salida: los cuatro lado a lado, en la misma raya.
+  void aLaParrilla(int carril) {
     dano.fillRange(0, 4, 0);
     suciedad = 0;
     fantasma = turbo = recarga = 0;
-    ponerEn(Pista.salida - lugar * 7.0, lugar.isEven ? -2.4 : 2.4);
+    ponerEn(Pista.salida, (carril - 1.5) * 2.8);
     avance = s;
   }
 
@@ -195,6 +195,8 @@ class Auto {
 
   void _vertical(double dt) {
     final suelo = pista.altura(s, d);
+    final i = pista.muestra(s), pend = (pista.y[min(pista.n - 1, i + 1)] - pista.y[max(0, i - 1)]) / (2 * paso2);
+    final sigue = pend * haciaAdelante;
     if (enAire) {
       vy -= 15 * dt;
       y += vy * dt;
@@ -204,12 +206,12 @@ class Auto {
         y = suelo;
         vSube -= min(cae * .32, 2.6);
         if (cae > 3) sucesos.add((Suceso.cae, cae));
-        vy = 0;
+        // Cae siguiendo el suelo, no quieto: si no, en cualquier bajada volvía a «despegar» enseguida y quedaba colgado
+        // en el aire, sin hacer caso al volante.
+        vy = sigue;
       }
       return;
     }
-    final i = pista.muestra(s), pend = (pista.y[min(pista.n - 1, i + 1)] - pista.y[max(0, i - 1)]) / (2 * paso2);
-    final sigue = pend * haciaAdelante;
     // Si el suelo se va para abajo más rápido de lo que cae, salta.
     if (vy - 15 * dt > sigue + .55 && rapidez > 14) {
       enAire = true;

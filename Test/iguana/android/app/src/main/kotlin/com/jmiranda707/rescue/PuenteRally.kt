@@ -1,6 +1,12 @@
 package com.jmiranda707.rescue
 
 import android.app.Activity
+import android.content.Context
+import android.graphics.Rect
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.opengl.EGL14
@@ -9,15 +15,18 @@ import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES30
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
+import android.view.Surface
 import android.view.WindowManager
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BasicMessageChannel
 import io.flutter.plugin.common.BinaryCodec
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
@@ -25,6 +34,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.asin
+import kotlin.math.sqrt
 
 /** Los procesadores gráficos más sencillos. */
 private val SENCILLOS = Regex("PowerVR|Mali-T|Mali-G31|Mali-G51|Adreno \\(TM\\) ([345]\\d\\d|60\\d|61\\d)")
@@ -38,8 +49,11 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
     private var pantalla: Pantalla? = null
     private var sonidos: Sonidos? = null
 
+    private val inclinacion = Inclinacion(actividad)
+
     init {
         val m = flutter.dartExecutor.binaryMessenger
+        EventChannel(m, "rally/inclinacion").setStreamHandler(inclinacion)
         MethodChannel(m, "rally/ordenes").setMethodCallHandler(::orden)
         BasicMessageChannel(m, "rally/datos", BinaryCodec.INSTANCE).setMessageHandler { b, r ->
             // El buffer de Flutter solo vale durante esta llamada.
@@ -65,6 +79,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
             "abrir" -> {
                 cerrar()
                 actividad.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                gestos(false)
                 sonidos = Sonidos(actividad)
                 val p = Pantalla(flutter.renderer.createSurfaceProducer(), c.argument<Int>("an")!!, c.argument<Int>("al")!!, c.argument<Boolean>("liviano") == true)
                 pantalla = p
@@ -104,6 +119,59 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
         sonidos?.cerrar()
         sonidos = null
         actividad.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        gestos(true)
+    }
+
+    /** En plena carrera, deslizar desde la orilla es girar, no «volver»: si no, Android le quita el dedo al juego. */
+    private fun gestos(vuelven: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val v = actividad.window.decorView
+        v.systemGestureExclusionRects = if (vuelven) emptyList() else listOf(Rect(0, 0, v.width, v.height))
+    }
+
+    /**
+     * Cuántos grados está girado el teléfono, como un volante (positivo: a la derecha). Sale de hacia dónde queda la
+     * gravedad, así que sirve igual sosteniéndolo parado o casi acostado. Solo se lee mientras alguien escucha.
+     */
+    private class Inclinacion(private val actividad: Activity) : EventChannel.StreamHandler, SensorEventListener {
+        private val manejador = actividad.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        private var salida: EventChannel.EventSink? = null
+        private val g = FloatArray(3)
+        private var nuevo = true
+        private var suave = 1f
+
+        override fun onListen(a: Any?, s: EventChannel.EventSink) {
+            val gravedad = manejador?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            // Sin sensor de gravedad sirve el acelerómetro, quitándole los temblores.
+            val sensor = gravedad ?: manejador?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            if (sensor == null) return s.error("rally", "Sin sensor de movimiento", null)
+            salida = s
+            nuevo = true
+            suave = if (gravedad != null) 1f else .2f
+            manejador?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
+        }
+
+        override fun onCancel(a: Any?) {
+            manejador?.unregisterListener(this)
+            salida = null
+        }
+
+        override fun onSensorChanged(e: SensorEvent) {
+            for (i in 0..2) g[i] = if (nuevo) e.values[i] else g[i] + (e.values[i] - g[i]) * suave
+            nuevo = false
+            // Lo que de la gravedad cae a lo ancho de la pantalla, según para qué lado esté acostado el teléfono.
+            @Suppress("DEPRECATION")
+            val x = when (actividad.windowManager.defaultDisplay.rotation) {
+                Surface.ROTATION_90 -> -g[1]
+                Surface.ROTATION_180 -> -g[0]
+                Surface.ROTATION_270 -> g[1]
+                else -> g[0]
+            }
+            val largo = sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2])
+            if (largo > 1f) salida?.success(Math.toDegrees(asin((-x / largo).coerceIn(-1f, 1f).toDouble())))
+        }
+
+        override fun onAccuracyChanged(s: Sensor?, precision: Int) {}
     }
 
     private class Pantalla(private val productor: TextureRegistry.SurfaceProducer, private var an: Int, private var al: Int, private val pedido: Boolean) {

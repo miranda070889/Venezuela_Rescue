@@ -1,4 +1,5 @@
 // Las pantallas del Rally: menú, sala y una carrera de práctica con sus controles. Guarda fotos en build/capturas/ra_*.png.
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -9,8 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iguana/boxeo/pantalla_inicio.dart';
 import 'package:iguana/duelo.dart';
 import 'package:iguana/rally/carrera.dart';
+import 'package:iguana/rally/controles.dart';
 import 'package:iguana/rally/motor.dart';
 import 'package:iguana/rally/pantalla_rally.dart';
+import 'package:iguana/rally/pista.dart';
 import 'package:iguana/rally/reglas.dart';
 import 'package:iguana/rally_conexion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -147,6 +150,148 @@ void main() {
     expect(motores.single.cerrado, true);
   });
 
+  testWidgets('los controles se escogen en el menú y quedan guardados', (t) async {
+    await preparar(t, const Size(720, 360));
+    await t.pumpWidget(app(const PantallaRally(sonido: false)));
+    await t.pump();
+    await t.tap(find.byKey(const Key('rally_controles')));
+    await t.pump(const Duration(milliseconds: 400));
+    for (final c in Control.values) {
+      expect(find.byKey(Key('control_${c.name}')), findsOneWidget);
+    }
+    await foto(t, 'controles');
+    await t.tap(find.byKey(const Key('control_volante')));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('CONTROLES: Volante'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getString('rally_control'), 'volante');
+    // El botón no tapa el menú.
+    expect(t.getRect(find.byKey(const Key('rally_controles'))).overlaps(t.getRect(find.text('¡A CORRER!'))), false);
+    await foto(t, 'menu_controles');
+  });
+
+  for (final control in [Control.volante, Control.inclinar]) {
+    testWidgets('en carrera se gira con ${control.nombre}', (t) async {
+      await preparar(t, const Size(915, 412));
+      var ms = 0;
+      // De varios oyentes: cerrar uno de un solo oyente que nadie escuchó no termina nunca.
+      final sensor = StreamController<double>.broadcast();
+      addTearDown(sensor.close);
+      final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+      await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: MotorMudo(), sonido: false, control: control, inclinacion: () => sensor.stream)));
+      for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump();
+      }
+      Future<void> corre(double seg) async {
+        for (var i = 0; i < seg * 30; i++) {
+          ms += 33;
+          await t.pump(const Duration(milliseconds: 33));
+        }
+      }
+
+      await corre(4.5);
+      expect(find.byKey(const Key('pedal_Derecha')), findsNothing);
+      final gas = await t.startGesture(t.getCenter(find.byKey(const Key('pedal_Acelerar'))), pointer: 50);
+      if (control == Control.volante) {
+        final dedo = await t.startGesture(const Offset(200, 250), pointer: 51);
+        await corre(.3);
+        expect(c.mandos.giro, 0);
+        // Deslizar poco gira poco.
+        await dedo.moveBy(const Offset(30, 0));
+        await corre(.3);
+        expect(c.mandos.giro, inInclusiveRange(.2, .6));
+        // Fuera de su zona el dedo sigue mandando.
+        await dedo.moveTo(const Offset(700, 40));
+        await corre(.3);
+        expect(c.mandos.giro, 1);
+        expect(c.mio.volante, greaterThan(.9));
+        await foto(t, 'volante');
+        // Para el otro lado basta devolverse un poco más que el tope.
+        await dedo.moveBy(const Offset(-150, 0));
+        await corre(.3);
+        expect(c.mandos.giro, -1);
+        await dedo.up();
+      } else {
+        sensor.add(2);
+        await corre(.2);
+        expect(c.mandos.giro, 0);
+        sensor.add(14);
+        await corre(.3);
+        expect(c.mandos.giro, closeTo(.5, .01));
+        await foto(t, 'inclinar');
+        sensor.add(-60);
+        await corre(.3);
+        expect(c.mandos.giro, -1);
+        sensor.add(0);
+      }
+      await corre(.3);
+      expect(c.mandos.giro, 0);
+      expect(c.mandos.acelera, true);
+      await gas.up();
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
+    });
+  }
+
+  testWidgets('un teléfono lento corre igual que uno rápido', (t) async {
+    Future<double> avanza(int ms) async {
+      var hora = 0;
+      final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => hora);
+      await t.pumpWidget(app(PantallaCarrera(key: UniqueKey(), carrera: c, motor: MotorMudo(), sonido: false)));
+      for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump();
+      }
+      Future<void> corre(int total) async {
+        for (var i = 0; i < total ~/ ms; i++) {
+          hora += ms;
+          await t.pump(Duration(milliseconds: ms));
+        }
+      }
+
+      await corre(4000);
+      final gas = await t.startGesture(t.getCenter(find.byKey(const Key('pedal_Acelerar'))));
+      await corre(5000);
+      final s = c.mio.s;
+      await gas.up();
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
+      return s;
+    }
+
+    await preparar(t, const Size(915, 412));
+    // A 25 cuadros por segundo y a 4: el mismo camino recorrido.
+    final rapido = await avanza(40), lento = await avanza(250);
+    expect(rapido, greaterThan(Pista.salida + 50));
+    expect(lento, closeTo(rapido, 4));
+  });
+
+  testWidgets('el botón de volver queda encima del turbo, separado, y no tapa nada en una pantalla baja', (t) async {
+    await preparar(t, const Size(720, 360));
+    var ms = 0;
+    final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+    await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: MotorMudo(), sonido: false)));
+    for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump();
+    }
+    final volver = t.getRect(find.byKey(const Key('rally_reponer'))), turbo = t.getRect(find.byKey(const Key('pedal_Turbo')));
+    expect(turbo.top - volver.bottom, greaterThanOrEqualTo(24));
+    expect(volver.center.dx, closeTo(turbo.center.dx, 12));
+    expect(volver.overlaps(t.getRect(find.byKey(const Key('rally_salir')))), false);
+    expect(volver.top, greaterThan(0));
+    for (var i = 0; i < 200; i++) {
+      ms += 33;
+      await t.pump(const Duration(milliseconds: 33));
+    }
+    c.mio.ponerEn(c.mio.s + 30, 3);
+    await t.tap(find.byKey(const Key('rally_reponer')));
+    expect(c.mio.fantasma, greaterThan(0));
+    await foto(t, 'volver');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('en un teléfono que no alcanza: primero los efectos, luego el modo liviano, y la imagen nunca baja de 500 líneas', (t) async {
     await preparar(t, const Size(1640, 720));
     var ms = 0;
@@ -217,17 +362,18 @@ void main() {
     expect(c.mio.turbo, 0);
     await foto(t, 'recarga');
     await gas.up();
-    // Cerca del final: el primero llega y corren los 40 segundos.
+    // Cerca del final: el primero llega y corre el minuto.
     c.autos[1]
       ..ponerEn(c.pista.meta - 60, 0)
       ..avance = c.pista.meta - 60;
     await corre(8);
     expect(c.llegadas.containsKey(1), true);
-    expect(c.quedan, inInclusiveRange(30, 40));
+    expect(c.quedan, inInclusiveRange(50, 60));
     await foto(t, 'cierre');
-    await corre(41);
+    await corre(61);
     expect(c.momento, Momento.tabla);
-    expect([for (var i = 0; i < 4; i++) c.campeonato.puntos(i)], [0, 10, 0, 0]);
+    final primero = c.llegadas[1]!;
+    expect([for (var i = 0; i < 4; i++) c.campeonato.total(i)], [primero + 90000, primero, primero + 90000, primero + 90000]);
     await foto(t, 'tabla');
     await corre(10);
     expect(c.etapa, 1);

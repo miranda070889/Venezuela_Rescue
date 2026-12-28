@@ -151,25 +151,37 @@ void main() {
     expect(a.topeVelocidad, velocidadMaxima);
   });
 
-  test('puntos 10, 7, 4 y 1; cuarenta segundos para llegar; desempates y parrilla', () {
-    expect(puntosDeEtapa([300000, 310000, 339999, 340001]), [10, 7, 4, 0]);
-    expect(puntosDeEtapa([null, 5000, null, 5000]), [0, 10, 0, 10]);
-    expect(puntosDeEtapa([null, null]), [0, 0]);
+  test('gana el menor tiempo acumulado; un minuto para llegar, y quien no llega: el del primero más minuto y medio', () {
+    // Llegar a los 60 s justos vale; después, o no llegar, es el del primero más 90 s.
+    expect(tiemposDeEtapa([300000, 310000, 360000, 360001]), [300000, 310000, 360000, 390000]);
+    expect(tiemposDeEtapa([null, 200000, null, 200000]), [290000, 200000, 290000, 200000]);
+    expect(tiemposDeEtapa([null, null]), [750000, 750000]);
+    expect(puestosDeEtapa([300000, 310000, null, 300000]), [0, 2, null, 0]);
     final c = Campeonato(3)
-      ..anotar(0, [1, 2, null]) // 10 7 0
-      ..anotar(1, [null, 2, 1]); // 0 7 10
-    expect([for (var i = 0; i < 3; i++) c.puntos(i)], [10, 14, 10]);
-    expect(c.orden.first, 1);
-    c.anotar(2, [2, 3, 1]); // 7 4 10: 17, 18, 20
-    expect(c.orden, [2, 1, 0]);
-    expect(c.parrilla(5), [0, 1, 2]);
-    // Empate a 14: gana quien tiene una victoria.
-    final e = Campeonato(4)
-      ..anotar(0, [1, 2, 3, 4]) // 10 7 4 1
-      ..anotar(1, [3, 2, 1, 4]); // 4 7 10 1
-    expect(e.puntos(0), e.puntos(1));
-    expect(e.orden.last, 3);
-    expect(e.orden.indexOf(1), 2);
+      ..anotar(0, [100000, 101000, null])
+      ..anotar(1, [130000, 100000, 101000]);
+    expect([for (var i = 0; i < 3; i++) c.total(i)], [230000, 201000, 291000]);
+    // Ganar más etapas no basta: cuenta el tiempo.
+    expect(c.orden, [1, 0, 2]);
+    // Empate en tiempo: gana quien tiene más victorias.
+    final e = Campeonato(2)
+      ..anotar(0, [100000, 101000])
+      ..anotar(1, [101000, 100500])
+      ..anotar(2, [100000, 100500]);
+    expect(e.total(0), lessThan(e.total(1)));
     expect({...Campeonato(4).parrilla(9)}, {0, 1, 2, 3});
+  });
+
+  test('los cuatro salen de la misma raya, dentro del camino y sin tocarse', () {
+    for (final etapa in etapas) {
+      final p = Pista(etapa), autos = [for (var i = 0; i < 4; i++) Auto(i, p)..aLaParrilla(i)];
+      expect({for (final a in autos) a.s}, {Pista.salida});
+      for (final a in autos) {
+        expect(a.d.abs() + medioAncho, lessThan(p.en(p.ancho, a.s)), reason: etapa.nombre);
+        for (final o in autos) {
+          if (a.id < o.id) expect(Auto.separacion(a, o), null);
+        }
+      }
+    }
   });
 }

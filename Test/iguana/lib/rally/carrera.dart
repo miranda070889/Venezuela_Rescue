@@ -1,4 +1,7 @@
-/// Una carrera completa: las etapas, la salida, los 40 segundos, los puntos y los autos de los demás.
+/// Una carrera completa: las etapas, la salida, el minuto para llegar, los tiempos acumulados y los autos de los demás.
+///
+/// Nadie gana ni pierde por su teléfono o su red: cada uno maneja en el suyo, su tiempo corre desde SU salida y es el que
+/// él mismo avisa, y un auto del que no se sabe hace rato no choca.
 ///
 /// En línea cada teléfono manda en su auto. Lo que se dice:
 ///   estado (12 por segundo): dónde va, a qué velocidad y qué daño lleva;
@@ -25,7 +28,7 @@ class Corredor {
 
 /// El auto de otro teléfono: se adelanta con su velocidad y se corrige sin saltos.
 class _Lejano {
-  double x = 0, y = 0, z = 0, vx = 0, vz = 0, rumbo = 0, gira = 0, ex = 0, ez = 0, er = 0;
+  double x = 0, y = 0, z = 0, vx = 0, vz = 0, rumbo = 0, gira = 0, ex = 0, ez = 0, er = 0, avance = 0;
   int t = 0;
   bool hay = false, presente = true;
 }
@@ -125,6 +128,11 @@ class Carrera {
         if (datos.length >= 14 && datos[0] == etapa) _estado(i, datos);
       case TiroRival(:final datos):
         final k = datos[1];
+        // Un tiempo que llega tarde (una red lenta) se anota igual, aunque la etapa ya esté cerrada.
+        void revisa() {
+          if (campeonato.etapas.containsKey(k)) _anotar(k);
+        }
+
         switch (datos[0]) {
           case _Aviso.listo:
             (_listos[k] ??= {}).add(i);
@@ -132,8 +140,10 @@ class Carrera {
             _largadas[k] = datos[2];
           case _Aviso.llegue:
             (_llegadas[k] ??= {})[i] = datos[3];
+            revisa();
           case _Aviso.resultados when datos.length >= 2 + jugadores:
             _resultados[k] = [for (var j = 0; j < jugadores; j++) datos[2 + j] < 0 ? null : datos[2 + j]];
+            revisa();
         }
       case BalaRival():
         break;
@@ -155,6 +165,7 @@ class Carrera {
       ..vx = d[6] / 100
       ..vz = d[7] / 100
       ..rumbo = r
+      ..avance = d[11] / 10
       ..t = t;
     if (l.hay) {
       final (nx, nz, nr) = _donde(l);
@@ -185,10 +196,24 @@ class Carrera {
     }
   }
 
-  /// Dónde debe ir ahora, según lo último que dijo.
+  /// Hasta cuánto se adelanta un auto del que no llegan noticias, y desde cuándo ya no choca (s).
+  static const _alcance = 1.75, _viejo = .45;
+
+  /// Dónde debe ir ahora, según lo último que dijo. El primer cuarto de segundo, derecho con su velocidad; lo que pase de
+  /// ahí (una red lenta), siguiendo la carretera: así no se ve quedado atrás ni se sale en las curvas.
   (double, double, double) _donde(_Lejano l) {
-    final dt = ((hora() - l.t) / 1000).clamp(0.0, .5), g = l.gira * min(dt, .25), c = cos(g / 2), s = sin(g / 2);
-    return (l.x + (l.vx * c - l.vz * s) * dt, l.z + (l.vx * s + l.vz * c) * dt, l.rumbo + g);
+    final edad = ((hora() - l.t) / 1000).clamp(0.0, _alcance), dt = min(edad, .25), g = l.gira * dt, c = cos(g / 2), s = sin(g / 2);
+    var x = l.x + (l.vx * c - l.vz * s) * dt, z = l.z + (l.vx * s + l.vz * c) * dt, r = l.rumbo + g;
+    final mas = edad - dt, v = sqrt(l.vx * l.vx + l.vz * l.vz);
+    if (mas > 0 && v > 3 && l.vx * sin(l.rumbo) - l.vz * cos(l.rumbo) > 0) {
+      final (a, d) = pista.ubicar(x, z, l.avance);
+      final b = a + v * mas;
+      final (px, _, pz) = pista.lugar(b, d);
+      x = px;
+      z = pz;
+      r += pista.en(pista.rumbo, b) - pista.en(pista.rumbo, a);
+    }
+    return (x, z, r);
   }
 
   void _moverLejano(int i) {
@@ -201,7 +226,7 @@ class Carrera {
       ..ex *= k
       ..ez *= k
       ..er *= k;
-    final antesV = a.haciaAdelante, callado = hora() - l.t > 600;
+    final antesV = a.haciaAdelante, edad = (hora() - l.t) / 1000, callado = edad > _alcance;
     a
       ..x = x + l.ex
       ..z = z + l.ez
@@ -213,7 +238,10 @@ class Carrera {
       ..s = s
       ..d = d
       ..sup = pista.superficie(s, d)
-      ..fantasma = max(0, a.fantasma - dt)
+      // Lo que se ve de él ya es adivinado: que no le estorbe a nadie.
+      ..fantasma = edad > _viejo ? .3 : max(0, a.fantasma - dt)
+      // Para la tabla y la barra: dónde va ahora, no dónde iba cuando avisó.
+      ..avance = max(l.avance, min(s, l.avance + 90))
       ..ruedas = (a.ruedas + a.haciaAdelante * dt / .33) % (2 * pi);
     final suelo = pista.altura(s, d);
     // En el aire sigue su caída entre un aviso y otro.
@@ -233,12 +261,14 @@ class Carrera {
     switch (momento) {
       case Momento.espera:
         final todos = [for (var i = 0; i < jugadores; i++) if (presente(i) && !corredores[i].maquina) i], listos = _listos[etapa] ?? const <int>{};
-        if (_mando && !_largadas.containsKey(etapa) && listos.contains(yo) && (todos.every(listos.contains) || ahora - _desdeEspera > 15000)) {
+        if (_mando && !_largadas.containsKey(etapa) && listos.contains(yo) && (todos.every(listos.contains) || ahora - _desdeEspera > 30000)) {
           _largadas[etapa] = ahora + (canal == null ? 3600 : 4600);
           _avisa([_Aviso.largada, etapa, _largadas[etapa]!]);
         }
         if (_largadas[etapa] case final t? when listos.contains(yo)) {
-          inicio = t;
+          // El tiempo de cada uno corre desde SU salida: si el aviso le llegó tarde (red o teléfono lentos), sale con su
+          // cuenta completa y no pierde nada.
+          inicio = t - ahora < 1000 || t - ahora > 8000 ? ahora + 3000 : t;
           momento = Momento.cuenta;
         }
       case Momento.cuenta:
@@ -248,10 +278,9 @@ class Carrera {
         if (_acabo) {
           momento = Momento.tabla;
           _finTabla = ahora + 9000;
-          _anotar();
+          _anotar(etapa);
         }
       case Momento.tabla:
-        if (_resultados.containsKey(etapa)) _anotar();
         if (ahora >= _finTabla) {
           if (etapa + 1 >= etapasTotal) {
             momento = Momento.podio;
@@ -282,7 +311,11 @@ class Carrera {
     return true;
   }
 
-  void _anotar() => campeonato.anotar(etapa, _resultados[etapa]!);
+  /// El tiempo que cada uno avisó manda sobre lo que alcanzó a ver quien cerró la etapa: así todos llegan a la misma tabla.
+  void _anotar(int k) {
+    final r = _resultados[k];
+    if (r != null) campeonato.anotar(k, [for (var j = 0; j < jugadores; j++) _llegadas[k]?[j] ?? r[j]]);
+  }
 
   void _meta() {
     for (final (i, a) in autos.indexed) {

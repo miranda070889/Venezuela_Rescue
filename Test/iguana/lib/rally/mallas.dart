@@ -266,7 +266,7 @@ MallaRally rueda() {
 /// Media vuelta del túnel, del piso al techo (a lo ancho, a lo alto).
 const _tubo = <(double, double)>[(6.72, -.4), (6.64, 1.2), (6.55, 3.0), (5.9, 4.5), (4.3, 5.7), (2.2, 6.35), (0.0, 6.55)];
 
-enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino }
+enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza }
 
 const _tierra = 1, _roca = 4, _liso = 0;
 
@@ -324,6 +324,9 @@ MallaRally cosa(Cosa c) {
         t.cuadro((x - .16, 1.0, .06), (x, 1.0, .06), (x + .18, 1.25, .06), (x + .02, 1.25, .06), _liso, color: 0xf6f2ea);
         t.cuadro((x + .02, 1.25, .06), (x + .18, 1.25, .06), (x, 1.5, .06), (x - .16, 1.5, .06), _liso, color: 0xf6f2ea);
       }
+    case Cosa.baliza: // Una estaca blanca con la punta roja, que de noche alumbra (la parte 1).
+      t.caja((0, .42, 0), (.12, .90, .12), _liso, color: 0xf0ede4);
+      t.caja((0, .97, 0), (.14, .22, .14), _liso, color: 0xe0261a, parte: 1);
     case Cosa.cono:
       t.caja((0, .03, 0), (.46, .06, .46), _liso, color: 0x26262a);
       const r = [.17, .125, .09, .03], y = [.06, .32, .50, .78];

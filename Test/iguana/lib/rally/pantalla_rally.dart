@@ -13,6 +13,7 @@ import '../boxeo/registro.dart' show largoApodo, limpiarApodo;
 import '../boxeo/vibracion.dart';
 import 'carrera.dart';
 import 'conexion_rally.dart';
+import 'controles.dart';
 import 'escena.dart';
 import 'fisica.dart';
 import 'motor.dart';
@@ -38,8 +39,9 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
   final _apodo = TextEditingController();
   /// Con cuál pista empieza la práctica (null: al azar).
   int? _pista;
+  Control _control = Control.botones;
   bool _linea = false;
-  int _cupo = 4, _etapas = 3, _maquinas = 3;
+  int _cupo = 4, _etapas = etapasPorDefecto, _maquinas = 3;
   bool _ocupado = false;
   SalaRally? _sala;
 
@@ -57,6 +59,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
       setState(() {
         _color = Color4.values.where((c) => c.name == p.getString('rally_color')).firstOrNull ?? _color;
         _apodo.text = p.getString('rally_apodo') ?? limpiarApodo(p.getString('boxeo_apodo') ?? '');
+        _control = Control.values.where((c) => c.name == p.getString('rally_control')).firstOrNull ?? _control;
       });
     } catch (e) {
       debugPrint('Rally: $e');
@@ -93,7 +96,18 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t), duration: const Duration(seconds: 3)));
 
-  Future<void> _correr(Carrera c) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCarrera(carrera: c, motor: widget.motor?.call() ?? MotorNativo(), sonido: widget.sonido)));
+  Future<void> _correr(Carrera c) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCarrera(carrera: c, motor: widget.motor?.call() ?? MotorNativo(), sonido: widget.sonido, control: _control)));
+
+  Future<void> _controlesDelMenu() async {
+    final c = await escogerControl(context, _control);
+    if (c == null || !mounted) return;
+    setState(() => _control = c);
+    try {
+      await (await SharedPreferences.getInstance()).setString('rally_control', c.name);
+    } catch (e) {
+      debugPrint('Rally: $e');
+    }
+  }
 
   void _practicar() {
     unawaited(_guardar());
@@ -186,6 +200,16 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
                       const SizedBox(width: 12),
                       const Text('RALLY', style: TextStyle(fontSize: 40, height: 1, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, letterSpacing: 2, shadows: [Shadow(blurRadius: 12)])),
                     ],
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.bottomLeft,
+                  child: FilledButton.icon(
+                    key: const Key('rally_controles'),
+                    onPressed: () => unawaited(_controlesDelMenu()),
+                    icon: Icon(_control.icono, color: _naranja),
+                    label: Text('CONTROLES: ${_control.nombre}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    style: FilledButton.styleFrom(backgroundColor: _panel, foregroundColor: Colors.white),
                   ),
                 ),
                 // En una pantalla muy baja se achica entero: aquí nunca hay que arrastrar.
@@ -381,10 +405,16 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
 // ---------------------------------------------------------------------------------------------
 
 class PantallaCarrera extends StatefulWidget {
-  const PantallaCarrera({super.key, required this.carrera, required this.motor, this.sonido = true});
+  const PantallaCarrera({super.key, required this.carrera, required this.motor, this.sonido = true, this.control = Control.botones, this.inclinacion});
   final Carrera carrera;
   final Motor motor;
   final bool sonido;
+
+  /// Con qué se gira.
+  final Control control;
+
+  /// Los grados que está girado el teléfono (null: los del sensor).
+  final Stream<double> Function()? inclinacion;
   @override
   State<PantallaCarrera> createState() => PantallaCarreraState();
 }
@@ -406,10 +436,40 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   Size _tam = Size.zero;
   bool _izq = false, _der = false, _gas = false, _freno = false, _mano = false, _turbo = false, _abierto = false;
 
+  late Control _control = widget.control;
+
+  /// Cuánto gira el volante de tocar o el teléfono inclinado, de -1 a 1.
+  double _analogo = 0;
+  final _inclinado = ValueNotifier(0.0);
+  StreamSubscription<double>? _sensor;
+  AppLifecycleListener? _vida;
+
   @override
   void initState() {
     super.initState();
     c.alCambiarPista = _otraPista;
+    if (_control != Control.inclinar) return;
+    _siente();
+    // Con la aplicación atrás no se gasta batería en el sensor.
+    _vida = AppLifecycleListener(onHide: _dejaDeSentir, onShow: _siente);
+  }
+
+  void _siente() {
+    _sensor ??= (widget.inclinacion ?? inclinacionDelTelefono)().listen(
+      (grados) => _inclinado.value = _analogo = giroDe(grados, gradosQuietos, gradosATope),
+      onError: (Object e) {
+        debugPrint('Rally: $e');
+        if (!mounted) return;
+        setState(() => _control = Control.botones);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Este teléfono no puede girar inclinándolo: quedan los botones')));
+      },
+    );
+  }
+
+  void _dejaDeSentir() {
+    unawaited(_sensor?.cancel());
+    _sensor = null;
+    _analogo = _inclinado.value = 0;
   }
 
   @override
@@ -466,9 +526,12 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   @override
   void dispose() {
     _reloj.dispose();
+    _vida?.dispose();
+    _dejaDeSentir();
     unawaited(c.salir());
     unawaited(motor.cerrar());
     _tablero.dispose();
+    _inclinado.dispose();
     super.dispose();
   }
 
@@ -477,11 +540,13 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   }
 
   void _cuadro(Duration ahora) {
-    final dt = min(.1, (ahora - _antes).inMicroseconds / 1e6);
+    // La física sigue al reloj de verdad aunque el teléfono dibuje pocos cuadros o se trabe un momento: ningún auto corre
+    // más lento que otro. Lo dibujado sí avanza a lo sumo una décima, para que no dé saltos la cámara.
+    final real = (ahora - _antes).inMicroseconds / 1e6, dt = min(.1, real);
     _antes = ahora;
-    _debe += dt;
+    _debe += min(2.0, real);
     c.mandos
-      ..giro = (_der ? 1 : 0) - (_izq ? 1 : 0)
+      ..giro = _control == Control.botones ? (_der ? 1.0 : 0.0) - (_izq ? 1.0 : 0.0) : _analogo
       ..frena = _freno
       ..acelera = _gas && !_freno
       ..mano = _mano
@@ -638,17 +703,29 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     minimum: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     child: Stack(
       children: [
-        Align(
-          alignment: Alignment.bottomLeft,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _Pedal('Izquierda', 104, 104, (v) => _izq = v, _Dibujo.izquierda),
-              const SizedBox(width: 12),
-              _Pedal('Derecha', 104, 104, (v) => _der = v, _Dibujo.derecha),
-            ],
+        switch (_control) {
+          Control.botones => Align(
+            alignment: Alignment.bottomLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _Pedal('Izquierda', 104, 104, (v) => _izq = v, _Dibujo.izquierda),
+                const SizedBox(width: 12),
+                _Pedal('Derecha', 104, 104, (v) => _der = v, _Dibujo.derecha),
+              ],
+            ),
           ),
-        ),
+          // Casi toda la mitad izquierda sirve: no hay que atinarle a nada.
+          Control.volante => Align(
+            alignment: Alignment.bottomLeft,
+            child: FractionallySizedBox(widthFactor: .46, heightFactor: 1, child: Volante(gira: (v) => _analogo = v)),
+          ),
+          // Solo para ver que el teléfono está girando el auto.
+          Control.inclinar => Align(
+            alignment: Alignment.bottomLeft,
+            child: ValueListenableBuilder(valueListenable: _inclinado, builder: (_, v, _) => DibujoVolante(v, 84, key: const Key('volante_inclinar'))),
+          ),
+        },
         Align(
           alignment: Alignment.bottomRight,
           child: Row(
@@ -667,6 +744,11 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Encima del turbo, a mano para cuando se choca, y separado para no tocarlo sin querer.
+                  _BotonReponer(() {
+                    if (c.momento == Momento.corre && !c.llegue && c.mio.fantasma <= 0) c.mio.reponer();
+                  }),
+                  const SizedBox(height: 26),
                   _BotonTurbo(c, _tablero, (v) => _turbo = v),
                   const SizedBox(height: 10),
                   _Pedal('Acelerar', 84, 138, (v) => _gas = v, _Dibujo.gas),
@@ -675,32 +757,39 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
             ],
           ),
         ),
-        Align(
-          alignment: const Alignment(.55, -1),
-          child: TextButton.icon(key: const Key('rally_reponer'), style: TextButton.styleFrom(foregroundColor: Colors.white, backgroundColor: const Color(0x55101620), visualDensity: VisualDensity.compact), onPressed: () {
-            if (c.momento == Momento.corre && !c.llegue && c.mio.fantasma <= 0) c.mio.reponer();
-          }, icon: const Icon(Icons.restart_alt, size: 20), label: const Text('Volver a la pista', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
-        ),
       ],
     ),
   );
 
   Widget _tabla() {
-    final fin = c.momento == Momento.podio, tiempos = c.campeonato.etapas[c.etapa] ?? const <int?>[], pts = puntosDeEtapa(tiempos);
+    final fin = c.momento == Momento.podio, tiempos = c.campeonato.etapas[c.etapa] ?? const <int?>[];
+    final puestos = puestosDeEtapa(tiempos), suma = tiemposDeEtapa(tiempos), orden = c.campeonato.orden;
+    const cifras = [FontFeature.tabularFigures()];
     return ColoredBox(
       color: const Color(0x99080b12),
       child: Center(
         child: Container(
-          width: 500,
+          width: 560,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(20), border: Border.all(color: _naranja, width: 2)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (fin) const Icon(Icons.emoji_events, color: Color(0xffffcf3a), size: 46),
-              FittedBox(child: Text(fin ? '¡${c.corredores[c.campeonato.orden.first].apodo.toUpperCase()} ES CAMPEÓN!' : 'ETAPA ${c.etapa + 1} DE ${c.etapasTotal}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900))),
+              FittedBox(child: Text(fin ? '¡${c.corredores[orden.first].apodo.toUpperCase()} ES CAMPEÓN!' : 'ETAPA ${c.etapa + 1} DE ${c.etapasTotal}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900))),
               const SizedBox(height: 8),
-              for (final (k, i) in c.campeonato.orden.indexed)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('Gana el menor tiempo', style: TextStyle(fontSize: 11, color: Colors.white70))),
+                    SizedBox(width: 130, child: Text('ESTA ETAPA', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: Colors.white70))),
+                    SizedBox(width: 110, child: Text('TOTAL', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: Colors.white70))),
+                    SizedBox(width: 76, child: Text('DIFERENCIA', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: Colors.white70))),
+                  ],
+                ),
+              ),
+              for (final (k, i) in orden.indexed)
                 Container(
                   margin: const EdgeInsets.only(bottom: 5),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -709,8 +798,21 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                     children: [
                       SizedBox(width: 26, child: Text('${k + 1}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900))),
                       Expanded(child: Text(c.corredores[i].apodo, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
-                      if (!fin) ...[Text(i < tiempos.length && tiempos[i] != null && pts[i] > 0 ? _tiempo(tiempos[i]!) : 'No llegó', style: const TextStyle(fontSize: 13)), SizedBox(width: 54, child: Text('+${i < pts.length ? pts[i] : 0}', textAlign: TextAlign.right, style: const TextStyle(color: Color(0xff8df09a), fontWeight: FontWeight.w900)))],
-                      SizedBox(width: 78, child: Text('${c.campeonato.puntos(i)} pts', textAlign: TextAlign.right, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900))),
+                      SizedBox(
+                        width: 130,
+                        child: i >= suma.length
+                            ? null
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(_tiempo(suma[i]), style: TextStyle(fontSize: 13, fontFeatures: cifras, color: puestos[i] == null ? const Color(0xffff9a80) : Colors.white)),
+                                  if (puestos[i] == null) const Text('No llegó: +1:30', style: TextStyle(fontSize: 10, color: Color(0xffff9a80))),
+                                ],
+                              ),
+                      ),
+                      SizedBox(width: 110, child: Text(_tiempo(c.campeonato.total(i)), textAlign: TextAlign.right, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, fontFeatures: cifras))),
+                      SizedBox(width: 76, child: Text(k == 0 ? '' : '+${((c.campeonato.total(i) - c.campeonato.total(orden.first)) / 1000).toStringAsFixed(2)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, fontFeatures: cifras, color: Color(0xffffd27a)))),
                     ],
                   ),
                 ),
@@ -845,6 +947,34 @@ class _PintaPedal extends CustomPainter {
 
   @override
   bool shouldRepaint(_PintaPedal o) => o.que != que || o.pisado != pisado;
+}
+
+/// Volver a la pista. Actúa al levantar el dedo: si se roza y se sigue de largo, no hace nada.
+class _BotonReponer extends StatelessWidget {
+  const _BotonReponer(this.toca);
+  final VoidCallback toca;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Volver a la pista',
+    child: GestureDetector(
+      key: const Key('rally_reponer'),
+      behavior: HitTestBehavior.opaque,
+      onTap: toca,
+      child: Container(
+        width: 68,
+        height: 52,
+        decoration: BoxDecoration(color: const Color(0x99101620), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white54, width: 1.5)),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.restart_alt, size: 24, color: Colors.white),
+            Text('VOLVER', style: TextStyle(fontSize: 9.5, height: 1.1, fontWeight: FontWeight.w900, color: Colors.white)),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// El turbo: el aro dice cuánto queda mientras corre, y cuánto falta para que vuelva a servir.

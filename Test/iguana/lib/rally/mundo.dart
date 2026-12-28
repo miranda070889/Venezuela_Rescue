@@ -315,6 +315,17 @@ class Mundo {
         pon(Cosa.arco, x, y, z, p.en(p.rumbo, s), 1, 1, 0, 1);
       }
     }
+    // Estacas cada seis metros en las orillas sin valla: pasan pegadas y parejas, y dicen a qué velocidad vas. Son solo
+    // adorno: van justo donde el auto ya no llega. De últimas, para que nunca le quiten el lugar a otra cosa.
+    for (var f = 0; f < pasosTrozo; f += 3) {
+      final i = min(p.n - 1, i0 + f);
+      if (p.techo[i] > 0 || p.rio[i] > 0) continue;
+      for (final l in const [-1.0, 1.0]) {
+        if (p.valla[i] & (l < 0 ? 1 : 2) != 0) continue;
+        final d = l * ((l > 0 ? p.bordeD : p.bordeI)[i] + .12);
+        pon(Cosa.baliza, p.x[i] + cos(p.rumbo[i]) * d, p.altura(i * paso, d), p.z[i] + sin(p.rumbo[i]) * d, p.rumbo[i], 1, 1, 0, 1);
+      }
+    }
     final rayos = <P3>[
       if (b0 == Bioma.bosque)
         for (var k = 0; k < 3; k++)

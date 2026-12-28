@@ -227,7 +227,9 @@ class Escena {
     _bajada += (baja - _bajada) * min(1, dt * 4);
     _abre += ((yoA.turbo > 0 ? 1 : 0) - _abre) * min(1, dt * 3);
     final tr = _tiembla * _tiembla * .5 + rap * rap * (yoA.sup == Superficie.asfalto ? .004 : .012) * (yoA.enAire ? 0 : 1);
-    final gc = _giroCam + giroVista + (desdeAdelante ? pi : 0), atras = 5.6 - _rapCam * .35;
+    // Con la velocidad el campo de visión se abre y la cámara se acerca: el auto no se achica y el suelo pasa más
+    // rápido. Con el turbo se queda un pelo atrás, como si el auto saliera disparado.
+    final gc = _giroCam + giroVista + (desdeAdelante ? pi : 0), atras = 5.6 - _rapCam * .9 + _abre * .25;
     var cx = v.x - sin(gc) * atras + _r(tr), cz = v.z + cos(gc) * atras + _r(tr);
     // Que no se meta en la pared ni bajo el suelo.
     final (cs, cd) = pista.ubicar(cx, cz, yoA.s);
@@ -237,9 +239,9 @@ class Escena {
       cx += cos(r) * (dd - cd);
       cz += sin(r) * (dd - cd);
     }
-    final cy = max(_altoCam + 2.15 + _bajada * 7.5, pista.altura(cs, dd) + 1.25) + _r(tr);
+    final cy = max(_altoCam + 2.15 - _rapCam * .12 + _bajada * 7.5, pista.altura(cs, dd) + 1.25) + _r(tr);
     final f = c.f, am = Ambiente.en(pista, yoA.s), ll = pista.en(pista.lluvia, yoA.s).clamp(0.0, 1.0);
-    final cab = [cx, cy, cz, v.x + sin(gc) * 6, _altoCam + 1.02 - _bajada * 5, v.z - cos(gc) * 6, (52 + 24 * _rapCam + 9 * _abre) * pi / 180, -yoA.volante * .022 * _rapCam, hora % 600];
+    final cab = [cx, cy, cz, v.x + sin(gc) * 6, _altoCam + 1.02 - _bajada * 5, v.z - cos(gc) * 6, (52 + 27 * _rapCam + 8 * _abre) * pi / 180, -yoA.volante * .022 * _rapCam, hora % 600];
     f.setAll(0, cab);
     final sol = Taller.unidad((.62, pista.bioma[pista.muestra(yoA.s)] == Bioma.desierto.index ? .42 : .50, -.60));
     f
@@ -337,6 +339,17 @@ class Escena {
           if (a.dano[1] < 2 || (a.dano[1] < 3 && l < 0)) c.particula(v.x - sr * 2.2 + cr * l, y + .1, v.z + cr * 2.2 + sr * l, a.frenando ? .48 : .30, 1, .05, .03, a.frenando ? .8 : .45, 4, 0);
         }
       }
+    }
+    // El resplandor de las luces: al frenar y con el turbo.
+    for (final (i, a) in autos.indexed) {
+      if (!a.frenando && a.turbo <= 0) continue;
+      final v = _vista[i], sr = sin(v.rumbo), cr = cos(v.rumbo);
+      if (a.frenando && !pista.etapa.noche) {
+        for (final l in const [-.62, .62]) {
+          if (a.dano[1] < 2 || (a.dano[1] < 3 && l < 0)) c.particula(v.x - sr * 2.2 + cr * l, v.y + .76, v.z + cr * 2.2 + sr * l, .46, 1, .07, .04, .55, 4, 0);
+        }
+      }
+      if (a.turbo > 0) c.particula(v.x - sr * 2.3, v.y + .36, v.z + cr * 2.3, .8, .30, .52, 1, .28, 4, 0);
     }
     final luz = am[16] * (1 - ll) * (pista.etapa.noche ? 0 : 1);
     if (luz > .05 && calidad > 0) {

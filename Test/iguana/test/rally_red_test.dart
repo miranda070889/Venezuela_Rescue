@@ -110,17 +110,17 @@ void main() {
       while (m.cs.any((c) => c.momento != Momento.podio) && t++ < 60 * 420) {
         m.paso();
       }
-      final tabla = [for (final c in m.cs) [for (var i = 0; i < n; i++) c.campeonato.puntos(i)]];
+      final tabla = [for (final c in m.cs) [for (var i = 0; i < n; i++) c.campeonato.total(i)]];
       // ignore: avoid_print
       print('$n con $retardo: $tabla, tiempos ${m.cs.first.campeonato.etapas}, peor diferencia ${m.peor.toStringAsFixed(1)} m, encima ${m.encima.toStringAsFixed(2)} m, golpes ${m.choques}');
       expect(m.cs.every((c) => c.momento == Momento.podio), true);
       expect(tabla.every((x) => '$x' == '${tabla.first}'), true);
-      expect(tabla.first.reduce(max), 10);
+      expect(tabla.first.reduce(min), inInclusiveRange(200000, 340000));
       expect(m.encima, lessThan(.25));
     });
   }
 
-  test('los puntos siguen de una etapa a otra, quien gana sale último y el que se cae vuelve', () {
+  test('los tiempos se suman de una etapa a otra, todos salen parejos y el que se cae vuelve', () {
     final m = Mesa(2, .1, etapas: 2);
     void hasta(bool Function() f, int seg) {
       for (var t = 0; t < seg * 60 && !f(); t++) {
@@ -140,14 +140,55 @@ void main() {
     m.aire.canales[1].cortado = false;
     hasta(() => m.cs[0].presente(1), 3);
     hasta(() => m.cs.every((c) => c.etapa == 1), 420);
-    final p = [for (var i = 0; i < 2; i++) m.cs[0].campeonato.puntos(i)];
-    expect(p[0], 10);
-    expect(m.cs[0].autos[0].s, lessThan(m.cs[0].autos[1].s));
+    final p = [for (var i = 0; i < 2; i++) m.cs[0].campeonato.total(i)];
+    expect(m.cs[0].autos[0].s, m.cs[0].autos[1].s);
     expect(m.cs[0].pista.etapa.nombre, etapas[(9 + 1) % etapas.length].nombre);
     expect(m.cs[0].mio.dano, [0, 0, 0, 0]);
     hasta(() => m.cs.every((c) => c.momento == Momento.podio), 420);
-    expect(m.cs[0].campeonato.puntos(0), greaterThan(p[0]));
-    expect([for (var i = 0; i < 2; i++) m.cs[1].campeonato.puntos(i)], [for (var i = 0; i < 2; i++) m.cs[0].campeonato.puntos(i)]);
+    expect(m.cs[0].campeonato.total(0), greaterThan(p[0]));
+    expect([for (var i = 0; i < 2; i++) m.cs[1].campeonato.total(i)], [for (var i = 0; i < 2; i++) m.cs[0].campeonato.total(i)]);
+  });
+
+  test('a quien el aviso de salida le llega tarde sale con su cuenta completa, y su tiempo no carga con el atraso', () {
+    final m = Mesa(2, 6);
+    for (var t = 0; t < 60 * 60 && !m.cs.every((c) => c.momento == Momento.corre); t++) {
+      m.paso();
+      for (final c in m.cs) {
+        if (c.momento == Momento.cuenta) expect(c.reloj, lessThan(0));
+        if (c.momento == Momento.corre) expect(c.reloj, lessThan(60 * 1000));
+      }
+    }
+    // El de atrás arrancó después, pero su reloj empezó cuando arrancó él.
+    expect(m.cs[0].reloj, greaterThan(m.cs[1].reloj + 3000));
+  });
+
+  test('un tiempo que llega tarde se anota igual, y del auto sin noticias no se choca', () {
+    final m = Mesa(2, .1, etapas: 2);
+    for (var t = 0; t < 60 * 30 && !m.cs.every((c) => c.momento == Momento.corre); t++) {
+      m.paso();
+    }
+    for (var t = 0; t < 60 * 5; t++) {
+      m.paso();
+    }
+    final a = m.cs[0];
+    // Se corta lo que llega del otro: a los segundos ya es un fantasma.
+    m.aire.canales[0].cortado = true;
+    for (var t = 0; t < 60 * 3; t++) {
+      m.aire
+        ..ahora += pasoFisica
+        ..pasar();
+      a.paso();
+    }
+    expect(a.autos[1].fantasma, greaterThan(0));
+    m.aire.canales[0].cortado = false;
+    // El otro llegó, pero quien cerró no se había enterado; su aviso llega después.
+    a.llegadas[0] = 200000;
+    a.campeonato.anotar(0, [200000, null]);
+    expect(a.campeonato.total(1), 290000);
+    m.aire.canales[0].salida
+      ..add(TiroRival([4, 0, 200000, -1, 0, 0])..de = 'u1')
+      ..add(TiroRival([3, 0, 1, 205000, 0, 0])..de = 'u1');
+    expect(a.campeonato.total(1), 205000);
   });
 
   test('salas: cupo, un color para cada uno, y solo empieza quien la abrió', () async {
