@@ -132,7 +132,9 @@ void main() => testWidgets('escenas', (t) async {
             ..avance = a.s;
         }
       }
-      final e = Escena(p, m, autos, [for (var i = 0; i < 4; i++) Color4.values[(i + 1) % 4].valor])..olvidar();
+      // Con BLANCO=1 el mío es la edición especial; con GIRO se mira desde otro lado (radianes).
+      final blanco = Platform.environment['BLANCO'] != null, giro = double.tryParse(Platform.environment['GIRO'] ?? '');
+      final e = Escena(p, m, autos, [for (var i = 0; i < 4; i++) (blanco && i == 0 ? Color4.blanco : Color4.values[(i + 1) % 4]).valor])..olvidar();
       e.prepararPista(s0, cuantos: 20);
       for (var q = 0; q < (parrilla ? 20 : 70); q++) {
         e.recordar();
@@ -153,7 +155,7 @@ void main() => testWidgets('escenas', (t) async {
         e.prepararPista(autos[0].s, cuantos: 3);
         autos[0].dano.fillRange(0, 4, toma.$3);
         m.guarda = q == (parrilla ? 19 : 69);
-        e.pintar(1, pasoFisica, giroVista: toma.$4);
+        e.pintar(1, pasoFisica, giroVista: giro ?? toma.$4);
       }
     }
     await m.s.close();

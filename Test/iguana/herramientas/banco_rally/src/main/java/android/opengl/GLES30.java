@@ -43,6 +43,10 @@ public final class GLES30 {
     public static final int GL_UNSIGNED_BYTE = org.lwjgl.opengles.GLES30.GL_UNSIGNED_BYTE;
     public static final int GL_UNSIGNED_SHORT = org.lwjgl.opengles.GLES30.GL_UNSIGNED_SHORT;
     public static final int GL_VERTEX_SHADER = org.lwjgl.opengles.GLES30.GL_VERTEX_SHADER;
+    public static final int GL_TEXTURE9 = org.lwjgl.opengles.GLES30.GL_TEXTURE9;
+    public static final int GL_RGB = org.lwjgl.opengles.GLES30.GL_RGB;
+    public static final int GL_NO_ERROR = org.lwjgl.opengles.GLES30.GL_NO_ERROR;
+    public static void glCopyTexSubImage2D(int a, int b, int c, int d, int e, int f, int g, int h) { org.lwjgl.opengles.GLES30.glCopyTexSubImage2D(a, b, c, d, e, f, g, h); }
     public static void glActiveTexture(int a) { org.lwjgl.opengles.GLES30.glActiveTexture(a); }
     public static void glAttachShader(int a, int b) { org.lwjgl.opengles.GLES30.glAttachShader(a, b); }
     public static void glBindBuffer(int a, int b) { org.lwjgl.opengles.GLES30.glBindBuffer(a, b); }

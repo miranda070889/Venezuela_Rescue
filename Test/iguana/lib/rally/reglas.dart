@@ -2,7 +2,7 @@
 library;
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 4;
+const versionRally = 5;
 
 const maxAutos = 4, maxEtapas = 15, etapasPorDefecto = 5;
 const pasoFisica = 1 / 60;
@@ -28,11 +28,16 @@ enum Color4 {
   rojo('Rojo', 0xffd01818),
   azul('Azul', 0xff1238c8),
   verde('Verde', 0xff0f8f35),
-  amarillo('Amarillo', 0xfff2b705);
+  amarillo('Amarillo', 0xfff2b705),
+
+  /// La edición especial: otra carrocería, siempre blanca. Se maneja igual que las demás.
+  blanco('Blanco', 0xffe9ebf0);
 
   const Color4(this.nombre, this.valor);
   final String nombre;
   final int valor;
+
+  bool get especial => this == blanco;
 }
 
 enum Superficie {

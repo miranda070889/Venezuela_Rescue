@@ -11,6 +11,9 @@ typedef P3 = (double, double, double);
 /// De qué es cada cara del auto (lo entiende el dibujante de MotorRally.kt).
 abstract final class M {
   static const pintura = 0, negro = 1, vidrio = 2, stop = 3, farol = 4, metal = 5, placa = 6, goma = 7, rin = 8, hueco = 9;
+
+  /// La pintura blanca de la edición especial (con su M y su 5), su cuero rojo, la camisa azul del piloto y su piel.
+  static const especial = 10, cuero = 11, camisa = 12, piel = 13;
 }
 
 class MallaRally {
@@ -247,6 +250,146 @@ MallaRally carroceria() {
   t.caja((0, .47, -2.05), (1.0, .17, .05), M.negro, parte: 0);
   t.caja((0, .645, -2.03), (.62, .07, .06), M.negro, parte: 0);
   t.caja((0, .20, -2.03), (1.5, .05, .22), M.negro, parte: 0);
+  t.cuadro((-.8, .23, -2.0), (.8, .23, -2.0), (.8, .23, 2.0), (-.8, .23, 2.0), M.hueco);
+  return t.lista();
+}
+
+/// El piloto de la edición especial, sentado en [px] y recostado en su asiento, con las manos en el volante.
+void _piloto(Taller t, double px) {
+  // Una bola (o un óvalo) con centro [c] y radios [r]; [mat] recibe la fila (de abajo arriba) y la columna (0 = adelante).
+  void bola(P3 c, P3 r, int Function(int i, int j) mat, {int filas = 8, int lados = 12}) {
+    P3 en(double a, double b) => (cos(b) * sin(a), sin(b), -cos(b) * cos(a));
+    for (var i = 0; i < filas; i++) {
+      for (var j = 0; j < lados; j++) {
+        final a = 2 * pi * (j - .5) / lados, b = -pi / 2 + pi * i / filas, da = 2 * pi / lados, db = pi / filas;
+        final n = [en(a, b), en(a + da, b), en(a + da, b + db), en(a, b + db)];
+        final q = [for (final d in n) (c.$1 + d.$1 * r.$1, c.$2 + d.$2 * r.$2, c.$3 + d.$3 * r.$3)];
+        t.cuadro(q[0], q[1], q[2], q[3], mat(i, j), normales: n);
+      }
+    }
+  }
+
+  // El torso: cintura angosta, pecho y hombros anchos, echado hacia atrás. (alto, fondo, medio ancho, medio grueso)
+  const torso = [(.50, .42, .13, .10), (.60, .43, .112, .09), (.70, .46, .135, .10), (.80, .50, .175, .112), (.87, .53, .205, .105), (.915, .55, .18, .09), (.945, .56, .10, .075), (.965, .565, .05, .05)];
+  t.tela([
+    for (final (y, z, ancho, grueso) in torso) [for (var k = 0; k <= 16; k++) (px + ancho * sin(2 * pi * k / 16), y, z - grueso * cos(2 * pi * k / 16))],
+  ], (i, j) => M.camisa);
+
+  // El volante, inclinado, con su columna.
+  P3 aro(double a) => (px + .115 * cos(a), .80 + .10 * sin(a), .04 - .04 * sin(a));
+  for (var k = 0; k < 16; k++) {
+    t.tubo(aro(2 * pi * k / 16), aro(2 * pi * (k + 1) / 16), .019, 6, M.negro);
+  }
+  t.tubo((px, .72, -.12), aro(-pi / 2), .016, 5, M.metal);
+  t.tubo((px, .72, -.12), (px, .80, .04), .022, 6, M.negro);
+
+  // Los brazos doblados: hombro, codo y mano con guante.
+  for (final l in const [-1.0, 1.0]) {
+    final hombro = (px + l * .185, .875, .535), codo = (px + l * .255, .725, .31), mano = (px + l * .105, .845, .035);
+    bola(hombro, (.072, .066, .07), (i, j) => M.camisa);
+    t.tubo(hombro, codo, .058, 10, M.camisa, r2: .045);
+    bola(codo, (.047, .047, .047), (i, j) => M.camisa, filas: 6, lados: 10);
+    t.tubo(codo, mano, .045, 10, M.camisa, r2: .030);
+    bola(mano, (.042, .038, .048), (i, j) => M.negro, filas: 6, lados: 8);
+  }
+
+  // El cuello, el pañuelo rojo y la cabeza, que apoya en el asiento.
+  t.tubo((px, .94, .565), (px, 1.02, .57), .045, 10, M.piel);
+  t.tubo((px, .945, .563), (px, .975, .567), .068, 12, M.cuero, r2: .052);
+  // Casco abierto: se ven la cara y los lentes; blanco con su raya roja y la correa de los lentes.
+  bola((px, 1.085, .575), (.132, .14, .145), (i, j) {
+    final adelante = j <= 2 || j >= 14;
+    if (i == 6) return M.negro;
+    if (adelante && i >= 3 && i <= 5) return M.piel;
+    return j == 0 || j == 8 ? M.cuero : M.especial;
+  }, filas: 12, lados: 16);
+}
+
+/// La carrocería de la edición especial blanca, al estilo del Mach 5: descapotable, con los guardabarros en punta
+/// adelante y dos aletas atrás. Ocupa lo mismo que la otra, así que no lleva ventaja ni desventaja.
+MallaRally carroceriaEspecial() {
+  final t = Taller();
+  // De atrás (negativo) hacia el frente: lo ancho, lo alto de los guardabarros y lo alto del centro.
+  const anchos = [(-2.06, .78), (-1.7, .92), (-1.25, .975), (-.7, .86), (0.0, .83), (.7, .87), (1.27, .975), (1.7, .92), (2.0, .78), (2.08, .70)];
+  const lomos = [(-2.06, .74), (-1.7, .87), (-1.25, .93), (-.7, .77), (0.0, .70), (.6, .77), (1.27, .92), (1.7, .76), (2.0, .55), (2.08, .46)];
+  const medios = [(-2.06, .68), (-1.6, .80), (-1.0, .84), (-.2, .82), (.45, .83), (.9, .74), (1.4, .60), (1.8, .47), (2.08, .36)];
+  double arco(double f) {
+    var a = 0.0;
+    for (final e in const [ejeDelante, ejeAtras]) {
+      final d = f - e;
+      if (d.abs() < .43) a = max(a, radioRueda + sqrt(.43 * .43 - d * d) * .98);
+    }
+    return a;
+  }
+
+  bool cabina(double f) => f > -.80 && f < .30;
+  final fs = [for (var i = 0; i <= 70; i++) -2.06 + 4.14 * i / 70];
+  List<P3> corte(double f) {
+    final w = _tabla(anchos, f), lomo = _tabla(lomos, f), medio = _tabla(medios, f), ar = arco(f), abierta = cabina(f);
+    P3 borde(double x, double y) => (x, max(y, ar), -f);
+    P3 dentro(double x, double y) => (x, abierta ? .50 : y, -f);
+    return [
+      borde(w * .90, .23), borde(w * .98, .30), borde(w, .43), borde(w * .99, lomo - .14), borde(w * .91, lomo - .035), borde(w * .76, lomo), borde(w * .62, lomo - .025),
+      (w * .50, abierta ? lomo - .03 : (lomo + medio) / 2 - .02, -f), dentro(w * .42, medio), dentro(w * .20, medio + .015), dentro(0, medio + .02), //
+    ];
+  }
+
+  int parteDe(double f, bool der) => f > 1.0 ? 0 : (f < -1.0 ? 1 : (der ? 3 : 2));
+  for (final der in [true, false]) {
+    final l = der ? 1.0 : -1.0, lado = der ? 3 : 2;
+    final p = [for (final f in fs) [for (final (x, y, z) in corte(f)) (l * x, y, z)]];
+    t.tela(p, (i, j) => j == 0 ? M.negro : (j >= 7 && cabina((fs[i] + fs[i + 1]) / 2) ? M.cuero : M.especial), parte: (i, j) => parteDe(fs[i], der), alReves: der);
+    for (final (k, atras) in [(0, true), (fs.length - 1, false)]) {
+      final c = p[k], z = c[0].$3;
+      for (var j = 0; j < c.length - 1; j++) {
+        final a = c[j], b = c[j + 1], a0 = (0.0, a.$2, z), b0 = (0.0, b.$2, z);
+        final q = der == atras ? [a0, a, b, b0] : [a, a0, b0, b];
+        t.cuadro(q[0], q[1], q[2], q[3], (a.$2 + b.$2) / 2 < .34 ? M.negro : M.especial, parte: atras ? 1 : 0);
+      }
+    }
+    // El borde de los guardabarros y lo oscuro de adentro.
+    for (final e in const [ejeDelante, ejeAtras]) {
+      final fila = <List<P3>>[];
+      for (var k = 0; k <= 14; k++) {
+        final a = pi * (-.04 + 1.08 * k / 14), f = e + cos(a) * .43, y = radioRueda + sin(a) * .42, w = _tabla(anchos, f);
+        fila.add([(l * (w - .30), y - .01, -f), (l * (w + .02), y, -f), (l * (w + .025), radioRueda + sin(a) * .475, -(e + cos(a) * .485)), (l * (w - .03), radioRueda + sin(a) * .51, -(e + cos(a) * .52))]);
+      }
+      t.tela(fila, (i, j) => j == 0 ? M.hueco : M.especial, alReves: !der, parte: (i, j) => e > 0 ? 0 : 1);
+      t.caja((l * .55, .42, -e), (.02, .62, .92), M.hueco);
+    }
+    // Las dos puntas de adelante, con su faro encima, y el tubo cromado de abajo.
+    t.tubo((l * .66, .42, -1.92), (l * .62, .36, -2.22), .17, 12, M.especial, r2: .03, tapa: M.especial);
+    t.caja((l * .66, .585, -1.90), (.22, .075, .14), M.farol, parte: 0, corre: .06, angosta: .8);
+    t.tubo((l * .88, .25, -.78), (l * .88, .25, .76), .05, 8, M.metal, tapa: M.metal, parte: lado);
+    // Las aletas de atrás.
+    for (final g in const [0.0, .045]) {
+      t.cuadro((l * (.70 + g), .86, 1.20), (l * (.74 + g), .78, 2.00), (l * (.86 + g), 1.25, 2.20), (l * (.82 + g), 1.20, 1.90), M.especial, parte: 1);
+    }
+    t.cuadro((l * .82, 1.20, 1.90), (l * .865, 1.20, 1.90), (l * .905, 1.25, 2.20), (l * .86, 1.25, 2.20), M.cuero, parte: 1);
+    // Los apoyacabezas, el asiento y las luces y escapes de atrás.
+    t.tubo((l * .21, .83, .84), (l * .21, .81, 1.55), .115, 12, M.especial, r2: .02, tapa: M.especial, parte: 1);
+    t.caja((l * .21, .87, .83), (.23, .15, .08), M.cuero);
+    t.caja((l * .21, .66, .66), (.27, .34, .14), M.cuero, corre: .06, angosta: .86);
+    t.caja((l * .55, .64, 2.065), (.30, .06, .04), M.stop, parte: 1);
+    t.tubo((l * .42, .31, 1.98), (l * .42, .31, 2.18), .065, 12, M.metal, tapa: M.hueco);
+  }
+  // El parabrisas envolvente, con su filo cromado.
+  final vidrio = [
+    [for (var k = 0; k <= 10; k++) (-.45 + .09 * k, .80, -(.38 - .18 * pow((k - 5) / 5, 4)))],
+    [for (var k = 0; k <= 10; k++) ((-.45 + .09 * k) * .86, 1.06 - .11 * pow((k - 5) / 5, 2), -(.22 - .18 * pow((k - 5) / 5, 4)))],
+  ];
+  t.tela(vidrio, (i, j) => M.vidrio);
+  for (var k = 0; k < 10; k++) {
+    t.tubo(vidrio[1][k], vidrio[1][k + 1], .016, 5, M.metal);
+  }
+  t.caja((-.20, .74, -.14), (.24, .06, .07), M.negro);
+  _piloto(t, -.21);
+  // La punta del medio, la toma de aire, el difusor, la placa y el piso.
+  t.tubo((0, .30, -2.02), (0, .27, -2.20), .14, 12, M.especial, r2: .02, tapa: M.especial);
+  t.caja((0, .24, -2.06), (.62, .07, .07), M.hueco, parte: 0);
+  t.caja((0, .27, 2.04), (1.20, .13, .13), M.negro, parte: 1);
+  t.caja((0, .49, 2.055), (.69, .225, .04), M.metal, parte: 1);
+  t.cuadro((-.315, .40, 2.085), (.315, .40, 2.085), (.315, .58, 2.085), (-.315, .58, 2.085), M.placa, parte: 1);
   t.cuadro((-.8, .23, -2.0), (.8, .23, -2.0), (.8, .23, 2.0), (-.8, .23, 2.0), M.hueco);
   return t.lista();
 }

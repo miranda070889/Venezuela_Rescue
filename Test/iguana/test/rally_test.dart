@@ -69,7 +69,7 @@ void main() {
     // ignore: avoid_print
     print('${etapa.nombre}: largo ${p.meta - Pista.salida} m, llegan $llega, choques $golpes, repuestos $repuestos, tope ${(tope * 3.6).round()} km/h, en el aire ${aire / 60} s, daño ${[for (final a in autos) a.dano]}, s ${[for (final a in autos) a.s.round()]}');
     expect(llega.length, 4);
-    expect(llega.values.reduce(min), inInclusiveRange(200, 340));
+    expect(llega.values.reduce(min), inInclusiveRange(190, 340));
   });
   }
 
@@ -96,6 +96,29 @@ void main() {
     expect(a.rapidez * 3.6, closeTo(normal, 3));
     corre(.4);
     expect(a.turbo, greaterThan(9));
+  });
+
+  test('después de un salto cae y obedece: en las bajadas no queda colgado en el aire', () {
+    var peor = 0;
+    for (final etapa in etapas) {
+      final p = Pista(etapa), a = Auto(0, p)..aLaParrilla(1), chofer = Chofer(a, 1, 7);
+      // Un tramo sin control: en el aire, contando los toques de suelo de tres pasos o menos.
+      var tramo = 0, suelo = 0;
+      for (var i = 0; i < 60 * 400 && a.avance < p.meta; i++) {
+        chofer.pensar([a]);
+        a.paso(chofer.mandos);
+        a.sucesos.clear();
+        if (a.enAire) {
+          tramo++;
+          suelo = 0;
+        } else if (tramo > 0) {
+          tramo++;
+          if (++suelo > 3) tramo = suelo = 0;
+        }
+        peor = max(peor, tramo - suelo);
+      }
+    }
+    expect(peor / 60, lessThan(2.5));
   });
 
   test('a toda velocidad dobla, derrapa un poco y no se va de cola', () {

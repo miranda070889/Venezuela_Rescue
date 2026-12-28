@@ -162,11 +162,45 @@ void main() {
     await foto(t, 'controles');
     await t.tap(find.byKey(const Key('control_volante')));
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('CONTROLES: Volante'), findsOneWidget);
+    expect(find.text('Control: Volante'), findsOneWidget);
     expect((await SharedPreferences.getInstance()).getString('rally_control'), 'volante');
     // El botón no tapa el menú.
     expect(t.getRect(find.byKey(const Key('rally_controles'))).overlaps(t.getRect(find.text('¡A CORRER!'))), false);
     await foto(t, 'menu_controles');
+  });
+
+  testWidgets('las notificaciones se ocultan solo mientras se corre, y piden permiso la primera vez', (t) async {
+    await preparar(t, const Size(720, 360));
+    var permitido = false;
+    final pedidos = <String>[];
+    const canal = MethodChannel('rally/silencio');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal, (c) async {
+      if (c.method == 'permitido') return permitido;
+      pedidos.add(c.method == 'pon' ? 'pon ${c.arguments}' : c.method);
+      return null;
+    });
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(canal, null));
+    await t.pumpWidget(app(PantallaRally(sonido: false, motor: MotorMudo.new)));
+    await t.pump();
+    expect(find.text('Recibir mensajes: Sí'), findsOneWidget);
+    await t.tap(find.byKey(const Key('rally_silencio')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.text('Abrir ajustes'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(pedidos, ['ajustes']);
+    // Se dio el permiso y se volvió al juego.
+    permitido = true;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(find.text('Recibir mensajes: No'), findsOneWidget);
+    await foto(t, 'menu_notificaciones');
+    await t.tap(find.text('¡A CORRER!'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(pedidos.last, 'pon true');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+    expect(pedidos.last, 'pon false');
   });
 
   for (final control in [Control.volante, Control.inclinar]) {

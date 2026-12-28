@@ -40,7 +40,7 @@ class Escena {
   double hora = 0;
   final _puestos = List.filled(trozosALaVez, -1);
   final _rayos = <int, List<P3>>{};
-  final _polvo = List.generate(maxParticulas - 20, (_) => _Particula());
+  final _polvo = List.generate(maxParticulas - 80, (_) => _Particula());
   int _turno = 0;
   final _sueltas = <_Suelta>[];
   final _azar = Random(3);
@@ -177,15 +177,24 @@ class Escena {
         if (a.sup != Superficie.asfalto && a.sup != Superficie.nieve && _azar.nextDouble() < .35) sopla(bx, v.y + .1, bz, a.vx * .25 + _r(2.4), 1.5 + _azar.nextDouble() * 2.4, a.vz * .25 + _r(2.4), .035 + _azar.nextDouble() * .04, 0, .7, mojado > .4 ? 0x3a2a1c : 0x6d543c, 1, clase: 1, cae: 9);
       }
     }
-    // El turbo: fuego por los dos escapes.
-    if (a.turbo > 0) {
-      for (final l in const [-.45, .45]) {
-        final x = v.x - sin(v.rumbo) * 2.15 + cos(v.rumbo) * l, z = v.z + cos(v.rumbo) * 2.15 + sin(v.rumbo) * l;
-        sopla(x, v.y + .32, z, a.vx * .90 + _r(.3), _r(.3), a.vz * .90 + _r(.3), .24 + _azar.nextDouble() * .12, -1.2, .16, _azar.nextInt(3) > 0 ? 0x4a90ff : 0xff9a3a, .9, clase: 4);
-      }
-    }
     // Con el frente destruido sale humo del capó.
     if (a.dano[0] >= 3 && _azar.nextDouble() < dt * 16) sopla(v.x + sin(v.rumbo) * 1.3 + _r(.3), v.y + .95, v.z - cos(v.rumbo) * 1.3 + _r(.3), a.vx * .72, 1.3, a.vz * .72, .22, 1.1, .9, 0x8c8c90, .32);
+  }
+
+  final _llama = [0.0, 0.0, 0.0, 0.0];
+
+  /// El turbo: las bolas de fuego y las chispas que van dejando los dos escapes (el chorro se pone en [pintar]).
+  void _fuego(Auto a, _Vista v, double dt) {
+    if (a.turbo <= 0) return;
+    final sr = sin(v.rumbo), cr = cos(v.rumbo);
+    _llama[a.id] += dt * (a.id == yo ? 120 : 55) * (calidad + 2) / 4;
+    while (_llama[a.id] >= 1) {
+      _llama[a.id]--;
+      final l = _azar.nextBool() ? -.44 : .44, x = v.x - sr * 2.4 + cr * l, z = v.z + cr * 2.4 + sr * l;
+      final color = const [0xffc23a, 0xff7a14, 0xff3c08, 0x4a90ff][_azar.nextInt(4)];
+      sopla(x, v.y + .31, z, a.vx * .93 + _r(.8), .3 + _r(.8), a.vz * .93 + _r(.8), .24 + _azar.nextDouble() * .24, -.8, .12 + _azar.nextDouble() * .18, color, .85, clase: 4);
+      if (_azar.nextDouble() < .22) sopla(x, v.y + .3, z, a.vx * .82 + _r(2.6), 1 + _azar.nextDouble() * 1.8, a.vz * .82 + _r(2.6), .09, 0, .4, 0xffc060, 1, clase: 2, cae: 7);
+    }
   }
 
   /// Un cuadro. [entre]: qué parte del próximo paso de la física ya pasó; [dt]: desde el cuadro anterior.
@@ -201,6 +210,7 @@ class Escena {
         ..z = p.z + (a.z - p.z) * f
         ..rumbo = p.rumbo + (a.rumbo - p.rumbo) * f;
       _polvareda(a, v, dt);
+      _fuego(a, v, dt);
       while (a.salenVolando.isNotEmpty) {
         final (o, vx, vz) = a.salenVolando.removeLast();
         _sueltas.add(_Suelta(o.tipo == TipoObstaculo.cono ? Cosa.cono : Cosa.llantas, o.x, o.y, o.z, vx * .9 + _r(3), 4 + _azar.nextDouble() * 3, vz * .9 + _r(3), o.giro));
@@ -267,7 +277,8 @@ class Escena {
     f[30] = nieva * (1 - techo);
     f[36] = pista.en(pista.niebla, yoA.s).clamp(0.0, 1.0);
     f[37] = ll * (1 - techo);
-    // Las gotas de la pantalla: pocas; menos todavía con nieve.
+    // Las gotas de la pantalla (menos con nieve), y cuánto se nota el turbo.
+    f[40] = _abre;
     f[38] += (max(max(f[37], nieva * .3), _moja * .7) - f[38]) * min(1, dt * 1.5);
     f[31] = autos.length.toDouble();
     f[34] = yo.toDouble();
@@ -282,12 +293,13 @@ class Escena {
       final fr = Taller.unidad((sr, cab, -cr)), de0 = (cr, lad, sr);
       final up = Taller.unidad(Taller.cruz(de0, fr)), de = Taller.cruz(fr, up);
       final alto = v.y + a.sube, col = colores[i], bajo = pista.techo[q], osc = bajo > 0 ? -bajo : (pista.bioma[q] == Bioma.bosque.index ? .72 : 1.0);
-      final claro = col == Color4.amarillo.valor || col == Color4.verde.valor;
+      final claro = col == Color4.amarillo.valor || col == Color4.verde.valor, especial = col == Color4.blanco.valor;
       c.auto(i, [
         de.$1, de.$2, de.$3, up.$1, up.$2, up.$3, -fr.$1, -fr.$2, -fr.$3, v.x, alto, v.z, //
         (col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, a.volante * .42 * (1 - rap * .55), a.ruedas, a.frenando ? 1 : 0,
         a.dano[0].toDouble(), a.dano[1].toDouble(), a.dano[2].toDouble(), a.dano[3].toDouble(), a.sube.clamp(-.08, .08), i.toDouble(), a.suciedad, osc, a.enAire ? 0 : 1, pista.etapa.noche || ll > .3 || bajo > 0 || f[36] > .2 || pista.bioma[q] == Bioma.montana.index || pista.bioma[q] == Bioma.nieve.index ? 1 : .35, //
-        a.enAire ? pista.altura(a.s, a.d) : v.y, claro ? .92 : .98, claro ? .92 : .74, claro ? .90 : .04,
+        // Sin franja (-1): así sabe el dibujante que es la edición especial.
+        a.enAire ? pista.altura(a.s, a.d) : v.y, especial ? -1 : (claro ? .92 : .98), claro ? .92 : .74, claro ? .90 : .04,
       ]);
     }
 
@@ -349,7 +361,15 @@ class Escena {
           if (a.dano[1] < 2 || (a.dano[1] < 3 && l < 0)) c.particula(v.x - sr * 2.2 + cr * l, v.y + .76, v.z + cr * 2.2 + sr * l, .46, 1, .07, .04, .55, 4, 0);
         }
       }
-      if (a.turbo > 0) c.particula(v.x - sr * 2.3, v.y + .36, v.z + cr * 2.3, .8, .30, .52, 1, .28, 4, 0);
+      if (a.turbo <= 0) continue;
+      // La llamarada de cada escape, su brillo, y el resplandor que envuelve la cola.
+      final k = min(1.0, a.turbo * 2), late = .82 + _azar.nextDouble() * .36;
+      for (final l in const [-.44, .44]) {
+        final x = v.x - sr * 2.17 + cr * l, z = v.z + cr * 2.17 + sr * l;
+        c.particula(x, v.y + .31, z, 1.65 * k * late, 1, 1, 1, .95, 5, v.rumbo);
+        c.particula(x, v.y + .31, z, .48 * late, 1, .58, .14, .85 * k, 4, 0);
+      }
+      c.particula(v.x - sr * 2.5, v.y + .62, v.z + cr * 2.5, 1.35 * late, 1, .40, .07, .30 * k, 4, 0);
     }
     final luz = am[16] * (1 - ll) * (pista.etapa.noche ? 0 : 1);
     if (luz > .05 && calidad > 0) {

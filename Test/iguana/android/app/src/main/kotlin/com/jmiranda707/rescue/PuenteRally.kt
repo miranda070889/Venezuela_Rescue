@@ -50,6 +50,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
     private var sonidos: Sonidos? = null
 
     private val inclinacion = Inclinacion(actividad)
+    private val silencio = Silencio(actividad, flutter.dartExecutor.binaryMessenger)
 
     init {
         val m = flutter.dartExecutor.binaryMessenger
@@ -138,17 +139,15 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
         private var salida: EventChannel.EventSink? = null
         private val g = FloatArray(3)
         private var nuevo = true
-        private var suave = 1f
 
         override fun onListen(a: Any?, s: EventChannel.EventSink) {
-            val gravedad = manejador?.getDefaultSensor(Sensor.TYPE_GRAVITY)
-            // Sin sensor de gravedad sirve el acelerómetro, quitándole los temblores.
-            val sensor = gravedad ?: manejador?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            // El acelerómetro, quitándole los temblores, y no el sensor de gravedad: en los teléfonos sin giroscopio (como
+            // algunos Honor) ese existe pero solo entrega ceros, y el auto seguía derecho.
+            val sensor = manejador?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             if (sensor == null) return s.error("rally", "Sin sensor de movimiento", null)
             salida = s
             nuevo = true
-            suave = if (gravedad != null) 1f else .2f
-            manejador?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
+            manejador.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
         }
 
         override fun onCancel(a: Any?) {
@@ -157,7 +156,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
         }
 
         override fun onSensorChanged(e: SensorEvent) {
-            for (i in 0..2) g[i] = if (nuevo) e.values[i] else g[i] + (e.values[i] - g[i]) * suave
+            for (i in 0..2) g[i] = if (nuevo) e.values[i] else g[i] + (e.values[i] - g[i]) * .2f
             nuevo = false
             // Lo que de la gravedad cae a lo ancho de la pantalla, según para qué lado esté acostado el teléfono.
             @Suppress("DEPRECATION")

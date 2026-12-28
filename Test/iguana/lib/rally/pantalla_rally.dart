@@ -19,6 +19,7 @@ import 'fisica.dart';
 import 'motor.dart';
 import 'pista.dart';
 import 'reglas.dart';
+import 'silencio.dart';
 
 const _naranja = Color(0xffff8a1e), _fondo = Color(0xff0d1118), _panel = Color(0xe6141a26);
 String _tiempo(int ms) => '${ms ~/ 60000}:${(ms ~/ 1000 % 60).toString().padLeft(2, '0')}.${(ms ~/ 10 % 100).toString().padLeft(2, '0')}';
@@ -41,6 +42,10 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
   int? _pista;
   Control _control = Control.botones;
   bool _linea = false;
+
+  /// Si se quieren ocultar las notificaciones al correr, y si el teléfono ya dio el permiso (null: no puede).
+  bool _silencio = false;
+  bool? _permitido;
   int _cupo = 4, _etapas = etapasPorDefecto, _maquinas = 3;
   bool _ocupado = false;
   SalaRally? _sala;
@@ -50,6 +55,12 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_leer());
+    unawaited(_mirarPermiso());
+  }
+
+  Future<void> _mirarPermiso() async {
+    final p = await silencioPermitido();
+    if (mounted) setState(() => _permitido = p);
   }
 
   Future<void> _leer() async {
@@ -60,6 +71,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
         _color = Color4.values.where((c) => c.name == p.getString('rally_color')).firstOrNull ?? _color;
         _apodo.text = p.getString('rally_apodo') ?? limpiarApodo(p.getString('boxeo_apodo') ?? '');
         _control = Control.values.where((c) => c.name == p.getString('rally_control')).firstOrNull ?? _control;
+        _silencio = p.getBool('rally_silencio') ?? false;
       });
     } catch (e) {
       debugPrint('Rally: $e');
@@ -81,7 +93,10 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) _sala?.latir();
+    if (s != AppLifecycleState.resumed) return;
+    _sala?.latir();
+    // Puede venir de dar (o quitar) el permiso en los ajustes.
+    unawaited(_mirarPermiso());
   }
 
   @override
@@ -96,7 +111,28 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t), duration: const Duration(seconds: 3)));
 
-  Future<void> _correr(Carrera c) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCarrera(carrera: c, motor: widget.motor?.call() ?? MotorNativo(), sonido: widget.sonido, control: _control)));
+  Future<void> _correr(Carrera c) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCarrera(carrera: c, motor: widget.motor?.call() ?? MotorNativo(), sonido: widget.sonido, control: _control, silencio: _silencio)));
+
+  /// Oculta o deja ver las notificaciones al correr; la primera vez lleva a dar el permiso.
+  Future<void> _notificacionesDelMenu() async {
+    final ocultas = _silencio && _permitido == true;
+    setState(() => _silencio = !ocultas);
+    try {
+      await (await SharedPreferences.getInstance()).setBool('rally_silencio', _silencio);
+    } catch (e) {
+      debugPrint('Rally: $e');
+    }
+    if (ocultas || _permitido == true || !mounted) return;
+    final ir = await showDialog<bool>(
+      context: context,
+      builder: (x) => AlertDialog(
+        title: const Text('Sin notificaciones al correr'),
+        content: const Text('Android pide un permiso una sola vez: en la lista que se abre, activa «Total Boxing» y vuelve al juego.\n\nMientras corres, los mensajes llegan sin asomarse. Las llamadas y las alarmas sí suenan.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Ahora no')), FilledButton(onPressed: () => Navigator.pop(x, true), child: const Text('Abrir ajustes'))],
+      ),
+    );
+    if (ir == true) await abrirAjustesDeSilencio();
+  }
 
   Future<void> _controlesDelMenu() async {
     final c = await escogerControl(context, _control);
@@ -204,12 +240,15 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
                 ),
                 Align(
                   alignment: Alignment.bottomLeft,
-                  child: FilledButton.icon(
-                    key: const Key('rally_controles'),
-                    onPressed: () => unawaited(_controlesDelMenu()),
-                    icon: Icon(_control.icono, color: _naranja),
-                    label: Text('CONTROLES: ${_control.nombre}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                    style: FilledButton.styleFrom(backgroundColor: _panel, foregroundColor: Colors.white),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_permitido != null) ...[
+                        _texto('rally_silencio', 'Recibir mensajes: ${_silencio && _permitido! ? 'No' : 'Sí'}', () => unawaited(_notificacionesDelMenu())),
+                        const SizedBox(width: 8),
+                      ],
+                      _texto('rally_controles', 'Control: ${_control.nombre}', () => unawaited(_controlesDelMenu())),
+                    ],
                   ),
                 ),
                 // En una pantalla muy baja se achica entero: aquí nunca hay que arrastrar.
@@ -224,6 +263,21 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
         ],
       ),
     ),
+  );
+
+  /// Solo letras sobre un fondo medio transparente: abajo, sin tapar el auto de la portada.
+  Widget _texto(String llave, String t, VoidCallback f) => TextButton(
+    key: Key(llave),
+    onPressed: f,
+    style: TextButton.styleFrom(
+      backgroundColor: const Color(0x660d1118),
+      foregroundColor: Colors.white,
+      minimumSize: const Size(0, 32),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+    ),
+    child: Text(t),
   );
 
   /// Un renglón con su valor entre dos flechas.
@@ -271,8 +325,11 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
                 duration: const Duration(milliseconds: 150),
                 margin: const EdgeInsets.symmetric(horizontal: 2),
                 height: 42,
-                decoration: BoxDecoration(color: Color(c.valor).withValues(alpha: ocupados.contains(c) ? .25 : 1), borderRadius: BorderRadius.circular(12), border: Border.all(color: c == va ? Colors.white : Colors.transparent, width: 3)),
-                child: Icon(ocupados.contains(c) ? Icons.lock : Icons.directions_car_filled, color: Colors.white, size: 21),
+                decoration: BoxDecoration(color: Color(c.valor).withValues(alpha: ocupados.contains(c) ? .25 : 1), borderRadius: BorderRadius.circular(12), border: Border.all(color: c == va ? (c.especial ? _naranja : Colors.white) : Colors.transparent, width: 3)),
+                // La edición especial se reconoce por su 5.
+                child: c.especial && !ocupados.contains(c)
+                    ? const Center(child: Text('5', style: TextStyle(fontSize: 22, height: 1, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, color: Color(0xffd01818))))
+                    : Icon(ocupados.contains(c) ? Icons.lock : Icons.directions_car_filled, color: Colors.white, size: 21),
               ),
             ),
           ),
@@ -312,7 +369,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
       Row(
         children: [
           SizedBox(
-            width: 132,
+            width: 122,
             height: 42,
             child: TextField(controller: _apodo, maxLength: largoApodo, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800), decoration: InputDecoration(labelText: 'Tu nombre', isDense: true, counterText: '', contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)))),
           ),
@@ -405,10 +462,13 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
 // ---------------------------------------------------------------------------------------------
 
 class PantallaCarrera extends StatefulWidget {
-  const PantallaCarrera({super.key, required this.carrera, required this.motor, this.sonido = true, this.control = Control.botones, this.inclinacion});
+  const PantallaCarrera({super.key, required this.carrera, required this.motor, this.sonido = true, this.control = Control.botones, this.inclinacion, this.silencio = false});
   final Carrera carrera;
   final Motor motor;
   final bool sonido;
+
+  /// Sin notificaciones mientras dure la carrera.
+  final bool silencio;
 
   /// Con qué se gira.
   final Control control;
@@ -448,6 +508,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   void initState() {
     super.initState();
     c.alCambiarPista = _otraPista;
+    if (widget.silencio) unawaited(silenciar(true));
     if (_control != Control.inclinar) return;
     _siente();
     // Con la aplicación atrás no se gasta batería en el sensor.
@@ -500,7 +561,8 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
         ..poner(await mensajeDeRecurso(0, 'assets/rally/suelo.webp'))
         ..poner(await mensajeDeRecurso(1, 'assets/rally/plantas.webp'));
       for (final (i, x) in c.corredores.indexed) {
-        motor.poner(await mensajeDePlaca(i, x.apodo, x.color.valor));
+        // La placa de la edición especial lleva las rayas rojas: blancas no se verían.
+        motor.poner(await mensajeDePlaca(i, x.apodo, (x.color.especial ? Color4.rojo : x.color).valor));
       }
       if (!mounted) return;
       setState(() => _textura = t);
@@ -528,6 +590,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     _reloj.dispose();
     _vida?.dispose();
     _dejaDeSentir();
+    if (widget.silencio) unawaited(silenciar(false));
     unawaited(c.salir());
     unawaited(motor.cerrar());
     _tablero.dispose();
@@ -639,7 +702,8 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   /// la imagen: es lo que más se nota.
   Future<void> _medir() async {
     final (fps, ms) = await motor.medir();
-    if (!mounted || fps <= 0 || c.momento != Momento.corre) return;
+    // Con el turbo se dibuja de más por unos segundos: no cuenta para bajar la calidad.
+    if (!mounted || fps <= 0 || c.momento != Momento.corre || c.mio.turbo > 0) return;
     _lentos = (_liviano ? fps < 28 || ms > 34 : fps < 46 || ms > 19) ? _lentos + 1 : max(0, _lentos - 1);
     if (_lentos < 3) return;
     _lentos = 0;

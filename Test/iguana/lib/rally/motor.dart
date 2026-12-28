@@ -11,7 +11,7 @@ import 'mallas.dart';
 import 'mundo.dart';
 
 /// Los tamaños de lo que se manda en cada cuadro: los mismos de MotorRally.kt.
-const cabCuadro = 40, porAuto = 32, porParticula = 10, porSuelta = 8, maxParticulas = 420, maxSueltas = 24, trozosALaVez = 14;
+const cabCuadro = 44, porAuto = 32, porParticula = 10, porSuelta = 8, maxParticulas = 480, maxSueltas = 24, trozosALaVez = 14;
 const _enParticulas = cabCuadro + 4 * porAuto, _enSueltas = _enParticulas + maxParticulas * porParticula;
 
 class Cuadro {
@@ -69,7 +69,7 @@ Uint8List _bytes(TypedData t) => t.buffer.asUint8List(t.offsetInBytes, t.lengthI
 List<Uint8List> mensajesDeMallas() {
   Uint8List m(int k, MallaRally x) => _junta([2, k, x.vertices.length ~/ 32, x.indices.length], [x.vertices, _bytes(x.indices)]);
   final i = indicesTrozo();
-  return [_junta([4, i.length], [_bytes(i)]), for (final c in Cosa.values) m(c.index, cosa(c)), m(14, carroceria()), m(15, rueda())];
+  return [_junta([4, i.length], [_bytes(i)]), for (final c in Cosa.values) m(c.index, cosa(c)), m(14, carroceria()), m(15, rueda()), m(16, carroceriaEspecial())];
 }
 
 Uint8List mensajeDeImagen(int cual, int an, int al, Uint8List rgba) => _junta([3, cual, an, al], [rgba]);

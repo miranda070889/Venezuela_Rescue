@@ -20,11 +20,12 @@ class MotorRally {
         const val COSAS = 14
         const val CARROCERIA = 14
         const val RUEDA = 15
-        const val CAB = 40
+        const val ESPECIAL = 16
+        const val CAB = 44
         const val AUTO = 32
         const val PARTICULA = 10
         const val SUELTA = 8
-        const val MAX_PARTICULAS = 420
+        const val MAX_PARTICULAS = 480
         const val MAX_SUELTAS = 24
         const val FLOTANTES = CAB + 4 * AUTO + MAX_PARTICULAS * PARTICULA + MAX_SUELTAS * SUELTA
         private const val MAX_INST = 220
@@ -383,6 +384,7 @@ void main() {
 uniform sampler2DArray uSuelo; uniform sampler2D uPlaca;
 uniform vec4 uA[8]; uniform vec4 uRueda;
 in vec3 vV; in vec3 vN; in vec2 vU; in vec3 vL; in vec3 vNL; flat in ivec2 vQ; in float vD; out vec4 o;
+float trazo(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
 void main() {
   vec3 n = normalize(vN), v = normalize(vV); if (dot(n, v) > 0.0) n = -n;
   vec3 r = reflect(v, n);
@@ -425,13 +427,43 @@ void main() {
     if (roto) { c = vQ.x == 3 ? vec3(0.05, 0.004, 0.004) : vec3(0.06); c *= 0.4 + texture(uSuelo, vec3(vL.xy * 2.0, 8.0)).r * 2.0; re = 0.05; }
     else if (vQ.x == 3) { c = vec3(0.35, 0.01, 0.01); luz = vec3(1.0, 0.035, 0.02) * (0.55 + 2.6 * uA[4].y); re = 0.05; }
     else { c = vec3(0.7); luz = vec3(1.0, 0.93, 0.78) * (0.35 + 1.6 * uA[6].w); re = 0.1; }
-  } else if (vQ.x == 5) { c = vec3(0.16); re = 0.45; esp = 1.0; }
+  } else if (vQ.x == 10) {
+    // La edición especial: blanca, con la M roja sobre la punta y el 5 en los costados.
+    c = lin(uA[3].rgb);
+    vec3 rojo = vec3(0.55, 0.004, 0.008), oro = vec3(0.85, 0.50, 0.015);
+    if (abs(vNL.y) > 0.25 && vL.y > 0.33 && vL.z < -0.70) {
+      vec2 p = vec2(abs(vL.x), -vL.z);
+      float m = min(trazo(p, vec2(0.76, 0.74), vec2(0.62, 1.86)), trazo(p, vec2(0.62, 1.86), vec2(0.0, 1.06)));
+      c = mix(c, rojo, smoothstep(0.095, 0.078, m));
+    }
+    vec2 p = vec2(-(vL.z - 0.04) * sign(vL.x), vL.y - 0.47) / 0.205;
+    if (abs(vNL.x) > 0.3 && abs(vL.x) > 0.6 && dot(p, p) < 1.0) {
+      float cinco = min(min(trazo(p, vec2(0.34, 0.54), vec2(-0.28, 0.54)), trazo(p, vec2(-0.28, 0.54), vec2(-0.32, 0.06))), min(trazo(p, vec2(-0.32, 0.06), vec2(0.12, 0.13)), trazo(p, vec2(0.12, 0.13), vec2(0.34, -0.14))));
+      cinco = min(cinco, min(trazo(p, vec2(0.34, -0.14), vec2(0.17, -0.50)), trazo(p, vec2(0.17, -0.50), vec2(-0.34, -0.48))));
+      c = dot(p, p) > 0.66 ? oro : mix(rojo, oro, smoothstep(0.17, 0.12, cinco));
+    }
+    float ray = smoothstep(0.80 - gr * 0.11, 0.90 - gr * 0.11, ra) * step(0.5, gr) * step(vL.y, 1.12);
+    c = mix(c, vec3(0.20, 0.20, 0.21) * (0.5 + mu), ray * 0.85);
+    c *= (1.0 - vD * 0.30) * (0.80 + 0.22 * nv * nv);
+    float arco = length(vec2(vL.z + (vL.z < 0.0 ? 1.27 : -1.25), vL.y - 0.34));
+    c *= 1.0 - 0.45 * smoothstep(0.66, 0.42, arco) * step(0.55, abs(vL.x));
+    re = 0.09 + 0.7 * fr; esp = 1.0 - ray * 0.7;
+  } else if (vQ.x == 11) { c = vec3(0.30, 0.006, 0.010); re = 0.04 + 0.2 * fr; esp = 0.3; }
+  else if (vQ.x == 12) { c = vec3(0.008, 0.045, 0.30); re = 0.02; }
+  else if (vQ.x == 13) { c = vec3(0.50, 0.22, 0.12); re = 0.01; }
+  else if (vQ.x == 5) { c = vec3(0.16); re = 0.45; esp = 1.0; }
   else if (vQ.x == 6) { c = lin(texture(uPlaca, vU).rgb); re = 0.03; luz = c * 0.22; }
   else if (vQ.x == 7) { c = vec3(0.013) * (0.7 + 0.6 * step(0.5, fract(vU.x * 9.0))); re = 0.02; }
   else if (vQ.x == 8) {
     float d = length(vU), a = atan(vU.y, vU.x), ray = abs(fract(a * 0.79577 + 0.5) - 0.5) / 0.79577 * d;
     float m = max(step(ray, 0.10 + 0.05 * (1.0 - d)), max(step(0.86, d), step(d, 0.20)));
     c = mix(vec3(0.004), vec3(0.42, 0.43, 0.45), m); re = 0.25 * m; esp = m;
+    if (uRueda.w > 1.5) {
+      // Rin cromado con seis huecos redondos.
+      float g = floor(a / 1.0472 + 0.5) * 1.0472;
+      float metal = smoothstep(0.15, 0.19, length(vU - 0.56 * vec2(cos(g), sin(g))));
+      c = mix(vec3(0.004), vec3(0.60, 0.62, 0.65), metal); re = 0.5 * metal; esp = metal;
+    }
   } else c = vec3(0.003);
   // El barro y el polvo: abajo y atrás, más con cada charco de lodo.
   float su = clamp(uA[6].x * 1.7 * (1.15 - vL.y * 0.75 + (vL.z > 1.6 ? 0.25 : 0.0)) - 0.25 + (mu - 0.5) * 0.7, 0.0, 0.92);
@@ -475,7 +507,10 @@ out vec2 vU; out vec4 vC; out vec3 vV; flat out vec2 vK;
 void main() {
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0; vU = q; vC = iB; vK = iC;
   vec3 p = iA.xyz - uOjo.xyz; if (iC.x < 0.5) p.y += iA.w * 0.55; // El polvo se apoya en el piso: no se corta.
-  if (iC.x > 3.5) { // Fuego del turbo.
+  if (iC.x > 4.5) { // La llamarada de un escape: un chorro hacia atrás del auto (iC.y es su rumbo).
+    vec3 e = vec3(-sin(iC.y), 0.0, cos(iC.y)), l = normalize(cross(e, p));
+    p += e * (q.y * 0.5 + 0.5) * iA.w + l * q.x * iA.w * 0.27;
+  } else if (iC.x > 3.5) { // Fuego del turbo.
     p += uDer.xyz * q.x * iA.w + uArr.xyz * q.y * iA.w;
   } else if (iC.x > 2.5) { // Rayo de luz: una franja alta, inclinada hacia el sol.
     vec3 e = normalize(uSol.xyz + vec3(0.0, 0.25, 0.0)), l = normalize(cross(e, p));
@@ -493,6 +528,17 @@ uniform sampler2DArray uSuelo;
 in vec2 vU; in vec4 vC; in vec3 vV; flat in vec2 vK; out vec4 o;
 void main() {
   float d = length(vU), a; vec3 c = vC.rgb;
+  if (vK.x > 4.5) {
+    // Azul en la boca, amarillo, naranja y rojo en la punta, con ruido que corre para que ondee.
+    float t = vU.y * 0.5 + 0.5, n = texture(uSuelo, vec3(vU.x * 0.35 + vK.y, t * 0.80 - uOjo.w * 2.6, 5.0)).a;
+    float n2 = texture(uSuelo, vec3(vU.x * 0.80 - vK.y, t * 1.70 - uOjo.w * 4.3, 5.0)).a, r = (n + n2) * 0.5 - 0.5;
+    float ancho = (0.45 + 0.55 * sin(min(1.0, t * 2.2) * 1.5708)) * (1.0 - t * t) + r * 1.7 * t;
+    a = (1.0 - smoothstep(0.35, 1.0, abs(vU.x + r * t * 0.9) / max(ancho, 0.02))) * (1.0 - smoothstep(0.50, 1.0, t - r * 1.2));
+    vec3 llama = mix(mix(vec3(0.35, 0.60, 1.0), vec3(1.0, 0.62, 0.08), smoothstep(0.02, 0.20, t)), vec3(1.0, 0.20, 0.0), smoothstep(0.22, 0.68, t + r));
+    llama += vec3(0.8, 0.75, 0.55) * (1.0 - smoothstep(0.0, 0.40, abs(vU.x))) * (1.0 - smoothstep(0.02, 0.38, t));
+    // Suma luz y además tapa un poco: sobre la arena clara el naranja y el rojo no se lavan.
+    o = vec4(llama * a * vC.a * 1.45, a * vC.a * 0.6); return;
+  }
   if (vK.x > 3.5) {
     a = max(0.0, 1.0 - d); a *= a; o = vec4((c * 1.4 + a * 0.8) * a * vC.a, 0.0); return;
   }
@@ -550,17 +596,40 @@ void main() {
         private const val F_LLUVIA = COMUN + """
 in float vA; in vec3 vC; in vec2 vU; out vec4 o;
 void main() { float a = vA * smoothstep(1.0, 0.3, length(vU)); o = vec4(tono(vC) * a, a); }"""
-        // Gotas en el vidrio: pocas, chicas, y casi ninguna en el medio.
+        private const val V_BORRON = COMUN + """
+out vec2 vU;
+void main() { vU = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(vU * 2.0 - 1.0, 0.0, 1.0); }"""
+        private const val F_BORRON = COMUN + """
+uniform sampler2D uFoto; uniform float uFuerza;
+in vec2 vU; out vec4 o;
+void main() {
+  // Nada en el medio ni sobre el auto, que se ven nítidos; más hacia las orillas.
+  float m = smoothstep(0.16, 0.46, length(vec2(vU.x - 0.5, (vU.y - 0.37) * 0.72))) * uFuerza;
+  if (m < 0.02) discard;
+#ifdef LIVIANO
+  const int N = 5;
+#else
+  const int N = 8;
+#endif
+  vec2 d = (vU - vec2(0.5, 0.53)) * 0.13;
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < N; i++) c += texture(uFoto, vU - d * (float(i) / float(N - 1))).rgb;
+  o = vec4(c / float(N) * m, m);
+}"""
+        // Gotas en el vidrio: muchas, casi todas diminutas para que no tapen, y las grandes lejos del medio.
         private const val V_GOTA = COMUN + """
 out vec2 vU; out float vA;
 float h(float n) { return fract(sin(n) * 43758.5453); }
 void main() {
   float i = float(gl_InstanceID), dura = 1.8 + 2.4 * h(i * 3.1), k = uOjo.w / dura + h(i * 5.3), n = floor(k), t = k - n, s = i * 17.0 + mod(n, 97.0);
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0, c = vec2(h(s * 1.7), h(s * 2.9)) * 2.0 - 1.0;
-  float r = length(c); c *= max(1.0, 0.62 / max(r, 0.05));
-  float g = 0.019 + 0.030 * h(s * 4.1) * h(s * 6.3), baja = t * t * (0.05 + 0.30 * h(s * 7.7));
+  // Una de cada seis es grande; las demás, salpicaduras, que casi no se escurren.
+  float grande = step(h(i * 9.7), 0.17), r = length(c);
+  c *= max(1.0, (mix(0.28, 0.60, grande) + 0.30 * h(s * 5.1)) / max(r, 0.05));
+  float g = mix(0.008 + 0.012 * h(s * 4.1), 0.022 + 0.030 * h(s * 4.1) * h(s * 6.3), grande);
+  float baja = t * t * (0.05 + 0.30 * h(s * 7.7)) * mix(0.25, 1.0, grande);
   c.y -= baja; c.x += c.x * uFre.w * t * 0.06;
-  vU = q; vA = min(1.0, t * 14.0) * smoothstep(1.0, 0.65, t);
+  vU = q; vA = min(1.0, t * 14.0) * smoothstep(1.0, 0.65, t) * mix(0.9, 1.0, grande);
   gl_Position = vec4(c + q * g * vec2(uArr.w / uDer.w, 1.0 + baja * 1.8), 0.0, 1.0);
 }"""
         private const val F_GOTA = COMUN + """
@@ -599,10 +668,15 @@ void main() {
     private lateinit var particula: Programa
     private lateinit var lluvia: Programa
     private lateinit var gota: Programa
+    private lateinit var borron: Programa
+    private var texFoto = 0
+    private var fotoAn = 0
+    private var fotoAl = 0
+    private var sinFoto = false
     private lateinit var trozos: Array<Trozo>
-    private val mallaV = IntArray(16)
-    private val mallaI = IntArray(16)
-    private val mallaN = IntArray(16)
+    private val mallaV = IntArray(17)
+    private val mallaI = IntArray(17)
+    private val mallaN = IntArray(17)
     private var indices = 0
     private var nIndices = 0
     private var bufEscena = 0
@@ -624,7 +698,7 @@ void main() {
         if (liviano) return
         liviano = true
         if (!listo) return
-        for (p in listOf(cielo, suelo, cosa, mata, auto, sombra, particula, lluvia, gota)) glDeleteProgram(p.id)
+        for (p in listOf(cielo, suelo, cosa, mata, auto, sombra, particula, lluvia, gota, borron)) glDeleteProgram(p.id)
         programas()
     }
 
@@ -646,7 +720,7 @@ void main() {
         check(ok[0] != 0) { "Programa: " + glGetProgramInfoLog(p) }
         glUniformBlockBinding(p, glGetUniformBlockIndex(p, "Escena"), 0)
         glUseProgram(p)
-        for ((n, k) in listOf("uSuelo" to 0, "uPlantas" to 1, "uPlaca" to 2, "uCamA" to 3, "uTerA" to 4, "uCamB" to 5, "uTerB" to 6, "uRoca" to 7, "uLodo" to 8)) {
+        for ((n, k) in listOf("uSuelo" to 0, "uPlantas" to 1, "uPlaca" to 2, "uCamA" to 3, "uTerA" to 4, "uCamB" to 5, "uTerB" to 6, "uRoca" to 7, "uLodo" to 8, "uFoto" to 9)) {
             val l = glGetUniformLocation(p, n)
             if (l >= 0) glUniform1i(l, k)
         }
@@ -666,6 +740,7 @@ void main() {
         particula = programa(V_PART, F_PART)
         lluvia = programa(V_LLUVIA, F_LLUVIA)
         gota = programa(V_GOTA, F_GOTA)
+        borron = programa(V_BORRON, F_BORRON, "uFuerza")
     }
 
     fun iniciar() {
@@ -900,7 +975,8 @@ void main() {
         e.put(ux).put(uy).put(uz).put(ty)
         e.put(fx).put(fy).put(fz).put(f[29])
         // El desenfoque del suelo, con la calidad completa y la media (según hasta dónde se dibuja): no en la más baja.
-        e.put(f[35]).put(0f).put(0f).put(if (f[35] > 300f) 1f else 0f)
+        // Con el turbo, además, en cualquier teléfono.
+        e.put(f[35]).put(0f).put(0f).put((if (f[35] > 300f) 1f else 0f) + f[40] * 0.9f)
         e.put(f[y + 9] - ox).put(f[y + 10] + .6f - oy).put(f[y + 11] - oz).put(0f)
         e.flip()
         glBindBuffer(GL_UNIFORM_BUFFER, bufEscena)
@@ -923,14 +999,17 @@ void main() {
             glBindTexture(GL_TEXTURE_2D, placas[f[i + 23].toInt().coerceIn(0, 3)])
             glUniform4fv(auto["uA"], 8, f, i)
             glUniform4f(auto["uRueda"], 0f, 0f, 0f, 0f)
-            vertices(mallaV[CARROCERIA])
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mallaI[CARROCERIA])
-            glDrawElements(GL_TRIANGLES, mallaN[CARROCERIA], GL_UNSIGNED_SHORT, 0)
+            // La edición especial llega sin franja (-1): otra carrocería y los rines cromados.
+            val especial = f[i + 29] < 0f
+            val carroceria = if (especial) ESPECIAL else CARROCERIA
+            vertices(mallaV[carroceria])
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mallaI[carroceria])
+            glDrawElements(GL_TRIANGLES, mallaN[carroceria], GL_UNSIGNED_SHORT, 0)
             vertices(mallaV[RUEDA])
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mallaI[RUEDA])
             for (r in 0 until 4) {
                 val lado = if (r % 2 == 0) -1f else 1f
-                glUniform4f(auto["uRueda"], lado * .80f, .34f - f[i + 22], if (r < 2) -1.27f else 1.25f, 1f)
+                glUniform4f(auto["uRueda"], lado * .80f, .34f - f[i + 22], if (r < 2) -1.27f else 1.25f, if (especial) 2f else 1f)
                 glUniform1f(auto["uGira"], f[i + 16] * -lado)
                 glDrawElements(GL_TRIANGLES, mallaN[RUEDA], GL_UNSIGNED_SHORT, 0)
             }
@@ -1023,17 +1102,50 @@ void main() {
             varia(2f, f[30])
             glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (f[30] * 620).toInt())
         }
+        if (f[40] > .03f) borronear(an, al, f[40])
         if (f[29] > .34f) {
+            glUseProgram(lluvia.id)
             varia(1f, 0f)
-            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, if (liviano) 56 else 72)
+            // Con el turbo, muchas más rayas.
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (if (liviano) 56 else 72) + (f[40] * 70).toInt())
         }
         if (f[38] > .05f) {
             glDisable(GL_DEPTH_TEST)
             glUseProgram(gota.id)
-            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (f[38] * 20).toInt())
+            // Al cuadrado: con lluvia cerrada se llena de gotas; con nieve o salpicones siguen siendo pocas.
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (f[38] * f[38] * if (liviano) 300 else 430).toInt())
             glEnable(GL_DEPTH_TEST)
         }
         glDepthMask(true)
+    }
+
+    /** El desenfoque desde el centro mientras dura el turbo: se copia lo dibujado y se estira hacia las orillas. */
+    private fun borronear(an: Int, al: Int, fuerza: Float) {
+        if (sinFoto) return
+        glActiveTexture(GL_TEXTURE9)
+        if (texFoto == 0) texFoto = textura()
+        glBindTexture(GL_TEXTURE_2D, texFoto)
+        if (an != fotoAn || al != fotoAl) {
+            fotoAn = an
+            fotoAl = al
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, an, al, 0, GL_RGB, GL_UNSIGNED_BYTE, null)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+        }
+        glGetError()
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, an, al)
+        // Si algún teléfono no deja copiar la pantalla, se queda sin este efecto (y no en negro).
+        sinFoto = glGetError() != GL_NO_ERROR
+        if (!sinFoto) {
+            glDisable(GL_DEPTH_TEST)
+            glUseProgram(borron.id)
+            glUniform1f(borron["uFuerza"], fuerza)
+            glDrawArrays(GL_TRIANGLES, 0, 3)
+            glEnable(GL_DEPTH_TEST)
+        }
+        glActiveTexture(GL_TEXTURE0)
     }
 
     /** Qué cae (0 lluvia, 1 líneas de velocidad, 2 copos) y cuánto. */
