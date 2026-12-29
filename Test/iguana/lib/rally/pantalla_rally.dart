@@ -610,6 +610,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   void initState() {
     super.initState();
     c.alCambiarPista = _otraPista;
+    SchedulerBinding.instance.addTimingsCallback(_tiempos);
     if (widget.silencio) unawaited(silenciar(true));
     if (_control != Control.inclinar) return;
     _siente();
@@ -681,7 +682,8 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
 
   void _otraPista() {
     final antes = _escena;
-    final e = _escena = Escena(c.pista, motor, c.autos, [for (final x in c.corredores) x.color], yo: c.yo, light: widget.light)..olvidar();
+    final e = _escena = Escena(c.pista, motor, c.autos, [for (final x in c.corredores) x.color], yo: c.yo, light: widget.light, aparte: true)..olvidar();
+    antes?.cerrar();
     e.calidad = antes?.calidad ?? (_liviano ? 0 : 2);
     e.prepararPista(c.mio.s, cuantos: 20);
     _pitos = -1;
@@ -691,7 +693,9 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
 
   @override
   void dispose() {
+    SchedulerBinding.instance.removeTimingsCallback(_tiempos);
     _reloj.dispose();
+    _escena?.cerrar();
     _vida?.dispose();
     _dejaDeSentir();
     if (widget.silencio) unawaited(silenciar(false));
@@ -859,10 +863,28 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
       ..sigue('lluvia', c.pista.en(c.pista.lluvia, a.s) * .5 * (1 - c.pista.en(c.pista.techo, a.s)), 1);
   }
 
+  /// Lo que tardan el hilo del juego y el que pinta la pantalla: suma, peor (ms) y cuántos cuadros. Sale en el registro del
+  /// teléfono (adb logcat -s flutter), para saber cuál es el que no alcanza.
+  double _juego = 0, _pinta = 0, _peorJuego = 0, _peorPinta = 0;
+  int _contados = 0;
+  void _tiempos(List<FrameTiming> l) {
+    for (final t in l) {
+      final a = t.buildDuration.inMicroseconds / 1000, b = t.rasterDuration.inMicroseconds / 1000;
+      _juego += a;
+      _pinta += b;
+      _peorJuego = max(_peorJuego, a);
+      _peorPinta = max(_peorPinta, b);
+      _contados++;
+    }
+  }
+
   /// Si el teléfono no llega, baja solo: primero los efectos, después el modo liviano, y de último, y poco, los puntos de
   /// la imagen: es lo que más se nota.
   Future<void> _medir() async {
     final (fps, ms) = await motor.medir();
+    if (_contados > 0) debugPrint('Rally: juego ${(_juego / _contados).toStringAsFixed(1)} ms (peor ${_peorJuego.round()}), pantalla ${(_pinta / _contados).toStringAsFixed(1)} ms (peor ${_peorPinta.round()})');
+    _juego = _pinta = _peorJuego = _peorPinta = 0;
+    _contados = 0;
     // Con el turbo se dibuja de más por unos segundos: no cuenta para bajar la calidad.
     if (!mounted || fps <= 0 || c.momento != Momento.corre || c.mio.turbo > 0) return;
     _lentos = (_liviano ? fps < 28 || ms > 34 : fps < 46 || ms > 19) ? _lentos + 1 : max(0, _lentos - 1);
@@ -917,7 +939,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                   RepaintBoundary(child: ValueListenableBuilder(valueListenable: _tablero, builder: (_, _, _) => c.momento == Momento.tabla || c.momento == Momento.podio ? const SizedBox.shrink() : _Tablero(c))),
                   _controles(),
                   RepaintBoundary(child: ValueListenableBuilder(valueListenable: _tablero, builder: (_, _, _) => c.momento == Momento.tabla || c.momento == Momento.podio ? _tabla() : const SizedBox.shrink())),
-                  SafeArea(child: Align(alignment: Alignment.topRight, child: IconButton(key: const Key('rally_salir'), tooltip: 'Salir', onPressed: () => unawaited(_salir()), icon: const Icon(Icons.close, shadows: [Shadow(blurRadius: 8)])))),
+                  SafeArea(child: Align(alignment: Alignment.topRight, child: IconButton(key: const Key('rally_salir'), tooltip: 'Salir', onPressed: () => unawaited(_salir()), icon: const Icon(Icons.close, shadows: _sombra)))),
                 ],
               ],
             ),
@@ -1061,6 +1083,10 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   }
 }
 
+/// La sombra de todo lo que se ve encima de la carrera. Sin difuminar: Flutter rehace cada difuminado en cada cuadro, y en
+/// un teléfono sencillo eso solo ya dejaba el juego en diez cuadros por segundo.
+const _sombra = [Shadow(offset: Offset(1.2, 1.4), color: Color(0xd9000000))];
+
 enum _Dibujo { izquierda, derecha, gas, freno, llanta }
 
 /// Un botón que se mantiene apretado: cada dedo cuenta aparte.
@@ -1176,7 +1202,7 @@ class _PintaPedal extends CustomPainter {
   }
 
   void _letra(Canvas k, String t, Offset c, double tam) {
-    final p = TextPainter(text: TextSpan(text: t, style: TextStyle(fontSize: tam, fontWeight: FontWeight.w900, color: Colors.white, shadows: const [Shadow(blurRadius: 3)])), textDirection: TextDirection.ltr)..layout();
+    final p = TextPainter(text: TextSpan(text: t, style: TextStyle(fontSize: tam, fontWeight: FontWeight.w900, color: Colors.white, shadows: _sombra)), textDirection: TextDirection.ltr)..layout();
     p.paint(k, c - Offset(p.width / 2, p.height / 2));
     p.dispose();
   }
@@ -1262,7 +1288,6 @@ class _BotonTurbo extends StatelessWidget {
 class _Tablero extends StatelessWidget {
   const _Tablero(this.c);
   final Carrera c;
-  static const _sombra = [Shadow(blurRadius: 8), Shadow(blurRadius: 2)];
 
   @override
   Widget build(BuildContext context) {
@@ -1327,7 +1352,7 @@ class _Tablero extends StatelessWidget {
                     ),
                   ),
                   if (nota case (final n, final luego)) Padding(padding: const EdgeInsets.only(top: 4), child: NotaCopiloto(n, n.s - c.mio.s, luego: luego)),
-                  if (queda != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(queda, key: const Key('rally_queda'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: (c.llegue ? Colors.white : const Color(0xffff8a70)).withValues(alpha: .72), shadows: const [Shadow(blurRadius: 4, color: Color(0x88000000))]))),
+                  if (queda != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(queda, key: const Key('rally_queda'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: (c.llegue ? Colors.white : const Color(0xffff8a70)).withValues(alpha: .72), shadows: _sombra))),
                 ],
               ),
             ),

@@ -2,11 +2,13 @@
 library;
 
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'fisica.dart';
 import 'mallas.dart';
 import 'motor.dart';
 import 'mundo.dart';
+import 'obrero.dart';
 import 'pista.dart';
 import 'reglas.dart';
 
@@ -31,7 +33,7 @@ class _Vista {
 }
 
 class Escena {
-  Escena(this.pista, this.motor, this.autos, this.colores, {this.yo = 0, this.light = false}) : mundo = Mundo(pista);
+  Escena(this.pista, this.motor, this.autos, this.colores, {this.yo = 0, this.light = false, bool aparte = false}) : mundo = Mundo(pista), _obrero = aparte ? Obrero(pista) : null;
   final Pista pista;
   final Mundo mundo;
   final Motor motor;
@@ -42,6 +44,12 @@ class Escena {
   /// El modo light: sin polvo, agua, fuego, huellas ni rayos, y se dibuja menos lejos. Solo cambia lo que se ve.
   final bool light;
   final cuadro = Cuadro();
+
+  /// Quien arma los trozos en otro hilo (null: se arman aquí mismo).
+  final Obrero? _obrero;
+
+  /// Ya no se dibuja más con esta.
+  void cerrar() => _obrero?.cerrar();
 
   /// De 0 (la más liviana) a 2.
   int calidad = 2;
@@ -72,15 +80,26 @@ class Escena {
         if (s > c.i * paso - 230 && s < c.i * paso + 100 || k == autos[yo].calle)
           for (var q = 0; q < pista.trozosCalle; q++) pista.trozos + pista.trozosCalle * k + q,
     ];
+    final o = _obrero;
+    o?.listos.removeWhere((t, _) => !quiere.contains(t) || _puestos.contains(t));
     for (final t in quiere) {
       if (cuantos <= 0) break;
       if (_puestos.contains(t)) continue;
+      // Lo de más adelante se arma en el otro hilo. Aquí, solo si hace falta ya (al empezar, o si el auto apareció en otra
+      // parte): que nunca se vea un hueco.
+      final hecho = o?.listos.remove(t), urge = cuantos > 1 || o != null && o.roto || t >= desde && t <= aqui + 2;
+      if (o != null && hecho == null && !urge) {
+        if (o.libre) o.pedir(t);
+        continue;
+      }
       // El lugar del que ya pasó (o de uno que quedó lejos).
       var k = _puestos.indexWhere((x) => x < 0);
       if (k < 0) k = _puestos.indexWhere((x) => !quiere.contains(x));
       if (k < 0) return;
       _rayos.remove(_puestos[k]);
-      final z = mundo.armar(t, k);
+      final z = hecho ?? mundo.armar(t, k);
+      // El que viene del otro hilo no sabía en qué lugar iba.
+      if (hecho != null) z.mensaje.buffer.asByteData(z.mensaje.offsetInBytes).setInt32(4, k, Endian.little);
       _puestos[k] = t;
       _rayos[t] = z.rayos;
       motor.poner(z.mensaje);

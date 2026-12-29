@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iguana/rally/carrera.dart';
 import 'package:iguana/rally/fisica.dart';
 import 'package:iguana/rally/mundo.dart';
+import 'package:iguana/rally/obrero.dart';
 import 'package:iguana/rally/pista.dart';
 import 'package:iguana/rally/reglas.dart';
 import 'package:iguana/rally/trazado.dart';
@@ -334,6 +335,27 @@ void main() {
       }
       expect(pasos, lessThan(s == Superficie.nieve ? 21 : 18), reason: '${s.name} $kmh');
     }
+  });
+
+  test('los trozos que arma el otro hilo son idénticos a los de siempre, y se corre sin armar casi nada aquí', () async {
+    final p = Pista(etapas.last), m = Mundo(p), o = Obrero(p);
+    Future<void> espera(bool Function() ya) async {
+      for (var i = 0; i < 500 && !ya(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(ya(), true);
+    }
+
+    await espera(() => o.libre);
+    for (final t in [0, 5, 40, p.trozos + 1]) {
+      o.pedir(t);
+      await espera(() => o.listos.containsKey(t));
+      final a = o.listos[t]!, b = m.armar(t, 0);
+      expect(a.mensaje, b.mensaje);
+      expect(a.rayos, b.rayos);
+    }
+    expect(o.roto, false);
+    o.cerrar();
   });
 
   test('la dirección responde siempre, también si el carro despega un poco al salir de una curva', () {
