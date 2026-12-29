@@ -38,6 +38,22 @@ abstract final class HandlingConfig {
   /// Frena el giro de la carrocería, y hasta qué ángulo (rad) se deja atravesar: derrapa fuerte, pero no da trompos.
   static const calma = .9, anguloSeguro = .74, anguloMano = .92;
 
+  /// Rápido, el auto obedece: entre estas dos velocidades (m/s) las llantas van agarrando más de lado (hasta tanto más) y
+  /// la carrocería se deja atravesar menos (rad), para que doble hacia donde apunta y no siga de largo. Con el freno de
+  /// mano no: el derrape queda igual. [agarreDoblar] es lo que agarran de más a cualquier velocidad.
+  static const rapidoDesde = 14.0, rapidoHasta = 34.0, agarreRapido = .15, anguloRapido = .35, agarreDoblar = .15;
+
+  /// Al pasar de un lado al otro, cuánto se frena el giro que traía (por segundo): así responde de una vez.
+  static const cambiaDeLado = 8.0;
+
+  /// Con el botón apretado el auto no deja de doblar: cuánto se calma lo que la cola gira de más que el camino (por
+  /// segundo), y qué parte del giro del camino lleva siempre la carrocería.
+  static const sigueCurva = 3.0, giroMinimo = .85;
+
+  /// Despacio, acelerar no le quita la dirección: cuánto agarre de lado se pierde ahí con el gas, y entre cuáles
+  /// velocidades (m/s) se pasa a lo normal ([sueltaConGas]).
+  static const sueltaDespacio = .20, despacio = 11.0, yaRapido = 19.0;
+
   // --- El motor. ---
   /// Empuje máximo (m/s²) y potencia por kilo (m²/s³). Tracción en las cuatro: esta parte va adelante.
   static const empuje = 9.6, potencia = 232.0, traccionAdelante = .26;
@@ -57,7 +73,7 @@ abstract final class HandlingConfig {
 
   /// El ABS: frenando con el pedal (no con el freno de mano) la cola no se suelta. Cuánto agarre de lado se pierde, qué
   /// parte del peso que corre para adelante se nota, y hasta qué ángulo (rad) se deja atravesar: algo más donde resbala.
-  static const absSuelta = .40, absPeso = .35, absAngulo = .34, absAnguloResbaloso = .46;
+  static const absSuelta = .40, absPeso = .35, absAngulo = .34, absAnguloResbaloso = .44;
 
   /// Las ruedas de atrás trancadas con el freno de mano: cuánto agarran de lado, y cuánto frenan.
   static const manoLateral = .26, manoFrena = 4.6;

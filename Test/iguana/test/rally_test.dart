@@ -307,6 +307,35 @@ void main() {
     expect(cuantos, greaterThan(20));
   });
 
+  test('con el botón apretado no deja de doblar, y al pasar al otro lado obedece enseguida', () {
+    double camino(Auto a) => atan2(a.vx, -a.vz);
+    for (final (s, kmh, minimo) in [(Superficie.tierra, 35.0, 30), (Superficie.tierra, 100.0, 22), (Superficie.tierra, 150.0, 22), (Superficie.asfalto, 150.0, 30), (Superficie.nieve, 120.0, 15)]) {
+      final a = lanzado(s, kmh), m = Mandos()..giro = 1..acelera = true;
+      // Tres segundos apretado: el camino y la carrocería siguen girando siempre.
+      for (var i = 1; i <= 180; i++) {
+        final antes = camino(a);
+        a.paso(m);
+        final dobla = (camino(a) - antes) * 60 * 180 / pi;
+        if (i > 20) {
+          expect(a.gira * 180 / pi, greaterThan(8), reason: '${s.name} $kmh, paso $i');
+          expect(dobla, greaterThan(12), reason: '${s.name} $kmh, paso $i');
+        }
+        if (i == 60) expect(camino(a) * 180 / pi, greaterThan(minimo * .8), reason: '${s.name} $kmh');
+      }
+      final b = lanzado(s, kmh);
+      for (var i = 0; i < 36; i++) {
+        b.paso(m);
+      }
+      m.giro = -1;
+      var pasos = 0;
+      for (var va = camino(b) - 1; camino(b) >= va && pasos < 200; pasos++) {
+        va = camino(b);
+        b.paso(m);
+      }
+      expect(pasos, lessThan(s == Superficie.nieve ? 21 : 18), reason: '${s.name} $kmh');
+    }
+  });
+
   test('la dirección responde siempre, también si el carro despega un poco al salir de una curva', () {
     var clavado = 0, veces = 0;
     for (final e in etapas) {

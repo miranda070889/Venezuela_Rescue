@@ -335,7 +335,23 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
             mano.post(::dibujar)
         }
 
+        // Lo que el procesador gráfico todavía no termina: el cuadro de antes y el anterior a ese (0: nada).
+        private var valla1 = 0L
+        private var valla2 = 0L
+
+        /**
+         * En un teléfono sencillo los cuadros se acumulan sin dibujar, y lo que se ve queda varios atrás del dedo: el auto
+         * parece no hacer caso. Aquí se espera al penúltimo, y después se toma el estado más nuevo que haya.
+         */
+        private fun alDia() {
+            if (!basico || sup == EGL14.EGL_NO_SURFACE || valla2 == 0L) return
+            GLES30.glClientWaitSync(valla2, GLES30.GL_SYNC_FLUSH_COMMANDS_BIT, 100_000_000L)
+            GLES30.glDeleteSync(valla2)
+            valla2 = 0L
+        }
+
         private fun dibujar() {
+            alDia()
             synchronized(candado) {
                 citado = false
                 if (!hay) return
@@ -350,6 +366,11 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
                 motor.dibujar(usado.asFloatBuffer(), an, al)
             } catch (e: Throwable) {
                 Log.e("Rally", "Cuadro", e)
+            }
+            if (basico) {
+                if (valla2 != 0L) GLES30.glDeleteSync(valla2)
+                valla2 = valla1
+                valla1 = GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
             }
             if (!EGL14.eglSwapBuffers(dis, sup)) superficie()
             synchronized(candado) {

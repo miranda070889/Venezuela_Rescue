@@ -53,6 +53,90 @@ Future<Control?> escogerControl(BuildContext context, Control va) => showDialog<
   ),
 );
 
+/// Un botón visto desde la física: lo que se pisa cuenta al menos tres pasos, aunque se suelte antes del próximo cuadro.
+class Pisada {
+  static const _minimo = 3;
+  bool _va = false;
+  int _debe = 0;
+
+  void pon(bool si) {
+    if (si && !_va) _debe = _minimo;
+    _va = si;
+  }
+
+  /// Si está pisado en este paso.
+  bool paso() {
+    if (_debe > 0) {
+      _debe--;
+      return true;
+    }
+    return _va;
+  }
+}
+
+/// Los dos botones de girar, con una sola zona para el dedo. Se puede deslizar de uno al otro sin levantarlo, entre los dos
+/// no hay hueco muerto, y con dos dedos manda el último: pasar de un lado al otro nunca deja el auto derecho.
+class BotonesGiro extends StatefulWidget {
+  const BotonesGiro({super.key, required this.gira, required this.dibujo});
+
+  /// -1 a la izquierda, 1 a la derecha, 0 suelto.
+  final ValueChanged<int> gira;
+  final Widget Function(int v) dibujo;
+
+  /// El tamaño de cada botón, lo que los separa, y cuánto más allá del dibujo también sirve (arriba y a la derecha).
+  static const lado = 104.0, hueco = 12.0, margen = 22.0;
+  @override
+  State<BotonesGiro> createState() => _BotonesGiroState();
+}
+
+class _BotonesGiroState extends State<BotonesGiro> {
+  /// Lo que hay que pasarse del medio para cambiar de lado: que un dedo apoyado en el borde no tiemble entre los dos.
+  static const _medio = BotonesGiro.lado + BotonesGiro.hueco / 2, _firme = 10.0;
+
+  /// Cada dedo y su lado, del primero que se apoyó al último.
+  final _dedos = <int, int>{};
+  int _v = 0;
+
+  void _manda() {
+    final v = _dedos.isEmpty ? 0 : _dedos.values.last;
+    if (v == _v || !mounted) return;
+    setState(() => _v = v);
+    widget.gira(v);
+  }
+
+  void _baja(PointerDownEvent e) {
+    _dedos
+      ..remove(e.pointer)
+      ..[e.pointer] = e.localPosition.dx < _medio ? -1 : 1;
+    _manda();
+  }
+
+  void _mueve(PointerMoveEvent e) {
+    final va = _dedos[e.pointer], x = e.localPosition.dx - _medio;
+    if (va == null || x * va > -_firme) return;
+    // El que se desliza es el que manda.
+    _dedos
+      ..remove(e.pointer)
+      ..[e.pointer] = -va;
+    _manda();
+  }
+
+  void _suelta(PointerEvent e) {
+    _dedos.remove(e.pointer);
+    _manda();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: _baja,
+    onPointerMove: _mueve,
+    onPointerUp: _suelta,
+    onPointerCancel: _suelta,
+    child: Padding(padding: const EdgeInsets.only(top: BotonesGiro.margen, right: BotonesGiro.margen), child: widget.dibujo(_v)),
+  );
+}
+
 /// El volante de tocar, como la palanca del boxeo: aparece donde se apoya el dedo y lo sigue hasta que se levanta,
 /// aunque se salga de su zona. Deslizar un poco gira un poco.
 class Volante extends StatefulWidget {

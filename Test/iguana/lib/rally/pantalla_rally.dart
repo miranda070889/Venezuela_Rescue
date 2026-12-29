@@ -49,6 +49,9 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
 
   /// El modo light: los gráficos al mínimo, para teléfonos sencillos.
   bool _light = false;
+
+  /// Correr sin la voz del copiloto (las notas de la pantalla siguen).
+  bool _sinAsistente = false;
   bool? _permitido;
   int _cupo = 4, _etapas = etapasPorDefecto, _maquinas = 3;
   bool _ocupado = false;
@@ -77,6 +80,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
         _control = Control.values.where((c) => c.name == p.getString('rally_control')).firstOrNull ?? _control;
         _silencio = p.getBool('rally_silencio') ?? false;
         _light = p.getBool('rally_light') ?? false;
+        _sinAsistente = p.getBool('rally_sin_asistente') ?? false;
       });
     } catch (e) {
       debugPrint('Rally: $e');
@@ -116,7 +120,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t), duration: const Duration(seconds: 3)));
 
-  Future<void> _correr(Carrera c) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCarrera(carrera: c, motor: widget.motor?.call() ?? MotorNativo(), sonido: widget.sonido, control: _control, silencio: _silencio, light: _light)));
+  Future<void> _correr(Carrera c) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCarrera(carrera: c, motor: widget.motor?.call() ?? MotorNativo(), sonido: widget.sonido, control: _control, silencio: _silencio, light: _light, copiloto: !_sinAsistente)));
 
   /// Oculta o deja ver las notificaciones al correr; la primera vez lleva a dar el permiso.
   Future<void> _notificacionesDelMenu() async {
@@ -139,13 +143,22 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     if (ir == true) await abrirAjustesDeSilencio();
   }
 
-  Future<void> _cambiaLight(bool si) async {
-    setState(() => _light = si);
+  Future<void> _recuerda(String llave, bool si) async {
     try {
-      await (await SharedPreferences.getInstance()).setBool('rally_light', si);
+      await (await SharedPreferences.getInstance()).setBool(llave, si);
     } catch (e) {
       debugPrint('Rally: $e');
     }
+  }
+
+  void _cambiaLight(bool si) {
+    setState(() => _light = si);
+    unawaited(_recuerda('rally_light', si));
+  }
+
+  void _cambiaAsistente(bool sin) {
+    setState(() => _sinAsistente = sin);
+    unawaited(_recuerda('rally_sin_asistente', sin));
   }
 
   Future<void> _controlesDelMenu() async {
@@ -259,7 +272,14 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _interruptorLight(),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _interruptor('rally_light', 'Modo light', _light, _cambiaLight),
+                          const SizedBox(width: 8),
+                          _interruptor('rally_sin_asistente', 'Sin asistente', _sinAsistente, _cambiaAsistente),
+                        ],
+                      ),
                       const SizedBox(height: 6),
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -302,10 +322,10 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     child: Text(t, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
   );
 
-  Widget _interruptorLight() => MergeSemantics(
+  Widget _interruptor(String llave, String nombre, bool va, ValueChanged<bool> cambia) => MergeSemantics(
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => unawaited(_cambiaLight(!_light)),
+      onTap: () => cambia(!va),
       child: Container(
         height: 32,
         padding: const EdgeInsets.only(left: 10, right: 2),
@@ -313,11 +333,11 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Modo light', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+            Text(nombre, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
             SizedBox(
               width: 46,
               child: FittedBox(
-                child: Switch(key: const Key('rally_light'), value: _light, activeTrackColor: _naranja, activeThumbColor: Colors.white, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, onChanged: (v) => unawaited(_cambiaLight(v))),
+                child: Switch(key: Key(llave), value: va, activeTrackColor: _naranja, activeThumbColor: Colors.white, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, onChanged: cambia),
               ),
             ),
           ],
@@ -535,7 +555,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
 // ---------------------------------------------------------------------------------------------
 
 class PantallaCarrera extends StatefulWidget {
-  const PantallaCarrera({super.key, required this.carrera, required this.motor, this.sonido = true, this.control = Control.botones, this.inclinacion, this.silencio = false, this.light = false});
+  const PantallaCarrera({super.key, required this.carrera, required this.motor, this.sonido = true, this.control = Control.botones, this.inclinacion, this.silencio = false, this.light = false, this.copiloto = true});
   final Carrera carrera;
   final Motor motor;
   final bool sonido;
@@ -545,6 +565,9 @@ class PantallaCarrera extends StatefulWidget {
 
   /// Los gráficos al mínimo.
   final bool light;
+
+  /// Si se oye la voz del copiloto.
+  final bool copiloto;
 
   /// Con qué se gira.
   final Control control;
@@ -570,7 +593,10 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   int _lentos = 0, _pitos = -1;
   bool _liviano = false;
   Size _tam = Size.zero;
-  bool _izq = false, _der = false, _gas = false, _freno = false, _mano = false, _turbo = false, _abierto = false;
+  bool _abierto = false;
+
+  /// Los botones. En un teléfono lento un toque corto puede empezar y acabar entre dos cuadros: aquí no se pierde.
+  final _gas = Pisada(), _freno = Pisada(), _mano = Pisada(), _turbo = Pisada(), _izq = Pisada(), _der = Pisada();
 
   late Control _control = widget.control;
 
@@ -686,15 +712,16 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     final real = (ahora - _antes).inMicroseconds / 1e6, dt = min(.1, real);
     _antes = ahora;
     _debe += min(2.0, real);
-    c.mandos
-      ..giro = _control == Control.botones ? (_der ? 1.0 : 0.0) - (_izq ? 1.0 : 0.0) : _analogo
-      ..frena = _freno
-      ..acelera = _gas && !_freno
-      ..mano = _mano
-      ..turbo = _turbo;
     var e = _escena!;
     while (_debe >= pasoFisica) {
       _debe -= pasoFisica;
+      final freno = _freno.paso(), gas = _gas.paso();
+      c.mandos
+        ..giro = _control == Control.botones ? (_der.paso() ? 1.0 : 0.0) - (_izq.paso() ? 1.0 : 0.0) : _analogo
+        ..frena = freno
+        ..acelera = gas && !freno
+        ..mano = _mano.paso()
+        ..turbo = _turbo.paso();
       e.recordar();
       c.paso();
       e = _escena!;
@@ -774,11 +801,11 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     if (c.mio.calle < 0) _avisado = false;
     if (c.mio.perdido && !_avisado) {
       _avisado = true;
-      if (widget.sonido) motor.dice('Camino equivocado, da la vuelta');
+      if (widget.sonido && widget.copiloto) motor.dice('Camino equivocado, da la vuelta');
       vibrar(120, .5);
     }
     if (c.mio.calle >= 0) return;
-    if (!widget.sonido || c.llegue || c.momento != Momento.corre && !(c.momento == Momento.cuenta && c.reloj > -1500)) return;
+    if (!widget.sonido || !widget.copiloto || c.llegue || c.momento != Momento.corre && !(c.momento == Momento.cuenta && c.reloj > -1500)) return;
     final frase = _copiloto.toca(c.pista.notas, c.mio.s, c.mio.rapidez);
     if (frase != null) motor.dice(frase);
   }
@@ -904,13 +931,24 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
         switch (_control) {
           Control.botones => Align(
             alignment: Alignment.bottomLeft,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _Pedal('Izquierda', 104, 104, (v) => _izq = v, _Dibujo.izquierda),
-                const SizedBox(width: 12),
-                _Pedal('Derecha', 104, 104, (v) => _der = v, _Dibujo.derecha),
-              ],
+            child: BotonesGiro(
+              gira: (v) {
+                _izq.pon(v < 0);
+                _der.pon(v > 0);
+              },
+              dibujo: (v) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (n, d, si) in [('Izquierda', _Dibujo.izquierda, v < 0), ('Derecha', _Dibujo.derecha, v > 0)]) ...[
+                    if (d == _Dibujo.derecha) const SizedBox(width: BotonesGiro.hueco),
+                    Semantics(
+                      button: true,
+                      label: n,
+                      child: RepaintBoundary(key: Key('pedal_$n'), child: CustomPaint(size: const Size.square(BotonesGiro.lado), painter: _PintaPedal(d, si))),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           // Casi toda la mitad izquierda sirve: no hay que atinarle a nada.
@@ -933,9 +971,9 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _Pedal('Freno de mano', 68, 68, (v) => _mano = v, _Dibujo.llanta),
+                  _Pedal('Freno de mano', 68, 68, _mano.pon, _Dibujo.llanta),
                   const SizedBox(height: 10),
-                  _Pedal('Frenar', 112, 84, (v) => _freno = v, _Dibujo.freno),
+                  _Pedal('Frenar', 112, 84, _freno.pon, _Dibujo.freno),
                 ],
               ),
               const SizedBox(width: 12),
@@ -947,9 +985,9 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                     if (c.momento == Momento.corre && !c.llegue && c.mio.fantasma <= 0) c.mio.reponer();
                   }),
                   const SizedBox(height: 26),
-                  _BotonTurbo(c, _tablero, (v) => _turbo = v),
+                  _BotonTurbo(c, _tablero, _turbo.pon),
                   const SizedBox(height: 10),
-                  _Pedal('Acelerar', 84, 138, (v) => _gas = v, _Dibujo.gas),
+                  _Pedal('Acelerar', 84, 138, _gas.pon, _Dibujo.gas),
                 ],
               ),
             ],

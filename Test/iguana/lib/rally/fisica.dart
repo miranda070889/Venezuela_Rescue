@@ -291,12 +291,14 @@ class Auto {
     final base = max(f.abs(), 3.0), sentido = f < -.5 ? -1.0 : 1.0;
     final al = atan2(l + HandlingConfig.ejeA * gira, base) - delta * sentido, be = atan2(l - HandlingConfig.ejeB * gira, base);
     // Lo que ya se gasta frenando o empujando no queda para doblar.
+    final suelta = HandlingConfig.sueltaDespacio + (HandlingConfig.sueltaConGas - HandlingConfig.sueltaDespacio) * ((v0 - HandlingConfig.despacio) / (HandlingConfig.yaRapido - HandlingConfig.despacio)).clamp(0.0, 1.0);
     double queda(double usa, double hay) {
       final q = (usa.abs() / max(hay, .1)).clamp(0.0, 1.0);
-      return sqrt(1 - q * q * (abs ? HandlingConfig.absSuelta : HandlingConfig.sueltaConGas) * (1 - HandlingConfig.agarreSuelto * libre));
+      return sqrt(1 - q * q * (abs ? HandlingConfig.absSuelta : suelta) * (1 - HandlingConfig.agarreSuelto * libre));
     }
 
-    final ya = na * _llanta(al, sup.resbala) * queda(ma - fa, na), yb = nb * _llanta(be, sup.resbala) * (m.mano ? HandlingConfig.manoLateral : queda(mb - fb, nb));
+    final deprisa = m.mano ? 0.0 : ((v0 - HandlingConfig.rapidoDesde) / (HandlingConfig.rapidoHasta - HandlingConfig.rapidoDesde)).clamp(0.0, 1.0), pega = m.mano ? 1.0 : 1 + HandlingConfig.agarreDoblar + HandlingConfig.agarreRapido * deprisa;
+    final ya = pega * na * _llanta(al, sup.resbala) * queda(ma - fa, na), yb = pega * nb * _llanta(be, sup.resbala) * (m.mano ? HandlingConfig.manoLateral : queda(mb - fb, nb));
 
     // --- Todo junto. ---
     final cose = cos(delta), sene = sin(delta) * sentido;
@@ -324,16 +326,29 @@ class Auto {
     l -= l.sign * min(l.abs(), pisa * deCostado * dt);
     gira += (HandlingConfig.ejeA * ya * cose - HandlingConfig.ejeB * yb) / HandlingConfig.inercia * dt;
     gira *= 1 - dt * HandlingConfig.calma * (m.mano ? .4 : 1);
+    if (!m.mano && volante * gira < 0) gira *= 1 - dt * HandlingConfig.cambiaDeLado * volante.abs();
+    // Con el botón apretado la cola se pasaba de ángulo y se devolvía, y por un momento el auto seguía derecho.
+    if (!m.mano && v0 > 5 && volante * lado > 0 && f > 0) {
+      final camino = lado.abs() / v0, va = gira * lado.sign, parte = min(1.0, volante.abs());
+      if (va > camino) {
+        gira -= (va - camino) * lado.sign * min(1, dt * HandlingConfig.sigueCurva * parte);
+      } else if (va < camino * HandlingConfig.giroMinimo) {
+        gira += (camino * HandlingConfig.giroMinimo - va) * lado.sign * min(1, dt * 14 * parte);
+      }
+    }
     // Mientras más atravesado, menos se deja atravesar más: derrapa fuerte, pero no da trompos.
     if (f > 0 && gira * beta < 0) {
       final seguro = m.mano
           ? HandlingConfig.anguloMano
           : !abs
-          ? HandlingConfig.anguloSeguro
+          ? HandlingConfig.anguloSeguro + (HandlingConfig.anguloRapido - HandlingConfig.anguloSeguro) * deprisa
           : sup.agarre < .6
           ? HandlingConfig.absAnguloResbaloso
           : HandlingConfig.absAngulo;
-      gira *= 1 - (1 - ((seguro - beta.abs()) / (seguro * .45)).clamp(0.0, 1.0)) * min(1, dt * 26);
+      // Se le quita solo lo que gira de más que el camino que lleva: llevándolo a cero, con el botón apretado el auto se
+      // quedaba clavado y seguía derecho.
+      final sigue = m.mano || lado * gira <= 0 ? 0.0 : gira.sign * min(gira.abs(), lado.abs() / max(v0, 5));
+      gira -= (gira - sigue) * (1 - ((seguro - beta.abs()) / (seguro * .45)).clamp(0.0, 1.0)) * min(1, dt * 26);
     }
     // Muy despacio manda el volante, sin resbalar.
     if (v0 < 5) {

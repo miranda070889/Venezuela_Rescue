@@ -476,6 +476,115 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('sin asistente: apagado al principio, se recuerda, y la carrera va sin voz pero con sus notas', (t) async {
+    await preparar(t, const Size(720, 360));
+    final motores = <MotorMudo>[];
+    Widget menu() => app(PantallaRally(key: UniqueKey(), motor: () => (motores..add(MotorMudo())).last));
+    bool prendido() => t.widget<Switch>(find.byKey(const Key('rally_sin_asistente'))).value;
+    await t.pumpWidget(menu());
+    await imagenes(t);
+    expect(find.text('Sin asistente'), findsOneWidget);
+    expect(prendido(), false);
+    await t.tap(find.byKey(const Key('rally_sin_asistente')));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(prendido(), true);
+    expect(t.widget<Switch>(find.byKey(const Key('rally_light'))).value, false);
+    final r = t.getRect(find.text('Sin asistente'));
+    expect(r.overlaps(t.getRect(find.text('¡A CORRER!'))), false);
+    await foto(t, 'sin_asistente');
+    await t.pumpWidget(menu());
+    await t.pump(const Duration(milliseconds: 400));
+    expect(prendido(), true);
+    await t.tap(find.text('¡A CORRER!'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(t.widget<PantallaCarrera>(find.byType(PantallaCarrera)).copiloto, false);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+
+    for (final copiloto in [true, false]) {
+      var ms = 0, notas = 0;
+      final m = MotorMudo();
+      final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+      await t.pumpWidget(app(PantallaCarrera(key: UniqueKey(), carrera: c, motor: m, copiloto: copiloto)));
+      for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump();
+      }
+      TestGesture? gas;
+      for (var i = 0; i < 400; i++) {
+        ms += 33;
+        await t.pump(const Duration(milliseconds: 33));
+        if (c.momento == Momento.corre) gas ??= await t.startGesture(t.getCenter(find.byKey(const Key('pedal_Acelerar'))));
+        if (find.byKey(const Key('rally_nota')).evaluate().isNotEmpty) notas++;
+      }
+      expect(notas, greaterThan(20));
+      expect(m.dicho, copiloto ? isNotEmpty : isEmpty);
+      await gas?.up();
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
+    }
+  });
+
+  testWidgets('los botones de girar: mantenido no se suelta, se desliza de uno a otro, manda el último y no se pierde un toque corto', (t) async {
+    await preparar(t, const Size(720, 360));
+    var ms = 0;
+    final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+    await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: MotorMudo(), sonido: false)));
+    for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump();
+    }
+    Future<void> cuadros(int n, [int cada = 33]) async {
+      for (var i = 0; i < n; i++) {
+        ms += cada;
+        await t.pump(Duration(milliseconds: cada));
+      }
+    }
+
+    await cuadros(140);
+    expect(c.momento, Momento.corre);
+    final izq = t.getCenter(find.byKey(const Key('pedal_Izquierda'))), der = t.getCenter(find.byKey(const Key('pedal_Derecha')));
+    // Mantenido: ni el dedo que tiembla ni el que se sale por arriba lo sueltan.
+    final a = await t.startGesture(der, pointer: 31);
+    for (var i = 0; i < 90; i++) {
+      await a.moveTo(der + Offset((i % 5) * 9.0 - 18, -i * 2.0));
+      await cuadros(1);
+      expect(c.mandos.giro, 1);
+    }
+    // Sin levantarlo, al otro lado, y nunca pasa por derecho.
+    for (var x = der.dx; x > izq.dx; x -= 12) {
+      await a.moveTo(Offset(x, izq.dy));
+      await cuadros(1);
+      expect(c.mandos.giro, isNot(0));
+    }
+    expect(c.mandos.giro, -1);
+    // Con dos dedos manda el último; al soltarlo vuelve el primero.
+    final b = await t.startGesture(der, pointer: 32);
+    await cuadros(3);
+    expect(c.mandos.giro, 1);
+    await b.up();
+    await cuadros(4);
+    expect(c.mandos.giro, -1);
+    await a.up();
+    await cuadros(4);
+    expect(c.mandos.giro, 0);
+    // El hueco entre los dos también sirve.
+    final h = await t.startGesture(Offset((izq.dx + der.dx) / 2 + 2, der.dy), pointer: 33);
+    await cuadros(2);
+    expect(c.mandos.giro, 1);
+    await h.up();
+    await cuadros(20);
+    // Un toque que empieza y acaba entre dos cuadros de un teléfono lento.
+    expect(c.mio.volante.abs(), lessThan(.05));
+    final corto = await t.startGesture(der, pointer: 34);
+    await corto.up();
+    await cuadros(1, 60);
+    expect(c.mio.volante, greaterThan(.3));
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('por una calle que no es, el juego dice que hay que dar la vuelta', (t) async {
     await preparar(t, const Size(640, 360));
     var ms = 0;
