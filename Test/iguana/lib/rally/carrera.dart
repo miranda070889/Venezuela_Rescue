@@ -32,6 +32,9 @@ class _Lejano {
   double x = 0, y = 0, z = 0, vx = 0, vz = 0, rumbo = 0, gira = 0, ex = 0, ez = 0, er = 0, avance = 0;
   int t = 0;
   bool hay = false, presente = true;
+
+  /// Corre en Ultra light: no choca nunca.
+  bool solo = false;
 }
 
 abstract final class _Aviso {
@@ -39,12 +42,16 @@ abstract final class _Aviso {
 }
 
 class Carrera {
-  Carrera({required this.corredores, required this.yo, required this.etapasTotal, required this.semilla, required this.hora, this.canal, this.primera}) : campeonato = Campeonato(corredores.length) {
+  Carrera({required this.corredores, required this.yo, required this.etapasTotal, required this.semilla, required this.hora, this.canal, this.primera, this.solo = false}) : campeonato = Campeonato(corredores.length) {
     _sub = canal?.eventos.listen(_llega);
     _preparar(0);
   }
   final List<Corredor> corredores;
   final int yo, etapasTotal, semilla;
+
+  /// El Ultra light: en este teléfono no se ven los rivales, así que con él no choca nadie, ni en este ni en los otros. Todo
+  /// lo demás (tiempos, puestos, y los choques entre los otros) sigue igual.
+  final bool solo;
 
   /// Con cuál se empieza, si alguien la escogió (null: también al azar).
   final int? primera;
@@ -184,6 +191,7 @@ class Carrera {
       ..vz = d[7] / 100
       ..rumbo = r
       ..avance = d[11] / 10
+      ..solo = d[9] & 16 != 0
       ..t = t;
     if (l.hay) {
       final (nx, nz, nr) = _donde(l);
@@ -261,7 +269,7 @@ class Carrera {
     a
       ..sup = pista.superficie(a.ds, a.dd)
       // Lo que se ve de él ya es adivinado: que no le estorbe a nadie.
-      ..fantasma = edad > _viejo ? .3 : max(0, a.fantasma - dt)
+      ..fantasma = edad > _viejo || l.solo ? .3 : max(0, a.fantasma - dt)
       // Para la tabla y la barra: dónde va ahora, no dónde iba cuando avisó.
       ..avance = max(l.avance, min(s, l.avance + 90))
       ..ruedas = (a.ruedas + a.haciaAdelante * dt / .33) % (2 * pi);
@@ -382,7 +390,7 @@ class Carrera {
         final a = mio;
         canal!.enviarPose([
           etapa, hora(), (a.x * 100).round(), (a.y * 100).round(), (a.z * 100).round(), (a.rumbo * 1000).round(), (a.vx * 100).round(), (a.vz * 100).round(), (a.volante * 100).round(), //
-          (a.frenando ? 1 : 0) | (a.enAire ? 2 : 0) | (a.fantasma > 0 ? 4 : 0) | (a.turbo > 0 ? 8 : 0), a.dano[0] | a.dano[1] << 2 | a.dano[2] << 4 | a.dano[3] << 6, (a.avance * 10).round(), (a.suciedad * 100).round(), 0,
+          (a.frenando ? 1 : 0) | (a.enAire ? 2 : 0) | (a.fantasma > 0 || solo ? 4 : 0) | (a.turbo > 0 ? 8 : 0) | (solo ? 16 : 0), a.dano[0] | a.dano[1] << 2 | a.dano[2] << 4 | a.dano[3] << 6, (a.avance * 10).round(), (a.suciedad * 100).round(), 0,
         ]);
       }
     }
@@ -394,7 +402,7 @@ class Carrera {
     for (var vuelta = 0; vuelta < 3; vuelta++) {
       for (var i = 0; i < jugadores; i++) {
         for (var j = i + 1; j < jugadores; j++) {
-          if (!presente(i) || !presente(j)) continue;
+          if (!presente(i) || !presente(j) || solo && (i == yo || j == yo)) continue;
           final a = autos[i], b = autos[j];
           if (_lleva(i) && _lleva(j)) {
             // Los dos corren aquí: cada uno con la velocidad que el otro traía.
@@ -421,7 +429,7 @@ class Carrera {
       final i = k % jugadores;
       if (_lleva(i) || !presente(i)) continue;
       for (final j in [for (var q = 0; q < jugadores; q++) if (q != yo) q, yo]) {
-        if (i == j || !presente(j)) continue;
+        if (i == j || !presente(j) || solo && j == yo) continue;
         final a = autos[i], b = autos[j];
         if (a.fantasma > 0 || b.fantasma > 0 || (a.y - b.y).abs() > Auto.alturaAuto) continue;
         final q = Auto.separacion(a, b);

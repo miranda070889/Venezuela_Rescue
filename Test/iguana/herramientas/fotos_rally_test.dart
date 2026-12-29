@@ -52,7 +52,7 @@ class MotorArchivo implements Motor {
 }
 
 /// Con NUEVOS=0, los de un solo color; si no, los cuatro con nombre.
-Color4 quien(int i) => Color4.values[i % 4 + (Platform.environment['NUEVOS'] == '0' ? 4 : 0)];
+Color4 quien(int i) => Color4.values[i % 4 + (Platform.environment['NUEVOS'] == '0' ? 6 : 0)];
 
 void main() => testWidgets('escenas', (t) async {
   await t.runAsync(() async {

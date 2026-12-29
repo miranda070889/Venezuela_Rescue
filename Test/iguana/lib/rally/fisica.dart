@@ -237,7 +237,7 @@ class Auto {
     carga += ((1 + salta / 15).clamp(HandlingConfig.pesoCresta, HandlingConfig.pesoHondonada) - carga) * min(1, dt * 14);
     final agarre = HandlingConfig.agarre * sup.agarre * (1 - (sup == Superficie.asfalto ? .22 : .10) * mojado) * (carga + HandlingConfig.apoyo * v0 * v0 * .35);
     final abs = m.frena && !m.mano && f > 1;
-    final corre = (ax * HandlingConfig.pesoQueCorre).clamp(-HandlingConfig.pesoTope, HandlingConfig.pesoTope) * (abs ? HandlingConfig.absPeso : 1);
+    final corre = (ax * HandlingConfig.pesoQueCorre).clamp(-HandlingConfig.pesoTope, HandlingConfig.pesoTope) * (abs ? HandlingConfig.absPeso : ax > 0 && !m.mano ? 1 - HandlingConfig.narizConGas * min(1, volante.abs()) : 1);
     final na = agarre * (.5 - corre), nb = agarre * (.5 + corre) * HandlingConfig.ventajaAtras;
 
     // --- La caja: cada marcha hasta su tope, con un corte cortico al cambiar. ---
@@ -291,7 +291,7 @@ class Auto {
     final base = max(f.abs(), 3.0), sentido = f < -.5 ? -1.0 : 1.0;
     final al = atan2(l + HandlingConfig.ejeA * gira, base) - delta * sentido, be = atan2(l - HandlingConfig.ejeB * gira, base);
     // Lo que ya se gasta frenando o empujando no queda para doblar.
-    final suelta = HandlingConfig.sueltaDespacio + (HandlingConfig.sueltaConGas - HandlingConfig.sueltaDespacio) * ((v0 - HandlingConfig.despacio) / (HandlingConfig.yaRapido - HandlingConfig.despacio)).clamp(0.0, 1.0);
+    final suelta = HandlingConfig.sueltaDespacio + (HandlingConfig.sueltaConGas - HandlingConfig.sueltaDespacio) * ((v0 - HandlingConfig.despacio) / (HandlingConfig.yaRapido - HandlingConfig.despacio)).clamp(0.0, 1.0) * (m.mano ? 1 : 1 - (1 - HandlingConfig.gasDoblando) * min(1, volante.abs()));
     double queda(double usa, double hay) {
       final q = (usa.abs() / max(hay, .1)).clamp(0.0, 1.0);
       return sqrt(1 - q * q * (abs ? HandlingConfig.absSuelta : suelta) * (1 - HandlingConfig.agarreSuelto * libre));

@@ -1,4 +1,4 @@
-// Los cuatro autos con nombre, vistos de cerca con el dibujante de verdad (herramientas/banco_rally).
+// Los autos (del 0 al 10), vistos de cerca con el dibujante de verdad (herramientas/banco_rally).
 // flutter test herramientas/fotos_autos_test.dart        (AUTOS=0,2 para ver solo esos)
 import 'dart:io';
 import 'dart:math';
@@ -46,7 +46,7 @@ void main() => testWidgets('autos', (t) async {
     m
       ..poner(await mensajeDeRecurso(0, 'assets/rally/suelo.webp'))
       ..poner(await mensajeDeRecurso(1, 'assets/rally/plantas.webp'));
-    final cuales = Platform.environment['AUTOS']?.split(',').map(int.parse).toList() ?? [0, 1, 2, 3];
+    final cuales = Platform.environment['AUTOS']?.split(',').map(int.parse).toList() ?? [for (final c in Color4.values) c.index];
     // (giro alrededor del auto, distancia, altura, apertura)
     final vistas = [(.62, 6.2, 1.55, .62), (pi - .60, 6.2, 1.75, .62), (0.0, 6.0, 1.3, .50), (pi / 2, 7.5, 1.2, .56), (.30, 5.0, 3.6, .72), (pi, 5.45, 2.04, .90), (.66, 6.2, 1.5, .37)];
     final p = Pista(vueltaCompleta);

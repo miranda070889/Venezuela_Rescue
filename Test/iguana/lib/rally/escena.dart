@@ -33,7 +33,7 @@ class _Vista {
 }
 
 class Escena {
-  Escena(this.pista, this.motor, this.autos, this.colores, {this.yo = 0, this.light = false, bool aparte = false}) : mundo = Mundo(pista), _obrero = aparte ? Obrero(pista) : null;
+  Escena(this.pista, this.motor, this.autos, this.colores, {this.yo = 0, this.light = false, this.solo = false, bool aparte = false}) : mundo = Mundo(pista), _obrero = aparte ? Obrero(pista) : null;
   final Pista pista;
   final Mundo mundo;
   final Motor motor;
@@ -43,6 +43,9 @@ class Escena {
 
   /// El modo light: sin polvo, agua, fuego, huellas ni rayos, y se dibuja menos lejos. Solo cambia lo que se ve.
   final bool light;
+
+  /// El Ultra light: de los autos solo se dibuja el propio.
+  final bool solo;
   final cuadro = Cuadro();
 
   /// Quien arma los trozos en otro hilo (null: se arman aquí mismo).
@@ -333,6 +336,10 @@ class Escena {
     hora += dt;
     final c = cuadro..vaciar();
     for (final (i, a) in autos.indexed) {
+      if (solo && i != yo) {
+        a.salenVolando.clear();
+        continue;
+      }
       final p = _antes[i], v = _vista[i];
       final salto = (a.x - p.x).abs() + (a.z - p.z).abs() > 6, f = salto ? 1.0 : entre;
       v
@@ -436,12 +443,13 @@ class Escena {
     // Las gotas de la pantalla (menos con nieve), y cuánto se nota el turbo.
     f[40] = _abre;
     f[38] += (max(max(f[37], nieva * .3), _moja * .7) - f[38]) * min(1, dt * 1.5);
-    f[31] = autos.length.toDouble();
-    f[34] = yo.toDouble();
+    f[31] = solo ? 1 : autos.length.toDouble();
+    f[34] = solo ? 0 : yo.toDouble();
     f[39] = noche;
     f[35] = distancia;
 
     for (final (i, a) in autos.indexed) {
+      if (solo && i != yo) continue;
       final v = _vista[i], sr = sin(v.rumbo), cr = cos(v.rumbo);
       // El suelo de adelante, de atrás y de los lados inclina el auto.
       final q = pista.muestra(a.s), av = pista.altura(_sigue(a, 1.6), a.dd) - pista.altura(max(0, _sigue(a, -1.6)), a.dd), al = -pista.peralte[pista.indice(a.ds)];
@@ -450,11 +458,11 @@ class Escena {
       final up = Taller.unidad(Taller.cruz(de0, fr)), de = Taller.cruz(fr, up);
       final alto = v.y + a.sube, quien = colores[i], modelo = quien.modelo, col = modelo?.rin ?? quien.valor, bajo = pista.techo[q], osc = bajo > 0 ? -bajo : (pista.bioma[q] == Bioma.bosque.index ? .72 : 1.0);
       final claro = quien == Color4.amarillo || quien == Color4.verde, especial = quien == Color4.blanco;
-      c.auto(i, [
+      c.auto(solo ? 0 : i, [
         de.$1, de.$2, de.$3, up.$1, up.$2, up.$3, -fr.$1, -fr.$2, -fr.$3, v.x, alto, v.z, //
         (col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, a.volante * .42 * (1 - rap * .55), a.ruedas, a.frenando ? 1 : 0,
         a.dano[0].toDouble(), a.dano[1].toDouble(), a.dano[2].toDouble(), a.dano[3].toDouble(), a.sube.clamp(-.08, .08), i.toDouble(), a.suciedad, osc, a.enAire ? 0 : 1, noche > .15 || ll > .3 || bajo > 0 || f[36] > .2 || pista.bioma[q] == Bioma.montana.index || pista.bioma[q] == Bioma.nieve.index ? 1 : .35, //
-        // Sin franja (-1): así sabe el dibujante que es la edición especial; de -2 a -5, los que tienen nombre: ahí el color
+        // Sin franja (-1): así sabe el dibujante que es la edición especial; de -2 a -7, los que tienen nombre: ahí el color
         // es el de los rines, y después van sus rayos.
         a.enAire ? pista.altura(a.ds, a.dd) : v.y, modelo != null ? -2.0 - modelo.index : (especial ? -1 : (claro ? .92 : .98)), modelo != null ? modelo.rayos.toDouble() : (claro ? .92 : .74), claro ? .90 : .04,
       ]);
@@ -538,6 +546,7 @@ class Escena {
     if (noche > .05) {
       // De noche se ven brillar las luces de todos.
       for (final (i, a) in autos.indexed) {
+        if (solo && i != yo) continue;
         final v = _vista[i], sr = sin(v.rumbo), cr = cos(v.rumbo), y = v.y + .66;
         for (final l in const [-.62, .62]) {
           if (a.dano[0] < 2 || (a.dano[0] < 3 && l < 0)) c.particula(v.x + sr * 2.2 + cr * l, y, v.z - cr * 2.2 + sr * l, .55, 1, .93, .78, .75 * noche, 4, 0);

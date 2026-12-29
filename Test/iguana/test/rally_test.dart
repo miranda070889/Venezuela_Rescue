@@ -102,6 +102,28 @@ void main() {
     expect(a.turbo, greaterThan(9));
   });
 
+  test('con el gas a fondo la dirección responde: al salir y a media velocidad', () {
+    final p = Pista(etapas.first);
+    // Cuánto dobla (grados) en [seg] segundos de botón, después de [antes] segundos acelerando desde la salida.
+    double dobla(double antes, double seg) {
+      final a = Auto(0, p)..aLaParrilla(1), m = Mandos()..acelera = true;
+      for (var k = 0; k < antes * 60; k++) {
+        a.paso(m);
+      }
+      final r = a.rumbo;
+      m.giro = 1;
+      for (var k = 0; k < seg * 60; k++) {
+        a.paso(m);
+      }
+      return (a.rumbo - r) * 180 / pi;
+    }
+
+    // Antes eran 49, 37 y 28: se sentía como si siguiera derecho.
+    expect(dobla(.5, 1), greaterThan(56));
+    expect(dobla(1, 1), greaterThan(42));
+    expect(dobla(2, 1), greaterThan(32));
+  });
+
   test('después de un salto cae y obedece: en las bajadas no queda colgado en el aire', () {
     var peor = 0;
     for (final etapa in etapas) {

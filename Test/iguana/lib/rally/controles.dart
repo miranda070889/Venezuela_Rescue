@@ -64,6 +64,9 @@ class Pisada {
     _va = si;
   }
 
+  /// Si el dedo sigue ahí.
+  bool get pisado => _va;
+
   /// Si está pisado en este paso.
   bool paso() {
     if (_debe > 0) {
@@ -76,22 +79,27 @@ class Pisada {
 
 /// Los dos botones de girar, con una sola zona para el dedo. Se puede deslizar de uno al otro sin levantarlo, entre los dos
 /// no hay hueco muerto, y con dos dedos manda el último: pasar de un lado al otro nunca deja el auto derecho.
+/// Sirve todo el espacio que se le dé, no solo el dibujo: corriendo nadie mira dónde cae el pulgar.
 class BotonesGiro extends StatefulWidget {
-  const BotonesGiro({super.key, required this.gira, required this.dibujo});
+  const BotonesGiro({super.key, required this.gira, required this.dibujo, this.orilla = EdgeInsets.zero});
+
+  /// Lo que hay entre los botones y la orilla de la pantalla (a la izquierda y abajo).
+  final EdgeInsets orilla;
 
   /// -1 a la izquierda, 1 a la derecha, 0 suelto.
   final ValueChanged<int> gira;
   final Widget Function(int v) dibujo;
 
-  /// El tamaño de cada botón, lo que los separa, y cuánto más allá del dibujo también sirve (arriba y a la derecha).
-  static const lado = 104.0, hueco = 12.0, margen = 22.0;
+  /// El tamaño de cada botón y lo que los separa.
+  static const lado = 104.0, hueco = 12.0;
   @override
   State<BotonesGiro> createState() => _BotonesGiroState();
 }
 
 class _BotonesGiroState extends State<BotonesGiro> {
   /// Lo que hay que pasarse del medio para cambiar de lado: que un dedo apoyado en el borde no tiemble entre los dos.
-  static const _medio = BotonesGiro.lado + BotonesGiro.hueco / 2, _firme = 10.0;
+  double get _medio => widget.orilla.left + BotonesGiro.lado + BotonesGiro.hueco / 2;
+  static const _firme = 10.0;
 
   /// Cada dedo y su lado, del primero que se apoyó al último.
   final _dedos = <int, int>{};
@@ -133,7 +141,7 @@ class _BotonesGiroState extends State<BotonesGiro> {
     onPointerMove: _mueve,
     onPointerUp: _suelta,
     onPointerCancel: _suelta,
-    child: Padding(padding: const EdgeInsets.only(top: BotonesGiro.margen, right: BotonesGiro.margen), child: widget.dibujo(_v)),
+    child: Align(alignment: Alignment.bottomLeft, child: Padding(padding: widget.orilla, child: widget.dibujo(_v))),
   );
 }
 

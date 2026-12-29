@@ -1,4 +1,4 @@
-"""Pinta la carrocería de los cuatro autos con nombre del Rally: assets/rally/auto_*.webp
+"""Pinta la carrocería de los seis autos con nombre del Rally: assets/rally/auto_*.webp
 
 python herramientas/pintar_autos_rally.py [nombre]
 
@@ -594,8 +594,211 @@ def lancer():
     return h
 
 
+def toyota():
+    h = Hoja()
+    blanco, negro, rojo, humo = 0xf3f4f5, 0x111216, 0xdc1420, 0x5a5f67
+    h.colores(blanco, negro, rojo, (NEGRO, MATE), (0x14151a, ESMALTE), 0xf4f4f0, 0xb00a10, humo)
+    for z in h.lados:
+        z.fondo(blanco)
+        # El guardabarros de adelante negro, que entra en punta por la puerta y vuelve por abajo hasta la rueda de atrás.
+        z.poli([(2.15, .15), (2.15, 1.10), (1.02, 1.10), (.86, .90), (.98, .62), (.60, .44), (-.40, .36), (-1.05, .42), (-1.05, .15)], negro)
+        # Las cuñas rojas: la que cruza la puerta, la de abajo y la que sube por el pilar de atrás.
+        z.poli([(.80, .90), (.92, .64), (.56, .475), (-.02, .43), (.34, .60), (.52, .90)], rojo)
+        z.poli([(-.20, .15), (-.52, .335), (-1.05, .385), (-1.05, .15)], rojo)
+        z.poli([(-.92, .52), (-1.30, .86), (-1.62, 1.12), (-1.40, 1.42), (-1.12, 1.44), (-1.30, 1.10), (-1.10, .86), (-.76, .52)], rojo)
+        z.poli([(-1.72, .15), (-1.80, .60), (-1.96, .86), (-2.15, .90), (-2.15, .15)], negro)
+        z.poli([(-1.66, .62), (-1.86, .92), (-2.15, .97), (-2.15, .90), (-1.94, .86), (-1.76, .58)], rojo)
+        z.caja(-1.0, .15, 1.0, .265, 0x15161a, MATE)
+        ventana(z, [(.77, 1.015), (.22, 1.345), (-.20, 1.375), (-.20, 1.015)])
+        ventana(z, [(-.28, 1.015), (-.28, 1.375), (-.86, 1.35), (-1.12, 1.13), (-1.06, 1.03)])
+        puertas(z, [(.82, .88), (-.24, -.24)], .99)
+        manija(z, -.12, .925, negro)
+        numero(z, .10, .69, '69', 'WRC', rojo, alto=.36, ancho=.32)
+        z.texto('GR YARIS', -.56, .87, .066, negro, ITALICA, ancho=.44)
+        z.texto('GAZOO RACING', -.49, .60, .046, negro, ITALICA, ancho=.42)
+        z.texto('TOYOTA', .47, .345, .062, blanco, NEGRITA, ancho=.40)
+        z.texto('GR', 1.93, .50, .070, blanco, ITALICA)
+        z.texto('PIRELLI', -1.945, .45, .034, 0xffd21c, NEGRITA, ancho=.20)
+        faro_lado(z, .665, .795, 1.76, 0x3a3e45)
+        z.poli([(-2.15, .86), (-2.15, .965), (-1.86, .985), (-1.92, .90)], 0xb40c12)
+    z = h.arriba
+    z.fondo(blanco)
+    # El capó: blanco al medio con su tabla roja, y negro hacia los guardabarros.
+    for s in (-1, 1):
+        z.poli([(2.15, s * .50), (1.60, s * .50), (1.04, s * .66), (1.04, s * 1.0), (2.15, s * 1.0)], negro)
+        z.poli([(2.15, s * .40), (1.62, s * .42), (1.04, s * .585), (1.04, s * .66), (1.60, s * .50), (2.15, s * .50)], rojo)
+        rejilla(z, [(1.12, s * .18), (1.12, s * .50), (1.36, s * .42), (1.36, s * .18)], .03)
+        # Las dos bandas del techo, que se abren hacia el alerón.
+        z.poli([(.20, s * .30), (.20, s * .44), (-1.60, s * .72), (-1.60, s * .46)], rojo)
+        z.poli([(.20, s * .47), (.20, s * .50), (-1.60, s * .80), (-1.60, s * .75)], negro)
+    z.poli([(1.46, -.40), (1.46, .40), (1.76, .36), (1.76, -.36)], rojo)
+    z.texto('TOYOTA', 1.61, 0, .100, blanco, GRUESA, ancho=.60)
+    z.texto('GAZOO RACING', 1.835, 0, .044, negro, ITALICA, ancho=.52)
+    capo(z, 1.03, 1.97, .74, .58)
+    seguros(z, 1.90, .42)
+    z.texto('69', -.62, 0, .22, negro, GRUESA)
+    ventana(z, [(1.045, -.685), (1.045, .685), (.62, .65), (.22, .595), (.22, -.595), (.62, -.65)])
+    z.poli([(.355, -.61), (.355, .61), (.215, .595), (.215, -.595)], negro, VIDRIO)
+    z.texto('GAZOO RACING', .288, 0, .062, blanco, ITALICA, ancho=.80, ac=VIDRIO)
+    ventana(z, [(-1.58, -.56), (-1.58, .56), (-1.90, .62), (-1.90, -.62)])
+    z = h.frente
+    z.fondo(negro)
+    # La punta del capó, blanca con sus filos rojos, baja hasta el escudo.
+    z.poli([(-.50, 1.25), (.50, 1.25), (.42, .765), (.24, .70), (-.24, .70), (-.42, .765)], rojo)
+    z.poli([(-.40, 1.25), (.40, 1.25), (.33, .785), (.20, .735), (-.20, .735), (-.33, .785)], blanco)
+    # El escudo de los tres óvalos.
+    z.ovalo(0, .765, .074, .046, 0x0a0b0e)
+    for rx, ry, y in ((.066, .040, .765), (.022, .036, .765), (.042, .015, .782)):
+        z.linea([(rx * math.cos(t * math.pi / 16), y + ry * math.sin(t * math.pi / 16)) for t in range(33)], 0xe6eaee, .009)
+    # La boca ancha, que se abre hacia abajo.
+    boca = [(-.40, .625), (.40, .625), (.60, .33), (.54, .255), (-.54, .255), (-.60, .33)]
+    rejilla(z, boca, .036, 0x30333a)
+    z.linea(boca + boca[:2], 0x2a2c32, .016)
+    z.poli([(-.24, .52), (-.10, .52), (-.14, .42), (-.28, .42)], rojo)
+    z.texto('GR', .06, .47, .088, blanco, ITALICA)
+    for s in (-1, 1):
+        faro(z, [(s * .44, .675), (s * .50, .735), (s * .74, .785), (s * .98, .83), (s * .98, .735), (s * .76, .665)], [(s * .67, .716, .040), (s * .84, .752, .040)], 0x2c3037)
+        z.linea([(s * .50, .725), (s * .74, .775), (s * .97, .82)], 0xf2f7fc, .012)
+        rejilla(z, [(s * .68, .58), (s * .92, .61), (s * .90, .38), (s * .74, .34)], .034)
+        z.poli([(s * .64, .60), (s * .60, .60), (s * .72, .30), (s * .98, .30), (s * .98, .27), (s * .70, .26)], rojo)
+    z.caja(-1, .15, 1, .195, rojo)
+    z = h.cola
+    z.fondo(blanco)
+    z.poli([(-1, .15), (1, .15), (1, .60), (.72, .52), (-.72, .52), (-1, .60)], negro)
+    for s in (-1, 1):
+        z.poli([(s * .72, .52), (s * 1.0, .60), (s * 1.0, .665), (s * .70, .575)], rojo)
+        z.poli([(s * .44, 1.25), (s * .66, 1.25), (s * .62, 1.0), (s * .50, 1.0)], rojo)
+        rejilla(z, [(s * .66, .46), (s * .94, .50), (s * .90, .30), (s * .68, .27)], .035)
+    z.linea([(-.74, .56), (-.70, 1.05), (.70, 1.05), (.74, .56)], 0x07080a, .011)
+    # Las luces, unidas por una franja de lado a lado.
+    z.poli([(-.60, .905), (.60, .905), (.60, .945), (-.60, .945)], 0x5c060a)
+    for s in (-1, 1):
+        luz = curva([(s * .56, .885), (s * .58, .965), (s * .97, .995), (s * .98, .86), (s * .78, .835)], 5, True)
+        z.poli(luz, 0x8c080e)
+        z.linea(luz + luz[:2], HULE, .014)
+    z.texto('TOYOTA', 0, .985, .052, negro, NEGRITA, ancho=.36)
+    z.texto('GR', -.50, .72, .075, rojo, ITALICA)
+    z.texto('YARIS', .52, .72, .050, negro, ITALICA, ancho=.24)
+    z.caja(-.36, .58, .36, .81, negro)
+    z.texto('GAZOO RACING', 0, .43, .048, blanco, ITALICA, ancho=.58)
+    h.aleron.fondo(negro)
+    h.aleron.texto('TOYOTA', 0, 0, .085, blanco, NEGRITA, ancho=.66)
+    for s in (-1, 1):
+        h.aleron.texto('GR', s * .72, 0, .085, rojo, ITALICA)
+        h.aleron.caja(s * .97, -.1, s * .90, .1, rojo)
+    return h
+
+
+def concha(z, x, y, k, c=0xffc61a, borde=0xd8141c):
+    """La concha amarilla con su filo rojo."""
+    for q, col in ((k * 1.16, borde), (k, c)):
+        z.poli([(x - q * .42, y - q * .72), (x + q * .42, y - q * .72), (x + q * .50, y - q * .45)] + [(x + q * math.cos(t * math.pi / 12), y - q * .10 + q * .92 * math.sin(t * math.pi / 12)) for t in range(13)] + [(x - q * .50, y - q * .45)], col)
+    for a in (-60, -30, 0, 30, 60):
+        r = math.radians(90 + a)
+        z.linea([(x + k * .12 * math.cos(r), y - k * .5), (x + k * .80 * math.cos(r), y - k * .10 + k * .74 * math.sin(r))], borde, .007)
+
+
+def hyundai():
+    h = Hoja()
+    acero, marino, rojo, claro = 0x8d9ab4, 0x141a2c, 0xe8252b, 0xb9c3d6
+    h.colores(acero, marino, rojo, (NEGRO, MATE), (0x14161c, ESMALTE), 0xf4f4f0, 0xb00a10, claro)
+    for z in h.lados:
+        z.fondo(acero)
+        # La punta oscura, y el filo rojo que baja del faro.
+        z.poli([(2.15, .15), (2.15, .62), (1.88, .60), (1.70, .42), (1.62, .15)], marino)
+        z.poli([(1.90, .62), (1.80, .62), (1.62, .40), (1.56, .15), (1.63, .15), (1.70, .40)], rojo)
+        # Las bandas que cruzan el costado de atrás: rojas y marinas, inclinadas como la cola.
+        z.poli([(-.62, .30), (-.98, .30), (-1.72, 1.45), (-1.34, 1.45)], rojo)
+        z.poli([(-1.02, .30), (-1.14, .30), (-1.90, 1.45), (-1.78, 1.45)], marino)
+        z.poli([(-1.60, .62), (-1.74, .62), (-2.15, 1.16), (-2.15, .98)], rojo)
+        z.poli([(-1.78, .15), (-1.84, .56), (-2.15, .90), (-2.15, .15)], marino)
+        # El filo marino que sube por el capó y el pilar.
+        z.poli([(1.75, .87), (1.05, .935), (.55, .95), (.55, 1.0), (1.05, 1.02), (1.75, .95)], marino)
+        z.poli([(1.10, .15), (.92, .36), (-1.05, .30), (-1.05, .15)], marino)
+        z.linea([(.92, .375), (-.70, .325)], rojo, .020)
+        # Dos puertas: el vidrio largo, y el de atrás en punta.
+        ventana(z, [(.80, 1.035), (.26, 1.335), (-.30, 1.365), (-.34, 1.055)])
+        ventana(z, [(-.42, 1.06), (-.38, 1.36), (-.84, 1.33), (-1.24, 1.15)])
+        puertas(z, [(.86, .92), (-.38, -.36)], 1.03)
+        manija(z, -.24, .945, marino)
+        numero(z, .60, .70, '6', 'RALLY', marino, alto=.34, ancho=.30)
+        z.texto('HYUNDAI', .10, .60, .054, marino, NEGRITA, ancho=.40)
+        z.texto('MOTORSPORT', .10, .515, .046, rojo, NEGRITA, ancho=.46)
+        z.texto('i20', -.02, .81, .125, marino, ITALICA)
+        concha(z, .30, .82, .055)
+        z.texto('N', 1.70, .74, .080, rojo, GRUESA)
+        z.texto('MICHELIN', -1.95, .42, .032, 0xffd21c, NEGRITA, ancho=.21)
+        faro_lado(z, .70, .82, 1.70, 0x2c3037)
+        z.poli([(-2.15, .86), (-2.15, 1.0), (-1.84, 1.03), (-1.92, .88)], 0xb40c12)
+    z = h.arriba
+    z.fondo(acero)
+    # El capó: dos rayos marinos que se abren hacia el vidrio, con su filo rojo; y el techo con las bandas del costado.
+    for s in (-1, 1):
+        z.poli([(2.15, s * .16), (2.15, s * .34), (1.08, s * .74), (1.08, s * .34)], marino)
+        z.poli([(2.15, s * .36), (2.15, s * .41), (1.08, s * .82), (1.08, s * .76)], rojo)
+        rejilla(z, [(1.14, s * .40), (1.14, s * .64), (1.40, s * .54), (1.40, s * .34)], .03)
+        z.poli([(-1.0, 0), (-.62, s * .62), (-1.05, s * .66), (-1.42, 0)], rojo)
+        z.poli([(-1.48, 0), (-1.11, s * .66), (-1.24, s * .67), (-1.60, 0)], marino)
+    concha(z, 1.62, 0, .085)
+    capo(z, 1.07, 1.97, .75, .60)
+    seguros(z, 1.86, .46)
+    z.texto('6', -.30, 0, .22, marino, GRUESA)
+    ventana(z, [(1.085, -.69), (1.085, .69), (.68, .655), (.27, .60), (.27, -.60), (.68, -.655)])
+    z.poli([(.415, -.62), (.415, .62), (.265, .60), (.265, -.60)], marino, VIDRIO)
+    z.texto('HYUNDAI', .342, 0, .072, 0xffffff, NEGRITA, ancho=.74, ac=VIDRIO)
+    # El vidrio de atrás, grande y claro, con las rayitas del desempañador.
+    atras = [(-1.30, -.55), (-1.30, .55), (-1.92, .63), (-1.92, -.63)]
+    ventana(z, atras, 0x2a3a48)
+    for k in range(6):
+        z.linea([(-1.40 - k * .085, -.50 - k * .012), (-1.40 - k * .085, .50 + k * .012)], 0x6f8290, .006, VIDRIO)
+    z = h.frente
+    z.fondo(acero)
+    z.poli([(-1, .15), (1, .15), (1, .60), (.62, .66), (-.62, .66), (-1, .60)], marino)
+    for s in (-1, 1):
+        z.poli([(s * .10, 1.25), (s * .34, 1.25), (s * .30, .74), (s * .12, .74)], marino)
+        z.poli([(s * .36, 1.25), (s * .42, 1.25), (s * .37, .74), (s * .32, .74)], rojo)
+    # La parrilla en cascada: ancha arriba, angosta abajo, con su marco cromado y el i20.
+    boca = [(-.50, .695), (.50, .695), (.545, .62), (.34, .275), (-.34, .275), (-.545, .62)]
+    rejilla(z, boca, .036, 0x2c3036)
+    z.linea(boca + boca[:2], 0xd6dce4, .024)
+    z.texto('i20', 0, .475, .175, 0xffffff, GRUESA, ancho=.46)
+    z.ovalo(0, .775, .082, .046, 0x0a0b0e)
+    z.linea([(.074 * math.cos(t * math.pi / 16), .775 + .040 * math.sin(t * math.pi / 16)) for t in range(33)], 0xe6eaee, .009)
+    z.texto('H', 0, .775, .046, 0xe6eaee, ITALICA)
+    for s in (-1, 1):
+        faro(z, [(s * .56, .70), (s * .60, .775), (s * .80, .835), (s * .98, .87), (s * .98, .745), (s * .80, .69)], [(s * .71, .752, .044), (s * .87, .785, .044)], 0x20242b)
+        z.poli([(s * .56, .685), (s * .82, .675), (s * .98, .725), (s * .98, .695), (s * .82, .640), (s * .58, .655)], rojo)
+        rejilla(z, [(s * .62, .56), (s * .92, .58), (s * .90, .36), (s * .56, .34)], .034)
+        z.linea([(s * .50, .30), (s * .95, .33)], rojo, .020)
+        z.texto('N', s * .76, .265, .050, rojo, GRUESA)
+    z = h.cola
+    z.fondo(acero)
+    z.poli([(-1, .15), (1, .15), (1, .52), (.70, .46), (-.70, .46), (-1, .52)], marino)
+    z.linea([(-1, .53), (-.70, .47), (.70, .47), (1, .53)], rojo, .022)
+    z.linea([(-.76, .55), (-.72, 1.08), (.72, 1.08), (.76, .55)], 0x07080a, .011)
+    for s in (-1, 1):
+        # Las luces en ángulo, metidas hacia la tapa.
+        luz = [(s * .52, .90), (s * .64, 1.005), (s * .98, 1.03), (s * .98, .84), (s * .80, .835), (s * .74, .89)]
+        z.poli(luz, 0xa00a10)
+        z.poli([(s * .62, .925), (s * .68, .965), (s * .97, .985), (s * .97, .945)], 0xf2a09a)
+        z.linea(luz + luz[:2], HULE, .014)
+        z.poli([(s * .42, .55), (s * .56, .55), (s * .70, .82), (s * .56, .82)], rojo)
+        rejilla(z, [(s * .66, .40), (s * .94, .43), (s * .90, .27), (s * .68, .25)], .035)
+    z.texto('HYUNDAI', 0, .955, .062, marino, NEGRITA, ancho=.46)
+    z.texto('i20', -.84, .69, .080, marino, ITALICA)
+    z.texto('N', .84, .69, .080, rojo, GRUESA)
+    z.caja(-.36, .60, .36, .84, marino)
+    z.texto('MOTORSPORT', 0, .375, .046, 0xffffff, NEGRITA, ancho=.50)
+    h.aleron.fondo(marino)
+    h.aleron.texto('HYUNDAI', 0, 0, .090, 0xffffff, NEGRITA, ancho=.74)
+    for s in (-1, 1):
+        h.aleron.poli([(s * .52, -.1), (s * .60, -.1), (s * .72, .1), (s * .64, .1)], rojo)
+        h.aleron.poli([(s * .66, -.1), (s * 1.0, -.1), (s * 1.0, .1), (s * .78, .1)], acero)
+    return h
+
+
 if __name__ == '__main__':
-    todos = {'chucho': chucho, 'impreza': impreza, 'citroen': citroen, 'lancer': lancer}
+    todos = {'chucho': chucho, 'impreza': impreza, 'citroen': citroen, 'lancer': lancer, 'toyota': toyota, 'hyundai': hyundai}
     for n in sys.argv[1:] or todos:
         im = todos[n]().guardar(n)
         print(n, im.size, os.path.getsize(os.path.join(RAIZ, f'auto_{n}.webp')) // 1024, 'KB')

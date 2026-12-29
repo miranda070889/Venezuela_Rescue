@@ -163,7 +163,7 @@ const rioBravo = Etapa('Bergen, Noruega', semilla: 74, lenos: true, receta: Rece
   Seccion(Bioma.bosque, [porton, saltoCuesta, porton, granSalto], lluvia: .3),
 ]);
 
-const laTormenta = Etapa('Salt Lake City, Estados Unidos', semilla: 85, receta: Receta(desnivel: 110), [
+const laTormenta = Etapa('Salt Lake City, Usa', semilla: 85, receta: Receta(desnivel: 110), [
   Seccion(Bioma.bosque, [lodazal, porton, granSalto]),
   Seccion(Bioma.nieve, [cornisaSube, saltoCuesta, badenes], niebla: .8),
   Seccion(Bioma.desierto, [canon, granSalto, canon]),

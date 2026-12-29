@@ -26,7 +26,7 @@ abstract final class HandlingConfig {
   static const volanteTope = .68, volanteMitad = 23.0;
 
   /// Qué tan rápido entra, cambia de lado y vuelve al centro (por segundo).
-  static const entra = 14.0, cambia = 14.0, vuelve = 10.0;
+  static const entra = 20.0, cambia = 14.0, vuelve = 10.0;
 
   /// El contravolante automático: qué parte del ángulo del derrape corrigen solas las ruedas.
   static const contravolante = .36, contravolanteMano = .30;
@@ -53,6 +53,10 @@ abstract final class HandlingConfig {
   /// Despacio, acelerar no le quita la dirección: cuánto agarre de lado se pierde ahí con el gas, y entre cuáles
   /// velocidades (m/s) se pasa a lo normal ([sueltaConGas]).
   static const sueltaDespacio = .20, despacio = 11.0, yaRapido = 19.0;
+
+  /// Acelerando se levanta la nariz y las de adelante agarran menos: el auto seguía derecho, sobre todo en la salida. Con
+  /// el botón apretado, qué parte de ese peso no se les quita, y qué parte del agarre de lado que se come el gas se siente.
+  static const narizConGas = .6, gasDoblando = .85;
 
   // --- El motor. ---
   /// Empuje máximo (m/s²) y potencia por kilo (m²/s³). Tracción en las cuatro: esta parte va adelante.

@@ -4,7 +4,7 @@ library;
 import 'autos.dart';
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 12;
+const versionRally = 13;
 
 const maxAutos = 4, maxEtapas = 17, etapasPorDefecto = 5;
 const pasoFisica = 1 / 60;
@@ -30,18 +30,22 @@ const turboSuma = 30 / 3.6, turboDura = 10.0, turboEspera = 40.0;
 const golpeLeve = 20 / 3.6, golpeMediano = 40 / 3.6, golpeFuerte = 80 / 3.6, golpeBrutal = 100 / 3.6;
 
 enum Color4 {
-  /// Los cuatro con nombre: cada uno con su carrocería y su pintura. Se manejan igual que los demás.
+  /// Los seis con carrocería propia: cada uno con su carrocería y su pintura. Se manejan igual que los demás.
   chucho('El Chucho', 0xffff8a1c, Modelo.chucho),
   impreza('Impreza', 0xff1c50e0, Modelo.impreza),
   citroen('Citroën C3', 0xffd3121e, Modelo.citroen),
   lancer('Lancer', 0xfff1f2f3, Modelo.lancer),
-  rojo('Rojo', 0xffd01818),
-  azul('Azul', 0xff1238c8),
-  verde('Verde', 0xff0f8f35),
-  amarillo('Amarillo', 0xfff2b705),
+  toyota('Toyota', 0xff343a46, Modelo.toyota),
+  hyundai('Hyundai i20', 0xff8d9ab4, Modelo.hyundai),
+
+  /// Los de un solo color.
+  rojo('Furia', 0xffd01818),
+  azul('Trueno', 0xff1238c8),
+  verde('Cobra', 0xff0f8f35),
+  amarillo('Avispa', 0xfff2b705),
 
   /// La edición especial: otra carrocería, siempre blanca. Se maneja igual que las demás.
-  blanco('Blanco', 0xffe9ebf0);
+  blanco('Mach 5', 0xffe9ebf0);
 
   const Color4(this.nombre, this.valor, [this.modelo]);
   final Modelo? modelo;
@@ -49,6 +53,9 @@ enum Color4 {
   final int valor;
 
   bool get especial => this == blanco;
+
+  /// Su foto, para escogerlo.
+  String get foto => 'assets/rally/mini_$name.webp';
 }
 
 enum Superficie {

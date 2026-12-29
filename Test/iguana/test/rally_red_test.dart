@@ -56,15 +56,18 @@ class CanalAire implements Partida {
 }
 
 class Mesa {
-  Mesa(int n, double retardo, {int etapas = 1}) : aire = Aire(retardo, Random(4)) {
+  Mesa(int n, double retardo, {int etapas = 1, this.ultra}) : aire = Aire(retardo, Random(4)) {
     final c = [for (var i = 0; i < n; i++) Corredor('J$i', Color4.values[i], uid: 'u$i')];
-    cs = [for (var i = 0; i < n; i++) Carrera(corredores: c, yo: i, etapasTotal: etapas, semilla: 9, hora: () => (aire.ahora * 1000).round() + 5000, canal: CanalAire(aire, 'u$i'))];
+    cs = [for (var i = 0; i < n; i++) Carrera(corredores: c, yo: i, etapasTotal: etapas, semilla: 9, hora: () => (aire.ahora * 1000).round() + 5000, canal: CanalAire(aire, 'u$i'), solo: i == ultra)];
     for (final x in cs) {
       x.alCambiarPista = x.estoyListo;
       x.estoyListo();
     }
   }
   final Aire aire;
+
+  /// Quién corre en Ultra light.
+  final int? ultra;
   late final List<Carrera> cs;
   final choferes = <int, Chofer>{};
   double peor = 0, encima = 0;
@@ -88,7 +91,7 @@ class Mesa {
         a.sucesos.clear();
       }
       for (var k = 0; k < c.jugadores; k++) {
-        if (k == i || !c.presente(k)) continue;
+        if (k == i || !c.presente(k) || k == ultra || i == ultra) continue;
         if (c.momento == Momento.corre && c.etapa == cs[k].etapa && !aire.canales[k].cortado) {
           final a = c.autos[k], b = cs[k].autos[k];
           peor = max(peor, sqrt(pow(a.x - b.x, 2) + pow(a.z - b.z, 2)));
@@ -119,6 +122,62 @@ void main() {
       expect(m.encima, lessThan(.25));
     });
   }
+
+  test('Ultra light: con ese auto no choca nadie, entre los demás todo sigue igual, y la tabla es la misma para todos', () {
+    final m = Mesa(3, .1, ultra: 2);
+    for (var t = 0; t < 60 * 30 && !m.cs.every((c) => c.momento == Momento.corre && c.reloj > 3000 && c.mio.fantasma <= 0 && [0, 1].every((i) => c.autos[i].fantasma <= 0)); t++) {
+      m.paso();
+    }
+    // [quien] tiene encima a [otro]: ¿chocan?
+    bool chocan(int quien, int otro) {
+      final a = m.cs[quien].mio, o = m.cs[quien].autos[otro], x = a.x, z = a.z, y = a.y;
+      a
+        ..x = o.x + .5
+        ..y = o.y
+        ..z = o.z;
+      final antes = (a.x, a.z);
+      a.chocar(o);
+      final si = (a.x, a.z) != antes;
+      a
+        ..x = x
+        ..y = y
+        ..z = z;
+      return si;
+    }
+
+    // En los otros teléfonos se le atraviesa; entre ellos dos sí se chocan.
+    expect([chocan(0, 2), chocan(1, 2)], [false, false]);
+    expect([chocan(0, 1), chocan(1, 0)], [true, true]);
+    var sinEl = 0;
+    for (var t = 0; t < 60 * 540 && m.cs.any((c) => c.momento != Momento.podio); t++) {
+      m.paso();
+      if (m.cs.every((c) => c.momento == Momento.corre) && [0, 1].any((i) => m.cs[i].autos[2].fantasma <= 0)) sinEl++;
+    }
+    expect(sinEl, 0);
+    expect(m.encima, lessThan(.25));
+    final tabla = [for (final c in m.cs) '${[for (var i = 0; i < 3; i++) c.campeonato.total(i)]}'];
+    expect(tabla.toSet().length, 1);
+    expect(m.cs.every((c) => c.campeonato.etapas[0]!.every((x) => x != null)), true);
+  });
+
+  test('Ultra light: en su teléfono tampoco lo mueve un auto que tenga encima', () {
+    for (final solo in [true, false]) {
+      var ms = 0;
+      final c = Carrera(corredores: const [Corredor('A', Color4.azul), Corredor('B', Color4.rojo, maquina: true)], yo: 0, etapasTotal: 1, semilla: 3, solo: solo, hora: () => ms)..estoyListo();
+      while (c.momento != Momento.corre) {
+        ms += 17;
+        c.paso();
+      }
+      final a = c.mio, b = c.autos[1];
+      a.sucesos.clear();
+      b
+        ..x = a.x + .6
+        ..z = a.z;
+      ms += 17;
+      c.paso();
+      expect(Auto.separacion(a, b) != null, solo);
+    }
+  });
 
   test('los tiempos se suman de una etapa a otra, todos salen parejos y el que se cae vuelve', () {
     final m = Mesa(2, .1, etapas: 2);

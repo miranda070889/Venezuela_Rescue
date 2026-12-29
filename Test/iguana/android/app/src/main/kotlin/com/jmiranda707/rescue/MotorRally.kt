@@ -24,7 +24,7 @@ class MotorRally {
         const val ESPECIAL = COSAS + 2
         // Los que tienen nombre (el enum Modelo de autos.dart) van después, en su orden.
         const val MODELOS = COSAS + 3
-        const val MALLAS = MODELOS + 4
+        const val MALLAS = MODELOS + 6
         const val CAB = 44
         const val AUTO = 32
         const val PARTICULA = 10
@@ -1169,8 +1169,8 @@ void main() {
         for (k in 0 until autos) {
             val i = CAB + k * AUTO
             glBindTexture(GL_TEXTURE_2D, placas[f[i + 23].toInt().coerceIn(0, 3)])
-            // De -2 a -5: los que tienen nombre, con su carrocería y su pintura.
-            val modelo = if (f[i + 29] < -1.5f) (-2f - f[i + 29]).toInt().coerceIn(0, 3) else -1
+            // De -2 a -7: los que tienen nombre, con su carrocería y su pintura.
+            val modelo = if (f[i + 29] < -1.5f) (-2f - f[i + 29]).toInt().coerceIn(0, 5) else -1
             glActiveTexture(GL_TEXTURE0 + 10)
             glBindTexture(GL_TEXTURE_2D, pinturas[f[i + 23].toInt().coerceIn(0, 3)])
             glActiveTexture(GL_TEXTURE2)
