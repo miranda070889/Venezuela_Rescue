@@ -1,4 +1,5 @@
-/// Las pistas: una lista de piezas que se repiten. Aquí solo hay números; el dibujo se arma por trozos en mundo.dart.
+/// Las pistas: los rasgos de cada lugar, y el camino ya medido. Las curvas las pone trazado.dart; el dibujo se arma por
+/// trozos en mundo.dart. Aquí solo hay números.
 ///
 /// Ejes: x a la derecha, y arriba; con rumbo 0 se mira hacia -z, y el rumbo crece girando a la derecha. A lo ancho, d es
 /// positivo a la derecha del centro del camino.
@@ -8,14 +9,20 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'reglas.dart';
+import 'trazado.dart';
+
+export 'trazado.dart' show Cruce, Nota, Receta;
 
 enum Bioma { bosque, desierto, montana, rio, nieve, playa, sabana }
 
 /// Lo que hay al lado del camino: una loma baja, una pared de roca, el vacío (siempre con valla de metal), o la arena y el mar.
 enum Lado { talud, pared, caida, playa }
 
+/// Lo propio de una pieza. [porton] y [pacas] se atraviesan en el camino; en el [desvio] sale otra calle, cerrada.
+enum Detalle { porton, desvio, pacas }
+
 class Pieza {
-  const Pieza(this.largo, {this.giro = 0, this.sube = 0, this.ancho = 11, this.sup, this.izq = Lado.talud, this.der = Lado.talud, this.valla = false, this.lomas = 0, this.rio = 0, this.tunel = false, this.zonas = const []});
+  const Pieza(this.largo, {this.giro = 0, this.sube = 0, this.ancho = 11, this.sup, this.izq = Lado.talud, this.der = Lado.talud, this.valla = false, this.lomas = 0, this.cresta = 0, this.rio = 0, this.tunel = false, this.publico = false, this.detalle, this.zonas = const []});
   final double largo;
 
   /// Grados que dobla (a la derecha, positivo) y metros que sube.
@@ -24,15 +31,21 @@ class Pieza {
   final Lado izq, der;
   final bool valla;
 
-  /// Altura de las lomas del camino (saltos y badenes).
-  final double lomas;
+  /// Altura de las lomas del camino (saltos y badenes): tres seguidas, o una sola ([cresta]).
+  final double lomas, cresta;
 
-  /// Un río que cruza: 1, se pasa por dentro (vado); 2, por un puente.
+  /// Un río que cruza: 1, se pasa por dentro (vado); 2, por un puente; 3, por uno donde cabe un solo auto.
   final int rio;
 
   /// Bajo techo. Siempre de 11 metros de ancho, como la figura del túnel.
   final bool tunel;
+
+  /// Gente mirando.
+  final bool publico;
+  final Detalle? detalle;
   final List<Zona> zonas;
+
+  Pieza con({double? giro, double? sube, Superficie? sup, Lado? izq, Lado? der}) => Pieza(largo, giro: giro ?? this.giro, sube: sube ?? this.sube, ancho: ancho, sup: sup ?? this.sup, izq: izq ?? this.izq, der: der ?? this.der, valla: valla, lomas: lomas, cresta: cresta, rio: rio, tunel: tunel, publico: publico, detalle: detalle, zonas: zonas);
 }
 
 /// Un charco o un lodazal: [en] y [largo] a lo largo de la pieza (de 0 a 1), [d] y [ancho] a lo ancho (de -1 a 1).
@@ -42,214 +55,198 @@ class Zona {
   final double en, largo, d, ancho;
 }
 
-// --- Las piezas. Una pista nueva se arma con estas, en otro orden. ---
-const _lodo = Superficie.lodo, _charco = Superficie.charco;
-const recta = Pieza(120), rectaLarga = Pieza(210), rectaVallas = Pieza(140, valla: true);
-const rectaCharcos = Pieza(150, zonas: [Zona(_charco, .25, .10, -.45, .4), Zona(_charco, .55, .12, .5, .4), Zona(_charco, .85, .09, 0, .5)]);
-const rectaLodo = Pieza(130, zonas: [Zona(_lodo, .35, .22, -.35, .55), Zona(_lodo, .75, .18, .45, .5)]);
-const suaveDer = Pieza(130, giro: 38), suaveIzq = Pieza(130, giro: -38);
-const mediaDer = Pieza(95, giro: 62), mediaIzq = Pieza(95, giro: -62);
-const mediaDerValla = Pieza(100, giro: 65, valla: true), mediaIzqValla = Pieza(100, giro: -65, valla: true);
-const cerradaDer = Pieza(62, giro: 88, ancho: 12), cerradaIzq = Pieza(62, giro: -88, ancho: 12);
-const horquillaDer = Pieza(82, giro: 158, ancho: 13, valla: true), horquillaIzq = Pieza(82, giro: -158, ancho: 13, valla: true);
-const saltos = Pieza(170, lomas: 2.1), badenes = Pieza(140, lomas: 1.0);
-const bajadaFuerte = Pieza(170, sube: -25), subidaFuerte = Pieza(170, sube: 24);
-const cornisaDer = Pieza(130, giro: 42, sube: -7, izq: Lado.caida, der: Lado.pared), cornisaIzq = Pieza(130, giro: -42, sube: -7, izq: Lado.pared, der: Lado.caida);
-const cornisaSube = Pieza(140, giro: 30, sube: 13, izq: Lado.caida, der: Lado.pared), cornisaRecta = Pieza(130, sube: -12, izq: Lado.pared, der: Lado.caida);
-const canon = Pieza(180, giro: 24, izq: Lado.pared, der: Lado.pared), canonIzq = Pieza(150, giro: -40, izq: Lado.pared, der: Lado.pared);
-const estrecho = Pieza(110, ancho: 8, valla: true), asfalto = Pieza(190, sup: Superficie.asfalto, valla: true);
-const tunel = Pieza(170, tunel: true), tunelDer = Pieza(160, giro: 48, tunel: true), tunelIzq = Pieza(160, giro: -48, tunel: true), tunelBaja = Pieza(200, sube: -30, tunel: true);
-const bajadaLarga = Pieza(340, sube: -68), bajadaDer = Pieza(240, giro: 44, sube: -44), bajadaIzq = Pieza(240, giro: -44, sube: -44);
-const subidaEmpinada = Pieza(180, sube: 38), subidaLarga = Pieza(300, sube: 50), subidaDer = Pieza(200, giro: 40, sube: 32), subidaIzq = Pieza(200, giro: -40, sube: 32);
-const granSalto = Pieza(230, lomas: 2.9), saltoCuesta = Pieza(220, sube: -34, lomas: 2.6);
-const vado = Pieza(110, rio: 1), puente = Pieza(120, rio: 2, ancho: 9);
-// La carretera: asfalto con barranco o farallón a los lados, y la costa con el mar a la derecha.
-const _asf = Superficie.asfalto;
-const carretera = Pieza(230, sup: _asf), carreteraDer = Pieza(170, giro: 36, sup: _asf), carreteraIzq = Pieza(170, giro: -36, sup: _asf), curvaDer = Pieza(110, giro: 66, sup: _asf, valla: true), curvaIzq = Pieza(110, giro: -66, sup: _asf, valla: true);
-const puertoBaja = Pieza(360, sube: -72, sup: _asf, izq: Lado.pared, der: Lado.caida), puertoSube = Pieza(260, sube: 46, sup: _asf, izq: Lado.caida, der: Lado.pared);
-const puertoDer = Pieza(230, giro: 52, sube: -40, sup: _asf, izq: Lado.caida, der: Lado.pared), puertoIzq = Pieza(230, giro: -52, sube: -40, sup: _asf, izq: Lado.pared, der: Lado.caida);
-const viaducto = Pieza(180, sup: _asf, ancho: 10, izq: Lado.caida, der: Lado.caida), farallon = Pieza(200, giro: 28, sup: _asf, izq: Lado.pared, der: Lado.pared), puenteAlto = Pieza(150, rio: 2, ancho: 10, sup: _asf);
-const herraduraDer = Pieza(92, giro: 150, sube: -7, ancho: 13, sup: _asf, valla: true), herraduraIzq = Pieza(92, giro: -150, sube: -7, ancho: 13, sup: _asf, valla: true);
-const saltoAsfalto = Pieza(230, lomas: 2.4, sup: _asf);
-const costa = Pieza(260, sup: _asf, der: Lado.playa), costaIzq = Pieza(200, giro: -30, sup: _asf, der: Lado.playa), costaDer = Pieza(200, giro: 24, sup: _asf, der: Lado.playa), costaArena = Pieza(230, lomas: 1.6, der: Lado.playa);
+// --- Los rasgos: lo propio de cada lugar. Las curvas que los unen las pone trazado.dart. ---
+const _lodo = Superficie.lodo, _charco = Superficie.charco, _asf = Superficie.asfalto;
+const charcos = Pieza(90, giro: 24, ancho: 9.4, zonas: [Zona(_charco, .22, .16, -.45, .4), Zona(_charco, .52, .18, .5, .4), Zona(_charco, .82, .15, 0, .5)]);
+const lodazal = Pieza(90, giro: 26, ancho: 9.4, zonas: [Zona(_lodo, .32, .28, -.35, .55), Zona(_lodo, .74, .24, .45, .5)]);
+const salto = Pieza(54, cresta: 2.2, ancho: 9.6, publico: true), granSalto = Pieza(66, cresta: 3.5, ancho: 10, publico: true), saltoCuesta = Pieza(110, giro: 14, sube: -15, cresta: 3.2, ancho: 9.8, publico: true);
+const badenes = Pieza(96, giro: 16, lomas: .95, ancho: 9.4), badenesRectos = Pieza(84, lomas: .8, ancho: 9);
+const estrecho = Pieza(60, giro: 14, ancho: 6.8, valla: true);
+const vado = Pieza(70, rio: 1, ancho: 9.6), puente = Pieza(70, rio: 2, ancho: 8.4), puenteAngosto = Pieza(70, rio: 3, ancho: 3.2);
+const tunel = Pieza(120, giro: 24, tunel: true), tunelCurvo = Pieza(120, giro: 58, tunel: true), tunelBaja = Pieza(140, giro: 34, sube: -20, tunel: true);
+const cornisaSube = Pieza(120, giro: 62, sube: 17, ancho: 8.6, izq: Lado.caida, der: Lado.pared), cornisaBaja = Pieza(120, giro: 58, sube: -18, ancho: 8.6, izq: Lado.pared, der: Lado.caida);
+const canon = Pieza(110, giro: 46, ancho: 8.4, izq: Lado.pared, der: Lado.pared);
+const viaducto = Pieza(100, giro: 24, sup: _asf, ancho: 9, izq: Lado.caida, der: Lado.caida);
+const porton = Pieza(58, ancho: 7.4, valla: true, detalle: Detalle.porton);
+const desvio = Pieza(84, ancho: 9.8, detalle: Detalle.desvio);
+const pacas = Pieza(84, ancho: 9.4, detalle: Detalle.pacas);
+const adoquin = Pieza(120, giro: 48, sup: _asf, valla: true, ancho: 8);
 
 class Seccion {
-  const Seccion(this.bioma, this.piezas, {this.lluvia = 0, this.niebla = 0, this.casas = false});
+  const Seccion(this.bioma, this.piezas, {this.lluvia = 0, this.niebla = 0, this.casas = false, this.asfalto = false, this.mar = false, this.vinas = false});
   final Bioma bioma;
+
+  /// Los rasgos del lugar, en orden (o el camino entero, si la etapa no tiene receta).
   final List<Pieza> piezas;
   final double lluvia, niebla;
 
-  /// Con casas cerca del camino.
-  final bool casas;
+  /// Con casas cerca del camino; de asfalto; con el mar a la derecha; entre viñedos.
+  final bool casas, asfalto, mar, vinas;
 }
 
 class Etapa {
-  const Etapa(this.nombre, this.secciones, {this.semilla = 1, this.noche = false, this.molinos = false});
+  const Etapa(this.nombre, this.secciones, {this.semilla = 1, this.noche = false, this.molinos = false, this.lenos = false, this.receta});
 
   /// Un lugar de verdad que se le parece: la pista es inventada.
   final String nombre;
 
   /// Completamente a oscuras: alumbran los faros.
   final bool noche, molinos;
+
+  /// Pilas de leña a la orilla: hay aserraderos.
+  final bool lenos;
   final List<Seccion> secciones;
   final int semilla;
+
+  /// Con receta las curvas las pone trazado.dart.
+  final Receta? receta;
 }
 
-/// La primera: unos cinco minutos por el bosque con lluvia, el río, el desierto y la montaña con niebla.
-const vueltaCompleta = Etapa('Cusco, Perú', semilla: 77, [
-  Seccion(Bioma.bosque, [rectaVallas, recta, suaveDer, rectaCharcos, mediaIzq, recta, suaveIzq, saltos, mediaDerValla, rectaLodo], lluvia: 0),
-  Seccion(Bioma.bosque, [suaveIzq, rectaCharcos, cerradaDer, recta, badenes, mediaIzqValla, rectaLodo, suaveDer, subidaFuerte], lluvia: 1),
-  Seccion(Bioma.rio, [suaveIzq, vado, recta, mediaDer, puente, suaveIzq, asfalto, suaveDer, vado, rectaLodo], lluvia: .35),
-  Seccion(Bioma.desierto, [rectaLarga, suaveDer, saltos, suaveIzq, canon, rectaLarga, mediaIzq, badenes, canonIzq, recta, mediaDer, saltos, rectaLarga]),
-  Seccion(Bioma.montana, [subidaFuerte, cornisaSube, estrecho, cornisaIzq, bajadaFuerte, horquillaDer, cornisaRecta, horquillaIzq, cornisaDer, asfalto, mediaIzqValla, cornisaSube, bajadaFuerte, cerradaIzq, recta]),
-  Seccion(Bioma.rio, [suaveDer, puente, rectaCharcos, mediaIzq, vado, suaveDer, recta]),
-  Seccion(Bioma.desierto, [canon, saltos, rectaLarga, mediaDer, suaveIzq, badenes, rectaLarga]),
-  Seccion(Bioma.bosque, [suaveIzq, recta, cerradaIzq, rectaLodo, saltos, suaveDer, rectaCharcos, mediaDerValla, recta, suaveIzq, rectaVallas, recta], lluvia: .5),
+/// La primera: bosque con lluvia, el río, el desierto y la montaña con niebla.
+const vueltaCompleta = Etapa('Cusco, Perú', semilla: 77, receta: Receta(desnivel: 90, cruces: 2, quebradas: true), [
+  Seccion(Bioma.bosque, [charcos, porton, salto, lodazal]),
+  Seccion(Bioma.bosque, [lodazal, badenes, charcos], lluvia: 1),
+  Seccion(Bioma.rio, [vado, puenteAngosto, charcos], lluvia: .35),
+  Seccion(Bioma.desierto, [canon, granSalto, badenes]),
+  Seccion(Bioma.montana, [cornisaSube, estrecho, cornisaBaja], niebla: .3),
+  Seccion(Bioma.bosque, [porton, salto, lodazal], lluvia: .5),
 ]);
 
-const sierraNevada = Etapa('Zermatt, Suiza', semilla: 31, [
-  Seccion(Bioma.nieve, [recta, suaveDer, rectaLarga, mediaIzq, saltos, subidaEmpinada, tunel, bajadaLarga, suaveIzq, recta]),
-  Seccion(Bioma.nieve, [suaveDer, subidaLarga, cornisaSube, estrecho, recta, tunelIzq, recta, bajadaIzq, granSalto, mediaDerValla], niebla: 1),
-  Seccion(Bioma.montana, [recta, subidaEmpinada, tunelDer, bajadaLarga, suaveIzq, saltoCuesta, asfalto], niebla: .4),
-  Seccion(Bioma.nieve, [suaveIzq, granSalto, mediaDer, rectaLarga, subidaIzq, tunel, bajadaDer, recta, badenes, suaveIzq, rectaLarga, suaveDer, saltos, recta]),
-  Seccion(Bioma.montana, [suaveIzq, subidaLarga, tunelBaja, bajadaLarga, rectaLarga, mediaDer, asfalto, granSalto]),
-  Seccion(Bioma.nieve, [suaveIzq, rectaLarga, saltos, subidaEmpinada, tunel, bajadaLarga, suaveDer, granSalto, rectaVallas, mediaIzq, rectaLarga, recta], niebla: .6),
+const sierraNevada = Etapa('Zermatt, Suiza', semilla: 31, receta: Receta(severidad: 2.8, desnivel: 150), [
+  Seccion(Bioma.nieve, [salto, tunel, badenes]),
+  Seccion(Bioma.nieve, [cornisaSube, estrecho, granSalto], niebla: 1),
+  Seccion(Bioma.montana, [tunelCurvo, cornisaBaja, saltoCuesta], niebla: .4),
+  Seccion(Bioma.nieve, [granSalto, tunel, cornisaBaja]),
+  Seccion(Bioma.nieve, [cornisaSube, salto, estrecho], niebla: .6),
 ]);
 
-const pasoDelCondor = Etapa('Mérida, Venezuela', semilla: 52, [
-  Seccion(Bioma.montana, [rectaLarga, suaveDer, subidaLarga, cornisaSube, estrecho, bajadaLarga, mediaIzqValla, recta, subidaEmpinada]),
-  Seccion(Bioma.montana, [bajadaDer, bajadaIzq, horquillaDer, cornisaRecta, suaveIzq, rectaLarga, granSalto, cerradaDer, recta], niebla: 1),
-  Seccion(Bioma.montana, [suaveIzq, cornisaDer, rectaLarga, subidaDer, saltoCuesta, badenes, recta], niebla: .5),
-  Seccion(Bioma.montana, [suaveIzq, subidaEmpinada, cornisaIzq, recta, bajadaLarga, bajadaDer, rectaVallas, cornisaIzq, subidaLarga, granSalto, tunelDer, bajadaLarga, recta]),
-  Seccion(Bioma.bosque, [suaveIzq, rectaLarga, badenes, granSalto, suaveDer, rectaCharcos, bajadaFuerte, rectaLarga], niebla: .8),
-  Seccion(Bioma.montana, [subidaLarga, suaveIzq, cornisaRecta, bajadaLarga, mediaDer, granSalto, estrecho, subidaEmpinada, cornisaIzq, bajadaLarga, suaveDer, rectaLarga, saltos, recta], niebla: .4),
+const pasoDelCondor = Etapa('Mérida, Venezuela', semilla: 52, receta: Receta(severidad: 2.6, desnivel: 190, quebradas: true), [
+  Seccion(Bioma.montana, [cornisaSube, estrecho, cornisaSube]),
+  Seccion(Bioma.montana, [cornisaBaja, salto, cornisaBaja], niebla: 1),
+  Seccion(Bioma.montana, [saltoCuesta, badenes, cornisaSube], niebla: .5),
+  Seccion(Bioma.bosque, [charcos, porton, badenes], niebla: .8),
+  Seccion(Bioma.montana, [cornisaSube, tunelCurvo, cornisaBaja, salto], niebla: .4),
 ]);
 
-const dunasRojas = Etapa('Uarzazat, Marruecos', semilla: 63, [
-  Seccion(Bioma.desierto, [rectaLarga, granSalto, suaveDer, saltos, mediaIzq, rectaLarga, canon, rectaLarga]),
-  Seccion(Bioma.desierto, [subidaEmpinada, saltoCuesta, suaveIzq, granSalto, rectaLarga, cerradaDer, badenes, canonIzq, recta, subidaDer, bajadaLarga], casas: true),
-  Seccion(Bioma.desierto, [suaveIzq, canon, rectaLarga, subidaEmpinada, granSalto, bajadaIzq, rectaLarga]),
-  Seccion(Bioma.desierto, [suaveDer, rectaLarga, granSalto, mediaIzq, canon, rectaLarga, subidaEmpinada, bajadaLarga, suaveDer, saltos, granSalto, rectaLarga], casas: true),
-  Seccion(Bioma.desierto, [suaveIzq, subidaLarga, canonIzq, bajadaLarga, badenes, mediaDer, rectaLarga]),
-  Seccion(Bioma.desierto, [suaveIzq, granSalto, rectaLarga, canon, saltos, suaveDer, rectaLarga, badenes, mediaIzq, rectaLarga, subidaEmpinada, saltoCuesta, rectaLarga]),
+const dunasRojas = Etapa('Uarzazat, Marruecos', semilla: 63, receta: Receta(severidad: 3.3, desnivel: 80, ancho: 9.3), [
+  Seccion(Bioma.desierto, [granSalto, canon, badenes]),
+  Seccion(Bioma.desierto, [saltoCuesta, pacas, canon], casas: true),
+  Seccion(Bioma.desierto, [canon, granSalto, salto]),
+  Seccion(Bioma.desierto, [pacas, badenes, saltoCuesta], casas: true),
+  Seccion(Bioma.desierto, [canon, salto, granSalto]),
 ]);
 
-const rioBravo = Etapa('Bergen, Noruega', semilla: 74, [
-  Seccion(Bioma.rio, [recta, vado, suaveDer, rectaLarga, puente, mediaIzq, granSalto, rectaCharcos, vado], lluvia: .4),
-  Seccion(Bioma.bosque, [suaveIzq, rectaLodo, subidaEmpinada, saltoCuesta, mediaDerValla, rectaLarga, rectaCharcos, mediaIzq, recta, bajadaLarga], lluvia: 1),
-  Seccion(Bioma.rio, [suaveDer, puente, rectaLodo, suaveIzq, vado, granSalto, rectaVallas, mediaDer, puente, rectaLarga], lluvia: .7),
-  Seccion(Bioma.bosque, [suaveIzq, subidaLarga, badenes, bajadaDer, saltos, rectaCharcos, cerradaIzq, rectaLarga, granSalto, suaveDer, rectaLodo, rectaLarga], lluvia: 1),
-  Seccion(Bioma.bosque, [suaveIzq, subidaEmpinada, rectaLodo, bajadaLarga, rectaCharcos, granSalto, suaveIzq, rectaLarga], lluvia: .6),
-  Seccion(Bioma.rio, [mediaDer, puente, rectaLarga, vado, suaveIzq, granSalto, rectaCharcos, rectaLarga, suaveDer, puente, saltos, rectaLarga, recta]),
+/// Al estilo de los tramos de Finlandia: bosque cerrado, portones de finca, leña apilada, ríos y saltos.
+const rioBravo = Etapa('Bergen, Noruega', semilla: 74, lenos: true, receta: Receta(severidad: 3.3, desnivel: 70, ancho: 8.6, cruces: 2), [
+  Seccion(Bioma.bosque, [porton, salto, porton, granSalto]),
+  Seccion(Bioma.rio, [vado, porton, puenteAngosto], lluvia: .4),
+  Seccion(Bioma.bosque, [granSalto, porton, salto, lodazal], lluvia: .8),
+  Seccion(Bioma.rio, [puente, salto, vado], lluvia: .7),
+  Seccion(Bioma.bosque, [porton, saltoCuesta, porton, granSalto], lluvia: .3),
 ]);
 
-const laTormenta = Etapa('Salt Lake City, Estados Unidos', semilla: 85, [
-  Seccion(Bioma.bosque, [rectaLarga, rectaLodo, suaveDer, granSalto, mediaIzqValla, badenes, subidaEmpinada]),
-  Seccion(Bioma.nieve, [suaveDer, bajadaLarga, suaveIzq, granSalto, rectaLarga, mediaDerValla, subidaLarga, cornisaIzq, saltoCuesta, rectaLarga], niebla: .8),
-  Seccion(Bioma.desierto, [suaveIzq, canon, rectaLarga, granSalto, canon, mediaIzq, saltos, rectaLarga]),
-  Seccion(Bioma.montana, [subidaEmpinada, cornisaDer, bajadaDer, horquillaIzq, rectaLarga, suaveDer, subidaLarga, bajadaLarga]),
-  Seccion(Bioma.nieve, [suaveIzq, rectaLarga, granSalto, suaveDer, rectaVallas, recta]),
-  Seccion(Bioma.desierto, [suaveIzq, rectaLarga, granSalto, suaveDer, rectaLarga, badenes, subidaEmpinada, bajadaLarga, rectaLarga]),
-  Seccion(Bioma.nieve, [mediaIzq, rectaLarga, saltos, suaveDer, subidaLarga, cornisaSube, bajadaLarga, granSalto, rectaLarga, recta], niebla: 1),
+const laTormenta = Etapa('Salt Lake City, Estados Unidos', semilla: 85, receta: Receta(desnivel: 110), [
+  Seccion(Bioma.bosque, [lodazal, porton, granSalto]),
+  Seccion(Bioma.nieve, [cornisaSube, saltoCuesta, badenes], niebla: .8),
+  Seccion(Bioma.desierto, [canon, granSalto, canon]),
+  Seccion(Bioma.montana, [cornisaBaja, estrecho, salto]),
+  Seccion(Bioma.nieve, [salto, cornisaSube, granSalto], niebla: 1),
 ]);
 
-/// Asfalto de montaña: bajadas largas entre el farallón y el barranco, túneles y puentes.
-const altaMontana = Etapa('Trento, Italia', semilla: 96, [
-  Seccion(Bioma.montana, [carretera, carreteraDer, puertoSube, tunel, puertoBaja, puertoIzq, viaducto, puertoDer, carretera]),
-  Seccion(Bioma.montana, [puenteAlto, puertoSube, tunelIzq, puertoBaja, herraduraDer, puertoIzq, farallon, carretera, saltoAsfalto], casas: true),
-  Seccion(Bioma.bosque, [carreteraIzq, puertoSube, puertoDer, puenteAlto, carretera, curvaIzq, puertoBaja, tunelBaja, carretera]),
-  Seccion(Bioma.montana, [puertoSube, viaducto, tunelDer, puertoBaja, puertoBaja, herraduraIzq, puertoDer, carretera, puenteAlto, curvaIzq], niebla: .3),
-  Seccion(Bioma.montana, [puertoSube, carreteraIzq, tunel, puertoBaja, puertoIzq, viaducto, saltoAsfalto, carreteraDer, puertoBaja, carretera], casas: true),
+/// Al estilo de los tramos de Alemania: asfalto angosto entre viñedos, piedras en las orillas, y curvas cerradas que
+/// salen a una rampa.
+const altaMontana = Etapa('Trento, Italia', semilla: 96, receta: Receta(severidad: 2.4, desnivel: 170, ancho: 8.4, cruces: 2, quebradas: true), [
+  Seccion(Bioma.bosque, [adoquin, badenesRectos], asfalto: true, casas: true, vinas: true),
+  Seccion(Bioma.montana, [cornisaSube, tunelCurvo, viaducto], asfalto: true),
+  Seccion(Bioma.bosque, [desvio, adoquin, salto], asfalto: true, vinas: true),
+  Seccion(Bioma.montana, [viaducto, cornisaBaja, tunelBaja], asfalto: true, niebla: .3),
+  Seccion(Bioma.bosque, [badenesRectos, desvio, adoquin], asfalto: true, casas: true, vinas: true),
 ]);
 
-/// De noche por la montaña, con un tramo de nieve.
-const nocheDeMontana = Etapa('Niza, Francia', semilla: 107, noche: true, [
-  Seccion(Bioma.bosque, [carretera, carreteraDer, saltoAsfalto, curvaIzq, carretera, puertoSube, carreteraDer], casas: true),
-  Seccion(Bioma.montana, [puertoBaja, puertoIzq, viaducto, curvaDer, puertoSube, farallon, puertoBaja, carretera]),
-  Seccion(Bioma.bosque, [carreteraIzq, carretera, puertoSube, tunelDer, puertoIzq, carretera, saltoAsfalto, curvaIzq, carretera]),
-  Seccion(Bioma.montana, [carreteraIzq, puertoSube, puertoBaja, herraduraDer, carretera, farallon, puertoIzq, carretera], casas: true),
-  Seccion(Bioma.montana, [puertoSube, puertoDer, puertoBaja, carreteraIzq, viaducto, saltoAsfalto, carretera]),
-  Seccion(Bioma.bosque, [carreteraDer, carretera, puertoSube, viaducto, puertoBaja, curvaDer, carretera, saltoAsfalto, carretera], casas: true),
+/// De noche por la montaña.
+const nocheDeMontana = Etapa('Niza, Francia', semilla: 107, noche: true, receta: Receta(severidad: 2.7, desnivel: 150, ancho: 9), [
+  Seccion(Bioma.bosque, [adoquin, salto], asfalto: true, casas: true),
+  Seccion(Bioma.montana, [cornisaSube, viaducto, cornisaSube], asfalto: true),
+  Seccion(Bioma.bosque, [tunelCurvo, desvio, salto], asfalto: true),
+  Seccion(Bioma.montana, [cornisaBaja, viaducto, cornisaBaja], asfalto: true),
+  Seccion(Bioma.bosque, [desvio, adoquin, salto], asfalto: true, casas: true),
 ]);
 
 /// De noche por el desierto.
-const nocheDelDesierto = Etapa('El Cairo, Egipto', semilla: 118, noche: true, [
-  Seccion(Bioma.desierto, [carretera, carreteraDer, rectaLarga, saltos, suaveIzq, rectaLarga, canon], casas: true),
-  Seccion(Bioma.desierto, [suaveIzq, rectaLarga, granSalto, mediaDer, rectaLarga, badenes, canonIzq, rectaLarga]),
-  Seccion(Bioma.desierto, [suaveDer, puenteAlto, carretera, carreteraIzq, puenteAlto, carretera], casas: true),
-  Seccion(Bioma.desierto, [subidaEmpinada, saltoCuesta, suaveIzq, rectaLarga, suaveDer, bajadaLarga, rectaLarga, mediaIzq, granSalto, rectaLarga]),
-  Seccion(Bioma.desierto, [suaveDer, carretera, canon, rectaLarga, saltos, suaveIzq, rectaLarga, carretera, carreteraDer, recta], casas: true),
-  Seccion(Bioma.desierto, [suaveIzq, granSalto, rectaLarga, canonIzq, rectaLarga, mediaDer, saltos, rectaLarga]),
-  Seccion(Bioma.desierto, [carretera, carreteraIzq, puenteAlto, carretera, saltoAsfalto, carreteraDer, carretera], casas: true),
+const nocheDelDesierto = Etapa('El Cairo, Egipto', semilla: 118, noche: true, receta: Receta(severidad: 3.3, desnivel: 60, ancho: 9.3), [
+  Seccion(Bioma.desierto, [adoquin, desvio], asfalto: true, casas: true),
+  Seccion(Bioma.desierto, [granSalto, canon, badenes]),
+  Seccion(Bioma.desierto, [puente, desvio], asfalto: true, casas: true),
+  Seccion(Bioma.desierto, [saltoCuesta, canon, granSalto]),
+  Seccion(Bioma.desierto, [salto, desvio], asfalto: true, casas: true),
 ]);
 
 /// La costa: el mar a la derecha, casas blancas y la sierra detrás.
-const costaDelSol = Etapa('Málaga, España', semilla: 129, [
-  Seccion(Bioma.playa, [carretera, costa, costaIzq, costa, saltoAsfalto, costaDer, costa], casas: true),
-  Seccion(Bioma.montana, [carreteraIzq, puertoSube, curvaDer, puertoBaja, puertoIzq, viaducto, carretera, curvaDer, puertoSube, puertoBaja]),
-  Seccion(Bioma.playa, [carreteraDer, costa, costaArena, costaIzq, costa, carretera, costaDer, costa]),
-  Seccion(Bioma.desierto, [carreteraIzq, granSalto, carreteraDer, bajadaLarga, carretera, saltos, carreteraIzq], casas: true),
-  Seccion(Bioma.playa, [carretera, costa, costaIzq, costaArena, costa, costaDer, costa, carretera], casas: true),
-  Seccion(Bioma.montana, [carreteraIzq, puertoSube, puertoIzq, carretera, puertoBaja, carreteraDer]),
-  Seccion(Bioma.playa, [carretera, costa, costaIzq, saltoAsfalto, costa]),
+const costaDelSol = Etapa('Málaga, España', semilla: 129, receta: Receta(severidad: 3, desnivel: 110), [
+  Seccion(Bioma.playa, [desvio, salto], asfalto: true, casas: true),
+  Seccion(Bioma.montana, [cornisaSube, viaducto, cornisaBaja], asfalto: true),
+  Seccion(Bioma.playa, [badenes, salto]),
+  Seccion(Bioma.desierto, [granSalto, pacas], casas: true),
+  Seccion(Bioma.playa, [desvio, badenes], asfalto: true, casas: true),
 ]);
 
 /// Playa, selva y morros con túneles; llueve en la selva.
-const costaVerde = Etapa('Río de Janeiro, Brasil', semilla: 140, [
-  Seccion(Bioma.playa, [carretera, costaIzq, costa, costaArena, costaDer, costa], casas: true),
-  Seccion(Bioma.bosque, [carreteraIzq, puertoSube, tunel, puertoBaja, carreteraDer, puenteAlto, rectaLodo, granSalto, suaveIzq], lluvia: .8),
-  Seccion(Bioma.playa, [carretera, tunelDer, costa, costaIzq, costaArena, costa]),
-  Seccion(Bioma.bosque, [carreteraIzq, puertoSube, viaducto, puertoDer, puertoBaja, vado, rectaLarga, saltos, tunelIzq, bajadaDer], niebla: .5),
-  Seccion(Bioma.playa, [carretera, costa, saltoAsfalto, costaIzq, costa, costaDer, costa, carretera], casas: true),
-  Seccion(Bioma.bosque, [carreteraIzq, subidaLarga, rectaLodo, bajadaLarga, granSalto, suaveDer, rectaCharcos], lluvia: .6),
-  Seccion(Bioma.playa, [carretera, costa, costaIzq, costaArena, costa]),
+const costaVerde = Etapa('Río de Janeiro, Brasil', semilla: 140, receta: Receta(severidad: 2.9, desnivel: 120), [
+  Seccion(Bioma.playa, [desvio, salto], asfalto: true, casas: true),
+  Seccion(Bioma.bosque, [tunelCurvo, lodazal, granSalto], lluvia: .8),
+  Seccion(Bioma.playa, [badenes, salto]),
+  Seccion(Bioma.bosque, [vado, tunel, charcos], niebla: .5),
+  Seccion(Bioma.playa, [desvio, salto], asfalto: true, casas: true),
 ]);
 
 /// Llana, entre canales, con molinos.
-const tierraDeCanales = Etapa('Ámsterdam, Holanda', semilla: 151, molinos: true, [
-  Seccion(Bioma.rio, [carretera, carreteraDer, puenteAlto, carretera, carreteraIzq, puenteAlto, curvaDer, carretera], casas: true),
-  Seccion(Bioma.rio, [suaveIzq, rectaLarga, puente, badenes, mediaIzq, rectaCharcos, rectaLarga, puente, suaveDer], niebla: .5),
-  Seccion(Bioma.rio, [carreteraDer, carretera, puenteAlto, saltoAsfalto, carreteraIzq, carretera, puenteAlto, curvaIzq, carretera], casas: true),
-  Seccion(Bioma.rio, [rectaLarga, suaveDer, rectaLodo, puente, rectaLarga, saltos, mediaDer, rectaLarga, puente, suaveIzq]),
-  Seccion(Bioma.rio, [carretera, carreteraIzq, puenteAlto, carretera, saltoAsfalto, carreteraDer, carretera, puenteAlto, carretera], casas: true),
-  Seccion(Bioma.rio, [suaveIzq, rectaLarga, puente, rectaLodo, saltos, mediaIzq, rectaLarga, puente, rectaLarga], niebla: .4),
-  Seccion(Bioma.rio, [carretera, carreteraDer, puenteAlto, carretera, curvaDer, carretera, puenteAlto, carretera], casas: true),
+const tierraDeCanales = Etapa('Ámsterdam, Holanda', semilla: 151, molinos: true, receta: Receta(severidad: 2.7, desnivel: 9), [
+  Seccion(Bioma.rio, [puente, desvio, puente], asfalto: true, casas: true),
+  Seccion(Bioma.rio, [pacas, puenteAngosto, charcos], niebla: .5),
+  Seccion(Bioma.rio, [puente, adoquin, desvio], asfalto: true, casas: true),
+  Seccion(Bioma.rio, [lodazal, puenteAngosto, pacas]),
+  Seccion(Bioma.rio, [adoquin, puente, desvio], asfalto: true, casas: true),
 ]);
 
 /// Colinas, asfalto mojado y puentes sobre el Danubio.
-const colinasMojadas = Etapa('Budapest, Hungría', semilla: 162, [
-  Seccion(Bioma.bosque, [carretera, carreteraIzq, saltoAsfalto, curvaDer, carretera, puenteAlto, carretera], casas: true),
-  Seccion(Bioma.bosque, [carreteraDer, subidaLarga, farallon, curvaIzq, bajadaLarga, carretera, saltoAsfalto, carreteraIzq], lluvia: 1),
-  Seccion(Bioma.rio, [puenteAlto, carretera, carreteraDer, puenteAlto, carretera, curvaIzq, carretera, puenteAlto], lluvia: .8, casas: true),
-  Seccion(Bioma.bosque, [carreteraIzq, subidaDer, farallon, carretera, bajadaIzq, saltoAsfalto, curvaDer, carretera], lluvia: .5),
-  Seccion(Bioma.bosque, [carretera, carreteraDer, subidaEmpinada, bajadaLarga, carretera, curvaIzq, saltoAsfalto, puenteAlto, carretera], casas: true),
-  Seccion(Bioma.rio, [carreteraIzq, carretera, puenteAlto, curvaDer, carretera, saltoAsfalto, carreteraIzq, puenteAlto, carretera], lluvia: 1, casas: true),
-  Seccion(Bioma.bosque, [subidaDer, carretera, bajadaIzq, farallon, carretera]),
+const colinasMojadas = Etapa('Budapest, Hungría', semilla: 162, receta: Receta(severidad: 2.6, desnivel: 90, cruces: 1, quebradas: true), [
+  Seccion(Bioma.bosque, [adoquin, salto], asfalto: true, casas: true),
+  Seccion(Bioma.bosque, [badenesRectos, desvio], asfalto: true, lluvia: 1, vinas: true),
+  Seccion(Bioma.rio, [puente, adoquin, puenteAngosto], asfalto: true, lluvia: .8, casas: true),
+  Seccion(Bioma.bosque, [salto, badenesRectos], asfalto: true, lluvia: .5, vinas: true),
+  Seccion(Bioma.rio, [puente, desvio, adoquin], asfalto: true, lluvia: 1, casas: true),
 ]);
 
 /// Grava negra, nieve a ratos, ríos helados que se cruzan por dentro y niebla.
-const tierraDeHielo = Etapa('Reikiavik, Islandia', semilla: 173, [
-  Seccion(Bioma.montana, [rectaLarga, suaveIzq, vado, rectaLarga, granSalto, mediaDer, badenes, rectaLarga]),
-  Seccion(Bioma.nieve, [suaveIzq, rectaLarga, vado, saltos, suaveDer, subidaEmpinada, bajadaLarga, rectaLarga]),
-  Seccion(Bioma.montana, [mediaIzq, rectaLarga, vado, suaveDer, granSalto, rectaLarga, vado, suaveIzq], niebla: .9),
-  Seccion(Bioma.nieve, [suaveDer, subidaLarga, badenes, granSalto, bajadaIzq, vado, rectaLarga, mediaDer, rectaLarga]),
-  Seccion(Bioma.montana, [suaveIzq, rectaLarga, saltos, vado, rectaLarga, suaveDer, granSalto, bajadaFuerte, rectaLarga], niebla: .3),
-  Seccion(Bioma.nieve, [suaveIzq, rectaLarga, granSalto, mediaDer, subidaEmpinada, bajadaDer, vado, rectaLarga], niebla: .7),
-  Seccion(Bioma.montana, [suaveIzq, rectaLarga, vado, badenes, suaveDer, granSalto, rectaLarga]),
+const tierraDeHielo = Etapa('Reikiavik, Islandia', semilla: 173, receta: Receta(severidad: 3.1, desnivel: 80, ancho: 9), [
+  Seccion(Bioma.montana, [vado, granSalto, badenes]),
+  Seccion(Bioma.nieve, [vado, salto, badenes]),
+  Seccion(Bioma.montana, [porton, vado, granSalto], niebla: .9),
+  Seccion(Bioma.nieve, [salto, vado, granSalto], niebla: .5),
+  Seccion(Bioma.montana, [porton, badenes, vado]),
+]);
+
+/// La del Mosela: asfalto angosto que sube y baja entre viñedos, horquillas en plena ladera, calles cerradas en cada cruce
+/// y puentes donde cabe un solo auto.
+const valleDelMosela = Etapa('Tréveris, Alemania', semilla: 195, receta: Receta(severidad: 2.2, desnivel: 150, ancho: 7.8, cruces: 4, quebradas: true), [
+  Seccion(Bioma.bosque, [adoquin, desvio], asfalto: true, casas: true, vinas: true),
+  Seccion(Bioma.rio, [puenteAngosto, badenesRectos], asfalto: true, vinas: true),
+  Seccion(Bioma.bosque, [saltoCuesta, desvio, estrecho], asfalto: true, vinas: true),
+  Seccion(Bioma.bosque, [charcos, salto, porton]),
+  Seccion(Bioma.rio, [puenteAngosto, desvio, adoquin], asfalto: true, casas: true, vinas: true),
 ]);
 
 /// Sabana de tierra: la de los saltos, con lodo y charcos.
-const sabana = Etapa('Nairobi, Kenia', semilla: 184, [
-  Seccion(Bioma.sabana, [rectaLarga, granSalto, suaveDer, rectaLodo, saltos, mediaIzq, rectaLarga]),
-  Seccion(Bioma.sabana, [suaveDer, granSalto, vado, rectaLarga, rectaLodo, subidaEmpinada, saltoCuesta, suaveIzq, badenes]),
-  Seccion(Bioma.sabana, [mediaDer, rectaLarga, saltos, rectaCharcos, granSalto, suaveIzq, rectaLodo, rectaLarga], lluvia: .5),
-  Seccion(Bioma.sabana, [suaveIzq, subidaEmpinada, granSalto, bajadaFuerte, mediaDer, vado, rectaLarga, saltos, cerradaIzq, rectaLarga]),
-  Seccion(Bioma.sabana, [suaveDer, rectaLodo, granSalto, rectaLarga, badenes, mediaIzq, rectaLarga, saltoCuesta, rectaLarga]),
-  Seccion(Bioma.sabana, [suaveIzq, granSalto, rectaCharcos, mediaDer, rectaLarga, saltos, suaveIzq, vado, rectaLarga, granSalto, rectaLarga]),
+const sabana = Etapa('Nairobi, Kenia', semilla: 184, receta: Receta(severidad: 3.4, desnivel: 60, ancho: 9.4), [
+  Seccion(Bioma.sabana, [granSalto, lodazal, salto]),
+  Seccion(Bioma.sabana, [vado, saltoCuesta, badenes]),
+  Seccion(Bioma.sabana, [charcos, granSalto, lodazal], lluvia: .5),
+  Seccion(Bioma.sabana, [salto, vado, granSalto]),
+  Seccion(Bioma.sabana, [lodazal, saltoCuesta, salto]),
 ]);
 
 /// En este orden se corren: seguidas nunca se parecen.
-const etapas = [vueltaCompleta, sierraNevada, altaMontana, dunasRojas, nocheDeMontana, costaDelSol, rioBravo, sabana, tierraDeHielo, colinasMojadas, nocheDelDesierto, pasoDelCondor, costaVerde, laTormenta, tierraDeCanales];
+const etapas = [vueltaCompleta, sierraNevada, altaMontana, dunasRojas, nocheDeMontana, costaDelSol, rioBravo, valleDelMosela, sabana, tierraDeHielo, colinasMojadas, nocheDelDesierto, pasoDelCondor, costaVerde, laTormenta, tierraDeCanales];
 
 const paso = 2.0;
 
@@ -258,13 +255,32 @@ const pasosTrozo = 24;
 
 /// Lo sólido que está suelto en el camino.
 class Obstaculo {
-  Obstaculo(this.x, this.y, this.z, this.radio, this.tipo, this.giro, this.escala, this.id);
+  Obstaculo(this.x, this.y, this.z, this.radio, this.tipo, this.giro, this.escala, this.id, this.s, this.d);
   final double x, y, z, radio, giro, escala;
+
+  /// Dónde está del camino.
+  final double s, d;
   final TipoObstaculo tipo;
   final int id;
 }
 
-enum TipoObstaculo { roca, cono, llantas, tronco }
+/// [poste], [mojon] y [cierre] (las vallas de una calle cerrada) son del paisaje: los dibuja mundo.dart. Lo que [cede] se lleva por delante.
+enum TipoObstaculo {
+  roca,
+  cono,
+  llantas,
+  tronco,
+  poste,
+  mojon,
+  cierre,
+  paca;
+
+  bool get cede => this == cono || this == llantas || this == paca;
+  bool get fijo => this == poste || this == mojon || this == cierre;
+}
+
+/// Lo que queda libre entre los dos postes de un portón, a cada lado del centro.
+const medioPorton = 2.8;
 
 /// Una etapa ya medida: el centro del camino cada dos metros.
 class Pista {
@@ -277,11 +293,24 @@ class Pista {
   final bool espejo;
 
   late final int n;
-  late final Float64List x, y, z, rumbo, ancho, peralte, bordeI, bordeD, altoI, altoD, lluvia, niebla, techo, playa;
+  /// Después de las [n] del camino van las muestras de las calles cerradas ([cruces]), una detrás de otra.
+  late Float64List x, y, z, rumbo, ancho, peralte, bordeI, bordeD, altoI, altoD, lluvia, niebla, techo, playa, cresta;
+
+  /// Cuánto se hunde la cuneta a cada lado: nada donde empalma otra calle.
+  late Float64List zanjaI, zanjaD;
+
+  /// En cuáles muestras del camino se puede entrar un poco a una calle cerrada: su número más uno.
+  late final Uint8List bolsa;
+  late final List<Cruce> cruces;
 
   /// La curvatura (1/m), positiva a la derecha.
-  late final Float64List curva;
-  late final Uint8List sup, bioma, valla, rio, tunel, casas;
+  late Float64List curva;
+  late Uint8List sup, bioma, valla, rio, tunel, casas, publico, vinas;
+
+  /// Portones, desvíos y pacas: dónde empieza cada uno y cuánto mide. Y lo que el copiloto tiene que cantar.
+  final detalles = <({double s, double largo, Detalle que})>[];
+  final avisos = <(double, String)>[];
+  late final List<Nota> notas = notasDe(this);
   final zonas = <({double s0, double s1, double d0, double d1, Superficie sup})>[];
 
   /// Dónde se sale y dónde está la meta (metros).
@@ -292,14 +321,7 @@ class Pista {
 
   void _medir() {
     final e = espejo ? -1.0 : 1.0;
-    final piezas = [
-      for (final (k, s) in etapa.secciones.indexed) ...[
-        if (k == 0) (s, const Pieza(100, valla: true, ancho: 13)),
-        for (final p in s.piezas) (s, p),
-      ],
-      // Después de la meta queda camino para frenar y para que se vea algo.
-      (etapa.secciones.last, const Pieza(420, valla: true, ancho: 12)),
-    ];
+    final piezas = trazar(etapa);
     final pasos = [for (final (_, p) in piezas) (p.largo / paso).round()];
     n = pasos.fold(0, (a, b) => a + b) ~/ pasosTrozo * pasosTrozo + 1;
     Float64List f() => Float64List(n);
@@ -314,9 +336,12 @@ class Pista {
     rio = Uint8List(n);
     tunel = Uint8List(n);
     casas = Uint8List(n);
+    publico = Uint8List(n);
+    vinas = Uint8List(n);
+    cresta = f();
     final mar = Float64List(n);
     var c = f(), pend = f(), an = f(), lo = f(), bi = f(), bd = f(), ai = f(), ad = f(), ll = f(), ni = f();
-    double borde(Lado l, Pieza p) => p.ancho / 2 + (p.rio == 2 ? .6 : p.tunel ? 1.25 : l == Lado.caida ? 2.2 : l == Lado.pared ? 2.6 : p.valla ? 2.6 : 5.0);
+    double borde(Lado l, Pieza p) => p.ancho / 2 + (p.rio == 2 ? .6 : p.rio == 3 ? .15 : p.tunel ? 1.25 : l == Lado.caida ? 2.2 : l == Lado.pared ? 2.6 : p.detalle == Detalle.porton ? 1.0 : p.valla ? 2.4 : 3.4);
     double alto(Lado l) => switch (l) { Lado.talud => 2.4, Lado.pared => 17, Lado.caida => -15, Lado.playa => -2 };
     var i = 0;
     for (final (k, (s, p)) in piezas.indexed) {
@@ -327,6 +352,11 @@ class Pista {
         an[i] = p.ancho / 2;
         final v = j / m;
         lo[i] = p.lomas == 0 ? 0 : p.lomas * pow(sin(pi * v * 3), 2) * min(1, min(v, 1 - v) * 8);
+        if (p.cresta > 0) {
+          final q = sin(pi * v);
+          lo[i] += p.cresta * q * q;
+          cresta[i] = p.cresta;
+        }
         final izq = p.tunel ? Lado.pared : espejo ? p.der : p.izq, der = p.tunel ? Lado.pared : espejo ? p.izq : p.der;
         bi[i] = borde(izq, p);
         bd[i] = borde(der, p);
@@ -336,13 +366,33 @@ class Pista {
         ni[i] = s.niebla;
         if (p.tunel) tunel[i] = 1;
         if (s.casas) casas[i] = 1;
+        if (p.publico) publico[i] = 1;
+        if (s.vinas && !p.tunel && p.rio == 0) vinas[i] = 1;
         if (p.der == Lado.playa) mar[i] = 1;
         bioma[i] = s.bioma.index;
-        sup[i] = (p.sup ?? (p.tunel ? Superficie.asfalto : s.bioma == Bioma.desierto ? Superficie.arena : s.bioma == Bioma.nieve ? Superficie.nieve : Superficie.tierra)).index;
-        if (s.bioma == Bioma.desierto && p.sup == null && !p.tunel) sup[i] = p.lomas > 0 ? Superficie.arena.index : Superficie.tierra.index;
-        valla[i] = (p.valla || p.rio == 2 || izq == Lado.caida ? 1 : 0) | (p.valla || p.rio == 2 || der == Lado.caida ? 2 : 0);
-        if (p.rio > 0 && (j - m ~/ 2).abs() <= (p.rio == 1 ? 6 : 11)) rio[i] = p.rio;
+        sup[i] = (p.sup ?? (p.tunel ? Superficie.asfalto : s.bioma == Bioma.desierto ? Superficie.arena : s.bioma == Bioma.nieve ? Superficie.nieve : s.bioma == Bioma.montana ? Superficie.grava : Superficie.tierra)).index;
+        if (s.bioma == Bioma.desierto && p.sup == null && !p.tunel) sup[i] = p.lomas > 0 || p.cresta > 0 ? Superficie.arena.index : Superficie.tierra.index;
+        valla[i] = (p.valla || p.rio >= 2 || izq == Lado.caida ? 1 : 0) | (p.valla || p.rio >= 2 || der == Lado.caida ? 2 : 0);
+        if (p.rio > 0 && (j - m ~/ 2).abs() <= (p.rio == 1 ? 6 : p.rio == 2 ? 11 : 8)) rio[i] = p.rio;
       }
+      final s0 = i0 * paso;
+      if (p.detalle case final q?) detalles.add((s: s0, largo: m * paso, que: q));
+      final aviso = switch (p) {
+        Pieza(detalle: Detalle.porton) => 'portón, despacio',
+        Pieza(detalle: Detalle.pacas) => 'pacas en el camino',
+        Pieza(rio: 1) => 'agua',
+        Pieza(rio: 2) => 'puente',
+        Pieza(rio: 3) => 'puente angosto, frena',
+        Pieza(tunel: true) => 'túnel',
+        Pieza(cresta: >= 2) => 'salto',
+        Pieza(lomas: > 0) => 'badenes',
+        Pieza(zonas: [Zona(sup: _lodo), ...]) => 'lodo',
+        Pieza(zonas: [Zona(sup: Superficie.grava), ...]) => 'grava suelta',
+        Pieza(zonas: [_, ...]) => 'charcos',
+        Pieza(ancho: < 7) => 'angosto',
+        _ => null,
+      };
+      if (aviso != null && s0 > salida + 30) avisos.add((s0 + (p.cresta > 0 ? m : p.rio == 3 ? 0 : p.rio > 0 ? m * .6 : 12), aviso));
       for (final q in p.zonas) {
         final s0 = (i0 + m * (q.en - q.largo / 2)) * paso, s1 = (i0 + m * (q.en + q.largo / 2)) * paso;
         zonas.add((s0: s0, s1: s1, d0: (q.d * e - q.ancho) * p.ancho / 2, d1: (q.d * e + q.ancho) * p.ancho / 2, sup: q.sup));
@@ -370,8 +420,8 @@ class Pista {
       if (cerca[k] < 9) ai[k] = ad[k] = alto(Lado.pared);
     }
     // Sin escalones entre piezas.
-    c = _suave(_suave(c, 6), 6);
-    pend = _suave(_suave(pend, 12), 12);
+    c = _suave(_suave(c, 3), 3);
+    pend = _suave(_suave(pend, 5), 5);
     ancho = _suave(an, 8);
     bordeI = _suave(bi, 7);
     bordeD = _suave(bd, 7);
@@ -388,7 +438,7 @@ class Pista {
     techo = _suave(Float64List.fromList([for (final t in tunel) t.toDouble()]), 3);
     playa = _suave(_suave(mar, 8), 8);
     curva = c;
-    peralte = _suave(Float64List.fromList([for (final k in c) (k * 5).clamp(-.10, .10)]), 10);
+    peralte = _suave(Float64List.fromList([for (final k in c) (k * 3.2).clamp(-.085, .085)]), 7);
     var h = 0.0;
     for (var k = 1; k < n; k++) {
       rumbo[k] = rumbo[k - 1] + (c[k - 1] + c[k]) / 2 * paso;
@@ -404,6 +454,161 @@ class Pista {
       y[k] += hoyo[k];
     }
     meta = (n - 1) * paso - 400;
+    zanjaI = f()..fillRange(0, n, 1);
+    zanjaD = f()..fillRange(0, n, 1);
+    bolsa = Uint8List(n);
+    cruces = [for (final q in crucesDe(etapa, piezas)) espejo ? Cruce(q.i, -q.lado, q.recta, q.cierre) : q];
+    _calles();
+  }
+
+  /// En qué índice empiezan las muestras de la calle [c], y cuántas hay con todo.
+  int inicioCalle(int c) => n + c * Cruce.muestras;
+  int get todas => n + cruces.length * Cruce.muestras;
+
+  /// Las calles cerradas: por dónde van, y el pedazo donde se puede entrar hasta las vallas.
+  void _calles() {
+    if (cruces.isEmpty) return;
+    Float64List mas(Float64List v) => Float64List(todas)..setAll(0, v);
+    Uint8List mas8(Uint8List v) => Uint8List(todas)..setAll(0, v);
+    x = mas(x);
+    y = mas(y);
+    z = mas(z);
+    rumbo = mas(rumbo);
+    ancho = mas(ancho);
+    peralte = mas(peralte);
+    bordeI = mas(bordeI);
+    bordeD = mas(bordeD);
+    altoI = mas(altoI);
+    altoD = mas(altoD);
+    lluvia = mas(lluvia);
+    niebla = mas(niebla);
+    techo = mas(techo);
+    playa = mas(playa);
+    cresta = mas(cresta);
+    curva = mas(curva);
+    zanjaI = mas(zanjaI);
+    zanjaD = mas(zanjaD);
+    sup = mas8(sup);
+    bioma = mas8(bioma);
+    valla = mas8(valla);
+    rio = mas8(rio);
+    tunel = mas8(tunel);
+    casas = mas8(casas);
+    publico = mas8(publico);
+    vinas = mas8(vinas);
+    const wb = Cruce.medio;
+    for (final (k, q) in cruces.indexed) {
+      final b = inicioCalle(k), l = q.lado, orilla = l > 0 ? bordeD : bordeI, zanja = l > 0 ? zanjaD : zanjaI;
+      for (var j = 0; j < Cruce.muestras; j++) {
+        final a = b + j, de = q.i + (j < 20 ? j : 20);
+        if (j == 0) {
+          x[a] = x[q.i];
+          z[a] = z[q.i];
+          rumbo[a] = rumbo[q.i];
+        } else {
+          rumbo[a] = rumbo[a - 1] + (q.curva(j - 1) + q.curva(j)) / 2 * paso;
+          final m = (rumbo[a] + rumbo[a - 1]) / 2;
+          x[a] = x[a - 1] + sin(m) * paso;
+          z[a] = z[a - 1] - cos(m) * paso;
+        }
+        curva[a] = q.curva(j);
+        ancho[a] = wb;
+        sup[a] = sup[q.i + 6];
+        bioma[a] = bioma[q.i + 6];
+        lluvia[a] = lluvia[de];
+        niebla[a] = niebla[de];
+        vinas[a] = j > q.cierre ? vinas[q.i] : 0;
+        casas[a] = j > q.cierre + 4 ? casas[q.i] : 0;
+        zanjaI[a] = zanjaD[a] = 1;
+      }
+      // Hasta dónde llega el camino por ese lado: entra a la otra calle, pero solo hasta un poco después de las vallas.
+      final antes = Float64List.fromList(orilla);
+      var ultima = q.i;
+      for (var i = q.i; i < min(n, q.i + 60); i++) {
+        final w = ancho[i];
+        var llega = 0.0, tope = 1e9;
+        for (var d = w; d < 40; d += .2) {
+          final (t, u) = enCalle(k, x[i] + cos(rumbo[i]) * l * d, z[i] + sin(rumbo[i]) * l * d);
+          if (t < 0 || t > 90) continue;
+          if (u.abs() <= wb + .4 && t <= (q.cierre + 1) * paso) {
+            if (llega == 0 && d > w + 1.6 || llega > 0 && d - llega > 1) break;
+            llega = d;
+          } else if (u.abs() <= wb + .3) {
+            tope = d;
+            break;
+          }
+        }
+        if (llega > antes[i]) {
+          orilla[i] = llega;
+        } else if (tope < antes[i]) {
+          orilla[i] = max(w + .3, tope - .1);
+        }
+        if (llega > w + .8) {
+          bolsa[i] = k + 1;
+          ultima = i;
+        }
+      }
+      for (var i = q.i; i <= ultima; i++) {
+        zanja[i] = 0;
+        valla[i] &= l > 0 ? 1 : 2;
+      }
+      // La gente se para en el pico, detrás de las vallas.
+      for (var i = ultima + 2; i < min(n, ultima + 14); i++) {
+        publico[i] = 1;
+      }
+      for (var v = 1; v < 5; v++) {
+        if (ultima + v < n) zanja[ultima + v] = v / 5;
+        zanja[q.i - v] = min(zanja[q.i - v], v / 5);
+      }
+      // La altura: la del camino hasta las vallas, y de ahí sigue por su cuenta.
+      var cuesta = 0.0;
+      final quiere = (q.i.isEven ? 1 : -1) * .05;
+      for (var j = 0; j < Cruce.muestras; j++) {
+        final a = b + j;
+        final (s, d) = ubicar(x[a], z[a], (q.i + j) * paso);
+        if (j <= q.cierre) {
+          y[a] = altura(s, d);
+          if (j > 0) cuesta += (((y[a] - y[a - 1]) / paso).clamp(-.12, .12) - cuesta) * .3;
+        } else {
+          cuesta += (quiere - cuesta) * .12;
+          y[a] = y[a - 1] + cuesta * paso;
+        }
+        // Sus orillas: por fuera empalma con la del camino; por dentro, el pico entre las dos.
+        final w = en(ancho, s), lejos = d * l, fuera = max(wb + 2.4, w + 3.4 - lejos), dentro = wb + ((lejos - w - wb) / 2).clamp(.1, 2.4);
+        final afuera = l > 0 ? altoD[q.i] : altoI[q.i];
+        (l > 0 ? bordeD : bordeI)[a] = fuera;
+        (l > 0 ? bordeI : bordeD)[a] = dentro;
+        (l > 0 ? altoD : altoI)[a] = afuera;
+        (l > 0 ? altoI : altoD)[a] = 1.0;
+      }
+      avisos.add((q.i * paso + 6, q.recta ? 'desvío cerrado, sigue derecho' : 'en el cruce'));
+    }
+  }
+
+  /// Dónde queda un punto en la calle [c]: metros desde que empieza, y a cuánto de su centro.
+  (double, double) enCalle(int c, double px, double pz) {
+    final b = inicioCalle(c);
+    var mejor = 1e18, a = b;
+    for (var k = b; k < b + Cruce.muestras; k++) {
+      final q = (x[k] - px) * (x[k] - px) + (z[k] - pz) * (z[k] - pz);
+      if (q < mejor) {
+        mejor = q;
+        a = k;
+      }
+    }
+    final dx = px - x[a], dz = pz - z[a], r = rumbo[a];
+    return ((a - b) * paso + dx * sin(r) - dz * cos(r), dx * cos(r) + dz * sin(r));
+  }
+
+  /// La altura de la calle [c] en su muestra [j], a [d] de su centro. Donde empalma es la del camino, un pelo por debajo:
+  /// así el dibujo del camino la tapa.
+  double alturaCalle(int c, int j, double d) {
+    final q = cruces[c], a = inicioCalle(c) + j, f = ((j - q.cierre) / 8).clamp(0.0, 1.0), sola = f * f * (3 - 2 * f);
+    final suya = y[a] - cuneta(max(0.0, d.abs() - Cruce.medio)) * (d.abs() > Cruce.medio ? sola : 0);
+    if (j > q.cierre + 12) return suya;
+    final (s, e) = ubicar(x[a] + cos(rumbo[a]) * d, z[a] + sin(rumbo[a]) * d, (q.i + min(j, 30)) * paso);
+    final baja = ((en(ancho, s) + 3 - e.abs()) / 1.5).clamp(0.0, 1.0);
+    return altura(s, e) * (1 - sola) + suya * sola - .05 * baja;
   }
 
   static Float64List _suave(Float64List v, int r) {
@@ -421,7 +626,7 @@ class Pista {
   }
 
   double en(Float64List v, double s) {
-    final k = (s / paso).clamp(0.0, n - 1.001), i = k.floor(), f = k - i;
+    final q = s / paso, k = q < n ? q.clamp(0.0, n - 1.001) : q.clamp(n.toDouble(), todas - 1.001), i = k.floor(), f = k - i;
     return v[i] + (v[i + 1] - v[i]) * f;
   }
 
@@ -437,8 +642,11 @@ class Pista {
   double altura(double s, double d) {
     final w = en(ancho, s);
     final dentro = d.clamp(-w, w), fuera = d.abs() - w;
-    return en(y, s) - dentro * en(peralte, s) - (fuera > 0 ? min(fuera, 1.0) * .10 : 0);
+    return en(y, s) - dentro * en(peralte, s) - (fuera > 0 ? cuneta(fuera) * en(d > 0 ? zanjaD : zanjaI, s) : 0);
   }
+
+  /// Lo que baja la orilla a [f] metros del borde del camino: una zanja, y después vuelve a subir.
+  static double cuneta(double f) => f < 1.1 ? .30 * f / 1.1 : max(.06, .30 - (f - 1.1) * .16);
 
   /// A qué altura del camino está el punto, empezando a buscar en [cerca]: (s, d).
   (double, double) ubicar(double px, double pz, double cerca) {
@@ -467,7 +675,14 @@ class Pista {
   Superficie superficie(double s, double d) {
     final i = muestra(s);
     if (rio[i] == 1) return Superficie.vado;
-    if (d.abs() > ancho[i] + .3) return Superficie.fuera;
+    if (d.abs() > ancho[i] + .3) {
+      final b = bolsa[i];
+      if (b > 0 && d * cruces[b - 1].lado > 0) {
+        final (px, _, pz) = lugar(s, d);
+        if (enCalle(b - 1, px, pz).$2.abs() < Cruce.medio) return Superficie.values[sup[i]];
+      }
+      return Superficie.fuera;
+    }
     for (final q in zonas) {
       if (s < q.s0 || s > q.s1) continue;
       final a = (s - (q.s0 + q.s1) / 2) / ((q.s1 - q.s0) / 2), b = (d - (q.d0 + q.d1) / 2) / ((q.d1 - q.d0) / 2);
@@ -480,28 +695,70 @@ class Pista {
 
   /// Las rocas, conos y demás de un trozo: salen de la semilla, iguales en todos los teléfonos.
   List<Obstaculo> obstaculos(int trozo) => _obs[trozo] ??= () {
-    final l = <Obstaculo>[], azar = Random(etapa.semilla * 100003 + trozo);
+    final l = <Obstaculo>[], azar = Azar(etapa.semilla * 1009 + trozo * 7919);
     if (trozo < 3 || trozo >= trozos || (trozo + 2) * pasosTrozo * paso > meta) return l;
     final b = Bioma.values[bioma[trozo * pasosTrozo]];
-    void pon(TipoObstaculo t, double s, double d, double radio, double escala) {
+    void pon(TipoObstaculo t, double s, double d, double radio, double escala, {double? giro}) {
       final (px, py, pz) = lugar(s, d);
-      l.add(Obstaculo(px, py, pz, radio, t, azar.nextDouble() * 6.28, escala, trozo * 16 + l.length));
+      l.add(Obstaculo(px, py, pz, radio, t, giro ?? azar.da() * 6.28, escala, trozo * 64 + l.length, s, d));
     }
 
-    final s0 = trozo * pasosTrozo * paso;
-    for (var k = 0; k < 3; k++) {
-      final s = s0 + 6 + azar.nextDouble() * 36, i = muestra(s), lado = azar.nextBool() ? 1.0 : -1.0, que = azar.nextDouble();
-      if (tunel[i] > 0 || rio[i] > 0 || rio[min(n - 1, i + 6)] > 0 || rio[max(0, i - 6)] > 0) continue;
-      final w = ancho[i], bo = lado > 0 ? bordeD[i] : bordeI[i];
-      if (bo - w > 3.5 && que < .55) {
-        final e = .55 + azar.nextDouble() * .5;
-        pon(b == Bioma.bosque && azar.nextDouble() < .35 ? TipoObstaculo.tronco : TipoObstaculo.roca, s, lado * (w + 1.5 + azar.nextDouble() * (bo - w - 2.5)), e, e);
-      } else if (curva[i].abs() > .010 && que < .8) {
+    final s0 = trozo * pasosTrozo * paso, s1 = s0 + pasosTrozo * paso;
+    bool aqui(double s) => s >= s0 && s < s1;
+    for (final q in detalles) {
+      if (q.s > s1 || q.s + q.largo < s0) continue;
+      switch (q.que) {
+        case Detalle.porton:
+          final s = q.s + q.largo * .5;
+          if (!aqui(s)) continue;
+          for (final l in const [-1.0, 1.0]) {
+            pon(TipoObstaculo.poste, s, l * medioPorton, .30, 1, giro: en(rumbo, s));
+            pon(TipoObstaculo.poste, s, l * (medioPorton + 1.0), .45, 1, giro: en(rumbo, s));
+          }
+        case Detalle.desvio:
+          break;
+        case Detalle.pacas:
+          final l = (q.s / paso).round() % 4 < 2 ? 1.0 : -1.0;
+          for (final (k, e) in [l, -l, l].indexed) {
+            final s = q.s + 14 + k * (q.largo - 26) / 2;
+            if (!aqui(s)) continue;
+            final w = ancho[muestra(s)];
+            pon(TipoObstaculo.paca, s, e * (w - .6), .75, 1, giro: en(rumbo, s) + .1);
+            // Solo la primera fila lleva dos: con más estorbaban demasiado.
+            if (k == 0) pon(TipoObstaculo.paca, s, e * (w - 2.1), .75, 1, giro: en(rumbo, s) - .1);
+          }
+      }
+    }
+    // Las vallas que cierran la otra calle, de lado a lado.
+    for (final (k, q) in cruces.indexed) {
+      final a = inicioCalle(k) + q.cierre;
+      for (var u = -Cruce.medio + .5; u < Cruce.medio; u += .9) {
+        final (s, d) = ubicar(x[a] + cos(rumbo[a]) * u, z[a] + sin(rumbo[a]) * u, (q.i + q.cierre) * paso);
+        if (aqui(s)) pon(TipoObstaculo.cierre, s, d, .5, 1);
+      }
+    }
+    bool libre(double s) => !detalles.any((q) => q.que != Detalle.desvio && s > q.s - 10 && s < q.s + q.largo + 10) && !cruces.any((q) => s > q.i * paso - 12 && s < q.i * paso + 76);
+    for (var k = 0; k < 4; k++) {
+      final s = s0 + 4 + azar.da() * 40, i = muestra(s), lado = azar.sale(.5) ? 1.0 : -1.0, que = azar.da();
+      if (tunel[i] > 0 || rio[i] > 0 || rio[min(n - 1, i + 6)] > 0 || rio[max(0, i - 6)] > 0 || !libre(s)) continue;
+      final w = ancho[i], bo = lado > 0 ? bordeD[i] : bordeI[i], k = curva[i].abs();
+      if (k > .016 && que < .42) {
+        // Donde se corta la curva: una paca (o una piedra blanca, en el asfalto) que cuida la parte de adentro.
+        final dentro = curva[i] > 0 ? 1.0 : -1.0;
+        // De las piedras se deja el 40 %, de las pacas y los troncos el 70 %, y de los pilones blancos el 15 %.
+        final asfalto = sup[i] == Superficie.asfalto.index;
+        if (!azar.sale(asfalto ? .15 : .7)) continue;
+        asfalto ? pon(TipoObstaculo.mojon, s, dentro * (w + .75), .38, 1) : pon(TipoObstaculo.paca, s, dentro * (w + .8), .75, 1, giro: rumbo[i]);
+      } else if (bo - w > 2.7 && que < .62) {
+        final e = .5 + azar.da() * .42;
+        final tronco = b == Bioma.bosque && azar.sale(.35);
+        if (!azar.sale(tronco ? .62 : .4)) continue;
+        pon(tronco ? TipoObstaculo.tronco : TipoObstaculo.roca, s, lado * min(bo + .1, w + 1.2 + e + azar.da() * (bo - w - 1.4)), e, e);
+      } else if (k > .010 && que < .82) {
         // En el lado de afuera de las curvas.
-        final f = curva[i] > 0 ? -1.0 : 1.0;
-        pon(azar.nextBool() ? TipoObstaculo.llantas : TipoObstaculo.cono, s, f * (w + .5), .4, 1);
-      } else if (que > .86) {
-        pon(TipoObstaculo.cono, s, lado * w * .96, .3, 1);
+        pon(azar.sale(.5) ? TipoObstaculo.llantas : TipoObstaculo.cono, s, (curva[i] > 0 ? -1.0 : 1.0) * (w + .6), .4, 1);
+      } else if (que > .90) {
+        pon(TipoObstaculo.cono, s, lado * w * .97, .3, 1);
       }
     }
     return l;

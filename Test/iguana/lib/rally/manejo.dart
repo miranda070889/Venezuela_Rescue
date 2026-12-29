@@ -1,0 +1,75 @@
+/// Cómo se maneja el auto: todos los números en un solo sitio, para afinarlo sin buscar. Un solo manejo para todos.
+library;
+
+abstract final class HandlingConfig {
+  // --- El auto. ---
+  /// Del centro de masa a cada eje (m), y lo que cuesta hacerlo girar (radio de giro al cuadrado).
+  static const ejeA = 1.27, ejeB = 1.25, inercia = 1.25;
+
+  /// Cuánto peso pasa de un eje al otro por cada m/s² al frenar o acelerar, y el tope.
+  static const pesoQueCorre = .017, pesoTope = .19;
+
+  // --- Las llantas. El agarre de asfalto seco, en m/s²; cada piso lleva una parte (reglas.dart). ---
+  static const agarre = 14.8;
+
+  /// Lo que queda del agarre lateral cuando ya resbala del todo.
+  static const agarreResbalando = .80;
+
+  /// Cuánto agarran las de atrás frente a las de adelante: con menos, la cola se suelta antes.
+  static const ventajaAtras = .99;
+
+  /// Cuánto agarre de lado se pierde al acelerar o frenar a fondo (0 nada, 1 todo): con esto se sostiene el derrape.
+  static const sueltaConGas = .84;
+
+  // --- La dirección. ---
+  /// Ángulo máximo de las ruedas (rad), y a qué velocidad (m/s) ya gira la mitad.
+  static const volanteTope = .68, volanteMitad = 23.0;
+
+  /// Qué tan rápido entra, cambia de lado y vuelve al centro (por segundo).
+  static const entra = 14.0, cambia = 14.0, vuelve = 10.0;
+
+  /// El contravolante automático: qué parte del ángulo del derrape corrigen solas las ruedas.
+  static const contravolante = .36, contravolanteMano = .30;
+
+  /// Al soltar el volante el auto se endereza solo: desde qué giro empieza, cuánto corrigen ahí las ruedas y qué parte
+  /// del agarre que se comía el acelerador vuelve atrás.
+  static const volanteSuelto = .35, contravolanteSuelto = .95, agarreSuelto = .65;
+
+  /// Frena el giro de la carrocería, y hasta qué ángulo (rad) se deja atravesar: derrapa fuerte, pero no da trompos.
+  static const calma = .9, anguloSeguro = .74, anguloMano = .92;
+
+  // --- El motor. ---
+  /// Empuje máximo (m/s²) y potencia por kilo (m²/s³). Tracción en las cuatro: esta parte va adelante.
+  static const empuje = 9.6, potencia = 232.0, traccionAdelante = .26;
+
+  /// Hasta dónde llega cada marcha (m/s), y lo que tarda en cambiar (s).
+  static const marchas = [13.0, 21.5, 30.5, 40.0, 52.0], cambio = .13;
+
+  /// El motor sujeta al soltar el acelerador (m/s²).
+  static const retiene = 1.9;
+
+  // --- Los frenos. ---
+  static const freno = 19.0, frenoAdelante = .68;
+
+  /// Frenando derecho las llantas muerden más de lo que agarran de lado: en el piso duro y, menos, donde resbala (nieve,
+  /// lodo). Solo acorta la frenada: lo que queda para doblar es lo mismo.
+  static const muerde = 1.28, muerdeResbaloso = 1.13;
+
+  /// El ABS: frenando con el pedal (no con el freno de mano) la cola no se suelta. Cuánto agarre de lado se pierde, qué
+  /// parte del peso que corre para adelante se nota, y hasta qué ángulo (rad) se deja atravesar: algo más donde resbala.
+  static const absSuelta = .40, absPeso = .35, absAngulo = .34, absAnguloResbaloso = .46;
+
+  /// Las ruedas de atrás trancadas con el freno de mano: cuánto agarran de lado, y cuánto frenan.
+  static const manoLateral = .26, manoFrena = 4.6;
+
+  // --- El aire. ---
+  /// Resistencia y apoyo del alerón, por la velocidad al cuadrado.
+  static const aire = .00188, apoyo = .00085;
+
+  // --- El terreno. ---
+  /// A menos de esta altura (m) las llantas todavía rozan el suelo; más arriba, cuánto gira el volante (rad/s).
+  static const vueloRasante = .40, giraEnElAire = 1.0;
+
+  /// Cuánto pesa una cuesta, y entre cuánto y cuánto cambia el peso en crestas y hondonadas.
+  static const cuesta = 8.2, cuestaTope = 2.6, pesoCresta = .55, pesoHondonada = 1.38;
+}

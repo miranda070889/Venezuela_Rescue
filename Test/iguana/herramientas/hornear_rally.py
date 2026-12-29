@@ -1,5 +1,5 @@
 """Hace todo lo de assets/rally/: suelos que se repiten, plantas y sonidos. Nada viene de fuera.
-Uso: python herramientas/hornear_rally.py [suelos] [plantas] [sonidos]"""
+Uso: python herramientas/hornear_rally.py [suelos] [plantas] [sonidos] [escape: solo el motor, la caja y el escape]"""
 import math, os, random, sys, wave
 from multiprocessing import Pool
 import numpy as np
@@ -288,17 +288,89 @@ def banda(seg, lo, hi, pend=0):
     return r / np.std(r)
 
 
+def grava():
+    """Piedritas que golpean por debajo: un rumor grave y muchos golpecitos sueltos. No mueve el azar de los demás."""
+    g = np.random.default_rng(41)
+    n = int(F * 2)
+    f = np.fft.rfft(g.standard_normal(n))
+    k = np.fft.rfftfreq(n, 1 / F)
+    r = np.fft.irfft(f / (1 + (180 / np.maximum(k, 1)) ** 4) / (1 + (k / 1500) ** 4), n)
+    r = r / np.std(r) * .5
+    for _ in range(420):
+        i, largo = int(g.integers(n)), int(g.integers(60, 420))
+        t = np.arange(largo) / F
+        golpe = np.sin(2 * np.pi * g.uniform(700, 4200) * t) * np.exp(-t * g.uniform(300, 900)) * g.uniform(.4, 2.6)
+        r[(i + np.arange(largo)) % n] += golpe
+    guarda('grava', np.tanh(r * .7), .6)
+
+
+def escape():
+    """El motor de rally: cada explosión de los cuatro cilindros, una por una, sonando dentro del tubo. No van parejas, y
+    de ahí sale el ronquido. Dos bucles: abajo y arriba de vueltas. Y lo que suena al cambiar y al soltar el gas."""
+    g = np.random.default_rng(77)
+
+    def paso(v, lo, hi):
+        f = np.fft.rfft(v)
+        k = np.fft.rfftfreq(len(v), 1 / F)
+        return np.fft.irfft(f / (1 + (lo / np.maximum(k, 1)) ** 4) / (1 + (k / hi) ** 4), len(v))
+
+    def bucle(nombre, por_seg, tubo, brillo, dureza):
+        n = F
+        v = np.zeros(n)
+        largo = int(F * .075)
+        t = np.arange(largo) / F
+        fuerza, corre = (1.0, .66, .90, .58), (0, .10, -.03, .13)
+        for k in range(por_seg):
+            q = k % 4
+            i = int((k + corre[q]) * n / por_seg)
+            golpe = np.zeros(largo)
+            for f, a, c in tubo:
+                golpe += a * np.sin(2 * np.pi * f * t * (1 + .002 * g.standard_normal())) * np.exp(-t * c)
+            golpe += brillo * paso(g.standard_normal(largo), 700, 5200) * np.exp(-t * 190)
+            v[(i + np.arange(largo)) % n] += golpe * fuerza[q] * (1 + .10 * g.standard_normal()) * np.minimum(1, t * 2500)
+        v = v / np.std(v)
+        guarda(nombre, paso(np.tanh(v * dureza), 45, 6500), .85)
+
+    bucle('motor', 92, ((92, 1.0, 34), (184, .75, 46), (276, .5, 60), (430, .42, 80), (690, .25, 110), (1150, .16, 150)), .55, .75)
+    bucle('motor_alto', 192, ((96, .45, 60), (192, 1.0, 60), (384, .8, 80), (576, .5, 100), (930, .42, 130), (1520, .28, 170), (2450, .16, 220)), .8, 1.0)
+
+    # El zumbido de los engranajes rectos de la caja, y el silbido del turbo.
+    t = np.arange(F) / F
+    caja = sum(a * np.sin(2 * np.pi * f * t + .35 * np.sin(2 * np.pi * 21 * t)) for f, a in ((640, 1), (1280, .55), (1920, .32), (2560, .12)))
+    guarda('caja', caja * (1 + .22 * np.sin(2 * np.pi * 32 * t)) + .25 * paso(g.standard_normal(F), 500, 2600), .5)
+    guarda('silbido', np.sin(2 * np.pi * 4300 * t + 1.2 * np.sin(2 * np.pi * 7 * t)) + .5 * np.sin(2 * np.pi * 6450 * t) + 1.4 * paso(g.standard_normal(F), 3200, 7600), .4)
+
+    def suelto(seg):
+        n = int(F * seg)
+        return n, np.arange(n) / F
+
+    # La válvula: el aire que se escapa al soltar, cortado a pedacitos.
+    n, t = suelto(.42)
+    v = paso(g.standard_normal(n), 1500, 7000) * np.exp(-t * 8) * (.45 + .55 * np.abs(np.sin(2 * np.pi * (17 - 9 * t) * t))) * np.minimum(1, t * 120)
+    guarda('valvula', v * np.minimum(1, (.42 - t) * 40), .5)
+    # El cambio: la palanca que entra, metal con metal.
+    n, t = suelto(.17)
+    v = np.zeros(n)
+    for t0, a in ((0, .7), (.038, 1.0)):
+        q = np.clip(t - t0, 0, None)
+        v += (t >= t0) * a * (sum(b * np.sin(2 * np.pi * f * q) * np.exp(-q * c) for f, b, c in ((145, 1.1, 40), (820, .5, 70), (1730, .45, 95), (3180, .3, 140))) + .5 * paso(g.standard_normal(n), 900, 6000) * np.exp(-q * 150))
+    guarda('cambio', np.tanh(v * 1.1), .7)
+    # Los petardeos: gasolina que explota en el tubo caliente. Un trancazo seco, el cuerpo grave y el eco corto.
+    for k, (seg, veces, grave) in enumerate((( .40, (0,), 108), (.44, (0, .062), 92), (.52, (0, .048, .125), 124)), 1):
+        n, t = suelto(seg)
+        v = np.zeros(n)
+        for j, t0 in enumerate(veces):
+            q, a = np.clip(t - t0, 0, None), (1.0, .72, .85)[j]
+            s = np.sin(2 * np.pi * (grave * q + 1.6 * (1 - np.exp(-q * 45)))) * np.exp(-q * 21) * 1.5
+            s += paso(g.standard_normal(n), 250, 7500) * (np.exp(-q * 130) * 3.2 + np.exp(-q * 17) * .32)
+            v += (t >= t0) * s * a
+        guarda(f'petardo{k}', np.tanh(v * 1.5) * np.minimum(1, (seg - t) * 30), .95)
+
+
 def sonidos():
-    seg = 1.0
-    t = np.arange(int(F * seg)) / F
-    base = 60  # vueltas exactas por segundo: el sonido se repite sin salto
-    m = np.zeros_like(t)
-    for k, a in ((.5, .55), (1, 1), (1.5, .5), (2, .85), (2.5, .3), (3, .5), (4, .42), (5, .2), (6, .24), (8, .14), (10, .08), (12, .06)):
-        m += a * np.sin(2 * np.pi * base * k * t + k * 1.7)
-    pulso = .75 + .25 * np.sin(2 * np.pi * base / 2 * t) ** 3
-    m = np.tanh((m * pulso + .22 * banda(seg, 200, 2400) * pulso) * .8)
-    guarda('motor', m, .8)
+    escape()
     guarda('derrape', banda(1.5, 500, 3200, -.3) * (1 + .3 * np.sin(2 * np.pi * 8 * np.arange(int(F * 1.5)) / F)), .55)
+    grava()
     guarda('viento', banda(2, 120, 900, -.7), .5)
     guarda('lluvia', banda(2, 900, 8000), .35)
 
@@ -329,4 +401,4 @@ def sonidos():
 if __name__ == '__main__':
     os.makedirs(FUERA, exist_ok=True)
     for parte in sys.argv[1:] or ['suelos', 'plantas', 'sonidos']:
-        {'suelos': suelos, 'plantas': plantas, 'sonidos': sonidos}[parte]()
+        {'suelos': suelos, 'plantas': plantas, 'sonidos': sonidos, 'escape': escape}[parte]()

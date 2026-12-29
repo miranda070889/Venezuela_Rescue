@@ -1,8 +1,10 @@
 /// Las reglas y los números del Rally, todos juntos para afinarlos. Los cuatro autos corren exactamente igual.
 library;
 
+import 'autos.dart';
+
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 5;
+const versionRally = 10;
 
 const maxAutos = 4, maxEtapas = 15, etapasPorDefecto = 5;
 const pasoFisica = 1 / 60;
@@ -12,19 +14,27 @@ const pasoFisica = 1 / 60;
 const segundosParaLlegar = 60.0, segundosDeCastigo = 30.0, topeEtapa = 720.0;
 
 // --- El auto. ---
-const velocidadMaxima = 175 / 3.6, aceleracion = 12.0, frenado = 15.0, reversaMaxima = 9.0;
+// Cómo acelera, frena y agarra está en manejo.dart.
+const velocidadMaxima = 175 / 3.6, reversaMaxima = 9.0;
 const medioLargo = 2.05, medioAncho = .93;
 
 /// Lo que pierde de velocidad máxima con el frente destruido.
 const castigoFrente = .10;
 
 /// El turbo: cuánto suma, cuánto dura y cuánto hay que esperar después (segundos).
-const turboSuma = 30 / 3.6, turboDura = 10.0, turboEspera = 20.0;
+const turboSuma = 30 / 3.6, turboDura = 10.0, turboEspera = 40.0;
 
-/// Los golpes (m/s contra lo golpeado) desde los que se pasa a cada grado de daño: iguales para todos.
-const gradosDeGolpe = [4.5, 10.0, 18.0];
+/// Los golpes, por la velocidad contra lo golpeado: iguales para todos. El leve solo raya (amarillo); el mediano sube un
+/// grado cada vez, así que el rojo llega al tercero; el fuerte deja en naranja, y el siguiente ya es rojo; y el brutal,
+/// de frente a más de cien, rompe de una vez.
+const golpeLeve = 20 / 3.6, golpeMediano = 40 / 3.6, golpeFuerte = 80 / 3.6, golpeBrutal = 100 / 3.6;
 
 enum Color4 {
+  /// Los cuatro con nombre: cada uno con su carrocería y su pintura. Se manejan igual que los demás.
+  chucho('El Chucho', 0xffff8a1c, Modelo.chucho),
+  impreza('Impreza', 0xff1c50e0, Modelo.impreza),
+  citroen('Citroën C3', 0xffd3121e, Modelo.citroen),
+  lancer('Lancer', 0xfff1f2f3, Modelo.lancer),
   rojo('Rojo', 0xffd01818),
   azul('Azul', 0xff1238c8),
   verde('Verde', 0xff0f8f35),
@@ -33,7 +43,8 @@ enum Color4 {
   /// La edición especial: otra carrocería, siempre blanca. Se maneja igual que las demás.
   blanco('Blanco', 0xffe9ebf0);
 
-  const Color4(this.nombre, this.valor);
+  const Color4(this.nombre, this.valor, [this.modelo]);
+  final Modelo? modelo;
   final String nombre;
   final int valor;
 
@@ -41,19 +52,21 @@ enum Color4 {
 }
 
 enum Superficie {
-  asfalto(1.0, 1.0),
-  tierra(.82, .98),
-  arena(.68, .90),
-  nieve(.66, .95),
-  lodo(.52, .74),
-  charco(.58, .84),
-  vado(.62, .62),
-  fuera(.58, .68);
+  asfalto(1.0, .25, .13),
+  tierra(.74, .6, .20),
+  arena(.66, 1.3, .24),
+  nieve(.56, .7, .25),
+  lodo(.48, 3.6, .27),
+  charco(.52, 2.4, .20),
+  vado(.58, 5.2, .22),
+  fuera(.50, 3.4, .26),
+  grava(.70, .7, .22);
 
-  const Superficie(this.agarre, this.tope);
+  const Superficie(this.agarre, this.resiste, this.resbala);
 
-  /// Cuánto se agarra, y qué parte de la velocidad máxima deja alcanzar.
-  final double agarre, tope;
+  /// Cuánto se agarra (parte del asfalto seco), cuánto frena por sí solo (m/s²), y con qué ángulo de la llanta (rad)
+  /// agarra más: mientras más suelto el piso, más de lado hay que ir.
+  final double agarre, resiste, resbala;
 }
 
 /// El puesto en la etapa de cada uno (0 el primero), o null si no llegó a tiempo. [tiempos]: en ms, o null si no llegó.
@@ -120,3 +133,6 @@ class Campeonato {
 
   static int _mezcla(int s, int i) => ((s + 1) * 7919 + i * 104729) * 31 % 10007;
 }
+
+/// Menos que esto (ms) no lo hace nadie: son seis kilómetros sin frenar nunca y con el turbo siempre puesto.
+const tiempoImposible = 100000;

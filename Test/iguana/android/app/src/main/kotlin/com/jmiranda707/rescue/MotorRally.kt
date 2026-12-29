@@ -16,19 +16,23 @@ import kotlin.math.tan
  */
 class MotorRally {
     companion object {
-        const val TROZOS = 14
-        const val COSAS = 14
-        const val CARROCERIA = 14
-        const val RUEDA = 15
-        const val ESPECIAL = 16
+        const val TROZOS = 18
+        // Tantas como el enum Cosa de mallas.dart; el auto va después.
+        const val COSAS = 24
+        const val CARROCERIA = COSAS
+        const val RUEDA = COSAS + 1
+        const val ESPECIAL = COSAS + 2
+        // Los que tienen nombre (el enum Modelo de autos.dart) van después, en su orden.
+        const val MODELOS = COSAS + 3
+        const val MALLAS = MODELOS + 4
         const val CAB = 44
         const val AUTO = 32
         const val PARTICULA = 10
         const val SUELTA = 8
-        const val MAX_PARTICULAS = 480
-        const val MAX_SUELTAS = 24
+        const val MAX_PARTICULAS = 640
+        const val MAX_SUELTAS = 48
         const val FLOTANTES = CAB + 4 * AUTO + MAX_PARTICULAS * PARTICULA + MAX_SUELTAS * SUELTA
-        private const val MAX_INST = 220
+        private const val MAX_INST = 260
         private const val VERTICES = 25 * 21
 
         private const val COMUN = """#version 300 es
@@ -50,7 +54,11 @@ vec3 cielo(vec3 d) {
 vec3 aire(vec3 c, vec3 v) {
   float r = length(v), q = r * uNiebla.w;
 #ifndef LIVIANO
-  q *= 1.0 + 0.45 * smoothstep(1.0, -9.0, v.y); // La bruma se junta en las hondonadas (lo que queda por debajo de la vista).
+  // Niebla con volumen: más espesa cerca del suelo (la suma exacta a lo largo de la mirada) y en bancos que se mueven.
+  float baja = abs(v.y) < 0.05 ? 0.64 : (0.644 - exp(-0.22 * clamp(v.y + 2.0, -5.0, 60.0))) / (0.22 * v.y);
+  vec3 w = uOjo.xyz + v * 0.6;
+  float banco = sin(w.x * 0.045 + uOjo.w * 0.10 + 2.0 * sin(w.z * 0.021)) * sin(w.z * 0.038 - uOjo.w * 0.07 + 1.7 * sin(w.x * 0.017));
+  q *= 0.92 + clamp(baja, 0.0, 2.2) * (0.34 + 0.40 * banco);
 #endif
   float f = 1.0 - exp(-q * sqrt(q) * 0.9);
   float s = max(dot(v / max(r, 0.01), uSol.xyz), 0.0);
@@ -58,7 +66,7 @@ vec3 aire(vec3 c, vec3 v) {
 #ifndef LIVIANO
   halo += halo * halo * halo; // Y se enciende mirando hacia el sol.
 #endif
-  vec3 n = uNiebla.rgb + uLuz.rgb * halo * 0.20 * (1.0 - uSol.w);
+  vec3 n = uNiebla.rgb + uLuz.rgb * halo * 0.26 * (1.0 - uSol.w);
   return mix(c, n, f);
 }
 vec3 tono(vec3 c) {
@@ -229,14 +237,22 @@ void main() {
   }
   // La nieve tiene cristales que chispean.
   if (!asfalto && vC.b < 0.1 && (t < 0.5 ? uCapas.x : uCapas.y) > 8.5 && dist < 24.0) {
-    float z = fract(sin(dot(floor(vW * 24.0), vec2(12.99, 78.23))) * 43758.5);
-    c += uLuz.rgb * step(0.994, z) * (0.5 + 0.5 * sin(uOjo.w * 4.0 + z * 900.0 + dist * 3.0)) * smoothstep(24.0, 6.0, dist) * (1.0 - uSol.w);
+    // Cada cristal mira para un lado: se prende y se apaga según desde dónde se ve, así que al andar la nieve destella.
+    vec2 g = floor(vW * 26.0); float z = fract(sin(dot(g, vec2(12.99, 78.23))) * 43758.5), z2 = fract(z * 917.3);
+    float prende = 0.5 + 0.5 * sin(z2 * 60.0 + dot(vV, vec3(2.1, 3.3, 1.7)));
+    c += uLuz.rgb * step(0.985, z) * prende * prende * prende * 1.5 * smoothstep(24.0, 5.0, dist) * (1.0 - uSol.w);
+    // Contra el sol la nieve apretada brilla, y en lo hundido la sombra es azulada.
+    c += uLuz.rgb * pow(max(dot(reflect(vV / dist, n), uSol.xyz), 0.0), 10.0) * 0.16 * b.a * (1.0 - uSol.w);
+    c = mix(c, c * vec3(0.86, 0.95, 1.10), (1.0 - b.a) * 0.6);
   }
 #endif
   if (vM.w > 0.01) {
     float k = smoothstep(0.42, 0.56, vM.w + (0.5 - b.a) * 0.18 + (mancha - 0.5) * 0.25);
+    // Alrededor del charco la tierra está empapada: más oscura y con algo de brillo.
+    float orilla = smoothstep(0.10, 0.42, vM.w) * (1.0 - k);
+    c *= 1.0 - 0.42 * orilla; brillo = max(brillo, orilla * 0.20);
     k *= smoothstep(0.78, 0.95, abs(plano.y) / max(length(plano), 1e-9)); // Por la orilla empinada no sube.
-    liso = k; c = mix(c, c * 0.30 + vec3(0.012, 0.018, 0.016), k); c = mix(c, vec3(0.008, 0.085, 0.115), k * smoothstep(9.0, 22.0, abs(vU.x) - w)); n = normalize(mix(n, vec3(0.0, 1.0, 0.0), k));
+    liso = k; c = mix(c, c * 0.16 + vec3(0.016, 0.034, 0.038), k); c = mix(c, vec3(0.008, 0.085, 0.115), k * smoothstep(9.0, 22.0, abs(vU.x) - w)); n = normalize(mix(n, vec3(0.0, 1.0, 0.0), k));
   }
   c *= 1.0 - 0.35 * uSol.w * (1.0 - liso);
   // Sombras de los árboles, dibujadas con las mismas manchas.
@@ -253,7 +269,7 @@ void main() {
   // Rugosidad: el asfalto seco devuelve un brillo ancho contra el sol, más en lo liso que en lo áspero.
   if (asfalto) c += uLuz.rgb * pow(max(dot(reflect(vV / dist, n), uSol.xyz), 0.0), 12.0) * 0.16 * (1.0 - 0.7 * b.a) * luz * (1.0 - te) * (1.0 - uSol.w);
 #endif
-  float re = max(liso * liso * 0.8, brillo) * (1.0 - te);
+  float re = max(liso * liso * 0.96, brillo) * (1.0 - te);
   if (re > 0.01) {
     vec3 v = vV / dist;
     vec2 u = vW * 0.24 + vec2(uOjo.w * 0.10, uOjo.w * 0.07);
@@ -264,9 +280,22 @@ void main() {
 #endif
     vec3 nn = normalize(n + vec3(o1.x, 0.0, o1.y) * mix(0.22, 0.09, liso) * (1.0 + uSol.w));
     vec3 r = reflect(v, nn); r.y = abs(r.y) + 0.02;
-    float fr = 0.05 + 0.95 * pow(1.0 - clamp(dot(-v, nn), 0.0, 1.0), 4.0);
-    c = mix(c, cielo(r) * vec3(0.72, 0.80, 0.84) * mix(0.75, 1.0, luz), clamp(fr * re * 1.15, 0.0, 0.92));
-    c += uLuz.rgb * pow(max(dot(r, uSol.xyz), 0.0), 160.0) * (liso * 0.9 + brillo * 0.12) * 2.2 * luz * (1.0 - uSol.w);
+    float fr = 0.07 + 0.93 * pow(1.0 - clamp(dot(-v, nn), 0.0, 1.0), 4.0);
+    vec3 espejo = cielo(r) * vec3(0.80, 0.87, 0.92);
+    if (liso > 0.05) {
+      // Abajo del cielo se refleja el paisaje: una franja oscura y dispareja de árboles y lomas.
+      float monte = textureLod(uSuelo, vec3(atan(r.x, -r.z) * 0.9, 0.37, 5.0), 2.0).a;
+      espejo = mix(uPiso.rgb * 0.55 + uNiebla.rgb * 0.22, espejo, mix(1.0, smoothstep(0.0, 0.07, r.y - 0.05 - 0.16 * monte), liso * 0.85));
+    }
+    c = mix(c, espejo * mix(0.75, 1.0, luz), clamp(fr * re * 1.2, 0.0, 0.95));
+    // El camino del sol sobre el agua: un resplandor ancho y, encima, destellos que saltan de ola en ola.
+    float alSol = max(dot(r, uSol.xyz), 0.0);
+    c += uLuz.rgb * pow(alSol, 20.0) * liso * 0.30 * luz * (1.0 - uSol.w);
+    if (liso > 0.05 && dist < 60.0) {
+      float ola = textureLod(uSuelo, vec3(vW * vec2(0.42, 0.60) + vec2(uOjo.w * 0.10, -uOjo.w * 0.08), 5.0), max(2.0, lej - 1.0)).g + textureLod(uSuelo, vec3(vW.yx * vec2(0.95, 0.70) - uOjo.w * 0.09, 5.0), max(2.0, lej - 0.5)).b;
+      c += uLuz.rgb * smoothstep(1.02, 1.46, ola) * pow(alSol, 9.0) * 1.3 * liso * luz * smoothstep(60.0, 12.0, dist) * (1.0 - uSol.w);
+    }
+    c += uLuz.rgb * pow(max(dot(r, uSol.xyz), 0.0), 160.0) * (liso * 1.25 + brillo * 0.18) * 2.2 * luz * (1.0 - uSol.w);
   }
   o = vec4(tono(aire(c, vV * (1.0 - 0.7 * te))), 1.0);
 }"""
@@ -309,7 +338,7 @@ void main() {
   c += uCielo.rgb * borde * borde * borde * 0.14 * (0.4 + 0.6 * max(n.y, 0.0)); // Luz de contorno.
   float lejos = length(vV);
   if (lejos < 55.0) c *= 1.0 + (textureLod(uSuelo, vec3((vV.xz + uOjo.xz) * 0.45 + vV.y * 0.6, 5.0), 1.0).b - 0.5) * 0.75 * smoothstep(55.0, 20.0, lejos);
-  c += uLuz.rgb * pow(max(dot(reflect(v, n), uSol.xyz), 0.0), 24.0) * 0.12 * (1.0 - uSol.w);
+  c += uLuz.rgb * pow(max(dot(reflect(v, n), uSol.xyz), 0.0), 24.0) * 0.19 * (1.0 - uSol.w);
 #endif
   o = vec4(tono(aire(c, vV)), 1.0);
 }"""
@@ -381,7 +410,7 @@ void main() {
   gl_Position = uVP * vec4(vV, 1.0);
 }"""
         private const val F_AUTO = COMUN + """
-uniform sampler2DArray uSuelo; uniform sampler2D uPlaca;
+uniform sampler2DArray uSuelo; uniform sampler2D uPlaca; uniform sampler2D uPintura;
 uniform vec4 uA[8]; uniform vec4 uRueda;
 in vec3 vV; in vec3 vN; in vec2 vU; in vec3 vL; in vec3 vNL; flat in ivec2 vQ; in float vD; out vec4 o;
 float trazo(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
@@ -390,7 +419,8 @@ void main() {
   vec3 r = reflect(v, n);
   float gr = vQ.y == 0 ? uA[4].z : vQ.y == 1 ? uA[4].w : vQ.y == 2 ? uA[5].x : uA[5].y;
   float ra = texture(uSuelo, vec3(vL.zy * vec2(0.45, 1.3) + vL.x * 0.3, 5.0)).r, mu = texture(uSuelo, vec3(vL.zy * 0.6 + vL.x * 0.4, 5.0)).a;
-  float nv = clamp(dot(-v, n), 0.0, 1.0), fr = pow(1.0 - nv, 5.0), re = 0.0, esp = 0.0; vec3 c = vec3(0.02), luz = vec3(0.0);
+  float nv = clamp(dot(-v, n), 0.0, 1.0), fr = pow(1.0 - nv, 5.0), re = 0.0, esp = 0.0, laca = 0.0; vec3 c = vec3(0.02), luz = vec3(0.0);
+  vec4 hoja = texture(uPintura, vU);
   if (vQ.x == 0) {
     c = lin(uA[3].rgb);
     // La franja, a un lado, por encima de todo el auto y bajando por atrás.
@@ -448,6 +478,28 @@ void main() {
     float arco = length(vec2(vL.z + (vL.z < 0.0 ? 1.27 : -1.25), vL.y - 0.34));
     c *= 1.0 - 0.45 * smoothstep(0.66, 0.42, arco) * step(0.55, abs(vL.x));
     re = 0.09 + 0.7 * fr; esp = 1.0 - ray * 0.7;
+  } else if (vQ.x == 14) {
+    // Los autos con nombre: la hoja trae el color, y en la transparencia si es esmalte, plástico o vidrio.
+    float vid = smoothstep(0.66, 0.58, hoja.a), liso = smoothstep(0.80, 0.94, hoja.a);
+    c = lin(hoja.rgb);
+    float ray = smoothstep(0.80 - gr * 0.11, 0.90 - gr * 0.11, ra) * step(0.5, gr) * step(vL.y, 1.12) * (1.0 - vid);
+    c = mix(c, vec3(0.20, 0.20, 0.21) * (0.5 + mu), ray * 0.85);
+    c *= 1.0 - vD * 0.30 * (1.0 - vid);
+    // El esmalte: vivo de frente, más hondo hacia el canto, y encima la laca.
+    c *= mix(1.0, 0.84 + 0.36 * nv * nv, liso);
+    float arco = length(vec2(vL.z + (vL.z < 0.0 ? 1.27 : -1.25), vL.y - 0.34));
+    c *= 1.0 - 0.55 * smoothstep(0.66, 0.42, arco) * step(0.55, abs(vL.x));
+    laca = liso * (1.0 - ray);
+    re = mix(0.03 + 0.25 * fr, 0.12 + 0.66 * fr, laca); esp = mix(0.25, 1.35, laca);
+    if (vid > 0.0) {
+      re = mix(re, 0.10 + 0.85 * fr, vid); esp = mix(esp, 1.3, vid);
+      if (gr > 1.5) {
+        vec2 u = vQ.y < 2 ? vec2(vL.x * 0.55 + 0.42, (vL.y - 0.95) * 1.1 + 0.36) : vec2(vL.z * 0.62 + 0.55, (vL.y - 0.95) * 1.5 + 0.25);
+        float g = texture(uSuelo, vec3(u, 8.0)).r;
+        if (gr > 2.5) g = max(g, texture(uSuelo, vec3(u * 2.3 + 0.37, 8.0)).r * 0.9);
+        c = mix(c, vec3(0.50, 0.56, 0.58), (min(1.0, g * 1.2) + (gr > 2.5 ? 0.16 : 0.0)) * vid); re *= 1.0 - 0.45 * vid;
+      }
+    }
   } else if (vQ.x == 11) { c = vec3(0.30, 0.006, 0.010); re = 0.04 + 0.2 * fr; esp = 0.3; }
   else if (vQ.x == 12) { c = vec3(0.008, 0.045, 0.30); re = 0.02; }
   else if (vQ.x == 13) { c = vec3(0.50, 0.22, 0.12); re = 0.01; }
@@ -458,7 +510,13 @@ void main() {
     float d = length(vU), a = atan(vU.y, vU.x), ray = abs(fract(a * 0.79577 + 0.5) - 0.5) / 0.79577 * d;
     float m = max(step(ray, 0.10 + 0.05 * (1.0 - d)), max(step(0.86, d), step(d, 0.20)));
     c = mix(vec3(0.004), vec3(0.42, 0.43, 0.45), m); re = 0.25 * m; esp = m;
-    if (uRueda.w > 1.5) {
+    if (uRueda.w > 2.5) {
+      // Los de rally: muchos rayos delgados, hundidos hacia el centro, del color de cada auto.
+      float n6 = uA[7].z * 0.159155, w = abs(fract(a * n6 + 0.5) - 0.5) / n6 * d;
+      m = max(smoothstep(0.075, 0.055, w - 0.035 * (1.0 - d)) * step(d, 0.90), max(smoothstep(0.84, 0.87, d), smoothstep(0.27, 0.24, d)));
+      float tuerca = smoothstep(0.045, 0.030, abs(length(vec2(d - 0.17, fract(a * 0.79577 + 0.5) * 0.25 - 0.125)) - 0.0));
+      c = mix(vec3(0.004), lin(uA[3].rgb) * (0.55 + 0.45 * d) * (1.0 - 0.6 * tuerca), m); re = 0.22 * m; esp = m;
+    } else if (uRueda.w > 1.5) {
       // Rin cromado con seis huecos redondos.
       float g = floor(a / 1.0472 + 0.5) * 1.0472;
       float metal = smoothstep(0.15, 0.19, length(vU - 0.56 * vec2(cos(g), sin(g))));
@@ -479,9 +537,15 @@ void main() {
   c += uLuz.rgb * (pow(max(dot(r, uSol.xyz), 0.0), 90.0) * 1.6 + pow(max(dot(r, uSol.xyz), 0.0), 9.0) * 0.06) * esp * som * (1.0 - uSol.w);
   // Luz de contorno, que despega el auto del fondo, y la laca: un reflejo del cielo arriba y el punto del sol.
   float canto = (1.0 - nv) * (1.0 - nv), brilla = max(dot(r, uSol.xyz), 0.0);
-  c += mix(uCielo.rgb, uLuz.rgb, 0.4) * canto * (1.0 - nv) * (vQ.x == 0 ? 0.55 : 0.18) * oc * (1.0 - su) * (1.0 - 0.75 * te);
+  c += mix(uCielo.rgb, uLuz.rgb, 0.4) * canto * (1.0 - nv) * (vQ.x == 0 ? 0.55 : 0.18 + 0.30 * laca) * oc * (1.0 - su) * (1.0 - 0.75 * te);
   c += uCielo.rgb * smoothstep(0.30, 0.90, r.y) * 0.09 * esp * (1.0 - 0.8 * te);
   c += uLuz.rgb * pow(brilla, 500.0) * 3.0 * esp * som * (1.0 - uSol.w);
+  // La laca de los autos con nombre: el horizonte se refleja como una línea, y el sol deja su halo.
+  if (laca > 0.0) {
+    float limpio = laca * (1.0 - su) * (1.0 - 0.8 * te);
+    c += uCielo.rgb * smoothstep(0.02, 0.10, r.y) * smoothstep(0.55, 0.12, r.y) * (0.05 + 0.30 * fr) * limpio;
+    c += uLuz.rgb * pow(brilla, 28.0) * 0.16 * som * limpio * (1.0 - uSol.w);
+  }
   c += luz * (1.0 - su * 0.7);
   o = vec4(tono(aire(c, vV * (1.0 - 0.7 * te))), 1.0);
 }"""
@@ -503,10 +567,15 @@ void main() {
 }"""
         private const val V_PART = COMUN + """
 layout(location=5) in vec4 iA; layout(location=6) in vec4 iB; layout(location=7) in vec2 iC;
-out vec2 vU; out vec4 vC; out vec3 vV; flat out vec2 vK;
+out vec2 vU; out vec2 vG; out vec4 vC; out vec3 vV; flat out vec2 vK;
 void main() {
-  vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0; vU = q; vC = iB; vK = iC;
+  vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0; vU = q; vG = q; vC = iB; vK = iC;
   vec3 p = iA.xyz - uOjo.xyz; if (iC.x < 0.5) p.y += iA.w * 0.55; // El polvo se apoya en el piso: no se corta.
+  if (iC.x > 5.5) { // Una huella: acostada en el suelo, a lo largo de su rumbo (iB.r es la cuesta).
+    vec3 e = vec3(sin(iC.y), 0.0, -cos(iC.y)), l = vec3(cos(iC.y), 0.0, sin(iC.y));
+    p += e * q.y * iA.w + l * q.x * 0.13 + vec3(0.0, iB.r * q.y * iA.w, 0.0);
+    vV = p; gl_Position = uVP * vec4(p, 1.0); gl_Position.z -= 0.0010 * gl_Position.w; return;
+  }
   if (iC.x > 4.5) { // La llamarada de un escape: un chorro hacia atrás del auto (iC.y es su rumbo).
     vec3 e = vec3(-sin(iC.y), 0.0, cos(iC.y)), l = normalize(cross(e, p));
     p += e * (q.y * 0.5 + 0.5) * iA.w + l * q.x * iA.w * 0.27;
@@ -517,17 +586,23 @@ void main() {
     p += e * (q.y * 0.5 + 0.5) * 24.0 + l * q.x * iA.w;
   } else if (iC.x > 1.5) { // Chispa: se estira.
     p += uDer.xyz * q.x * iA.w * 0.22 + (uArr.xyz * cos(iC.y) + uDer.xyz * sin(iC.y)) * q.y * iA.w * 1.5;
+  } else if (iC.x > 1.2) { // Gota de agua: alargada.
+    p += uDer.xyz * q.x * iA.w * 0.7 + uArr.xyz * q.y * iA.w * 1.5;
   } else {
-    float c = cos(iC.y), s = sin(iC.y); vec2 g = vec2(c * q.x - s * q.y, s * q.x + c * q.y) * iA.w;
-    p += uDer.xyz * g.x + uArr.xyz * g.y;
+    float c = cos(iC.y), s = sin(iC.y); vG = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
+    p += (uDer.xyz * vG.x + uArr.xyz * vG.y) * iA.w;
   }
   vV = p; gl_Position = uVP * vec4(p, 1.0);
 }"""
         private const val F_PART = COMUN + """
 uniform sampler2DArray uSuelo;
-in vec2 vU; in vec4 vC; in vec3 vV; flat in vec2 vK; out vec4 o;
+in vec2 vU; in vec2 vG; in vec4 vC; in vec3 vV; flat in vec2 vK; out vec4 o;
 void main() {
   float d = length(vU), a; vec3 c = vC.rgb;
+  if (vK.x > 5.5) {
+    a = vC.a * smoothstep(1.0, 0.55, abs(vU.x)) * exp(-length(vV) * uNiebla.w * 1.5);
+    o = vec4(tono(vec3(vC.g) * (uCielo.rgb * 0.8 + uLuz.rgb * 0.5 * (1.0 - uSol.w))) * a, a); return;
+  }
   if (vK.x > 4.5) {
     // Azul en la boca, amarillo, naranja y rojo en la punta, con ruido que corre para que ondee.
     float t = vU.y * 0.5 + 0.5, n = texture(uSuelo, vec3(vU.x * 0.35 + vK.y, t * 0.80 - uOjo.w * 2.6, 5.0)).a;
@@ -548,11 +623,29 @@ void main() {
   }
   if (d > 1.0) discard;
   if (vK.x > 1.5) { a = (1.0 - d) * vC.a; o = vec4(c * a * 2.0, a * 0.2); return; }
-  if (vK.x > 0.5) a = smoothstep(1.0, 0.5, d) * vC.a; // Gota, piedrita.
+  if (vK.x > 1.2) { // Gota de agua: transparente, con el borde claro y un brillo del sol.
+    a = smoothstep(1.0, 0.4, d) * vC.a * 0.85 * smoothstep(1.8, 4.6, length(vV));
+    c = uNiebla.rgb * 0.9 + uCielo.rgb * 0.4 + uLuz.rgb * smoothstep(0.45, 0.0, length(vU - vec2(-0.2, 0.35))) * 1.6 * (1.0 - uSol.w);
+    o = vec4(tono(aire(c, vV)) * a, a); return;
+  }
+  if (vK.x > 0.5) a = smoothstep(1.0, 0.5, d) * vC.a; // Piedrita.
   else {
-    float n = texture(uSuelo, vec3(vU * 0.16 + vK.y * 0.37, 5.0)).a;
-    a = smoothstep(1.0, 0.05, d + (n - 0.5) * 0.9) * vC.a * smoothstep(1.6, 5.0, length(vV));
-    c *= 0.85 + 0.3 * n + vU.y * 0.08;
+    // Polvo, humo, agua pulverizada (0.25) y bancos de niebla (0.40): una bola de ruido que se revuelve y se deshace.
+    bool agua = vK.x > 0.15 && vK.x < 0.32, bruma = vK.x > 0.32;
+    float lejos = length(vV), n = texture(uSuelo, vec3(vU * 0.15 + vec2(0.37, 0.21) * vK.y + uOjo.w * (bruma ? 0.006 : 0.02), 5.0)).a;
+#ifndef LIVIANO
+    float fino = texture(uSuelo, vec3(vU * (agua ? 0.85 : 0.42) - vK.y * 0.53 + vec2(-0.03, 0.05) * uOjo.w * (bruma ? 0.15 : 1.0), 5.0)).a;
+    n = mix(n, fino, agua ? 0.60 : 0.40);
+#endif
+    a = smoothstep(1.0, bruma ? -0.25 : 0.12, d + (n - 0.5) * (agua ? 1.7 : bruma ? 0.7 : 1.35)) * smoothstep(1.0, 0.72, d);
+    a *= vC.a * (bruma ? smoothstep(4.0, 15.0, lejos) : smoothstep(1.6, 5.0, lejos));
+    // La luz le da volumen: el lado del sol claro, el de abajo en sombra, y el borde encendido si el sol está detrás.
+    vec3 h = normalize(uDer.xyz * vG.x + uArr.xyz * (vG.y + (n - 0.5) * 0.9) - uFre.xyz * sqrt(max(0.05, 1.0 - d * d)));
+    float s = dot(h, uSol.xyz) * 0.5 + 0.5, tras = max(dot(vV / lejos, uSol.xyz), 0.0); tras *= tras; tras *= tras;
+    float sol = 1.0 - uSol.w * 0.85;
+    c = lin(c) * (uCielo.rgb * (1.30 + 0.30 * vG.y) + uLuz.rgb * (s * s * 0.85 + tras * (agua ? 1.5 : 0.8) * (1.0 - 0.6 * a)) * sol + faros(vV) * (bruma ? 0.40 : 0.28));
+    if (agua) c += uLuz.rgb * smoothstep(0.62, 0.80, n) * 0.30 * sol;
+    o = vec4(tono(aire(c, vV)) * a, a); return;
   }
   c = lin(c) * (uCielo.rgb * 1.5 + uLuz.rgb * 0.55 * (1.0 - uSol.w * 0.8) + faros(vV) * 0.25);
   o = vec4(tono(aire(c, vV)) * a, a);
@@ -674,9 +767,9 @@ void main() {
     private var fotoAl = 0
     private var sinFoto = false
     private lateinit var trozos: Array<Trozo>
-    private val mallaV = IntArray(17)
-    private val mallaI = IntArray(17)
-    private val mallaN = IntArray(17)
+    private val mallaV = IntArray(MALLAS)
+    private val mallaI = IntArray(MALLAS)
+    private val mallaN = IntArray(MALLAS)
     private var indices = 0
     private var nIndices = 0
     private var bufEscena = 0
@@ -685,6 +778,7 @@ void main() {
     private val hojas = IntArray(8)
     private var texPlantas = 0
     private val placas = IntArray(4)
+    private val pinturas = IntArray(4)
     private val f = FloatArray(FLOTANTES)
     private val bloque = ByteBuffer.allocateDirect(64 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val cuadro: FloatBuffer = ByteBuffer.allocateDirect((MAX_PARTICULAS * PARTICULA + MAX_SUELTAS * SUELTA) * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -720,7 +814,7 @@ void main() {
         check(ok[0] != 0) { "Programa: " + glGetProgramInfoLog(p) }
         glUniformBlockBinding(p, glGetUniformBlockIndex(p, "Escena"), 0)
         glUseProgram(p)
-        for ((n, k) in listOf("uSuelo" to 0, "uPlantas" to 1, "uPlaca" to 2, "uCamA" to 3, "uTerA" to 4, "uCamB" to 5, "uTerB" to 6, "uRoca" to 7, "uLodo" to 8, "uFoto" to 9)) {
+        for ((n, k) in listOf("uSuelo" to 0, "uPlantas" to 1, "uPlaca" to 2, "uCamA" to 3, "uTerA" to 4, "uCamB" to 5, "uTerB" to 6, "uRoca" to 7, "uLodo" to 8, "uFoto" to 9, "uPintura" to 10)) {
             val l = glGetUniformLocation(p, n)
             if (l >= 0) glUniform1i(l, k)
         }
@@ -797,13 +891,15 @@ void main() {
             t.cosas[i] = b.getInt(16 + i * 4)
             n += t.cosas[i]
         }
-        for (i in 0 until 4) t.capas[i] = b.getInt(72 + i * 4).toFloat()
-        t.x = b.getFloat(88); t.y = b.getFloat(92); t.z = b.getFloat(96); t.radio = b.getFloat(100)
+        val c = 16 + COSAS * 4
+        val datos = c + 32
+        for (i in 0 until 4) t.capas[i] = b.getInt(c + i * 4).toFloat()
+        t.x = b.getFloat(c + 16); t.y = b.getFloat(c + 20); t.z = b.getFloat(c + 24); t.radio = b.getFloat(c + 28)
         glBindBuffer(GL_ARRAY_BUFFER, t.vertices)
-        glBufferSubData(GL_ARRAY_BUFFER, 0, VERTICES * 32, parte(b, 104, VERTICES * 32))
+        glBufferSubData(GL_ARRAY_BUFFER, 0, VERTICES * 32, parte(b, datos, VERTICES * 32))
         if (n > 0) {
             glBindBuffer(GL_ARRAY_BUFFER, t.instancias)
-            glBufferSubData(GL_ARRAY_BUFFER, 0, minOf(n, MAX_INST) * 32, parte(b, 104 + VERTICES * 32, minOf(n, MAX_INST) * 32))
+            glBufferSubData(GL_ARRAY_BUFFER, 0, minOf(n, MAX_INST) * 32, parte(b, datos + VERTICES * 32, minOf(n, MAX_INST) * 32))
         }
     }
 
@@ -891,8 +987,14 @@ void main() {
         if (k == 1) {
             texPlantas = id
         } else {
-            if (placas[k - 2] != 0) glDeleteTextures(1, intArrayOf(placas[k - 2]), 0)
-            placas[k - 2] = id
+            // De la 2 a la 5, las placas; de la 6 a la 9, las pinturas de los autos con nombre.
+            val (de, q) = if (k < 6) placas to k - 2 else pinturas to k - 6
+            if (de[q] != 0) glDeleteTextures(1, intArrayOf(de[q]), 0)
+            de[q] = id
+            if (k >= 6) {
+                glTexParameteri(GL_TEXTURE_2D, 0x84FE, 4) // Anisotrópico, donde lo haya: el techo y el capó se ven de canto.
+                glGetError()
+            }
         }
     }
 
@@ -997,11 +1099,16 @@ void main() {
         for (k in 0 until autos) {
             val i = CAB + k * AUTO
             glBindTexture(GL_TEXTURE_2D, placas[f[i + 23].toInt().coerceIn(0, 3)])
+            // De -2 a -5: los que tienen nombre, con su carrocería y su pintura.
+            val modelo = if (f[i + 29] < -1.5f) (-2f - f[i + 29]).toInt().coerceIn(0, 3) else -1
+            glActiveTexture(GL_TEXTURE0 + 10)
+            glBindTexture(GL_TEXTURE_2D, pinturas[f[i + 23].toInt().coerceIn(0, 3)])
+            glActiveTexture(GL_TEXTURE2)
             glUniform4fv(auto["uA"], 8, f, i)
             glUniform4f(auto["uRueda"], 0f, 0f, 0f, 0f)
             // La edición especial llega sin franja (-1): otra carrocería y los rines cromados.
-            val especial = f[i + 29] < 0f
-            val carroceria = if (especial) ESPECIAL else CARROCERIA
+            val especial = modelo < 0 && f[i + 29] < 0f
+            val carroceria = if (modelo >= 0) MODELOS + modelo else if (especial) ESPECIAL else CARROCERIA
             vertices(mallaV[carroceria])
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mallaI[carroceria])
             glDrawElements(GL_TRIANGLES, mallaN[carroceria], GL_UNSIGNED_SHORT, 0)
@@ -1009,7 +1116,7 @@ void main() {
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mallaI[RUEDA])
             for (r in 0 until 4) {
                 val lado = if (r % 2 == 0) -1f else 1f
-                glUniform4f(auto["uRueda"], lado * .80f, .34f - f[i + 22], if (r < 2) -1.27f else 1.25f, if (especial) 2f else 1f)
+                glUniform4f(auto["uRueda"], lado * .80f, .34f - f[i + 22], if (r < 2) -1.27f else 1.25f, if (modelo >= 0) 3f else if (especial) 2f else 1f)
                 glUniform1f(auto["uGira"], f[i + 16] * -lado)
                 glDrawElements(GL_TRIANGLES, mallaN[RUEDA], GL_UNSIGNED_SHORT, 0)
             }

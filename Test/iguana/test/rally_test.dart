@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iguana/rally/fisica.dart';
 import 'package:iguana/rally/pista.dart';
 import 'package:iguana/rally/reglas.dart';
+import 'package:iguana/rally/trazado.dart';
 
 void main() {
   for (final (etapa, espejo) in [for (final e in etapas) (e, false), (vueltaCompleta, true)]) {
@@ -13,12 +14,12 @@ void main() {
         final h = sqrt(pow(p.x[i] - p.x[i - 1], 2) + pow(p.z[i] - p.z[i - 1], 2));
         expect(h, closeTo(paso, .02));
         expect((p.y[i] - p.y[i - 1]).abs() / paso, lessThan(.36), reason: 'cuesta en $i');
-        expect(p.curva[i].abs() * (p.bordeD[i] + 1), lessThan(.85), reason: 'curva muy cerrada en $i');
+        expect(p.curva[i].abs() * ((p.curva[i] > 0 ? p.bordeD[i] : p.bordeI[i]) + 1), lessThan(.85), reason: 'curva muy cerrada en $i');
       }
       var cerca = 1e9;
       var donde = '';
       for (var i = 0; i < p.n; i += 2) {
-        for (var j = i + 30; j < min(p.n, i + 260); j += 2) {
+        for (var j = i + 30; j < p.n; j += 2) {
           final h = sqrt(pow(p.x[i] - p.x[j], 2) + pow(p.z[i] - p.z[j], 2));
           if (h < cerca) {
             cerca = h;
@@ -29,7 +30,7 @@ void main() {
       expect(cerca, greaterThan(24), reason: donde);
       for (var t = 0; t < p.trozos; t++) {
         for (final o in p.obstaculos(t)) {
-          if (o.tipo == TipoObstaculo.cono || o.tipo == TipoObstaculo.llantas) continue;
+          if (o.tipo.cede || o.tipo == TipoObstaculo.poste) continue;
           final (s, d) = p.ubicar(o.x, o.z, t * 48.0 + 24);
           expect(d.abs() - o.radio, greaterThan(p.en(p.ancho, s) - .3), reason: 'roca en el camino, trozo $t');
         }
@@ -69,12 +70,12 @@ void main() {
     // ignore: avoid_print
     print('${etapa.nombre}: largo ${p.meta - Pista.salida} m, llegan $llega, choques $golpes, repuestos $repuestos, tope ${(tope * 3.6).round()} km/h, en el aire ${aire / 60} s, daño ${[for (final a in autos) a.dano]}, s ${[for (final a in autos) a.s.round()]}');
     expect(llega.length, 4);
-    expect(llega.values.reduce(min), inInclusiveRange(190, 340));
+    expect(llega.values.reduce(min), inInclusiveRange(220, 380));
   });
   }
 
-  test('el turbo da treinta más por diez segundos, y hay que esperar veinte', () {
-    final p = Pista(const Etapa('recta', [Seccion(Bioma.montana, [Pieza(9000, sup: Superficie.asfalto)])])), a = Auto(0, p)..ponerEn(60, 0), m = Mandos()..acelera = true;
+  test('el turbo da treinta más por diez segundos, y hay que esperar cuarenta', () {
+    final p = Pista(const Etapa('recta', [Seccion(Bioma.montana, [Pieza(9000, sup: Superficie.asfalto)])])), a = Auto(0, p)..ponerEn(60, 0)..avance = 60, m = Mandos()..acelera = true;
     void corre(double seg) {
       for (var i = 0; i < seg * 60; i++) {
         a.paso(m);
@@ -89,9 +90,9 @@ void main() {
     expect(a.turbo, greaterThan(0));
     print('normal $normal, con turbo $con');
     expect(normal, inInclusiveRange(163, 176));
-    expect(con - normal, inInclusiveRange(24, 31));
-    // Con el botón apretado no vuelve hasta que pasan los veinte.
-    corre(19.9);
+    expect(con - normal, inInclusiveRange(24, 34));
+    // Con el botón apretado no vuelve hasta que pasan los cuarenta.
+    corre(39.9);
     expect(a.turbo, 0);
     expect(a.rapidez * 3.6, closeTo(normal, 3));
     corre(.4);
@@ -121,31 +122,326 @@ void main() {
     expect(peor / 60, lessThan(2.5));
   });
 
-  test('a toda velocidad dobla, derrapa un poco y no se va de cola', () {
-    // Un plano ancho, para medir solo el auto.
-    for (final (kmh, mano) in [(80.0, false), (120.0, false), (165.0, false), (195.0, false), (165.0, true)]) {
-      final p = Pista(const Etapa('plano', [Seccion(Bioma.bosque, [Pieza(9000, ancho: 900)])])), a = Auto(0, p)..ponerEn(2000, 0)..avance = 2000;
-      a.vz = -kmh / 3.6;
-      final m = Mandos()..acelera = true..giro = 1..mano = mano;
-      var peor = 0.0, r1 = 0.0;
-      for (var i = 0; i < 90; i++) {
-        a.paso(m);
-        if (i == 29) r1 = a.rumbo;
-        peor = max(peor, atan2(a.deLado.abs(), a.haciaAdelante) * 180 / pi);
-      }
-      final gira = a.rumbo * 180 / pi, lado = a.x;
-      m
-        ..giro = 0
-        ..mano = false;
-      final va0 = a.rumbo;
+  Pista plano(Superficie s) => Pista(Etapa('plano', [Seccion(Bioma.bosque, [Pieza(9000, ancho: 900, sup: s)])]));
+  Auto lanzado(Superficie s, double kmh) => Auto(0, plano(s))
+    ..ponerEn(2000, 0)
+    ..avance = 2000
+    ..vz = -kmh / 3.6;
+  double angulo(Auto a) => atan2(a.deLado.abs(), a.haciaAdelante) * 180 / pi;
+
+  test('no se puede ir siempre a fondo: acelerando la curva se abre, y frenando antes se toma', () {
+    // Una curva de 30 metros a 120 km/h no cabe en ningún piso; a 55, en tierra, sí.
+    double radio(Superficie s, double kmh, bool gas) {
+      final a = lanzado(s, kmh), m = Mandos()..giro = 1..acelera = gas;
       for (var i = 0; i < 60; i++) {
         a.paso(m);
       }
-      final queda = atan2(a.deLado.abs(), a.haciaAdelante) * 180 / pi;
-      print('$kmh km/h mano=$mano: en medio segundo ${(r1 * 180 / pi).toStringAsFixed(1)}°, en 1,5 s ${gira.toStringAsFixed(1)}° y ${lado.toStringAsFixed(1)} m; de lado hasta ${peor.toStringAsFixed(1)}°; al soltar gira ${((a.rumbo - va0) * 180 / pi).toStringAsFixed(1)}° y queda ${queda.toStringAsFixed(1)}°; ${(a.rapidez * 3.6).round()} km/h');
-      expect(gira, greaterThan(28), reason: 'dobla');
-      expect(peor, lessThan(mano ? 42 : 25), reason: 'no se va de cola');
-      expect(queda, lessThan(3), reason: 'se endereza');
+      return a.rapidez / a.gira.abs();
+    }
+
+    for (final s in [Superficie.asfalto, Superficie.tierra, Superficie.nieve]) {
+      expect(radio(s, 120, true), greaterThan(55), reason: s.name);
+    }
+    expect(radio(Superficie.tierra, 55, false), lessThan(28));
+    double frena(Superficie s) {
+      final a = lanzado(s, 100), z = a.z, m = Mandos()..frena = true;
+      while (a.haciaAdelante > .6) {
+        a.paso(m);
+      }
+      return z - a.z;
+    }
+
+    final asfalto = frena(Superficie.asfalto), tierra = frena(Superficie.tierra), nieve = frena(Superficie.nieve);
+    print('de 100 a 0: asfalto ${asfalto.round()} m, tierra ${tierra.round()} m, nieve ${nieve.round()} m');
+    expect(asfalto, inInclusiveRange(16, 23));
+    expect(tierra, greaterThan(asfalto * 1.15));
+    expect(nieve, greaterThan(tierra * 1.1));
+  });
+
+  test('el carro aguanta uno o dos choques de frente antes del rojo, menos a gran velocidad', () {
+    int tras(double kmh, int veces, {int pasos = 60}) {
+      final a = lanzado(Superficie.asfalto, 50);
+      for (var k = 0; k < veces; k++) {
+        a.golpe(kmh / 3.6, -sin(a.rumbo), cos(a.rumbo));
+        for (var i = 0; i < pasos; i++) {
+          a.paso(Mandos());
+        }
+      }
+      return a.dano[0];
+    }
+
+    expect([for (var k = 1; k <= 3; k++) tras(60, k)], [1, 2, 3]);
+    expect([for (var k = 1; k <= 2; k++) tras(90, k)], [2, 3]);
+    expect(tras(110, 1), 3);
+    expect(tras(30, 9), 1);
+    expect(tras(15, 9), 0);
+    // Los rebotes de un mismo choque son uno solo.
+    expect(tras(60, 4, pasos: 3), 1);
+  });
+
+  test('frenar girando también frena: no se atraviesa ni sigue de largo resbalando de lado', () {
+    for (final s in [Superficie.asfalto, Superficie.tierra, Superficie.grava, Superficie.nieve, Superficie.lodo]) {
+      for (final kmh in [60.0, 100.0, 140.0]) {
+        double para(double giro) {
+          final a = lanzado(s, kmh), x = a.x, z = a.z, m = Mandos()..frena = true..giro = giro;
+          var pasos = 0;
+          while (a.rapidez > 1) {
+            a.paso(m);
+            if (a.rapidez > 5) expect(angulo(a), lessThan(s.agarre < .6 ? 24 : 18), reason: '${s.name} $kmh');
+            expect(++pasos, lessThan(400), reason: '${s.name} $kmh');
+          }
+          return sqrt((a.x - x) * (a.x - x) + (a.z - z) * (a.z - z));
+        }
+
+        expect(para(1), lessThan(para(0) * 1.1), reason: '${s.name} $kmh');
+      }
+    }
+  });
+
+  test('el freno de mano suelta la cola, el derrape se sostiene con el gas en piso suelto, y nunca da un trompo', () {
+    for (final s in [Superficie.asfalto, Superficie.tierra, Superficie.grava, Superficie.nieve]) {
+      for (final kmh in [60.0, 90.0, 130.0, 165.0]) {
+        final a = lanzado(s, kmh), m = Mandos()..giro = 1;
+        var peor = 0.0, sostiene = 0.0;
+        for (var i = 0; i < 120; i++) {
+          m
+            ..mano = i < 24
+            ..acelera = i >= 24;
+          a.paso(m);
+          peor = max(peor, angulo(a));
+          if (i == 70) sostiene = angulo(a);
+        }
+        m.giro = 0;
+        for (var i = 0; i < 90; i++) {
+          a.paso(m);
+        }
+        print('${s.name} a ${kmh.round()}: hasta ${peor.round()}°, sostiene ${sostiene.round()}°, al soltar ${angulo(a).round()}°');
+        expect(peor, inInclusiveRange(17, 56), reason: '${s.name} $kmh');
+        if (s != Superficie.asfalto && kmh < 140) expect(sostiene, greaterThan(9), reason: '${s.name} $kmh');
+        expect(angulo(a), lessThan(4), reason: 'se endereza: ${s.name} $kmh');
+      }
+    }
+    // Con el freno de mano pegado todo el tiempo tampoco se va de cola.
+    final a = lanzado(Superficie.tierra, 130), m = Mandos()..giro = 1..mano = true..acelera = true;
+    for (var i = 0; i < 150; i++) {
+      a.paso(m);
+      expect(angulo(a), lessThan(62));
+    }
+  });
+
+  test('las pistas son de rally: casi todo curvas, con subidas, y siempre la misma para la misma semilla', () {
+    for (final e in etapas) {
+      final p = Pista(e), q = Pista(e), a = p.muestra(Pista.salida), b = p.muestra(p.meta);
+      expect(p.n, q.n);
+      expect(p.x, q.x);
+      expect(p.y, q.y);
+      var recto = 0, racha = 0, larga = 0, cerradas = 0;
+      for (var i = a; i < b; i++) {
+        final k = p.curva[i].abs();
+        racha = k < 1 / 300 ? racha + 1 : 0;
+        if (racha > 0) recto++;
+        larga = max(larga, racha);
+        if (k > 1 / 60) cerradas++;
+      }
+      final nombre = e.nombre;
+      expect(recto / (b - a), lessThan(.33), reason: nombre);
+      expect(larga * paso, lessThan(270), reason: nombre);
+      expect(cerradas / (b - a), greaterThan(.20), reason: nombre);
+      expect(b * paso - a * paso, inInclusiveRange(6000, 7200), reason: nombre);
+      expect(p.notas.length, greaterThan(50), reason: nombre);
+      for (var i = 1; i < p.notas.length; i++) {
+        expect(p.notas[i].s, greaterThanOrEqualTo(p.notas[i - 1].s - 13), reason: nombre);
+      }
+    }
+    // El azar propio: estos números no pueden cambiar de un teléfono a otro ni de una versión a otra sin subir versionRally.
+    final z = Azar(77);
+    expect([for (var i = 0; i < 4; i++) z.hasta(1000)], [563, 538, 55, 89]);
+  });
+
+  test('el copiloto canta todo el recorrido: frases cortas, a tiempo, y sin pisarse', () {
+    for (final e in etapas) {
+      final p = Pista(e), c = Copiloto(), dichas = <(double, String)>[];
+      const v = 22.0;
+      for (var s = Pista.salida; s < p.meta; s += v / 60) {
+        final f = c.toca(p.notas, s, v);
+        if (f != null) dichas.add((s, f));
+      }
+      expect(dichas.length, greaterThan(30), reason: e.nombre);
+      expect(dichas.first.$1, lessThan(Pista.salida + 250), reason: e.nombre);
+      var juntas = 0;
+      for (final (i, (s, f)) in dichas.indexed) {
+        expect(f.length, lessThan(75), reason: f);
+        // Lo que tarda en decirla (a unas 19 letras por segundo) cabe antes de la siguiente.
+        if (i > 0 && (s - dichas[i - 1].$1) / v < dichas[i - 1].$2.length / 19) juntas++;
+      }
+      print('${e.nombre}: ${dichas.length} frases, $juntas cortadas; ${dichas.take(4).map((x) => x.$2).join(' / ')}');
+      expect(juntas / dichas.length, lessThan(.2), reason: e.nombre);
+    }
+  });
+
+  test('por el portón y entre las pacas siempre queda por dónde pasar', () {
+    var cuantos = 0;
+    for (final e in etapas) {
+      final p = Pista(e);
+      for (final q in p.detalles) {
+        final filas = <double, List<Obstaculo>>{};
+        for (var t = max(0, q.s ~/ 48 - 1); t <= (q.s + q.largo) ~/ 48 + 1; t++) {
+          for (final o in p.obstaculos(t)) {
+            if (o.tipo == TipoObstaculo.poste || o.tipo == TipoObstaculo.paca && o.s > q.s && o.s < q.s + q.largo) (filas[(o.s * 10).roundToDouble()] ??= []).add(o);
+          }
+        }
+        for (final f in filas.values) {
+          final w = p.ancho[p.muestra(f.first.s)];
+          var hueco = 0.0, va = 0.0;
+          for (var d = -w; d <= w; d += .05) {
+            va = f.any((o) => (o.d - d).abs() < o.radio) ? 0 : va + .05;
+            hueco = max(hueco, va);
+          }
+          cuantos++;
+          expect(hueco, greaterThan(medioAncho * 2 + 1.5), reason: '${e.nombre} ${q.que}');
+        }
+      }
+    }
+    expect(cuantos, greaterThan(20));
+  });
+
+  test('la dirección responde siempre, también si el carro despega un poco al salir de una curva', () {
+    var clavado = 0, veces = 0;
+    for (final e in etapas) {
+      final p = Pista(e), a = Auto(0, p)..aLaParrilla(0), ch = Chofer(a, 1, 1);
+      for (var t = 0; a.s < p.meta - 80 && t < 40000; t++) {
+        ch.pensar([a]);
+        a.paso(ch.mandos);
+        if (!a.enAire || a.rapidez < 9) continue;
+        for (final g in const [-1.0, 1.0]) {
+          final b = Auto(1, p)
+            ..x = a.x
+            ..y = a.y
+            ..z = a.z
+            ..vx = a.vx
+            ..vy = a.vy
+            ..vz = a.vz
+            ..s = a.s
+            ..d = a.d
+            ..rumbo = a.rumbo
+            ..avance = a.avance
+            ..enAire = true;
+          final m = Mandos()
+            ..giro = g
+            ..acelera = true;
+          for (var i = 0; i < 24; i++) {
+            b.paso(m);
+          }
+          veces++;
+          if ((b.rumbo - a.rumbo) * g * 180 / pi < 3.5) clavado++;
+        }
+      }
+    }
+    print('en el aire: $veces intentos, $clavado sin girar');
+    expect(veces, greaterThan(500));
+    expect(clavado / veces, lessThan(.02));
+  });
+
+  test('las calles cerradas: pocas, en algunas pistas, lejos del resto del camino y siempre las mismas', () {
+    var con = 0;
+    for (final e in etapas) {
+      final p = Pista(e), otra = Pista(e);
+      expect(p.cruces.length, lessThanOrEqualTo(7), reason: e.nombre);
+      expect([for (final c in p.cruces) (c.i, c.lado, c.cierre)], [for (final c in otra.cruces) (c.i, c.lado, c.cierre)]);
+      if (p.cruces.isNotEmpty) con++;
+      for (final (k, c) in p.cruces.indexed) {
+        final b = p.inicioCalle(k);
+        // Donde empalma está a la altura del camino, y sin escalones en todo lo que mide.
+        expect(p.y[b], closeTo(p.y[c.i], .3));
+        for (var j = 1; j < Cruce.muestras; j++) {
+          expect((p.y[b + j] - p.y[b + j - 1]).abs() / paso, lessThan(.36), reason: '${e.nombre} $k $j');
+          for (var i = 0; i < p.n; i += 2) {
+            if (i > c.i - 26 && i < c.i + 50) continue;
+            expect(pow(p.x[i] - p.x[b + j], 2) + pow(p.z[i] - p.z[b + j], 2), greaterThan(36 * 36), reason: '${e.nombre} $k');
+          }
+        }
+      }
+    }
+    expect(con, inInclusiveRange(8, 12));
+    expect(Pista(valleDelMosela).cruces.length, greaterThanOrEqualTo(5));
+  });
+
+  test('quien se mete por una calle cerrada topa con las vallas, y sale en reversa', () {
+    var cuantas = 0;
+    for (final e in etapas) {
+      for (final espejo in [false, true]) {
+        final p = Pista(e, espejo: espejo);
+        for (final (k, c) in p.cruces.indexed) {
+          final a = Auto(0, p)..ponerEn(c.i * paso - 6, 0), b = p.inicioCalle(k), m = Mandos();
+          a.avance = a.s;
+          a.fantasma = 0;
+          var lejos = 0.0;
+          for (var t = 0; t < 420; t++) {
+            // Sigue por el centro de la otra calle, despacio.
+            final s = p.enCalle(k, a.x, a.z).$1, q = b + ((s + 7) / paso).round().clamp(0, Cruce.muestras - 1);
+            var g = atan2(p.x[q] - a.x, -(p.z[q] - a.z)) - a.rumbo;
+            g = (g + pi) % (2 * pi) - pi;
+            m
+              ..giro = (g * 3).clamp(-1.0, 1.0)
+              ..acelera = a.rapidez < 11;
+            if (a.rapidez < 2 && t > 200) break;
+            a.paso(m);
+            lejos = max(lejos, p.enCalle(k, a.x, a.z).$1);
+          }
+          expect(lejos, inInclusiveRange(c.cierre * paso - 7, c.cierre * paso + .5), reason: '${e.nombre} $k espejo $espejo');
+          expect(a.dano[0], lessThan(3));
+          final (s0, _) = p.enCalle(k, a.x, a.z);
+          for (var t = 0; t < 120; t++) {
+            a.paso(Mandos()..frena = true);
+          }
+          expect(p.enCalle(k, a.x, a.z).$1, lessThan(s0 - 4), reason: '${e.nombre} $k: no sale');
+          cuantas++;
+        }
+      }
+    }
+    expect(cuantas, greaterThan(40));
+  });
+
+  test('por el puente angosto cabe un auto solo, y se pasa limpio si se va despacio', () {
+    var cuantos = 0;
+    for (final e in etapas) {
+      final p = Pista(e);
+      for (var i = 1; i < p.n; i++) {
+        if (p.rio[i] != 3 || p.rio[i - 1] == 3) continue;
+        cuantos++;
+        for (var j = i; p.rio[j] == 3; j++) {
+          final cabe = p.bordeI[j] + p.bordeD[j];
+          expect(cabe, inInclusiveRange(medioAncho * 2 + 1.2, medioAncho * 4), reason: '${e.nombre} $j');
+        }
+        final a = Auto(0, p)..ponerEn(i * paso - 50, 0), ch = Chofer(a, 1, 1);
+        a
+          ..avance = a.s
+          ..fantasma = 0;
+        var t = 0;
+        while (a.s < i * paso + 60 && t++ < 1500) {
+          ch.pensar([a]);
+          a.paso(ch.mandos);
+        }
+        expect(t, lessThan(1500));
+        expect(a.sucesos.where((x) => x.$1 == Suceso.golpe || x.$1 == Suceso.repuesto), isEmpty, reason: e.nombre);
+      }
+    }
+    expect(cuantos, inInclusiveRange(5, 9));
+  });
+
+  test('en las pistas quebradas las horquillas suben o bajan en plena vuelta y cambian de agarre', () {
+    for (final e in etapas) {
+      if (!e.receta!.quebradas) continue;
+      final p = Pista(e), u = p.notas.where((n) => n.severidad == 1).toList();
+      var quebradas = 0, sueltas = 0;
+      for (final n in u) {
+        if ((p.en(p.y, n.hasta) - p.en(p.y, n.s)).abs() > 3) quebradas++;
+        final pisos = {for (var s = n.s; s < n.hasta; s += 2) for (final d in const [-3.0, 0.0, 3.0]) p.superficie(s, d)};
+        if (pisos.length > 1) sueltas++;
+      }
+      print('${e.nombre}: ${u.length} horquillas, $quebradas quebradas, $sueltas con otro piso');
+      expect(quebradas, greaterThanOrEqualTo(2), reason: e.nombre);
+      expect(sueltas, greaterThanOrEqualTo(2), reason: e.nombre);
     }
   });
 
@@ -160,7 +456,7 @@ void main() {
         expect(p.bordeI[i], lessThanOrEqualTo(6.76));
         expect(p.ancho[i], lessThanOrEqualTo(5.56));
       }
-      expect(hay, greaterThan(60), reason: e.nombre);
+      expect(hay, greaterThanOrEqualTo(60), reason: e.nombre);
     }
   });
 

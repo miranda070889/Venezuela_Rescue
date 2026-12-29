@@ -19,6 +19,7 @@ import 'fisica.dart';
 import 'motor.dart';
 import 'pista.dart';
 import 'reglas.dart';
+import 'trazado.dart';
 import 'silencio.dart';
 
 const _naranja = Color(0xffff8a1e), _fondo = Color(0xff0d1118), _panel = Color(0xe6141a26);
@@ -36,7 +37,7 @@ class PantallaRally extends StatefulWidget {
 }
 
 class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserver {
-  Color4 _color = Color4.azul;
+  Color4 _color = Color4.chucho;
   final _apodo = TextEditingController();
   /// Con cuál pista empieza la práctica (null: al azar).
   int? _pista;
@@ -309,32 +310,54 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     ),
   );
 
-  Widget _colores(void Function(Color4) alTocar, Color4 va, [Set<Color4> ocupados = const {}]) => Row(
-    children: [
-      for (final c in Color4.values)
-        Expanded(
-          child: Semantics(
-            button: true,
-            selected: c == va,
-            label: 'Auto ${c.nombre}${ocupados.contains(c) ? ', ocupado' : ''}',
-            child: GestureDetector(
-              key: Key('auto_${c.name}'),
-              onTap: ocupados.contains(c) ? null : () => alTocar(c),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                margin: const EdgeInsets.symmetric(horizontal: 2),
-                height: 42,
-                decoration: BoxDecoration(color: Color(c.valor).withValues(alpha: ocupados.contains(c) ? .25 : 1), borderRadius: BorderRadius.circular(12), border: Border.all(color: c == va ? (c.especial ? _naranja : Colors.white) : Colors.transparent, width: 3)),
+  /// En el menú principal, y solo ahí, el primero se llama distinto ([enMenu]).
+  Widget _auto(Color4 c, void Function(Color4) alTocar, Color4 va, Set<Color4> ocupados, bool enMenu) {
+    final nombre = enMenu && c == Color4.chucho ? 'Rayo FX' : c.nombre;
+    final ocupado = ocupados.contains(c), m = c.modelo;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: c == va,
+        label: 'Auto $nombre${ocupado ? ', ocupado' : ''}',
+        child: GestureDetector(
+          key: Key('auto_${c.name}'),
+          onTap: ocupado ? null : () => alTocar(c),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            height: m == null ? 42 : 56,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(color: m == null ? Color(c.valor).withValues(alpha: ocupado ? .25 : 1) : const Color(0xff0b0f16), borderRadius: BorderRadius.circular(12)),
+            foregroundDecoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: c == va ? (c.especial || m != null ? _naranja : Colors.white) : Colors.transparent, width: 3)),
+            child: m != null
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Opacity(opacity: ocupado ? .3 : 1, child: Image.asset(m.foto, fit: BoxFit.cover, excludeFromSemantics: true)),
+                      if (ocupado) const Icon(Icons.lock, color: Colors.white, size: 21),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Container(
+                          width: double.infinity,
+                          color: const Color(0x99080b11),
+                          padding: const EdgeInsets.fromLTRB(4, 1, 4, 3),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(nombre, style: const TextStyle(fontSize: 11, height: 1.1, fontWeight: FontWeight.w800))),
+                        ),
+                      ),
+                    ],
+                  )
                 // La edición especial se reconoce por su 5.
-                child: c.especial && !ocupados.contains(c)
-                    ? const Center(child: Text('5', style: TextStyle(fontSize: 22, height: 1, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, color: Color(0xffd01818))))
-                    : Icon(ocupados.contains(c) ? Icons.lock : Icons.directions_car_filled, color: Colors.white, size: 21),
-              ),
-            ),
+                : c.especial && !ocupado
+                ? const Center(child: Text('5', style: TextStyle(fontSize: 22, height: 1, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, color: Color(0xffd01818))))
+                : Icon(ocupado ? Icons.lock : Icons.directions_car_filled, color: Colors.white, size: 21),
           ),
         ),
-    ],
-  );
+      ),
+    );
+  }
+
+  /// Los autos para escoger: los que tienen nombre, con su foto; y los de un solo color.
+  Widget _autos(void Function(Color4) alTocar, Color4 va, {Set<Color4> ocupados = const {}, bool conNombre = true, bool enMenu = false}) => Row(children: [for (final c in Color4.values) if ((c.modelo != null) == conNombre) _auto(c, alTocar, va, ocupados, enMenu)]);
 
   Widget _caja(List<Widget> hijos) => Container(padding: const EdgeInsets.fromLTRB(12, 10, 12, 6), decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(18)), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: hijos));
 
@@ -373,9 +396,11 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
             child: TextField(controller: _apodo, maxLength: largoApodo, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800), decoration: InputDecoration(labelText: 'Tu nombre', isDense: true, counterText: '', contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)))),
           ),
           const SizedBox(width: 6),
-          Expanded(child: _colores((c) => setState(() => _color = c), _color)),
+          Expanded(child: _autos((c) => setState(() => _color = c), _color, conNombre: false)),
         ],
       ),
+      const SizedBox(height: 6),
+      _autos((c) => setState(() => _color = c), _color, enMenu: true),
       const SizedBox(height: 8),
       DecoratedBox(
         decoration: BoxDecoration(color: const Color(0x18ffffff), borderRadius: BorderRadius.circular(12)),
@@ -427,7 +452,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
         const SizedBox(height: 4),
         const Text('Escoge tu auto', style: TextStyle(fontSize: 13)),
         const SizedBox(height: 4),
-        _colores((c) async {
+        for (final conNombre in const [true, false]) Padding(padding: EdgeInsets.only(bottom: conNombre ? 5 : 0), child: _autos(conNombre: conNombre, (c) async {
           if (c == yo?.color) return;
           try {
             if (!await s.escoger(c)) return mounted ? _dice('Ese auto ya lo tiene otro') : null;
@@ -436,7 +461,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
           } catch (e) {
             debugPrint('Rally: $e');
           }
-        }, yo?.color ?? _color, {for (final g in gente) if (!g.soyYo) g.color}),
+        }, yo?.color ?? _color, ocupados: {for (final g in gente) if (!g.soyYo) g.color})),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -561,7 +586,8 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
         ..poner(await mensajeDeRecurso(1, 'assets/rally/plantas.webp'));
       for (final (i, x) in c.corredores.indexed) {
         // La placa de la edición especial lleva las rayas rojas: blancas no se verían.
-        motor.poner(await mensajeDePlaca(i, x.apodo, (x.color.especial ? Color4.rojo : x.color).valor));
+        motor.poner(await mensajeDePlaca(i, x.apodo, (x.color.especial || x.color == Color4.lancer ? Color4.rojo : x.color).valor));
+        if (x.color.modelo case final m?) motor.poner(await mensajeDePintura(i, m));
       }
       if (!mounted) return;
       setState(() => _textura = t);
@@ -577,10 +603,11 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
 
   void _otraPista() {
     final antes = _escena;
-    final e = _escena = Escena(c.pista, motor, c.autos, [for (final x in c.corredores) x.color.valor], yo: c.yo)..olvidar();
+    final e = _escena = Escena(c.pista, motor, c.autos, [for (final x in c.corredores) x.color], yo: c.yo)..olvidar();
     e.calidad = antes?.calidad ?? (_liviano ? 0 : 2);
     e.prepararPista(c.mio.s, cuantos: 20);
     _pitos = -1;
+    _copiloto = Copiloto();
     c.estoyListo();
   }
 
@@ -625,6 +652,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
       ..prepararPista(c.mio.s)
       ..pintar(_debe / pasoFisica, dt);
     _pitar();
+    _cantar();
     _motorSuena(dt);
     _tTablero += dt;
     if (_tTablero > .1) {
@@ -665,12 +693,32 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
               _suena('salida', .45);
               vibrar(90, .5);
             }
+          case Suceso.cambio:
+            _suena('cambio', oye * .42);
+            if (f > .8) _suena('petardo${1 + _azar.nextInt(3)}', oye * (.42 + _azar.nextDouble() * .16));
+          case Suceso.escape:
+            if (mio) _suena('valvula', .34);
+            // Una ráfaga corta, nunca igual.
+            var espera = .05;
+            for (var k = 2 + _azar.nextInt(3); k > 0; k--) {
+              _petardos.add((_tJuego + espera, a, oye * (.26 + _azar.nextDouble() * .24)));
+              espera += .07 + _azar.nextDouble() * .13;
+            }
           case Suceso.repuesto:
             break;
         }
       }
       a.sucesos.clear();
     }
+  }
+
+  Copiloto _copiloto = Copiloto();
+
+  /// Canta las curvas en voz alta. La primera, desde la cuenta.
+  void _cantar() {
+    if (!widget.sonido || c.llegue || c.momento != Momento.corre && !(c.momento == Momento.cuenta && c.reloj > -1500)) return;
+    final frase = _copiloto.toca(c.pista.notas, c.mio.s, c.mio.rapidez);
+    if (frase != null) motor.dice(frase);
   }
 
   void _pitar() {
@@ -682,17 +730,42 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     _pitos = f;
   }
 
+  /// Las explosiones del escape que faltan: cuándo, de quién y qué tan fuerte.
+  final _petardos = <(double, Auto, double)>[];
+  final _azar = Random();
+  double _tJuego = 0;
+  void _petardear(double dt) {
+    _tJuego += dt;
+    _petardos.removeWhere((p) {
+      if (p.$1 > _tJuego) return false;
+      // Si ya volvió a acelerar, no explota más.
+      if (!p.$2.acelerando && c.autos.contains(p.$2)) {
+        _suena('petardo${1 + _azar.nextInt(3)}', p.$3);
+        _escena!.fogonazo(p.$2);
+      }
+      return true;
+    });
+  }
+
   double _tMotor = 0;
   void _motorSuena(double dt) {
+    _petardear(dt);
     _tMotor += dt;
     if (!widget.sonido || _tMotor < .05) return;
     _tMotor = 0;
     final a = c.mio, v = min(1.15, a.rapidez / velocidadMaxima);
-    // Cinco marchas: el tono sube y cae al cambiar.
-    final m = v * 5, marcha = min(4, m.floor()), sube = m - marcha;
+    // Cinco marchas de verdad: el tono sube con las vueltas y cae al cambiar. De abajo a arriba un bucle le da paso al otro.
+    final rpm = max(1450 + (a.acelerando ? 500 : 0), 7300 * a.vueltas), alto = ((rpm - 3000) / 1900).clamp(0.0, 1.0), fuerza = c.momento == Momento.podio ? 0.0 : (a.acelerando ? .58 : .34);
+    final asfalto = a.sup == Superficie.asfalto, piso = a.enAire || a.sup == Superficie.nieve ? .35 : 1.0;
     motor
-      ..sigue('motor', c.momento == Momento.podio ? 0 : (a.acelerando ? .62 : .38), .62 + marcha * .09 + sube * (.75 - marcha * .07))
-      ..sigue('derrape', a.enAire ? 0 : max(a.derrape * .6, a.sup == Superficie.asfalto ? 0 : v * .20), a.sup == Superficie.asfalto ? 1.3 : .75)
+      ..sigue('motor', fuerza * sqrt(1 - alto), rpm / 2760)
+      ..sigue('motor_alto', fuerza * sqrt(alto), rpm / 5760)
+      // Los engranajes rectos de la caja cantan con la velocidad, y el turbo con las vueltas.
+      ..sigue('caja', fuerza > 0 ? v * (a.acelerando ? .17 : .11) : 0, .5 + v * 1.3)
+      ..sigue('silbido', a.acelerando && fuerza > 0 ? a.vueltas * a.vueltas * .11 : 0, .65 + a.vueltas * .6)
+      ..sigue('derrape', a.enAire ? 0 : max(0, a.derrape - .15) * (asfalto ? .75 : .45), asfalto ? 1.3 : .75)
+      // Las piedritas contra el piso del auto: más mientras más rápido y más de lado.
+      ..sigue('grava', asfalto || a.sup == Superficie.vado || a.enAire ? 0 : min(.75, (v * .55 + a.derrape * .4) * piso), .8 + v * .45)
       ..sigue('viento', v * v * .5 + (a.turbo > 0 ? .3 : 0), .8 + v * .6)
       ..sigue('lluvia', c.pista.en(c.pista.lluvia, a.s) * .5 * (1 - c.pista.en(c.pista.techo, a.s)), 1);
   }
@@ -1109,6 +1182,8 @@ class _Tablero extends StatelessWidget {
     } else if (q != null) {
       queda = 'Quedan ${max(0, q.ceil())} s para llegar a la meta';
     }
+    // Mientras dice «¡YA!» no: en una pantalla chica se encimarían.
+    final nota = c.momento == Momento.corre && !c.llegue && grande == null ? NotaCopiloto.para(c.pista, c.mio.s, c.mio.rapidez) : null;
     return IgnorePointer(
       child: SafeArea(
         minimum: const EdgeInsets.all(12),
@@ -1150,6 +1225,7 @@ class _Tablero extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (nota case (final n, final luego)) Padding(padding: const EdgeInsets.only(top: 4), child: NotaCopiloto(n, n.s - c.mio.s, luego: luego)),
                   if (queda != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text(queda, key: const Key('rally_queda'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: (c.llegue ? Colors.white : const Color(0xffff8a70)).withValues(alpha: .72), shadows: const [Shadow(blurRadius: 4, color: Color(0x88000000))]))),
                 ],
               ),
@@ -1180,6 +1256,73 @@ class _Tablero extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// La nota del copiloto: la curva que viene, con su número y lo que trae, y en chico la siguiente. Se canta antes mientras
+/// más rápido se va.
+class NotaCopiloto extends StatelessWidget {
+  const NotaCopiloto(this.nota, this.falta, {super.key, this.luego});
+  final Nota nota;
+  final Nota? luego;
+  final double falta;
+
+  static const _colores = [Color(0xff9fb0c8), Color(0xffff4a3a), Color(0xffff7a2a), Color(0xffffb020), Color(0xffffe04a), Color(0xffa8e05a), Color(0xff6fd8a0)];
+  static IconData _dibujo(Nota n) => switch ((n.lado, n.severidad)) {
+    (0, _) => Icons.priority_high,
+    (> 0, 1) => Icons.u_turn_right,
+    (_, 1) => Icons.u_turn_left,
+    (> 0, <= 3) => Icons.turn_right,
+    (_, <= 3) => Icons.turn_left,
+    (> 0, _) => Icons.turn_slight_right,
+    _ => Icons.turn_slight_left,
+  };
+
+  /// La que hay que cantar en [s] yendo a [rapidez] m/s, y la siguiente.
+  static (Nota, Nota?)? para(Pista p, double s, double rapidez) {
+    final lejos = 35 + rapidez * 3.2;
+    for (final (i, n) in p.notas.indexed) {
+      // Ya va por la mitad de la curva: toca avisar la otra.
+      if ((n.s + n.hasta) / 2 < s) continue;
+      if (n.s - s > lejos) return null;
+      final otra = i + 1 < p.notas.length ? p.notas[i + 1] : null;
+      return (n, otra != null && otra.s - s < lejos + 40 ? otra : null);
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _colores[nota.severidad], extras = nota.extras.join(', ');
+    return Container(
+      key: const Key('rally_nota'),
+      padding: const EdgeInsets.fromLTRB(8, 4, 12, 4),
+      decoration: BoxDecoration(color: const Color(0x80101620), borderRadius: BorderRadius.circular(12), border: Border.all(color: color.withValues(alpha: .8), width: 1.5)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(_dibujo(nota), size: 34, color: color),
+          if (nota.lado != 0) Text('${nota.severidad}', style: TextStyle(fontSize: 30, height: 1, fontWeight: FontWeight.w900, color: color)),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 170),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(nota.lado == 0 ? extras : '${nota.lado > 0 ? 'Derecha' : 'Izquierda'}${nota.severidad == 1 ? ', horquilla' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.15, fontWeight: FontWeight.w900)),
+                Text([if (falta > 12) '${(falta / 10).round() * 10} m', if (nota.lado != 0 && extras.isNotEmpty) extras].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, height: 1.15, fontWeight: FontWeight.w600, color: Colors.white)),
+              ],
+            ),
+          ),
+          if (luego case final n?) ...[
+            const SizedBox(width: 8),
+            Icon(_dibujo(n), size: 20, color: _colores[n.severidad].withValues(alpha: .8)),
+            if (n.lado != 0) Text('${n.severidad}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: _colores[n.severidad].withValues(alpha: .8))),
+          ],
+        ],
       ),
     );
   }

@@ -1,4 +1,8 @@
-/// El manejo, los choques y el daño. Física de arcade a 60 pasos por segundo, sin nada del dibujo.
+/// El manejo, los choques y el daño. A 60 pasos por segundo, sin nada del dibujo.
+///
+/// El auto tiene dos ejes. Cada uno agarra según el piso, el peso que lleva encima y cuánto resbala: por eso frenar carga
+/// las de adelante y suelta la cola, el freno de mano la suelta del todo, y en una cresta casi no se agarra nada. Los
+/// números están en manejo.dart.
 ///
 /// Los choques entre autos: cada teléfono empuja solo a SU auto hasta que ya no toca a los demás (tal como los ve), y le
 /// cambia la velocidad según el golpe. Como los dos teléfonos hacen lo mismo, no hay que avisarse nada y nunca se
@@ -7,6 +11,7 @@ library;
 
 import 'dart:math';
 
+import 'manejo.dart';
 import 'pista.dart';
 import 'reglas.dart';
 
@@ -19,7 +24,7 @@ class Mandos {
 enum Parte { frente, atras, izquierda, derecha }
 
 /// Lo que acaba de pasar, para los efectos y el sonido.
-enum Suceso { golpe, roce, vidrio, agua, lodo, cae, suelto, repuesto, turbo }
+enum Suceso { golpe, roce, vidrio, agua, lodo, cae, suelto, repuesto, turbo, cambio, escape }
 
 class Auto {
   Auto(this.id, this.pista);
@@ -33,6 +38,11 @@ class Auto {
   /// El volante de verdad (sigue al mando poco a poco), y cómo se mueve la carrocería.
   double volante = 0, cabeceo = 0, ladeo = 0, sube = 0, vSube = 0, ruedas = 0, suciedad = 0;
   double ax = 0, ay = 0;
+
+  /// Cuánto gira la carrocería (rad/s), el peso que lleva encima (1: el suyo) y la caja de cambios.
+  double gira = 0, carga = 1, vueltas = 0, _cambiando = 0;
+  int marcha = 0;
+  bool _conGas = false;
   bool enAire = false, frenando = false, acelerando = false;
   Superficie sup = Superficie.tierra;
 
@@ -62,13 +72,16 @@ class Auto {
     y = py;
     z = pz;
     rumbo = pista.en(pista.rumbo, s);
-    vx = vy = vz = volante = cabeceo = ladeo = sube = vSube = _quieto = 0;
+    vx = vy = vz = volante = cabeceo = ladeo = sube = vSube = _quieto = gira = ax = ay = _cambiando = vueltas = 0;
+    marcha = 0;
+    carga = 1;
     enAire = false;
   }
 
   /// Un auto nuevo, en su carril de la salida: los cuatro lado a lado, en la misma raya.
   void aLaParrilla(int carril) {
     dano.fillRange(0, 4, 0);
+    _recien = 0;
     suciedad = 0;
     fantasma = turbo = recarga = 0;
     ponerEn(Pista.salida, (carril - 1.5) * 2.8);
@@ -82,6 +95,9 @@ class Auto {
     sucesos.add((Suceso.repuesto, 1));
   }
 
+  /// Lo que falta para que otro golpe cuente como un choque nuevo (s).
+  double _recien = 0;
+
   void golpe(double fuerza, double nx, double nz, {bool auto = false}) {
     // [n] apunta desde lo golpeado hacia el auto.
     final f = -(nx * sin(rumbo) - nz * cos(rumbo)), l = -(nx * cos(rumbo) + nz * sin(rumbo));
@@ -91,23 +107,30 @@ class Auto {
       return;
     }
     sucesos.add((Suceso.golpe, fuerza));
-    var g = 0;
-    for (final u in gradosDeGolpe) {
-      if (fuerza >= u) g++;
-    }
-    if (g == 0) return;
-    // Un golpe fuerte da su grado de una vez; varios medianos se van sumando de uno en uno, sin pasar del 2.
-    final antes = dano[p.index];
-    dano[p.index] = max(antes, g > antes ? g : (fuerza > gradosDeGolpe[1] ? min(3, antes + 1) : antes));
+    if (fuerza < golpeLeve) return;
+    // Rojo de una vez solo a gran velocidad. Lo demás se va sumando: aguanta uno o dos choques directos antes. Los
+    // rebotes de un mismo choque cuentan una sola vez.
+    final antes = dano[p.index], suma = fuerza >= golpeMediano && _recien <= 0 ? min(3, antes + 1) : antes;
+    dano[p.index] = max(suma, fuerza >= golpeBrutal ? 3 : (fuerza >= golpeFuerte ? 2 : 1));
+    if (fuerza >= golpeMediano) _recien = .6;
     if (dano[p.index] > antes && dano[p.index] >= 2) sucesos.add((Suceso.vidrio, fuerza));
   }
+
+  /// Lo que agarra una llanta de lado según su ángulo: sube hasta [pico], y de ahí se va soltando.
+  static double _llanta(double angulo, double pico) {
+    final q = angulo.abs() / pico;
+    final v = q < 1 ? q * (2 - q) * (1 + .12 * q * (1 - q)) : max(HandlingConfig.agarreResbalando, 1 - (q - 1) * .07);
+    return angulo < 0 ? v : -v;
+  }
+
+  /// Lo que se suma o se quita al motor según las vueltas: empuja más a tres cuartos.
+  static double _torque(double vueltas) => 1 - .50 * (vueltas - .72) * (vueltas - .72);
 
   void paso(Mandos m, {bool suelto = true}) {
     const dt = pasoFisica;
     fantasma = max(0, fantasma - dt);
     final quiere = suelto ? m.giro : 0.0;
-    // Entra rápido pero no de golpe, y al soltar se endereza enseguida.
-    volante += (quiere - volante) * min(1, dt * (quiere == 0 ? 13 : quiere.sign != volante.sign ? 22 : 16));
+    volante += (quiere - volante) * min(1, dt * (quiere == 0 ? HandlingConfig.vuelve : quiere.sign != volante.sign ? HandlingConfig.cambia : HandlingConfig.entra));
     if (suelto && m.turbo && turbo <= 0 && recarga <= 0) {
       turbo = turboDura;
       recarga = turboDura + turboEspera;
@@ -115,68 +138,52 @@ class Auto {
     }
     turbo = max(0, turbo - dt);
     recarga = max(0, recarga - dt);
+    _recien = max(0, _recien - dt);
     final antes = sup;
     _ubicar(s);
     sup = pista.superficie(s, d);
     if (sup != antes && !enAire && rapidez > 6) {
       if (sup == Superficie.vado || sup == Superficie.charco) sucesos.add((Suceso.agua, rapidez));
       if (sup == Superficie.lodo) sucesos.add((Suceso.lodo, rapidez));
+      // La cuneta se siente: la rueda cae en la zanja.
+      if (sup == Superficie.fuera) vSube -= min(1.1, rapidez * .035);
     }
-    final mojado = pista.en(pista.lluvia, s);
-    final agarre = sup.agarre * (1 - .10 * mojado) * (enAire ? 0 : 1);
-    var f = haciaAdelante, l = deLado;
     final i = pista.muestra(s), pend = (pista.y[min(pista.n - 1, i + 2)] - pista.y[max(0, i - 2)]) / (4 * paso2);
-    // Cuesta abajo corre un poco más.
-    final tope = topeVelocidad * sup.tope * (1 + (-pend * .4).clamp(0.0, .08)) + (turbo > 0 ? turboSuma : 0);
     acelerando = suelto && m.acelera;
     frenando = !suelto || m.frena;
-    var a = 0.0;
     if (!suelto) {
-      a = 0;
-      f = l = 0;
+      vx = vz = gira = ax = ay = 0;
     } else if (!enAire) {
-      if (m.acelera && !m.frena) a = f < tope ? aceleracion * (turbo > 0 ? 1.5 : 1) * (.55 + .45 * agarre) * (1 - pow(max(0, f) / tope, 3)) : 0;
-      if (m.frena) a = f > .5 ? -frenado * (.45 + .55 * agarre) : (f > -reversaMaxima ? -6 : 0);
-      if (!m.acelera && !m.frena) a = -f.sign * min(f.abs() / dt, 2.2);
-      if (f > tope) a -= (f - tope) * 1.6;
-      if (m.mano) a -= f.sign * min(f.abs() / dt, 6.0);
-      // La cuesta empuja o frena.
-      a -= (pend * 5.5).clamp(-2.4, 2.4) * cos(rumbo - pista.rumbo[i]);
-      f += a * dt;
-      // Girar: a poca velocidad manda el volante; a mucha, el agarre. Pide más de lo que hay: así derrapa.
-      final v = f.abs(), lateral = agarreDeLado * (.35 + .65 * agarre);
-      final pide = min(v / 5.0, lateral * (m.mano ? 2.5 : m.frena ? 1.95 : 1.8) / max(v, 1)) * volante * f.sign;
-      rumbo += pide * dt;
-      // Al girar el auto la velocidad queda atravesada, y se corrige con el agarre: mientras más de lado, más fuerte.
-      final nf = f * cos(pide * dt) + l * sin(pide * dt);
-      l = l * cos(pide * dt) - f * sin(pide * dt);
-      f = nf;
-      final quita = min(l.abs(), lateral * (m.mano ? .60 : 1) * dt * (quiere == 0 ? .8 + l.abs() / 7 : .36 + l.abs() / 9.0)), antesV = sqrt(f * f + l * l);
-      l -= l.sign * quita;
-      // El derrape se come poca velocidad: casi toda la que se corrige sigue hacia adelante, sin pasar de la que traía.
-      if (m.acelera && f > 5) f += (antesV - sqrt(f * f + l * l)) * .85;
-      // Nunca se atraviesa tanto como para perder el control.
-      final mucho = max(2.5, f.abs() * (m.mano ? .75 : .42));
-      if (l.abs() > mucho) l = l.sign * mucho;
+      _rueda(m, i, pend);
+    } else if (y - pista.altura(s, d) < HandlingConfig.vueloRasante) {
+      // Despegó apenas (una rampa a la salida de una curva): las llantas todavía rozan, y la dirección responde.
+      _rueda(m, i, pend);
+    } else {
+      // En el aire no hay de dónde agarrarse: sigue casi como iba, pero el volante todavía lo acomoda un poco.
+      gira += (volante * HandlingConfig.giraEnElAire - gira) * min(1, dt * 2.4);
+      final g = gira * dt, tuerce = g * .45, c = cos(tuerce), e = sin(tuerce), v = vx;
+      rumbo += g;
+      vx = v * c - vz * e;
+      vz = v * e + vz * c;
+      ax += (0 - ax) * dt * 6;
+      ay += (0 - ay) * dt * 6;
     }
-    vx = f * sin(rumbo) + l * cos(rumbo);
-    vz = -f * cos(rumbo) + l * sin(rumbo);
     x += vx * dt;
     z += vz * dt;
     _orillas();
     _obstaculos();
     _vertical(dt);
     ruedas = (ruedas + haciaAdelante * dt / .33) % (2 * pi);
-    // La carrocería se hunde, se inclina y rebota.
-    ax += (a - ax) * min(1, dt * 8);
-    ay += (-volante * min(rapidez, 25) * .5 - ay) * min(1, dt * 7);
-    cabeceo += (ax * .0085 - cabeceo) * min(1, dt * 9);
-    ladeo += (ay * .0085 - ladeo) * min(1, dt * 9);
-    vSube += (-sube * 140 - vSube * 11) * dt;
+    // La carrocería se hunde al frenar, se levanta al acelerar y se inclina hacia afuera.
+    cabeceo += (ax * .0078 - cabeceo) * min(1, dt * 8);
+    ladeo += (-ay * .0072 - ladeo) * min(1, dt * 8);
+    // La suspensión: firme, con poco rebote. El piso suelto la hace trabajar.
+    if (!enAire && rapidez > 5 && sup != Superficie.asfalto) vSube += sin(s * 2.1 + id) * sin(s * .83) * min(rapidez, 30) * (sup == Superficie.fuera ? .20 : .07) * dt * 10;
+    vSube += (-(sube + (carga - 1) * .06) * 150 - vSube * 15) * dt;
     sube = (sube + vSube * dt).clamp(-.16, .14);
     if (rapidez > 8) {
       if (sup == Superficie.lodo) suciedad = min(1, suciedad + dt * .5);
-      if (sup == Superficie.tierra || sup == Superficie.arena || (sup == Superficie.fuera && pista.bioma[i] != Bioma.nieve.index)) suciedad = min(.65, max(suciedad, min(.65, suciedad + dt * .012)));
+      if (sup != Superficie.asfalto && sup != Superficie.nieve && sup != Superficie.lodo && sup != Superficie.vado && sup != Superficie.charco && !(sup == Superficie.fuera && pista.bioma[i] == Bioma.nieve.index)) suciedad = max(suciedad, min(.65, suciedad + dt * .012));
       if (sup == Superficie.vado) suciedad = max(0, suciedad - dt * .8);
     }
     if (s > avance && s < avance + 60) avance = s;
@@ -185,7 +192,131 @@ class Auto {
     if (_quieto > 2.5 || (s - avance).abs() > 90) reponer();
   }
 
-  static const paso2 = 2.0, agarreDeLado = 21.5;
+  /// Con las ruedas en el suelo: motor, frenos, aire, cuesta y las llantas de cada eje.
+  void _rueda(Mandos m, int i, double pend) {
+    const dt = pasoFisica;
+    var f = haciaAdelante, l = deLado;
+    final v0 = rapidez, giro0 = rumbo - pista.rumbo[i], mojado = pista.en(pista.lluvia, s) * (1 - pista.en(pista.techo, s));
+    // El peso: en una cresta el auto se aligera, en una hondonada se aplasta, y el alerón lo pega al piso.
+    final p2 = pista.y[min(pista.n - 1, i + 3)] - 2 * pista.y[i] + pista.y[max(0, i - 3)], salta = v0 * v0 * p2 / 36;
+    carga += ((1 + salta / 15).clamp(HandlingConfig.pesoCresta, HandlingConfig.pesoHondonada) - carga) * min(1, dt * 14);
+    final agarre = HandlingConfig.agarre * sup.agarre * (1 - (sup == Superficie.asfalto ? .22 : .10) * mojado) * (carga + HandlingConfig.apoyo * v0 * v0 * .35);
+    final abs = m.frena && !m.mano && f > 1;
+    final corre = (ax * HandlingConfig.pesoQueCorre).clamp(-HandlingConfig.pesoTope, HandlingConfig.pesoTope) * (abs ? HandlingConfig.absPeso : 1);
+    final na = agarre * (.5 - corre), nb = agarre * (.5 + corre) * HandlingConfig.ventajaAtras;
+
+    // --- La caja: cada marcha hasta su tope, con un corte cortico al cambiar. ---
+    final v = max(0.0, f);
+    if (_cambiando > 0) {
+      _cambiando -= dt;
+    } else if (marcha < HandlingConfig.marchas.length - 1 && v > HandlingConfig.marchas[marcha] * .97) {
+      marcha++;
+      sucesos.add((Suceso.cambio, vueltas));
+      _cambiando = HandlingConfig.cambio;
+    } else if (marcha > 0 && v < HandlingConfig.marchas[marcha - 1] * .80) {
+      marcha--;
+    }
+    final gira0 = (v / HandlingConfig.marchas[marcha]).clamp(0.0, 1.05);
+    vueltas += (gira0 - vueltas) * min(1, dt * 12);
+
+    // --- Lo que empuja y lo que frena (m/s²). ---
+    var motor = 0.0, freno = 0.0;
+    // Al soltar el gas arriba de vueltas, el escape petardea.
+    final gas = m.acelera && !m.frena;
+    if (_conGas && !gas && vueltas > .60 && v > 9) sucesos.add((Suceso.escape, vueltas));
+    _conGas = gas;
+    if (gas) {
+      motor = min(HandlingConfig.empuje, HandlingConfig.potencia / max(v, 1)) * _torque(gira0) * (_cambiando > 0 ? .35 : 1);
+      if (turbo > 0) motor = min(HandlingConfig.empuje * 1.15, motor + 5.2);
+    }
+    if (m.frena) {
+      // Atravesado del todo casi no va hacia adelante, pero sigue resbalando: eso es frenar, no echar para atrás.
+      if (f > .5 || f > -.5 && l.abs() > 1.5) {
+        freno = HandlingConfig.freno;
+      } else {
+        motor = f > -reversaMaxima ? -6 : 0;
+      }
+    }
+    // Una llanta no puede más de lo que agarra: en la tierra patina, y con ABS no se tranca.
+    var ma = motor * HandlingConfig.traccionAdelante, mb = motor - ma;
+    ma = ma.clamp(-na * .92, na * .92);
+    mb = mb.clamp(-nb * .92, nb * .92);
+    final fa = min(freno * HandlingConfig.frenoAdelante, na * .94), fb = m.mano ? min(HandlingConfig.manoFrena, nb * .9) : min(freno * (1 - HandlingConfig.frenoAdelante), nb * .90);
+    final muerde = freno == 0 ? 1.0 : (sup.agarre < .6 ? HandlingConfig.muerdeResbaloso : HandlingConfig.muerde);
+
+    // --- Las llantas, de lado. ---
+    final beta = v0 > 3 ? atan2(l, max(f.abs(), .5)) : 0.0;
+    final abre = HandlingConfig.volanteTope / (1 + v0 / HandlingConfig.volanteMitad);
+    // Al derrapar las ruedas de adelante miran solas hacia donde va el auto.
+    // Y con el volante suelto se endereza solo, también en la nieve y con el gas a fondo.
+    final libre = m.mano ? 0.0 : (1 - volante.abs() / HandlingConfig.volanteSuelto).clamp(0.0, 1.0);
+    final corrige = m.mano ? HandlingConfig.contravolanteMano : HandlingConfig.contravolante;
+    final contra = beta * (corrige + (HandlingConfig.contravolanteSuelto - corrige) * libre);
+    final delta = (volante * abre + contra).clamp(-.75, .75);
+    final base = max(f.abs(), 3.0), sentido = f < -.5 ? -1.0 : 1.0;
+    final al = atan2(l + HandlingConfig.ejeA * gira, base) - delta * sentido, be = atan2(l - HandlingConfig.ejeB * gira, base);
+    // Lo que ya se gasta frenando o empujando no queda para doblar.
+    double queda(double usa, double hay) {
+      final q = (usa.abs() / max(hay, .1)).clamp(0.0, 1.0);
+      return sqrt(1 - q * q * (abs ? HandlingConfig.absSuelta : HandlingConfig.sueltaConGas) * (1 - HandlingConfig.agarreSuelto * libre));
+    }
+
+    final ya = na * _llanta(al, sup.resbala) * queda(ma - fa, na), yb = nb * _llanta(be, sup.resbala) * (m.mano ? HandlingConfig.manoLateral : queda(mb - fb, nb));
+
+    // --- Todo junto. ---
+    final cose = cos(delta), sene = sin(delta) * sentido;
+    // De la fuerza que dobla, una parte tira hacia atrás: doblar cuesta velocidad. No toda, para que se pueda sostener.
+    var a = ma * cose + mb - ya.abs() * sene.abs() * .55;
+    final sg = f.abs() < .05 ? 0.0 : f.sign;
+    // Las llantas frenan en contra de hacia donde va el auto: atravesado, una parte es de lado. Si no, seguía de largo.
+    final pisa = freno > 0 ? (fa + (m.mano ? 0 : fb)) * muerde : fa, va = sqrt(f * f + l * l), deLargo = freno > 0 && va > .1 ? f.abs() / va : 1.0, deCostado = freno > 0 && va > .1 ? l.abs() / va : 0.0;
+    var quieta = pisa * deLargo + (m.mano || freno == 0 ? fb : 0) + sup.resiste * (v0 > 12 ? 1 : v0 / 12);
+    if (!m.acelera && !m.frena) quieta += HandlingConfig.retiene;
+    // El frente destruido corta el aire peor: diez por ciento menos de velocidad máxima.
+    final k = topeVelocidad < velocidadMaxima ? velocidadMaxima / topeVelocidad : 1.0;
+    quieta += HandlingConfig.aire * f * f * k * k * k;
+    // Pasado el tope del auto el motor ya no da más.
+    final tope = topeVelocidad * (1 + (-pend * .4).clamp(0.0, .06)) + (turbo > 0 ? turboSuma : 0);
+    if (f > tope) quieta += (f - tope) * 5;
+    a -= (pend * HandlingConfig.cuesta).clamp(-HandlingConfig.cuestaTope, HandlingConfig.cuestaTope) * cos(giro0);
+    final f0 = f;
+    f += a * dt;
+    // Lo que frena nunca devuelve.
+    f = f.abs() <= quieta * dt && motor == 0 ? 0 : f - sg * min(quieta * dt, f.abs());
+    // El peralte tira hacia adentro de la curva.
+    final lado = ya * cose + yb + (v0 > 3 ? 9.8 * pista.peralte[i] * cos(giro0) : 0);
+    l += lado * dt;
+    l -= l.sign * min(l.abs(), pisa * deCostado * dt);
+    gira += (HandlingConfig.ejeA * ya * cose - HandlingConfig.ejeB * yb) / HandlingConfig.inercia * dt;
+    gira *= 1 - dt * HandlingConfig.calma * (m.mano ? .4 : 1);
+    // Mientras más atravesado, menos se deja atravesar más: derrapa fuerte, pero no da trompos.
+    if (f > 0 && gira * beta < 0) {
+      final seguro = m.mano
+          ? HandlingConfig.anguloMano
+          : !abs
+          ? HandlingConfig.anguloSeguro
+          : sup.agarre < .6
+          ? HandlingConfig.absAnguloResbaloso
+          : HandlingConfig.absAngulo;
+      gira *= 1 - (1 - ((seguro - beta.abs()) / (seguro * .45)).clamp(0.0, 1.0)) * min(1, dt * 26);
+    }
+    // Muy despacio manda el volante, sin resbalar.
+    if (v0 < 5) {
+      final q = 1 - v0 / 5;
+      gira += (f * tan(delta) / (HandlingConfig.ejeA + HandlingConfig.ejeB) - gira) * min(1, q * dt * 14);
+      l -= l * min(1, q * dt * 12);
+    }
+    gira = gira.clamp(-2.9, 2.9);
+    // La velocidad se queda apuntando a donde iba, y el auto gira debajo.
+    final g = gira * dt, nf = f * cos(g) + l * sin(g), nl = l * cos(g) - f * sin(g);
+    rumbo += g;
+    vx = nf * sin(rumbo) + nl * cos(rumbo);
+    vz = -nf * cos(rumbo) + nl * sin(rumbo);
+    ax += ((f - f0) / dt - ax) * min(1, dt * 9);
+    ay += (lado - ay) * min(1, dt * 9);
+  }
+
+  static const paso2 = 2.0;
 
   void _ubicar(double cerca) {
     final (a, b) = pista.ubicar(x, z, cerca);
@@ -198,7 +329,8 @@ class Auto {
     final i = pista.muestra(s), pend = (pista.y[min(pista.n - 1, i + 1)] - pista.y[max(0, i - 1)]) / (2 * paso2);
     final sigue = pend * haciaAdelante;
     if (enAire) {
-      vy -= 15 * dt;
+      // Donde no hay un salto de verdad no se queda flotando: cae rápido.
+      vy -= (pista.cresta[i] > 0 ? 15 : 24) * dt;
       y += vy * dt;
       if (y <= suelo) {
         final cae = -vy;
@@ -206,6 +338,12 @@ class Auto {
         y = suelo;
         vSube -= min(cae * .32, 2.6);
         if (cae > 3) sucesos.add((Suceso.cae, cae));
+        // Caer de lado o muy duro cuesta un poco de velocidad.
+        if (cae > 5) {
+          final k = 1 - min(.10, (cae - 5) * .012);
+          vx *= k;
+          vz *= k;
+        }
         // Cae siguiendo el suelo, no quieto: si no, en cualquier bajada volvía a «despegar» enseguida y quedaba colgado
         // en el aire, sin hacer caso al volante.
         vy = sigue;
@@ -224,12 +362,13 @@ class Auto {
   }
 
   /// Rebota contra algo quieto con la normal [nx],[nz], y mete el auto [entra] metros para afuera.
-  void _rebota(double nx, double nz, double entra, double rebote, double roce) {
+  void _rebota(double nx, double nz, double entra, double rebote, double roce, {double blando = 1}) {
     x += nx * entra;
     z += nz * entra;
     final v = vx * nx + vz * nz;
     if (v >= 0) return;
-    golpe(-v, nx, nz);
+    gira *= .7;
+    golpe(-v * blando, nx, nz);
     vx -= (1 + rebote) * v * nx;
     vz -= (1 + rebote) * v * nz;
     final k = max(0, 1 - roce * -v / max(8, rapidez));
@@ -266,24 +405,28 @@ class Auto {
     for (var k = max(0, t - 1); k <= t + 1; k++) {
       for (final o in pista.obstaculos(k)) {
         final dx = x - o.x, dz = z - o.z;
-        if (dx * dx + dz * dz > 12 || tumbados.contains(o.id)) continue;
+        if (dx * dx + dz * dz > 14 || tumbados.contains(o.id)) continue;
         // El punto de la caja del auto más cercano al obstáculo.
         final sr = sin(rumbo), cr = cos(rumbo);
         final pf = (-dx * sr + dz * cr).clamp(-medioLargo, medioLargo), pl = (-dx * cr - dz * sr).clamp(-medioAncho, medioAncho);
         final qx = x + sr * pf + cr * pl - o.x, qz = z - cr * pf + sr * pl - o.z, q = sqrt(qx * qx + qz * qz);
         if (q >= o.radio) continue;
-        if (o.tipo == TipoObstaculo.cono || o.tipo == TipoObstaculo.llantas) {
+        if (o.tipo.cede) {
           if (rapidez < 2) continue;
           tumbados.add(o.id);
           salenVolando.add((o, vx, vz));
           sucesos.add((Suceso.suelto, rapidez));
-          final k = o.tipo == TipoObstaculo.cono ? .99 : .9;
+          // Una paca se lleva por delante, pero cuesta velocidad y abolla.
+          if (o.tipo == TipoObstaculo.paca) golpe(rapidez * .20, q > .05 ? qx / q : -sr, q > .05 ? qz / q : cr);
+          final k = switch (o.tipo) { TipoObstaculo.cono => .99, TipoObstaculo.llantas => .9, _ => .74 };
           vx *= k;
           vz *= k;
           continue;
         }
         final largo = sqrt(dx * dx + dz * dz), nx = q > .05 ? qx / q : dx / max(largo, .01), nz = q > .05 ? qz / q : dz / max(largo, .01);
-        _rebota(nx, nz, o.radio - q, .3, .35);
+        // Las vallas de tela de una calle cerrada paran el auto, pero son blandas: el golpe es la mitad.
+        final tela = o.tipo == TipoObstaculo.cierre;
+        _rebota(nx, nz, o.radio - q, tela ? .15 : .3, .35, blando: tela ? .5 : 1);
       }
     }
   }
@@ -352,45 +495,78 @@ class Chofer {
   final mandos = Mandos();
   double _carril = 0, _cambia = 0, _atras = 0, _trabado = 0, _sinAvanzar = 0, _iba = 0;
 
+  double _despacio = 0;
+
+  /// Por dónde pasar cuando hay algo en el camino: el hueco más cercano de la primera fila que viene.
+  double _esquiva(double carril, double v) {
+    final p = auto.pista, hasta = auto.s + 16 + v * 1.1;
+    double? fila;
+    for (var k = 0; k < 2; k++) {
+      for (final o in p.obstaculos(auto.s ~/ (pasosTrozo * 2.0) + k)) {
+        if (o.tipo == TipoObstaculo.cono || o.s < auto.s - 1 || o.s > hasta || auto.tumbados.contains(o.id)) continue;
+        if (o.d.abs() - o.radio > p.ancho[p.muestra(o.s)] + .2 && o.tipo != TipoObstaculo.poste) continue;
+        if (fila == null || o.s < fila) fila = o.s;
+      }
+    }
+    _despacio = max(0, _despacio - pasoFisica);
+    if (fila == null) return carril;
+    final f = fila, w = p.ancho[p.muestra(f)] - .9;
+    bool libre(double d) {
+      for (var k = 0; k < 2; k++) {
+        for (final o in p.obstaculos(auto.s ~/ (pasosTrozo * 2.0) + k)) {
+          if (o.tipo != TipoObstaculo.cono && (o.s - f).abs() < 5 && (o.d - d).abs() < o.radio + 1.25 && !auto.tumbados.contains(o.id)) return false;
+        }
+      }
+      return true;
+    }
+
+    for (var q = 0.0; q < 2 * w; q += .3) {
+      for (final d in [carril + q, carril - q]) {
+        if (d.abs() <= w && libre(d)) {
+          if ((d - auto.d).abs() > 1.6 && f - auto.s < 30) _despacio = .2;
+          return d;
+        }
+      }
+    }
+    return 0;
+  }
+
   void pensar(List<Auto> todos) {
     final p = auto.pista, v = auto.rapidez;
     _cambia -= pasoFisica;
     if (_cambia < 0) {
       _cambia = 2 + _azar.nextDouble() * 3;
-      _carril = (_azar.nextDouble() - .5) * 5;
+      _carril = (_azar.nextDouble() - .5) * 3.6;
     }
     var carril = _carril;
     // Se abre para pasar al que va adelante.
     for (final o in todos) {
       if (identical(o, auto)) continue;
       final ds = o.s - auto.s;
-      if (ds > 0 && ds < 16 && (o.d - auto.d).abs() < 2.4) carril = o.d > 0 ? o.d - 3.2 : o.d + 3.2;
+      if (ds > 0 && ds < 16 && (o.d - auto.d).abs() < 2.4) carril = o.d > 0 ? o.d - 3.0 : o.d + 3.0;
     }
-    for (var k = 0; k < 2; k++) {
-      for (final o in p.obstaculos(auto.s ~/ (pasosTrozo * 2.0) + k)) {
-        if (o.tipo == TipoObstaculo.cono) continue;
-        final (os, od) = p.ubicar(o.x, o.z, auto.s + 20);
-        if (os > auto.s && os < auto.s + 30 && (od - carril).abs() < 2.4) carril = od > 0 ? od - 3 : od + 3;
-      }
-    }
-    final mira = 7 + v * .42, adelante = min(p.largo, auto.s + mira), w = p.en(p.ancho, adelante) - 1.2;
+    carril = _esquiva(carril, v);
+    final mira = 5.5 + v * .40, adelante = min(p.largo, auto.s + mira), w = p.en(p.ancho, adelante) - 1.1;
     final (tx, _, tz) = p.lugar(adelante, carril.clamp(-w, w));
     var a = atan2(tx - auto.x, -(tz - auto.z)) - auto.rumbo;
     a = (a + pi) % (2 * pi) - pi;
-    mandos.giro = (a * 3.2).clamp(-1.0, 1.0);
+    // Pide el giro que hace falta y descuenta el que ya lleva, para no pasarse.
+    mandos.giro = (a * 3.4 - (auto.gira - 2 * v * sin(a) / mira) * .22).clamp(-1.0, 1.0);
     // La curva más cerrada de las que vienen dice a qué velocidad ir.
-    var puede = 99.0;
-    for (var ds = 4.0; ds < 8 + v * 2.4; ds += 6) {
+    var puede = _despacio > 0 ? 17.0 : 99.0;
+    for (var ds = 3.0; ds < 8 + v * 2.6; ds += 4) {
       final i = p.muestra(auto.s + ds), c = p.curva[i].abs();
-      final agarre = p.superficie(auto.s + ds, 0).agarre;
-      final vc = sqrt((10 + 4.5 * mana) * (.35 + .65 * agarre) / max(c, .0015));
-      puede = min(puede, sqrt(vc * vc + 2 * 8.5 * ds));
+      final piso = HandlingConfig.agarre * p.superficie(auto.s + ds, 0).agarre * (1 - .16 * p.lluvia[i]);
+      final vc = sqrt(piso * (.56 + .20 * mana) / max(c, .0015));
+      puede = min(puede, sqrt(vc * vc + 2 * piso * .62 * max(0, ds - 4)));
+      // Por el puente angosto se pasa despacio y por el centro.
+      if (p.ancho[i] < 2.4) puede = min(puede, sqrt(15 * 15 + 2 * piso * .5 * max(0, ds - 6)));
     }
     mandos
       ..acelera = v < puede
-      ..frena = v > puede + 1.5
+      ..frena = v > puede + 1.2
       ..mano = false
-      ..turbo = mana > .4 && auto.s > 200 && puede > velocidadMaxima && v > 38;
+      ..turbo = mana > .4 && auto.s > 200 && puede > 38 && v > 22;
     if (auto.turbo <= 0 && v > velocidadMaxima * (.86 + .12 * mana)) mandos.acelera = false;
     // Enredado con otro o en una orilla: vuelve al camino, como lo haría una persona con su botón.
     _sinAvanzar = auto.avance > _iba + 6 || auto.avance < _iba ? 0 : _sinAvanzar + pasoFisica;

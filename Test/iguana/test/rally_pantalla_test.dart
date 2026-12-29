@@ -39,6 +39,9 @@ class MotorMudo implements Motor {
   void suena(String cual, double fuerza) {}
   @override
   void sigue(String cual, double fuerza, double ritmo) {}
+  final dicho = <String>[];
+  @override
+  void dice(String frase) => dicho.add(frase);
   @override
   Future<(double, double)> medir() async => (fps, 5.0);
   @override
@@ -89,6 +92,9 @@ void main() {
       await t.pump(const Duration(seconds: 1));
       await imagenes(t);
       expect(find.descendant(of: find.byType(PantallaRally), matching: find.byType(SingleChildScrollView)), findsNothing);
+      // Solo en este menú el primer auto se llama Rayo FX.
+      expect(find.text('Rayo FX'), findsOneWidget);
+      expect(find.text('El Chucho'), findsNothing);
       await foto(t, 'practica_$n');
       for (var i = 0; i < 5; i++) {
         await t.tap(find.byKey(const Key('Empezar en+')));
@@ -131,11 +137,14 @@ void main() {
     }
     final cod = t.widget<Text>(find.byKey(const Key('rally_codigo'))).data!;
     expect(find.text('FALTA UN JUGADOR'), findsOneWidget);
+    expect(find.text('El Chucho'), findsOneWidget);
+    expect(find.text('Rayo FX'), findsNothing);
     final otro = await ConexionRallyDuelo(RedLocal(sv, 'otro')).entrar(cod, (apodo: 'Darianny', color: Color4.azul));
     await t.pump(const Duration(milliseconds: 50));
     await t.pump(const Duration(milliseconds: 50));
     expect(find.textContaining('Darianny'), findsOneWidget);
     await imagenes(t);
+    await t.pump(const Duration(milliseconds: 300));
     await foto(t, 'sala');
     await t.ensureVisible(find.text('EMPEZAR CON 2'));
     await t.tap(find.text('EMPEZAR CON 2'));
@@ -352,6 +361,42 @@ void main() {
     expect(m.tamanos, isNotEmpty);
     expect(m.tamanos.last, greaterThanOrEqualTo(500));
     expect((await SharedPreferences.getInstance()).getBool('rally_liviano'), true);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('en una pantalla chica la nota del copiloto no tapa los controles, y se oye', (t) async {
+    await preparar(t, const Size(640, 360));
+    var ms = 0;
+    final m = MotorMudo();
+    final c = Carrera(corredores: const [Corredor('Maximiliano', Color4.chucho), Corredor('Relámpago', Color4.lancer, maquina: true)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+    await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: m)));
+    for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump();
+    }
+    var vistas = 0;
+    TestGesture? gas;
+    for (var i = 0; i < 400; i++) {
+      ms += 33;
+      await t.pump(const Duration(milliseconds: 33));
+      if (c.momento == Momento.corre) gas ??= await t.startGesture(t.getCenter(find.byKey(const Key('pedal_Acelerar'))));
+      final n = find.byKey(const Key('rally_nota'));
+      if (n.evaluate().isEmpty) continue;
+      vistas++;
+      expect(find.text('¡YA!'), findsNothing);
+      final r = t.getRect(n);
+      for (final k in ['pedal_Acelerar', 'pedal_Turbo', 'pedal_Derecha', 'pedal_Izquierda', 'rally_salir', 'rally_reponer']) {
+        expect(r.overlaps(t.getRect(find.byKey(Key(k)))), false, reason: k);
+      }
+      for (final x in find.textContaining('Maximiliano').evaluate()) {
+        expect(r.overlaps(t.getRect(find.byWidget(x.widget))), false);
+      }
+    }
+    await gas?.up();
+    expect(vistas, greaterThan(20));
+    expect(m.dicho, isNotEmpty);
+    await foto(t, 'nota_chica');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });

@@ -19,6 +19,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import android.view.Surface
 import android.view.WindowManager
@@ -32,6 +34,7 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.asin
@@ -48,6 +51,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
     private val principal = Handler(Looper.getMainLooper())
     private var pantalla: Pantalla? = null
     private var sonidos: Sonidos? = null
+    private var voz: Voz? = null
 
     private val inclinacion = Inclinacion(actividad)
     private val silencio = Silencio(actividad, flutter.dartExecutor.binaryMessenger)
@@ -82,6 +86,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
                 actividad.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 gestos(false)
                 sonidos = Sonidos(actividad)
+                voz = Voz(actividad) { sonidos?.baja(it) }
                 val p = Pantalla(flutter.renderer.createSurfaceProducer(), c.argument<Int>("an")!!, c.argument<Int>("al")!!, c.argument<Boolean>("liviano") == true)
                 pantalla = p
                 p.abrir { error ->
@@ -106,6 +111,10 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
                 sonidos?.sigue(c.argument<String>("cual")!!, c.argument<Double>("fuerza")!!.toFloat(), c.argument<Double>("ritmo")!!.toFloat())
                 r.success(null)
             }
+            "dice" -> {
+                voz?.dice(c.argument<String>("frase")!!)
+                r.success(null)
+            }
             "cerrar" -> {
                 cerrar()
                 r.success(null)
@@ -117,6 +126,8 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
     fun cerrar() {
         pantalla?.cerrar()
         pantalla = null
+        voz?.cerrar()
+        voz = null
         sonidos?.cerrar()
         sonidos = null
         actividad.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -372,8 +383,61 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
         }
     }
 
+    /**
+     * El copiloto: habla con la voz en español que trae el teléfono, sin internet y sin nada más que instalar. Si no hay
+     * ninguna, se queda callado (la nota siempre se ve en la pantalla). [habla] avisa cuándo empieza y cuándo termina.
+     */
+    private class Voz(actividad: Activity, private val habla: (Boolean) -> Unit) {
+        private var lista = false
+        private var cerrada = false
+        private lateinit var tts: TextToSpeech
+
+        init {
+            tts = TextToSpeech(actividad.applicationContext) { e -> if (e == TextToSpeech.SUCCESS) preparar() else Log.w("Rally", "Sin voz: $e") }
+        }
+
+        // Llega después de construirse, por el hilo principal.
+        private fun preparar() {
+            if (cerrada) return
+            try {
+                val idioma = listOf(Locale("es", "VE"), Locale("es", "MX"), Locale("es", "US"), Locale("es", "ES"), Locale("es")).firstOrNull { tts.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE }
+                if (idioma == null) return Unit.also { Log.w("Rally", "El teléfono no tiene voz en español") }
+                tts.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                tts.setSpeechRate(1.3f)
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) = habla(true)
+                    override fun onDone(id: String?) = habla(false)
+                    override fun onStop(id: String?, interrumpida: Boolean) = habla(false)
+                    @Deprecated("Lo pide Android")
+                    override fun onError(id: String?) = habla(false)
+                })
+                lista = true
+            } catch (e: Exception) {
+                Log.w("Rally", "Voz: $e")
+            }
+        }
+
+        fun dice(frase: String) {
+            if (lista) tts.speak(frase, TextToSpeech.QUEUE_FLUSH, null, "copiloto")
+        }
+
+        fun cerrar() {
+            cerrada = true
+            lista = false
+            tts.stop()
+            tts.shutdown()
+        }
+    }
+
     private class Sonidos(actividad: Activity) {
-        private val pool = SoundPool.Builder().setMaxStreams(10).setAudioAttributes(
+        /** Mientras habla el copiloto, el motor y lo demás que no para suenan más bajo. */
+        @Volatile private var bajo = 1f
+
+        fun baja(si: Boolean) {
+            bajo = if (si) .45f else 1f
+        }
+
+        private val pool = SoundPool.Builder().setMaxStreams(18).setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
         ).build()
         private val ids = HashMap<String, Int>()
@@ -382,7 +446,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
 
         init {
             pool.setOnLoadCompleteListener { _, id, e -> if (e == 0) synchronized(listos) { listos.add(id) } }
-            for (n in listOf("motor", "derrape", "viento", "lluvia", "choque", "toque", "caida", "vidrio", "agua", "pito", "salida")) {
+            for (n in listOf("motor", "motor_alto", "caja", "silbido", "valvula", "cambio", "petardo1", "petardo2", "petardo3", "derrape", "grava", "viento", "lluvia", "choque", "toque", "caida", "vidrio", "agua", "pito", "salida")) {
                 try {
                     val llave = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/rally/$n.wav")
                     actividad.assets.openFd(llave).use { ids[n] = pool.load(it, 1) }
@@ -398,7 +462,8 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
             pool.play(listo(n) ?: return, v, v, 2, 0, 1f)
         }
 
-        fun sigue(n: String, v: Float, ritmo: Float) {
+        fun sigue(n: String, fuerza: Float, ritmo: Float) {
+            val v = fuerza * bajo
             val id = listo(n) ?: return
             val s = sonando[n]
             if (s == null) {

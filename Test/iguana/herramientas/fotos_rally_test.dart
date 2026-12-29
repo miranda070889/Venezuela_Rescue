@@ -43,10 +43,15 @@ class MotorArchivo implements Motor {
   @override
   void sigue(String cual, double fuerza, double ritmo) {}
   @override
+  void dice(String frase) {}
+  @override
   Future<(double, double)> medir() async => (0.0, 0.0);
   @override
   Future<void> cerrar() async {}
 }
+
+/// Con NUEVOS=0, los de un solo color; si no, los cuatro con nombre.
+Color4 quien(int i) => Color4.values[i % 4 + (Platform.environment['NUEVOS'] == '0' ? 4 : 0)];
 
 void main() => testWidgets('escenas', (t) async {
   await t.runAsync(() async {
@@ -59,7 +64,8 @@ void main() => testWidgets('escenas', (t) async {
       ..poner(await mensajeDeRecurso(0, 'assets/rally/suelo.webp'))
       ..poner(await mensajeDeRecurso(1, 'assets/rally/plantas.webp'));
     for (final (i, n) in ['jose', 'Yovanny', 'Dariana', 'Arnaldo'].indexed) {
-      m.poner(await mensajeDePlaca(i, n, Color4.values[(i + 1) % 4].valor, letra: 'x'));
+      m.poner(await mensajeDePlaca(i, n, (quien(i) == Color4.lancer ? Color4.rojo : quien(i)).valor, letra: 'x'));
+      if (quien(i).modelo case final x?) m.poner(await mensajeDePintura(i, x));
     }
     // (pista, metros, daño del mío, cámara girada, turbo)
     double donde(Etapa e, bool Function(Pista p, int i) que, double corre) {
@@ -70,7 +76,6 @@ void main() => testWidgets('escenas', (t) async {
       return 300; // Esa pista ya no lo tiene.
     }
 
-    bool boca(Pista p, int i) => p.tunel[i] > 0 && p.tunel[i - 1] == 0;
     // Dos trozos antes del primer molino.
     double molino() {
       final p = Pista(tierraDeCanales), m = Mundo(p);
@@ -80,42 +85,40 @@ void main() => testWidgets('escenas', (t) async {
       return 300;
     }
 
+    double detalle(Etapa e, Detalle q, double corre) => Pista(e).detalles.where((x) => x.que == q && x.s > 200).firstOrNull?.s == null ? 300 : Pista(e).detalles.firstWhere((x) => x.que == q && x.s > 200).s + corre;
+    bool cerrada(Pista p, int i) => p.curva[i].abs() > .035;
     final tomas = [
-      (sierraNevada, 330.0, 0, 0.0, false),
-      (sierraNevada, donde(sierraNevada, boca, -115), 0, 0.0, false),
-      (sierraNevada, donde(sierraNevada, boca, -30), 0, 0.0, false),
-      (sierraNevada, donde(sierraNevada, boca, 55), 0, 0.0, true),
-      (sierraNevada, donde(sierraNevada, (p, i) => p.niebla[i] > .98, 0), 0, 0.0, false),
-      (pasoDelCondor, donde(pasoDelCondor, boca, 0), 0, 0.0, true),
-      (pasoDelCondor, donde(pasoDelCondor, (p, i) => p.niebla[i] > .98, 60), 0, 0.0, false),
-      (dunasRojas, donde(dunasRojas, boca, -110), 0, 0.0, true),
-      (dunasRojas, 500.0, 0, 0.0, false),
-      (rioBravo, donde(rioBravo, (p, i) => p.lluvia[i] > .98, 100), 0, 0.0, false),
-      (rioBravo, donde(rioBravo, (p, i) => p.lluvia[i] > .98 && p.y[i + 30] - p.y[i] < -9, -60), 1, 0.0, true),
+      (rioBravo, detalle(rioBravo, Detalle.porton, -22), 0, 0.0, false), // 0
+      (rioBravo, detalle(rioBravo, Detalle.porton, 2), 0, 0.0, false),
+      (altaMontana, detalle(altaMontana, Detalle.desvio, -20), 0, 0.0, false),
+      (altaMontana, donde(altaMontana, (p, i) => p.vinas[i] > 0 && cerrada(p, i), -30), 0, 0.0, false),
+      (altaMontana, donde(altaMontana, (p, i) => p.vinas[i] > 0, 120), 0, 0.0, false),
+      (vueltaCompleta, donde(vueltaCompleta, cerrada, -34), 0, 0.0, false), // 5
+      (vueltaCompleta, donde(vueltaCompleta, (p, i) => p.publico[i] > 0, -30), 0, 0.0, false),
+      (dunasRojas, detalle(dunasRojas, Detalle.pacas, -16), 0, 0.0, false),
+      (sierraNevada, donde(sierraNevada, cerrada, -30), 0, 0.0, false),
+      (pasoDelCondor, donde(pasoDelCondor, (p, i) => cerrada(p, i) && p.altoI[i].abs() > 8, -26), 0, 0.0, false),
+      (pasoDelCondor, donde(pasoDelCondor, (p, i) => p.y[i + 25] - p.y[i] > 7.5, -24), 0, 0.0, false), // 10
       (laTormenta, donde(laTormenta, (p, i) => p.bioma[i] == Bioma.nieve.index && p.niebla[i] > .7, 0), 0, 0.0, false),
-      (vueltaCompleta, 40.0, 0, 0.0, false),
-      (vueltaCompleta, 330.0, 0, 0.0, false),
-      (sierraNevada, 600.0, 3, .75, false),
-      (altaMontana, donde(altaMontana, (p, i) => p.altoD[i] < -12, 20), 0, 0.0, false),
-      (altaMontana, donde(altaMontana, (p, i) => p.rio[i] == 2, -90), 0, 0.0, false),
-      (altaMontana, donde(altaMontana, (p, i) => p.altoD[i] < -12 && p.altoI[i] < -12, -70), 0, 0.0, false),
-      (nocheDeMontana, 330.0, 0, 0.0, false),
-      (nocheDeMontana, donde(nocheDeMontana, (p, i) => p.altoD[i] < -12, 20), 0, 0.0, false),
-      (nocheDeMontana, donde(nocheDeMontana, (p, i) => p.bioma[i] == Bioma.nieve.index, 80), 0, 0.0, false),
-      (nocheDelDesierto, 400.0, 0, 0.0, false),
-      (nocheDelDesierto, donde(nocheDelDesierto, boca, -80), 0, 0.0, false),
-      (costaDelSol, donde(costaDelSol, (p, i) => p.playa[i] > .95, 60), 0, 0.0, false),
-      (costaDelSol, donde(costaDelSol, (p, i) => p.playa[i] > .95, 200), 0, .5, false),
-      (tierraDeCanales, donde(tierraDeCanales, (p, i) => p.rio[i] == 2, -70), 0, 0.0, false),
-      (tierraDeCanales, 520.0, 0, 0.0, false),
-      (tierraDeHielo, donde(tierraDeHielo, (p, i) => p.rio[i] == 1, -75), 0, 0.0, false),
-      (sabana, 300.0, 0, 0.0, false),
-      (colinasMojadas, donde(colinasMojadas, (p, i) => p.lluvia[i] > .9 && p.casas[i] > 0 || p.lluvia[i] > .75 && p.casas[i] > 0, 60), 0, 0.0, false),
+      (nocheDeMontana, donde(nocheDeMontana, cerrada, -30), 0, 0.0, false),
+      (nocheDelDesierto, detalle(nocheDelDesierto, Detalle.desvio, -16), 0, 0.0, false),
+      (costaDelSol, donde(costaDelSol, (p, i) => p.playa[i] > .95, 160), 0, 0.0, false),
+      (costaVerde, donde(costaVerde, (p, i) => p.tunel[i] > 0 && p.tunel[i - 1] == 0, -40), 0, 0.0, true), // 15
       (tierraDeCanales, molino(), 0, 0.0, false),
-      (costaVerde, donde(costaVerde, (p, i) => p.playa[i] > .95 && p.curva[i] < -.002, 40), 0, 0.0, false),
-      // Bajadas: que el auto no tape el camino.
-      for (final e in [altaMontana, rioBravo, sierraNevada]) (e, donde(e, (p, i) => i + 40 < p.n && p.y[i + 40] - p.y[i] < -8 && p.y[i + 20] - p.y[i] < -4, -20), 0, 0.0, false),
+      (tierraDeCanales, donde(tierraDeCanales, (p, i) => p.rio[i] == 2, -50), 0, 0.0, false),
+      (colinasMojadas, donde(colinasMojadas, (p, i) => p.lluvia[i] > .9 && cerrada(p, i), -30), 0, 0.0, false),
+      (tierraDeHielo, donde(tierraDeHielo, (p, i) => p.rio[i] == 1, -55), 0, 0.0, false),
+      (sabana, donde(sabana, (p, i) => p.cresta[i] > 3, -30), 0, 0.0, false), // 20
+      (sabana, donde(sabana, cerrada, -10), 0, 0.0, false),
+      (vueltaCompleta, 40.0, 0, 0.0, false),
+      (rioBravo, donde(rioBravo, (p, i) => p.y[i + 25] - p.y[i] < -6, -20), 0, 0.0, false),
     ];
+    // VER=pista:metros,pista:metros: solo esos sitios.
+    if (Platform.environment['VER'] case final v?) {
+      tomas
+        ..clear()
+        ..addAll([for (final q in v.split(',')) (etapas[int.parse(q.split(':')[0])], double.parse(q.split(':')[1]), 0, 0.0, false)]);
+    }
     final filtro = Platform.environment['TOMAS']?.split(',').map(int.parse).toSet();
     for (final (k, toma) in tomas.indexed) {
       if (filtro != null && !filtro.contains(k)) continue;
@@ -127,14 +130,14 @@ void main() => testWidgets('escenas', (t) async {
         } else {
           a.ponerEn(s0 + const [0.0, 7, 9, 15][i], const [0.0, -3.4, 3.4, .5][i]);
           a
-            ..vx = 40 * _s(a)
-            ..vz = -40 * _c(a)
+            ..vx = 19 * _s(a)
+            ..vz = -19 * _c(a)
             ..avance = a.s;
         }
       }
       // Con BLANCO=1 el mío es la edición especial; con GIRO se mira desde otro lado (radianes).
       final blanco = Platform.environment['BLANCO'] != null, giro = double.tryParse(Platform.environment['GIRO'] ?? '');
-      final e = Escena(p, m, autos, [for (var i = 0; i < 4; i++) (blanco && i == 0 ? Color4.blanco : Color4.values[(i + 1) % 4]).valor])..olvidar();
+      final e = Escena(p, m, autos, [for (var i = 0; i < 4; i++) blanco && i == 0 ? Color4.blanco : quien(i)])..olvidar();
       e.prepararPista(s0, cuantos: 20);
       for (var q = 0; q < (parrilla ? 20 : 70); q++) {
         e.recordar();

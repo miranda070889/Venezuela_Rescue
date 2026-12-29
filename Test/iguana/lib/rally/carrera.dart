@@ -138,11 +138,12 @@ class Carrera {
             (_listos[k] ??= {}).add(i);
           case _Aviso.largada:
             _largadas[k] = datos[2];
-          case _Aviso.llegue:
+          // Un tiempo que ni a fondo de punta a punta se puede hacer no vale: para los demás, no llegó.
+          case _Aviso.llegue when datos[3] >= tiempoImposible:
             (_llegadas[k] ??= {})[i] = datos[3];
             revisa();
           case _Aviso.resultados when datos.length >= 2 + jugadores:
-            _resultados[k] = [for (var j = 0; j < jugadores; j++) datos[2 + j] < 0 ? null : datos[2 + j]];
+            _resultados[k] = [for (var j = 0; j < jugadores; j++) datos[2 + j] < tiempoImposible ? null : datos[2 + j]];
             revisa();
         }
       case BalaRival():

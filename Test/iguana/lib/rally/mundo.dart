@@ -48,7 +48,7 @@ class Ambiente {
 
 const filasTrozo = pasosTrozo + 1;
 const _lados = 11, columnasTrozo = _lados * 2 - 1;
-const maxMatas = 150, maxCosas = 70;
+const maxMatas = 150, maxCosas = 110;
 
 /// Los índices de todos los trozos: son iguales.
 Uint16List indicesTrozo() {
@@ -93,17 +93,34 @@ class Mundo {
   static const _lejos = [0.0, 1.7, 7.0, 18.0, 42.0, 95.0];
 
   /// Hasta dónde llega el suelo a ese lado sin meterse en otra parte del camino que pase cerca.
-  double _hasta(int i, double lado) {
+  /// El segundo número es la muestra de esa otra parte (-1: no hay).
+  (double, int) _hasta(int i, double lado) {
+    var cual = -1;
     final cx = p.x[i], cz = p.z[i], rx = cos(p.rumbo[i]) * lado, rz = sin(p.rumbo[i]) * lado;
     var m = lado > 0 && p.playa[i] > .3 ? 460.0 : 100.0;
-    for (var j = max(0, i - 260); j < min(p.n, i + 260); j += 3) {
+    for (final j in _cerca) {
       if ((j - i).abs() < 5) continue;
       // El punto a la misma distancia de los dos centros, yendo por este lado.
       final dx = p.x[j] - cx, dz = p.z[j] - cz, q = dx * rx + dz * rz;
       if (q <= .01) continue;
-      m = min(m, (dx * dx + dz * dz) / (2 * q));
+      final e = (dx * dx + dz * dz) / (2 * q);
+      if (e < m) {
+        m = e;
+        cual = j;
+      }
     }
-    return m * .97;
+    return (m * .985, cual);
+  }
+
+  /// Las muestras del camino que pasan cerca del trozo que se arma: así no hay que mirar la pista entera en cada fila.
+  final _cerca = <int>[];
+  void _buscaCerca(int i) {
+    _cerca.clear();
+    final lejos = p.playa[i] > .1 || p.playa[min(p.n - 1, i + pasosTrozo)] > .1 ? 560.0 : 250.0;
+    for (var j = 0; j < p.todas; j += 3) {
+      final dx = p.x[j] - p.x[i], dz = p.z[j] - p.z[i];
+      if (dx * dx + dz * dz < lejos * lejos) _cerca.add(j);
+    }
   }
 
   /// El nivel del río de esa fila, o null.
@@ -119,9 +136,21 @@ class Mundo {
     return p.y[(a + b) ~/ 2] + (p.rio[i] == 1 ? .13 : -4.5);
   }
 
+  /// La altura del suelo en la muestra [i], del camino o de una calle cerrada.
+  double _altura(int i, double d) => i < p.n ? p.altura(i * paso, d) : p.alturaCalle((i - p.n) ~/ Cruce.muestras, (i - p.n) % Cruce.muestras, d);
+
   /// Una fila: distancia al centro, altura, y cuánto hay de terreno, roca, lodo y agua.
   List<List<double>> _fila(int i) {
     final w = p.ancho[i], agua = _agua(i), s = i * paso;
+    // Donde el camino empalma con otra calle no hay orilla: el borde se hunde, y el piso lo pone la otra.
+    final cual = i < p.n ? p.bolsa[i] - 1 : -1, empalme = cual < 0 ? 0.0 : p.cruces[cual].lado.toDouble();
+    var empalma = false;
+    if (cual >= 0) {
+      final d = empalme * (w + .9);
+      final (t, u) = p.enCalle(cual, p.x[i] + cos(p.rumbo[i]) * d, p.z[i] + sin(p.rumbo[i]) * d);
+      empalma = t > 0 && u.abs() < Cruce.medio;
+    }
+    final hastaI = _hasta(i, -1), hastaD = _hasta(i, 1);
     final o = List.generate(columnasTrozo, (_) => List.filled(6, 0.0));
     for (var j = 0; j < columnasTrozo; j++) {
       final k = (j - (_lados - 1)).abs(), l = j < _lados - 1 ? -1.0 : 1.0, f = o[j];
@@ -129,12 +158,12 @@ class Mundo {
       if (k < 4) {
         final double d = l * w * const [0.0, .36, .70, 1.0][k];
         f[0] = d;
-        f[1] = p.altura(s, d);
-        f[2] = k == 3 ? .55 : 0;
+        f[1] = _altura(i, d);
+        f[2] = k == 3 && !(empalma && l == empalme) ? .55 : 0;
         for (final q in p.zonas) {
           final a = (s - (q.s0 + q.s1) / 2) / ((q.s1 - q.s0) / 2), b = (d - (q.d0 + q.d1) / 2) / ((q.d1 - q.d0) / 2);
           final v = (1.45 - (a * a + b * b)).clamp(0.0, 1.0);
-          if (v > 0) f[q.sup == Superficie.lodo ? 4 : 5] = max(f[q.sup == Superficie.lodo ? 4 : 5], v);
+          if (v > 0) f[q.sup == Superficie.charco ? 5 : 4] = max(f[q.sup == Superficie.charco ? 5 : 4], v);
         }
         if (p.rio[i] == 1) {
           f[1] = agua ?? f[1];
@@ -142,19 +171,31 @@ class Mundo {
         }
         continue;
       }
+      if (empalma && l == empalme) {
+        f[0] = l * (w + .12 + (k - 4) * .02);
+        f[1] = _altura(i, l * w) - .4;
+        continue;
+      }
       if (k == 4) {
         final d = min(w + 1.0, borde - .1);
         f[0] = l * d;
-        f[1] = p.altura(s, l * d);
+        f[1] = _altura(i, l * d);
         f[2] = 1;
       } else {
-        final q = _lejos[k - 5], hasta = max(_hasta(i, l), borde + .3), mar = l > 0 ? p.playa[i] : 0.0, d = min(borde + (mar > .3 && k == columnasTrozo ~/ 2 ? 440 : q), hasta);
+        final (tope, otra) = l > 0 ? hastaD : hastaI;
+        final cruza = i >= p.n || otra >= p.n;
+        final q = _lejos[k - 5], hasta = max(tope, borde + (cruza ? .05 : .3)), mar = l > 0 ? p.playa[i] : 0.0, d = min(borde + (mar > .3 && k == columnasTrozo ~/ 2 ? 440 : q), hasta);
         final e = d - borde, x = p.x[i] + cos(p.rumbo[i]) * l * d, z = p.z[i] + sin(p.rumbo[i]) * l * d;
-        final base = p.altura(s, l * borde), sube = alto > 0;
+        final base = _altura(i, l * borde), sube = alto > 0;
         final r = sube ? (e < 1.7 ? e / 1.7 * (alto > 7 ? .52 : .5) : min(1.0, .5 + (e - 1.7) / 5.3 * .5)) : min(1.25, e / 14);
         final cresce = (e / 60).clamp(0.0, 1.0), montes = p.bioma[i] == Bioma.montana.index || p.bioma[i] == Bioma.nieve.index ? 34.0 : (p.bioma[i] == Bioma.desierto.index ? 16.0 : 13.0);
         f[0] = l * d;
         f[1] = base + alto * r + (ruido(x * .13, z * .13) - .5) * min(e, 6) * (alto.abs() > 7 ? .9 : .35) + (ruido(x * .018 + 9, z * .018) - .25) * montes * cresce;
+        if (otra >= 0 && hasta < 99) {
+          // Hasta la mitad del camino vecino: ahí los dos terrenos llegan a la misma altura, y no queda un corte.
+          final q = (e / max(.5, hasta - borde)).clamp(0.0, 1.0);
+          f[1] += ((p.y[i] + p.y[otra]) / 2 + (ruido(x * .09, z * .09) - .3) * 1.6 * min(1, (hasta - borde) / 12) - f[1]) * q * q * (3 - 2 * q);
+        }
         f[2] = 1;
         final piedra = ((alto.abs() - 4) / 6).clamp(0.0, 1.0);
         f[3] = max(piedra * (e < 12 ? 1.0 : .55), k > 6 ? (ruido(x * .05, z * .05 + 40) - .62) * 3 : 0.0).clamp(0.0, 1.0);
@@ -185,10 +226,33 @@ class Mundo {
   static const nevado = 5.0;
 
   Trozo armar(int t, int lugar) {
-    final i0 = t * pasosTrozo, filas = [for (var i = -1; i <= filasTrozo; i++) _fila((i0 + i).clamp(0, p.n - 1))];
-    final pts = [for (final (k, f) in filas.indexed) [for (final c in f) _punto((i0 + k - 1).clamp(0, p.n - 1), c)]];
+    // Los trozos que siguen a los del camino son los de las calles cerradas, dos por cada una.
+    final suya = t < p.trozos ? -1 : (t - p.trozos) ~/ 2;
+    final ini = suya < 0 ? 0 : p.inicioCalle(suya), fin = suya < 0 ? p.n - 1 : ini + Cruce.muestras - 1;
+    final i0 = suya < 0 ? t * pasosTrozo : ini + (t - p.trozos) % 2 * pasosTrozo;
+    _buscaCerca(i0 + pasosTrozo ~/ 2);
+    final aqui = [
+      for (final (k, c) in p.cruces.indexed)
+        if (k == suya || suya < 0 && i0 < c.i + 90 && i0 + pasosTrozo > c.i - 30) k,
+    ];
+    // Que nada quede plantado en la otra calle, ni lo de la otra calle en el camino.
+    bool pisa(double x, double z, [double margen = 1]) {
+      for (final k in aqui) {
+        if (k == suya) {
+          final (s, d) = p.ubicar(x, z, (p.cruces[k].i + min(i0 - ini + pasosTrozo ~/ 2, 24)) * paso);
+          if (d.abs() < p.en(p.ancho, s) + margen + 1) return true;
+        } else {
+          final (s, d) = p.enCalle(k, x, z);
+          if (s > -4 && s < 98 && d.abs() < Cruce.medio + margen) return true;
+        }
+      }
+      return false;
+    }
+
+    final filas = [for (var i = -1; i <= filasTrozo; i++) _fila((i0 + i).clamp(ini, fin))];
+    final pts = [for (final (k, f) in filas.indexed) [for (final c in f) _punto((i0 + k - 1).clamp(ini, fin), c)]];
     final azar = Random(p.etapa.semilla * 7919 + t);
-    final b0 = Bioma.values[p.bioma[i0]], ultimo = min(p.n - 1, i0 + pasosTrozo), b1 = Bioma.values[p.bioma[ultimo]];
+    final b0 = Bioma.values[p.bioma[i0]], ultimo = min(fin, i0 + pasosTrozo), b1 = Bioma.values[p.bioma[ultimo]];
 
     final matas = <double>[], cosas = [for (final _ in Cosa.values) <double>[]];
     double? suelo(int fila, double d) {
@@ -203,19 +267,22 @@ class Mundo {
     }
 
     void mata(int fila, double d, int cual, double an, double al, {double hunde = .1}) {
-      final y = suelo(fila, d), i = min(p.n - 1, i0 + fila);
+      final y = suelo(fila, d), i = min(fin, i0 + fila);
       if (y == null || matas.length >= maxMatas * 8) return;
       final s = azar.nextDouble() * paso;
+      if (aqui.isNotEmpty && pisa(p.x[i] + cos(p.rumbo[i]) * d, p.z[i] + sin(p.rumbo[i]) * d, al > 3 ? 1.6 : .8)) return;
       matas.addAll([p.x[i] + cos(p.rumbo[i]) * d + sin(p.rumbo[i]) * s, y - al * hunde * .5, p.z[i] + sin(p.rumbo[i]) * d - cos(p.rumbo[i]) * s, an, al, cual.toDouble(), (p.bioma[i] == Bioma.nieve.index ? nevado : 0) + .78 + azar.nextDouble() * .44, azar.nextBool() ? 1 : -1]);
     }
 
     int cualquiera() => azar.nextInt(pasosTrozo);
     double lado() => azar.nextBool() ? 1 : -1;
-    double orilla(int fila, double l) => l > 0 ? p.bordeD[min(p.n - 1, i0 + fila)] : p.bordeI[min(p.n - 1, i0 + fila)];
-    double altura(int fila, double l) => l > 0 ? p.altoD[min(p.n - 1, i0 + fila)] : p.altoI[min(p.n - 1, i0 + fila)];
+    double orilla(int fila, double l) => l > 0 ? p.bordeD[min(fin, i0 + fila)] : p.bordeI[min(fin, i0 + fila)];
+    double altura(int fila, double l) => l > 0 ? p.altoD[min(fin, i0 + fila)] : p.altoI[min(fin, i0 + fila)];
     for (var k = 0; k < 64; k++) {
-      final f = cualquiera(), l = lado(), b = Bioma.values[p.bioma[min(p.n - 1, i0 + f)]], u = azar.nextDouble(), alto = altura(f, l);
-      final d = l * (orilla(f, l) + (alto.abs() > 7 ? 8 : 1.6) + u * u * 62), r = azar.nextDouble(), e = .75 + azar.nextDouble() * .6;
+      final f = cualquiera(), l = lado(), b = Bioma.values[p.bioma[min(fin, i0 + f)]], u = azar.nextDouble(), alto = altura(f, l);
+      // Uno de cada tres, pegado al camino: el bosque se cierra sobre la pista. Entre viñedos, solo a lo lejos.
+      final vina = p.vinas[min(fin, i0 + f)] > 0;
+      final d = l * (orilla(f, l) + (vina ? 17 : alto.abs() > 7 ? 8 : 1.3) + (k % 3 == 0 && !vina ? u * 6 : u * u * 58)), r = azar.nextDouble(), e = .75 + azar.nextDouble() * .6;
       switch (b) {
         case Bioma.bosque:
           r < .72 ? mata(f, d, r < .38 ? 0 : 1, 7.0 * e, 14.0 * e) : (r < .86 ? mata(f, d, 2, 7.5 * e, 8.5 * e) : mata(f, d, 3, 3 * e, 2.6 * e));
@@ -235,7 +302,7 @@ class Mundo {
     }
     // Hierba en las orillas: pasa muy cerca, y es lo que más hace sentir la velocidad.
     for (var k = 0; k < 64; k++) {
-      final f = cualquiera(), l = lado(), i = min(p.n - 1, i0 + f), b = Bioma.values[p.bioma[i]], e = .7 + azar.nextDouble() * .7;
+      final f = cualquiera(), l = lado(), i = min(fin, i0 + f), b = Bioma.values[p.bioma[i]], e = .7 + azar.nextDouble() * .7;
       if (p.tunel[i] > 0) continue;
       final d = l * (p.ancho[i] + .7 + azar.nextDouble() * (orilla(f, l) - p.ancho[i] + 1.2));
       if (b == Bioma.desierto || b == Bioma.montana || b == Bioma.nieve || b == Bioma.playa) {
@@ -246,23 +313,92 @@ class Mundo {
     }
 
     void pon(Cosa c, double x, double y, double z, double giro, double sx, double sy, double cabeceo, double tono) {
+      if (aqui.isNotEmpty && c != Cosa.desvio && c != Cosa.mojon && pisa(x, z, c == Cosa.casa || c == Cosa.molino ? 7 : c == Cosa.roca ? 1 + sx : .9)) return;
       if (cosas.fold(0, (a, l) => a + l.length) < maxCosas * 8) cosas[c.index].addAll([x, y, z, giro, sx, sy, cabeceo, tono]);
     }
 
+    // --- Lo del rally: portones, piedras de la orilla, telas y gente. Va primero, para que siempre haya lugar. ---
+    for (final o in suya < 0 ? p.obstaculos(t) : const <Obstaculo>[]) {
+      if (o.tipo == TipoObstaculo.mojon) pon(Cosa.mojon, o.x, o.y - .04, o.z, o.giro, 1, 1, 0, 1);
+      // Cada lado del portón tiene dos postes: se dibuja con el de adentro.
+      if (o.tipo == TipoObstaculo.poste && o.d.abs() < medioPorton + .1) pon(Cosa.porton, o.x, o.y - .05, o.z, o.giro, o.d.sign, 1, 0, 1);
+    }
+    if (suya >= 0) {
+      // Lo que cierra la calle: tres vallas con la flecha hacia donde sí es, y las telas detrás.
+      final q = p.cruces[suya], l = q.lado.toDouble();
+      void cruza(Cosa c, int j, double d, double vuelta, double sx, double largo) {
+        final a = ini + j;
+        if (a < i0 || a >= i0 + pasosTrozo) return;
+        final x = p.x[a] + cos(p.rumbo[a]) * d, z = p.z[a] + sin(p.rumbo[a]) * d;
+        cosas[c.index].addAll([x, p.alturaCalle(suya, j, d), z, p.rumbo[a] + vuelta, sx, largo, 0, 1]);
+      }
+
+      for (final d in const [-2.5, 0.0, 2.5]) {
+        cruza(Cosa.desvio, q.cierre, d, 0, l, 1);
+      }
+      for (final (k, d) in const [-4.1, 0.0].indexed) {
+        // La tela va a lo largo de -z y mira a +x: girada, mira a quien llega.
+        cruza(k.isEven ? Cosa.pancarta : Cosa.pancarta2, q.cierre + 1, -d, -pi / 2, 1, 1);
+      }
+    }
+    // Algo de [largo] metros puesto a lo largo de la orilla, mirando al camino.
+    void alLado(Cosa c, int f, double l, double lejos, double largo, {double tono = 1}) {
+      final i = min(fin, i0 + f), j = min(fin, i + (largo / paso).round());
+      if (j <= i || p.techo[i] > 0 || p.techo[j] > 0 || p.rio[i] > 0 || p.rio[j] > 0) return;
+      final (ka, kb) = l < 0 ? (i, j) : (j, i);
+      (double, double, double)? en(int k) {
+        final d = l * ((l > 0 ? p.bordeD : p.bordeI)[k] + lejos);
+        final y = lejos < .5 ? _altura(k, d) : (k <= i0 + pasosTrozo ? suelo(k - i0, d) : null);
+        return y == null ? null : (p.x[k] + cos(p.rumbo[k]) * d, y, p.z[k] + sin(p.rumbo[k]) * d);
+      }
+
+      final a = en(ka), b = en(kb);
+      if (a == null || b == null || aqui.isNotEmpty && (pisa(b.$1, b.$3) || pisa((a.$1 + b.$1) / 2, (a.$3 + b.$3) / 2))) return;
+      final dx = b.$1 - a.$1, dz = b.$3 - a.$3, h = sqrt(dx * dx + dz * dz);
+      if (h < 1) return;
+      pon(c, a.$1, a.$2, a.$3, atan2(dx, -dz), 1, h / largo, (b.$2 - a.$2) / h, tono + (p.bioma[i] == Bioma.nieve.index && c == Cosa.lenos ? nevado : 0));
+    }
+
+    for (final l in const [-1.0, 1.0]) {
+      final altos = l > 0 ? p.altoD : p.altoI;
+      for (var f = 0; f < pasosTrozo - 3; f += 4) {
+        final i = min(fin, i0 + f);
+        if (altos[i].abs() > 5 || (l > 0 && p.playa[i] > .3)) continue;
+        // La gente, del lado de afuera de la curva y en los saltos.
+        final afuera = p.curva[i].abs() < .004 || p.curva[i] * l < 0;
+        if (p.publico[i] > 0 && afuera && azar.nextDouble() < .62) {
+          alLado(Cosa.publico, f, l, 1.1, 5.6);
+        } else if (p.etapa.lenos && f % 8 == 0 && azar.nextDouble() < .11) {
+          alLado(Cosa.lenos, f, l, 2.6, 3.4, tono: .85 + azar.nextDouble() * .3);
+        }
+        if (p.vinas[i] > 0) {
+          for (var q = 0; q < 4; q++) {
+            if (_hasta(i, l).$1 > (l > 0 ? p.bordeD : p.bordeI)[i] + 5 + q * 2.6) alLado(Cosa.vina, f, l, 2.6 + q * 2.6, 8, tono: .8 + azar.nextDouble() * .35);
+          }
+        }
+      }
+      // Las telas, amarradas por dentro de las vallas de las curvas y de donde hay gente.
+      for (var f = 0; f < pasosTrozo - 1; f += 2) {
+        final i = min(fin, i0 + f);
+        if (p.valla[i] & (l < 0 ? 1 : 2) == 0 || p.publico[i] == 0 && !(p.casas[i] > 0 && i % 5 < 2)) continue;
+        if (azar.nextDouble() < .72) alLado(i % 4 < 2 ? Cosa.pancarta : Cosa.pancarta2, f, l, .0, 4);
+      }
+    }
     for (final l in const [-1.0, 1.0]) {
       for (var f = 0; f < pasosTrozo; f += 2) {
-        final i = min(p.n - 3, i0 + f), j = i + 2;
+        final i = min(fin - 2, i0 + f), j = i + 2;
         if (p.valla[i] & (l < 0 ? 1 : 2) == 0) continue;
         final di = l * ((l > 0 ? p.bordeD : p.bordeI)[i] + .08), dj = l * ((l > 0 ? p.bordeD : p.bordeI)[j] + .08);
         final ax = p.x[i] + cos(p.rumbo[i]) * di, az = p.z[i] + sin(p.rumbo[i]) * di, bx = p.x[j] + cos(p.rumbo[j]) * dj, bz = p.z[j] + sin(p.rumbo[j]) * dj;
-        final ay = p.altura(i * paso, di), by = p.altura(j * paso, dj), h = sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
-        final alto = (l > 0 ? p.altoD : p.altoI)[i], metal = alto < -3 || p.rio[i] == 2 || p.sup[i] == Superficie.asfalto.index || p.bioma[i] == Bioma.montana.index || p.bioma[i] == Bioma.nieve.index;
+        final ay = _altura(i, di), by = _altura(j, dj), h = sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+        final alto = (l > 0 ? p.altoD : p.altoI)[i], metal = alto < -3 || p.rio[i] >= 2 || p.sup[i] == Superficie.asfalto.index || p.bioma[i] == Bioma.montana.index || p.bioma[i] == Bioma.nieve.index;
         // El perfil mira hacia el camino: a la derecha va volteado, desde la otra punta.
-        l < 0 ? pon(metal ? Cosa.riel : Cosa.cerca, ax, ay, az, atan2(bx - ax, -(bz - az)), 1, h / 4, (by - ay) / h, 1) : pon(metal ? Cosa.riel : Cosa.cerca, bx, by, bz, atan2(ax - bx, -(az - bz)), 1, h / 4, (ay - by) / h, 1);
+        final que = p.rio[i] == 3 || p.rio[j] == 3 ? Cosa.pretil : metal ? Cosa.riel : Cosa.cerca;
+        l < 0 ? pon(que, ax, ay, az, atan2(bx - ax, -(bz - az)), 1, h / 4, (by - ay) / h, 1) : pon(que, bx, by, bz, atan2(ax - bx, -(az - bz)), 1, h / 4, (ay - by) / h, 1);
       }
       // Palmeras en la arena, y casas donde hay pueblo.
       for (var f = 2; f < pasosTrozo; f += 5) {
-        final i = min(p.n - 1, i0 + f), b = Bioma.values[p.bioma[i]], mar = l > 0 && p.playa[i] > .6;
+        final i = min(fin, i0 + f), b = Bioma.values[p.bioma[i]], mar = l > 0 && p.playa[i] > .6;
         if (p.techo[i] > 0 || p.rio[i] > 0 || altura(f, l).abs() > 4) continue;
         if (b == Bioma.playa && azar.nextDouble() < .55 || b == Bioma.desierto && p.casas[i] > 0 && azar.nextDouble() < .3) {
           final d = l * (orilla(f, l) + 1.5 + azar.nextDouble() * 5), y = suelo(f, d), e = .85 + azar.nextDouble() * .45;
@@ -270,24 +406,24 @@ class Mundo {
         }
         if (p.etapa.molinos && f == 12 && azar.nextDouble() < .28) {
           final d = l * (orilla(f, l) + 16 + azar.nextDouble() * 14), y = suelo(f, d);
-          if (y != null && _hasta(i, l) > d.abs() + 9) pon(Cosa.molino, p.x[i] + cos(p.rumbo[i]) * d, y - .5, p.z[i] + sin(p.rumbo[i]) * d, p.rumbo[i] - l * .7, 1, 1, 0, 1);
+          if (y != null && _hasta(i, l).$1 > d.abs() + 9) pon(Cosa.molino, p.x[i] + cos(p.rumbo[i]) * d, y - .5, p.z[i] + sin(p.rumbo[i]) * d, p.rumbo[i] - l * .7, 1, 1, 0, 1);
           continue;
         }
         if (p.casas[i] == 0 || mar || f % 2 != 0 || azar.nextDouble() > .75) continue;
         final d = l * (orilla(f, l) + 9 + azar.nextDouble() * 7), y = suelo(f, d);
-        if (y != null && _hasta(i, l) > d.abs() + 8) pon(Cosa.casa, p.x[i] + cos(p.rumbo[i]) * d, y - .5, p.z[i] + sin(p.rumbo[i]) * d, p.rumbo[i] - l * pi / 2, 1, 1, 0, .82 + azar.nextDouble() * .25);
+        if (y != null && _hasta(i, l).$1 > d.abs() + 8) pon(Cosa.casa, p.x[i] + cos(p.rumbo[i]) * d, y - .5, p.z[i] + sin(p.rumbo[i]) * d, p.rumbo[i] - l * pi / 2, 1, 1, 0, .82 + azar.nextDouble() * .25);
       }
       // Rocas de adorno en lo alto de la orilla.
       for (var k = 0; k < 4; k++) {
-        final f = cualquiera(), i = min(p.n - 1, i0 + f), b = Bioma.values[p.bioma[i]];
-        if (p.techo[i] > 0 || azar.nextDouble() > (b == Bioma.montana || b == Bioma.nieve ? .9 : b == Bioma.desierto ? .7 : .3)) continue;
+        final f = cualquiera(), i = min(fin, i0 + f), b = Bioma.values[p.bioma[i]];
+        if (p.techo[i] > 0 || azar.nextDouble() > (b == Bioma.montana || b == Bioma.nieve ? .36 : b == Bioma.desierto ? .28 : .12)) continue;
         final e = .5 + azar.nextDouble() * azar.nextDouble() * 3.4, d = l * (orilla(f, l) + e + .6 + azar.nextDouble() * 12), y = suelo(f, d);
         if (y != null) pon(Cosa.roca, p.x[i] + cos(p.rumbo[i]) * d, y - e * .2, p.z[i] + sin(p.rumbo[i]) * d, azar.nextDouble() * 6, e, e, 0, b == Bioma.desierto ? 1.35 : b == Bioma.nieve ? nevado + 1 : .95);
       }
     }
     // El túnel: pedazos de ocho metros, con lámpara uno sí y uno no, y su frente de piedra en cada punta.
     for (var f = 0; f < pasosTrozo; f++) {
-      final i = min(p.n - 5, i0 + f);
+      final i = min(fin - 4, i0 + f);
       if (i < 1 || p.tunel[i] == 0) continue;
       void punta(int i, double vuelta) => pon(Cosa.boca, p.x[i], p.y[i], p.z[i], p.rumbo[i] + vuelta, 1, 1, 0, Bioma.values[p.bioma[i]] == Bioma.desierto ? 1.3 : 1);
       if (p.tunel[i - 1] == 0) punta(i, 0);
@@ -303,11 +439,11 @@ class Mundo {
     }
     for (var f = 0; f < pasosTrozo; f += 6) {
       // Flechas afuera de las curvas cerradas.
-      final i = min(p.n - 1, i0 + f), c = p.curva[i];
+      final i = min(fin, i0 + f), c = p.curva[i];
       if (c.abs() < .0135 || p.techo[i] > 0) continue;
       final l = c > 0 ? -1.0 : 1.0, d = l * ((l > 0 ? p.bordeD : p.bordeI)[i] + .7);
       final (x, z) = (p.x[i] + cos(p.rumbo[i]) * d, p.z[i] + sin(p.rumbo[i]) * d);
-      pon(Cosa.flecha, x, p.altura(i * paso, d) + .1, z, p.rumbo[i] + (c > 0 ? -.5 : .5), c > 0 ? 1 : -1, 1, 0, 1);
+      pon(Cosa.flecha, x, _altura(i, d) + .1, z, p.rumbo[i] + (c > 0 ? -.5 : .5), c > 0 ? 1 : -1, 1, 0, 1);
     }
     for (final s in [Pista.salida + 4, p.meta]) {
       if (s ~/ (pasosTrozo * paso) == t) {
@@ -318,37 +454,37 @@ class Mundo {
     // Estacas cada seis metros en las orillas sin valla: pasan pegadas y parejas, y dicen a qué velocidad vas. Son solo
     // adorno: van justo donde el auto ya no llega. De últimas, para que nunca le quiten el lugar a otra cosa.
     for (var f = 0; f < pasosTrozo; f += 3) {
-      final i = min(p.n - 1, i0 + f);
+      final i = min(fin, i0 + f);
       if (p.techo[i] > 0 || p.rio[i] > 0) continue;
       for (final l in const [-1.0, 1.0]) {
         if (p.valla[i] & (l < 0 ? 1 : 2) != 0) continue;
         final d = l * ((l > 0 ? p.bordeD : p.bordeI)[i] + .12);
-        pon(Cosa.baliza, p.x[i] + cos(p.rumbo[i]) * d, p.altura(i * paso, d), p.z[i] + sin(p.rumbo[i]) * d, p.rumbo[i], 1, 1, 0, 1);
+        pon(Cosa.baliza, p.x[i] + cos(p.rumbo[i]) * d, _altura(i, d), p.z[i] + sin(p.rumbo[i]) * d, p.rumbo[i], 1, 1, 0, 1);
       }
     }
     final rayos = <P3>[
       if (b0 == Bioma.bosque)
         for (var k = 0; k < 3; k++)
           () {
-            final i = min(p.n - 1, i0 + cualquiera()), d = lado() * (2 + azar.nextDouble() * 9);
+            final i = min(fin, i0 + cualquiera()), d = lado() * (2 + azar.nextDouble() * 9);
             return (p.x[i] + cos(p.rumbo[i]) * d, p.y[i], p.z[i] + sin(p.rumbo[i]) * d);
           }(),
     ];
 
     // --- El mensaje. ---
-    const cab = 26;
+    final cab = 12 + cosas.length;
     final total = cosas.fold(0, (a, l) => a + l.length) + matas.length;
     final b = ByteData(cab * 4 + filasTrozo * columnasTrozo * 32 + total * 4);
     final centro = pts[1 + pasosTrozo ~/ 2][_lados - 1];
-    for (final (k, v) in [1, lugar, t, matas.length ~/ 8, for (var k = 0; k < 14; k++) k < cosas.length ? cosas[k].length ~/ 8 : 0, _camino(p.sup[i0], b0), _terreno(b0), _camino(p.sup[ultimo], b1), _terreno(b1)].indexed) {
+    for (final (k, v) in [1, lugar, t, matas.length ~/ 8, for (final l in cosas) l.length ~/ 8, _camino(p.sup[i0], b0), _terreno(b0), _camino(p.sup[ultimo], b1), _terreno(b1)].indexed) {
       b.setInt32(k * 4, v, Endian.little);
     }
     for (final (k, v) in [centro.$1, centro.$2, centro.$3, 110.0].indexed) {
-      b.setFloat32((22 + k) * 4, v, Endian.little);
+      b.setFloat32((8 + cosas.length + k) * 4, v, Endian.little);
     }
     var o = cab * 4;
     for (var i = 1; i <= filasTrozo; i++) {
-      final k = min(p.n - 1, i0 + i - 1);
+      final k = min(fin, i0 + i - 1);
       for (var j = 0; j < columnasTrozo; j++, o += 32) {
         final q = pts[i][j], f = filas[i][j];
         final a = Taller.resta(pts[i + 1][j], pts[i - 1][j]), c = Taller.resta(pts[i][min(columnasTrozo - 1, j + 1)], pts[i][max(0, j - 1)]);

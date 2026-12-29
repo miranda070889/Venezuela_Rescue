@@ -107,7 +107,7 @@ void main() {
     test('$n teléfonos con ${(retardo * 1000).round()} ms: misma tabla, y nadie se atraviesa', () {
       final m = Mesa(n, retardo);
       var t = 0;
-      while (m.cs.any((c) => c.momento != Momento.podio) && t++ < 60 * 420) {
+      while (m.cs.any((c) => c.momento != Momento.podio) && t++ < 60 * 540) {
         m.paso();
       }
       final tabla = [for (final c in m.cs) [for (var i = 0; i < n; i++) c.campeonato.total(i)]];
@@ -115,7 +115,7 @@ void main() {
       print('$n con $retardo: $tabla, tiempos ${m.cs.first.campeonato.etapas}, peor diferencia ${m.peor.toStringAsFixed(1)} m, encima ${m.encima.toStringAsFixed(2)} m, golpes ${m.choques}');
       expect(m.cs.every((c) => c.momento == Momento.podio), true);
       expect(tabla.every((x) => '$x' == '${tabla.first}'), true);
-      expect(tabla.first.reduce(min), inInclusiveRange(200000, 340000));
+      expect(tabla.first.reduce(min), inInclusiveRange(220000, 390000));
       expect(m.encima, lessThan(.25));
     });
   }
@@ -139,12 +139,12 @@ void main() {
     }
     m.aire.canales[1].cortado = false;
     hasta(() => m.cs[0].presente(1), 3);
-    hasta(() => m.cs.every((c) => c.etapa == 1), 420);
+    hasta(() => m.cs.every((c) => c.etapa == 1), 540);
     final p = [for (var i = 0; i < 2; i++) m.cs[0].campeonato.total(i)];
     expect(m.cs[0].autos[0].s, m.cs[0].autos[1].s);
     expect(m.cs[0].pista.etapa.nombre, etapas[(9 + 1) % etapas.length].nombre);
     expect(m.cs[0].mio.dano, [0, 0, 0, 0]);
-    hasta(() => m.cs.every((c) => c.momento == Momento.podio), 420);
+    hasta(() => m.cs.every((c) => c.momento == Momento.podio), 540);
     expect(m.cs[0].campeonato.total(0), greaterThan(p[0]));
     expect([for (var i = 0; i < 2; i++) m.cs[1].campeonato.total(i)], [for (var i = 0; i < 2; i++) m.cs[0].campeonato.total(i)]);
   });

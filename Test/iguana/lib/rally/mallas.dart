@@ -14,6 +14,9 @@ abstract final class M {
 
   /// La pintura blanca de la edición especial (con su M y su 5), su cuero rojo, la camisa azul del piloto y su piel.
   static const especial = 10, cuero = 11, camisa = 12, piel = 13;
+
+  /// Lo de los autos con nombre (autos.dart): el color, y si es esmalte, plástico o vidrio, viene de su hoja pintada.
+  static const pintado = 14;
 }
 
 class MallaRally {
@@ -27,7 +30,17 @@ class Taller {
   final _i = <int>[];
   int _n = 0;
 
+  /// Cómo se tuerce hacia atrás o hacia adelante (solo en z) todo lo que se ponga.
+  P3 Function(P3)? dobla;
+
   void _vertice(P3 p, P3 n, double u, double v, int mat, int parte, int color) {
+    if (dobla case final g?) {
+      const e = .004;
+      final q = g(p), dx = (g((p.$1 + e, p.$2, p.$3)).$3 - g((p.$1 - e, p.$2, p.$3)).$3) / (2 * e), dy = (g((p.$1, p.$2 + e, p.$3)).$3 - g((p.$1, p.$2 - e, p.$3)).$3) / (2 * e);
+      final dz = max(.2, (g((p.$1, p.$2, p.$3 + e)).$3 - g((p.$1, p.$2, p.$3 - e)).$3) / (2 * e));
+      n = unidad((n.$1 - dx / dz * n.$3, n.$2 - dy / dz * n.$3, n.$3 / dz));
+      p = q;
+    }
     final b = ByteData(32);
     b
       ..setFloat32(0, p.$1, Endian.little)
@@ -90,13 +103,15 @@ class Taller {
   }
 
   /// Una caja con el centro en [c] y las medidas enteras [m]. [corre]: cuánto se corren hacia atrás los puntos de arriba.
-  void caja(P3 c, P3 m, int mat, {int parte = 0, int color = 0xffffff, double corre = 0, double angosta = 1, double inclina = 0}) {
+  void caja(P3 c, P3 m, int mat, {int parte = 0, int color = 0xffffff, double corre = 0, double angosta = 1, double inclina = 0, (double, double)? mancha}) {
     P3 p(int x, int y, int z) {
       final s = y > 0 ? angosta : 1.0, dz = z * m.$3 / 2 * s + (y > 0 ? corre : 0);
       return (c.$1 + x * m.$1 / 2 * s, c.$2 + y * m.$2 / 2 + dz * inclina, c.$3 + dz);
     }
 
-    void q(P3 a, P3 b, P3 d, P3 e) => cuadro(a, b, d, e, mat, parte: parte, color: color);
+    // [mancha]: un solo punto de la hoja pintada para toda la caja.
+    final uv = mancha == null ? null : [mancha, mancha, mancha, mancha];
+    void q(P3 a, P3 b, P3 d, P3 e) => cuadro(a, b, d, e, mat, parte: parte, color: color, uv: uv);
     q(p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1));
     q(p(1, -1, -1), p(-1, -1, -1), p(-1, 1, -1), p(1, 1, -1));
     q(p(1, -1, 1), p(1, -1, -1), p(1, 1, -1), p(1, 1, 1));
@@ -124,7 +139,7 @@ class Taller {
   MallaRally lista() => MallaRally(_v.toBytes(), Uint16List.fromList(_i));
 }
 
-double _tabla(List<(double, double)> t, double x) {
+double tabla(List<(double, double)> t, double x) {
   if (x <= t.first.$1) return t.first.$2;
   for (var i = 1; i < t.length; i++) {
     if (x > t[i].$1) continue;
@@ -143,7 +158,7 @@ const ejeDelante = 1.27, ejeAtras = -1.25, radioRueda = .34, anchoVia = .80;
 MallaRally carroceria() {
   final t = Taller();
   const techo = [(-2.06, .97), (-1.98, 1.03), (-1.6, 1.05), (-1.2, 1.02), (-.4, .97), (.5, .97), (.95, .965), (1.4, .90), (1.75, .815), (1.95, .72), (2.06, .60)];
-  double ancho(double f) => _tabla(const [(-2.06, .80), (-1.9, .87), (-1.4, .905), (-.5, .885), (.4, .885), (1.3, .90), (1.75, .87), (1.95, .80), (2.06, .70)], f);
+  double ancho(double f) => tabla(const [(-2.06, .80), (-1.9, .87), (-1.4, .905), (-.5, .885), (.4, .885), (1.3, .90), (1.75, .87), (1.95, .80), (2.06, .70)], f);
   double bulto(double f) => .075 * (exp(-pow((f - ejeDelante) / .44, 2).toDouble()) + exp(-pow((f - ejeAtras) / .46, 2).toDouble()));
   double arco(double f) {
     var a = 0.0;
@@ -156,7 +171,7 @@ MallaRally carroceria() {
 
   final fs = [for (var i = 0; i <= 70; i++) -2.06 + 4.12 * i / 70];
   List<P3> corte(double f) {
-    final w = ancho(f), b = bulto(f), y = _tabla(techo, f), ar = arco(f), yb = f > 1.5 ? .20 : .23;
+    final w = ancho(f), b = bulto(f), y = tabla(techo, f), ar = arco(f), yb = f > 1.5 ? .20 : .23;
     P3 q(double x, double yy) => (x, max(yy, ar), -f);
     return [q(w * .90, yb), q(w * .98 + b * .7, yb + .07), q(w + b, .44), q(w + b, .60), q(w * .985 + b * .8, y - .20), (w * .955 + b * .25, y - .09, -f), (w * .90, y - .03, -f), (w * .76, y, -f), (w * .40, y + .018, -f), (0, y + .024, -f)];
   }
@@ -215,8 +230,8 @@ MallaRally carroceria() {
     final p = [
       for (final f in gs)
         () {
-          final y0 = _tabla(techo, f) - .04, y1 = max(y0 + .015, _tabla(alto, f)), h = y1 - y0;
-          final wb = _tabla(const [(-1.74, .70), (-1.2, .78), (0, .80), (.98, .74)], f), wr = _tabla(const [(-1.74, .66), (-1.0, .60), (0, .61), (.98, .70)], f);
+          final y0 = tabla(techo, f) - .04, y1 = max(y0 + .015, tabla(alto, f)), h = y1 - y0;
+          final wb = tabla(const [(-1.74, .70), (-1.2, .78), (0, .80), (.98, .74)], f), wr = tabla(const [(-1.74, .66), (-1.0, .60), (0, .61), (.98, .70)], f);
           double x(double k) => wb + (wr - wb) * k;
           return [(l * wb, y0, -f), (l * x(.14), y0 + h * .14, -f), (l * x(.80), y0 + h * .80, -f), (l * x(.95), y0 + h * .955, -f), (l * (x(1) - .05), y1 - .003, -f), (l * wr * .5, y1 + .008, -f), (0.0, y1 + .012, -f)];
         }(),
@@ -325,7 +340,7 @@ MallaRally carroceriaEspecial() {
   bool cabina(double f) => f > -.80 && f < .30;
   final fs = [for (var i = 0; i <= 70; i++) -2.06 + 4.14 * i / 70];
   List<P3> corte(double f) {
-    final w = _tabla(anchos, f), lomo = _tabla(lomos, f), medio = _tabla(medios, f), ar = arco(f), abierta = cabina(f);
+    final w = tabla(anchos, f), lomo = tabla(lomos, f), medio = tabla(medios, f), ar = arco(f), abierta = cabina(f);
     P3 borde(double x, double y) => (x, max(y, ar), -f);
     P3 dentro(double x, double y) => (x, abierta ? .50 : y, -f);
     return [
@@ -351,7 +366,7 @@ MallaRally carroceriaEspecial() {
     for (final e in const [ejeDelante, ejeAtras]) {
       final fila = <List<P3>>[];
       for (var k = 0; k <= 14; k++) {
-        final a = pi * (-.04 + 1.08 * k / 14), f = e + cos(a) * .43, y = radioRueda + sin(a) * .42, w = _tabla(anchos, f);
+        final a = pi * (-.04 + 1.08 * k / 14), f = e + cos(a) * .43, y = radioRueda + sin(a) * .42, w = tabla(anchos, f);
         fila.add([(l * (w - .30), y - .01, -f), (l * (w + .02), y, -f), (l * (w + .025), radioRueda + sin(a) * .475, -(e + cos(a) * .485)), (l * (w - .03), radioRueda + sin(a) * .51, -(e + cos(a) * .52))]);
       }
       t.tela(fila, (i, j) => j == 0 ? M.hueco : M.especial, alReves: !der, parte: (i, j) => e > 0 ? 0 : 1);
@@ -409,9 +424,51 @@ MallaRally rueda() {
 /// Media vuelta del túnel, del piso al techo (a lo ancho, a lo alto).
 const _tubo = <(double, double)>[(6.72, -.4), (6.64, 1.2), (6.55, 3.0), (5.9, 4.5), (4.3, 5.7), (2.2, 6.35), (0.0, 6.55)];
 
-enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza }
+enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza, porton, pancarta, pancarta2, desvio, publico, paca, lenos, mojon, vina, pretil }
 
 const _tierra = 1, _roca = 4, _liso = 0;
+
+/// Letras de cinco por siete, para las telas.
+const _letras = {
+  'R': ['1111.', '1...1', '1...1', '1111.', '1.1..', '1..1.', '1...1'],
+  'A': ['.111.', '1...1', '1...1', '11111', '1...1', '1...1', '1...1'],
+  'L': ['1....', '1....', '1....', '1....', '1....', '1....', '11111'],
+  'Y': ['1...1', '1...1', '.1.1.', '..1..', '..1..', '..1..', '..1..'],
+  'T': ['11111', '..1..', '..1..', '..1..', '..1..', '..1..', '..1..'],
+  'U': ['1...1', '1...1', '1...1', '1...1', '1...1', '1...1', '.111.'],
+  'B': ['1111.', '1...1', '1...1', '1111.', '1...1', '1...1', '1111.'],
+  'O': ['.111.', '1...1', '1...1', '1...1', '1...1', '1...1', '.111.'],
+};
+
+/// Una tela de cuatro metros a lo largo de -z, amarrada a sus estacas, con el letrero hacia +x.
+void _tela(Taller t, String texto, int fondo, int tinta) {
+  for (final z in const [-.05, -2.0, -3.95]) {
+    t.caja((-.05, .6, z), (.06, 1.3, .06), _tierra, color: 0x9c8064);
+  }
+  // La tela se comba un poco entre las estacas.
+  double comba(double z) => .05 * sin(pi * z.abs() / 1.95).abs();
+  const n = 8;
+  for (var k = 0; k < n; k++) {
+    final a = -4.0 * k / n, b = -4.0 * (k + 1) / n;
+    t.cuadro((comba(a), .28, a), (comba(b), .28, b), (comba(b), 1.18, b), (comba(a), 1.18, a), _liso, color: fondo);
+  }
+  const p = .1;
+  final ancho = texto.length * 6 * p - p;
+  for (final (i, l) in texto.split('').indexed) {
+    for (final (f, fila) in _letras[l]!.indexed) {
+      for (var c = 0; c < 5; c++) {
+        if (fila[c] != '1') continue;
+        var h = c;
+        while (h < 4 && fila[h + 1] == '1') {
+          h++;
+        }
+        final z0 = -(4 - ancho) / 2 - (i * 6 + c) * p, z1 = z0 - (h - c + 1) * p, y = 1.07 - f * p;
+        t.cuadro((comba(z0) + .015, y - p, z0), (comba(z1) + .015, y - p, z1), (comba(z1) + .015, y, z1), (comba(z0) + .015, y, z0), _liso, color: tinta);
+        c = h;
+      }
+    }
+  }
+}
 
 MallaRally cosa(Cosa c) {
   final t = Taller();
@@ -561,6 +618,106 @@ MallaRally cosa(Cosa c) {
           t.cuadro(m(x, y, .3), m(u, v, .3), m(u, v, -.1), m(x, y, -.1), _liso, color: 0x6a665f);
           t.cuadro(m(ex, ey, .3), m(eu, ev, .3), m(eu, ev, -.1), m(ex, ey, -.1), _liso, color: 0x8a857c);
         }
+      }
+    case Cosa.porton: // Medio portón de finca: su poste en el origen, la hoja abierta hacia adelante, y la cerca hacia +x.
+      t.caja((0, .75, 0), (.30, 1.75, .30), _tierra, color: 0xc4ab8a);
+      for (final (y, c) in const [(1.28, 0xe0261a), (1.06, 0xf4f0e8), (.84, 0xe0261a)]) {
+        t.caja((0, y, 0), (.325, .20, .325), _liso, color: c);
+      }
+      t.caja((0, 1.68, 0), (.38, .09, .38), _tierra, color: 0x8a7258);
+      t.caja((1.0, .70, 0), (.22, 1.55, .22), _tierra, color: 0xb0977a);
+      for (final y in const [.38, .74, 1.10]) {
+        t.caja((.95, y, 0), (1.9, .13, .06), _tierra, color: 0xc9b190);
+        t.caja((.22, y, -1.55), (.06, .12, 2.75), _tierra, color: 0xd6c09e);
+      }
+      t.caja((.22, .74, -2.9), (.08, .95, .10), _tierra, color: 0xb0977a);
+      t.caja((.22, .74, -.22), (.08, .95, .10), _tierra, color: 0xb0977a);
+      const cr = <P3>[(.26, .32, -.3), (.26, .32, -.46), (.26, 1.16, -2.85), (.26, 1.16, -2.69)];
+      t.cuadro(cr[0], cr[1], cr[2], cr[3], _tierra, color: 0xd6c09e);
+    case Cosa.pancarta:
+      _tela(t, 'RALLY', 0xf2efe8, 0xd01a14);
+    case Cosa.pancarta2:
+      _tela(t, 'TURBO', 0x1746b4, 0xffd22e);
+    case Cosa.pretil: // Cuatro metros del muro de un puente angosto, a lo largo de -z: piedra, con el canto pintado para que se vea.
+      t.caja((.13, .34, -2), (.26, 1.0, 4.04), _roca, color: 0xcfc7b8);
+      for (var k = 0; k < 4; k++) {
+        t.caja((.13, .89, -.5 - k), (.32, .14, 1.0), _liso, color: k.isEven ? 0xe0261a : 0xf4f0e8);
+      }
+    case Cosa.desvio: // Una valla de tela de dos metros, que mira a +z; la flecha dice que se pasa por -x.
+      for (final x in const [-.8, .8]) {
+        t.caja((x, .45, 0), (.07, .95, .07), _liso, color: 0x3a3d42);
+        t.caja((x, .04, 0), (.10, .08, .75), _liso, color: 0x26282c);
+      }
+      t.caja((0, .62, 0), (2.0, .56, .04), _liso, color: 0xf6f2ea);
+      for (var k = 0; k < 5; k++) {
+        final x = -.98 + k * .42;
+        t.cuadro((x, .35, .03), (x + .20, .35, .03), (min(.99, x + .42), .89, .03), (x + .22, .89, .03), _liso, color: 0xe0261a);
+      }
+      t.caja((0, 1.18, 0), (1.15, .46, .05), _liso, color: 0xffb81c);
+      t.cuadro((-.12, 1.13, .035), (.42, 1.13, .035), (.42, 1.23, .035), (-.12, 1.23, .035), _liso, color: 0x16181c);
+      t.cuadro((-.44, 1.18, .035), (-.12, 1.02, .035), (-.12, 1.34, .035), (-.44, 1.18, .035), _liso, color: 0x16181c);
+      for (final x in const [-.92, .92]) {
+        t.caja((x, .98, 0), (.13, .15, .10), _liso, color: 0xff9a1e, parte: 1);
+      }
+    case Cosa.publico: // Siete personas detrás de una cinta, a lo largo de -z, mirando a +x.
+      final azar = Random(12);
+      const ropa = [0xc8261c, 0x2a5fb8, 0xe8b923, 0x2f7d46, 0xe9e6df, 0xe06a1c, 0x5a3d86], pantalon = [0x2b3446, 0x3b3a38, 0x54493a], pieles = [0xd9a583, 0xa9744f, 0x7a4d33];
+      for (var k = 0; k < 7; k++) {
+        final z = -.4 - k * .72 - azar.nextDouble() * .2, x = -.15 - azar.nextDouble() * .7, e = .94 + azar.nextDouble() * .14, piel = pieles[azar.nextInt(3)], c = ropa[k];
+        for (final l in const [-.10, .10]) {
+          t.caja((x, .42 * e, z + l), (.17, .86 * e, .15), _liso, color: pantalon[k % 3], angosta: 1.05);
+        }
+        t.caja((x, 1.14 * e, z), (.25, .62 * e, .40), _liso, color: c, angosta: 1.08);
+        t.tubo((x, 1.45 * e, z), (x, 1.53 * e, z), .055, 6, _liso, color: piel);
+        t.tubo((x, 1.52 * e, z), (x, 1.64 * e, z), .095, 7, _liso, r2: .115, color: piel);
+        t.tubo((x, 1.64 * e, z), (x, 1.78 * e, z), .125, 7, _liso, r2: .06, tapa: _liso, color: k.isEven ? c : 0x2a211b);
+        for (final l in const [-1.0, 1.0]) {
+          final arriba = (k + (l > 0 ? 1 : 0)) % 3 == 0;
+          final hombro = (x, 1.38 * e, z + l * .24), mano = arriba ? (x + .12, 1.95 * e, z + l * .34) : (x + .10, .92 * e, z + l * .29);
+          t.tubo(hombro, mano, .06, 5, _liso, r2: .042, tapa: _liso, color: c, colorTapa: piel);
+        }
+      }
+      for (final z in const [0.0, -5.6]) {
+        t.caja((.35, .5, z), (.05, 1.1, .05), _tierra, color: 0x9c8064);
+      }
+      for (var k = 0; k < 14; k++) {
+        t.cuadro((.36, .88, -k * .4), (.36, .88, -(k + 1) * .4), (.36, .97, -(k + 1) * .4), (.36, .97, -k * .4), _liso, color: k.isEven ? 0xe0261a : 0xf6f2ea);
+      }
+    case Cosa.paca: // Dos pacas de paja, una sobre otra.
+      t.caja((0, .34, 0), (1.45, .68, .80), _liso, color: 0xdcbc62);
+      t.caja((.06, .98, .03), (1.35, .60, .74), _liso, color: 0xd2b056);
+      for (final x in const [-.38, .38]) {
+        t.caja((x, .34, 0), (.045, .70, .82), _liso, color: 0xc03a24);
+        t.caja((x + .06, .98, .03), (.045, .62, .76), _liso, color: 0xc03a24);
+      }
+    case Cosa.lenos: // Una pila de troncos cortados, a lo largo de -z.
+      for (var f = 0; f < 4; f++) {
+        for (var k = 0; k < 6 - f; k++) {
+          final x = -(k - (5 - f) / 2) * .50, y = .24 + f * .43, l = .06 * ((k * 3 + f) % 4);
+          t.tubo((x, y, .1 + l), (x, y, -3.4 + l), .245, 7, _tierra, tapa: _tierra, color: 0x8b6f55, colorTapa: 0xe0c294);
+          t.tubo((x, y, -3.3 + l), (x, y, .12 + l), .24, 7, _tierra, tapa: _tierra, color: 0x8b6f55, colorTapa: 0xe0c294);
+        }
+      }
+      for (final l in const [-1.0, 1.0]) {
+        for (final z in const [-.6, -2.7]) {
+          t.caja((l * 1.62, .75, z), (.10, 1.7, .10), _tierra, color: 0x7a634a);
+        }
+      }
+    case Cosa.mojon: // Una piedra blanca en la orilla, pintada para que se vea.
+      t.caja((0, .36, 0), (.66, .86, .56), _roca, color: 0xf4f1ea, angosta: .66);
+      t.caja((0, .52, 0), (.60, .16, .51), _liso, color: 0xd8281c, angosta: .92);
+    case Cosa.vina: // Una hilera de viña de ocho metros, hacia -z.
+      final azar = Random(21);
+      for (final z in const [-.1, -4.0, -7.9]) {
+        t.caja((0, .85, z), (.09, 1.9, .09), _tierra, color: 0xa08a70);
+      }
+      for (final y in const [.75, 1.55]) {
+        t.caja((0, y, -4), (.02, .02, 8), _liso, color: 0x6f7376);
+      }
+      for (var k = 0; k < 12; k++) {
+        final z = -.35 - k * .665, h = .95 + azar.nextDouble() * .30, a = .44 + azar.nextDouble() * .16, c = const [0x4a6630, 0x3f5a2a, 0x567038, 0x384f26][azar.nextInt(4)];
+        t.caja(((azar.nextDouble() - .5) * .12, .62 + h / 2, z), (a, h, .72), _liso, color: c, angosta: .74);
+        t.caja((0, .30, z), (.06, .66, .06), _tierra, color: 0x6e5641);
       }
     case Cosa.tronco:
       t.tubo((-1, .42, 0), (1, .42, 0), .46, 11, _tierra, tapa: _tierra, color: 0x8b6f55, colorTapa: 0xd9b98c);

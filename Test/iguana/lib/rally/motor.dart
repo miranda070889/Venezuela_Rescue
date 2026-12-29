@@ -7,11 +7,12 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
+import 'autos.dart';
 import 'mallas.dart';
 import 'mundo.dart';
 
 /// Los tamaños de lo que se manda en cada cuadro: los mismos de MotorRally.kt.
-const cabCuadro = 44, porAuto = 32, porParticula = 10, porSuelta = 8, maxParticulas = 480, maxSueltas = 24, trozosALaVez = 14;
+const cabCuadro = 44, porAuto = 32, porParticula = 10, porSuelta = 8, maxParticulas = 640, maxSueltas = 48, trozosALaVez = 18;
 const _enParticulas = cabCuadro + 4 * porAuto, _enSueltas = _enParticulas + maxParticulas * porParticula;
 
 class Cuadro {
@@ -23,7 +24,8 @@ class Cuadro {
 
   void auto(int k, List<double> v) => f.setAll(cabCuadro + k * porAuto, v);
 
-  /// [clase]: 0 polvo o humo, 1 gota o piedrita, 2 chispa, 3 rayo de luz, 4 fuego.
+  /// [clase]: 0 polvo o humo, 1 gota o piedrita, 2 chispa, 3 rayo de luz, 4 fuego, 6 huella en el suelo (ahí [r] es la
+  /// cuesta y [g] lo oscura o clara que es).
   void particula(double x, double y, double z, double tam, double r, double g, double b, double a, double clase, double giro) {
     if (_p >= maxParticulas) return;
     final i = _enParticulas + _p++ * porParticula;
@@ -46,7 +48,9 @@ class Cuadro {
     f[i + 1] = y;
     f[i + 2] = z;
     f[i + 3] = giro;
-    f[i + 4] = f[i + 5] = escala;
+    // Negativa: volteada, para el otro lado.
+    f[i + 4] = escala;
+    f[i + 5] = escala.abs();
     f[i + 6] = cabeceo;
     f[i + 7] = c.index * 10 + tono;
   }
@@ -69,7 +73,7 @@ Uint8List _bytes(TypedData t) => t.buffer.asUint8List(t.offsetInBytes, t.lengthI
 List<Uint8List> mensajesDeMallas() {
   Uint8List m(int k, MallaRally x) => _junta([2, k, x.vertices.length ~/ 32, x.indices.length], [x.vertices, _bytes(x.indices)]);
   final i = indicesTrozo();
-  return [_junta([4, i.length], [_bytes(i)]), for (final c in Cosa.values) m(c.index, cosa(c)), m(14, carroceria()), m(15, rueda()), m(16, carroceriaEspecial())];
+  return [_junta([4, i.length], [_bytes(i)]), for (final c in Cosa.values) m(c.index, cosa(c)), m(Cosa.values.length, carroceria()), m(Cosa.values.length + 1, rueda()), m(Cosa.values.length + 2, carroceriaEspecial()), for (final x in Modelo.values) m(Cosa.values.length + 3 + x.index, carroceriaDe(x))];
 }
 
 Uint8List mensajeDeImagen(int cual, int an, int al, Uint8List rgba) => _junta([3, cual, an, al], [rgba]);
@@ -94,6 +98,9 @@ Future<Uint8List> mensajeDePlaca(int auto, String apodo, int color, {String? let
   im.dispose();
   return mensajeDeImagen(2 + auto, an.toInt(), al.toInt(), d.buffer.asUint8List());
 }
+
+/// La pintura del auto [auto], si es uno de los que tienen nombre.
+Future<Uint8List> mensajeDePintura(int auto, Modelo m) => mensajeDeRecurso(6 + auto, m.pintura);
 
 /// Las texturas, abiertas a su tamaño.
 Future<Uint8List> mensajeDeRecurso(int cual, String ruta) async {
@@ -123,6 +130,9 @@ abstract class Motor {
   void suena(String cual, double fuerza);
   void sigue(String cual, double fuerza, double ritmo);
 
+  /// La voz del copiloto (la del teléfono): calla lo que estuviera diciendo.
+  void dice(String frase) {}
+
   /// Cuadros dibujados en el último segundo, y ms que cuesta cada uno.
   Future<(double, double)> medir();
   Future<void> cerrar();
@@ -149,6 +159,8 @@ class MotorNativo implements Motor {
   void suena(String cual, double fuerza) => unawaited(_ordenes.invokeMethod<void>('suena', {'cual': cual, 'fuerza': fuerza.clamp(0.0, 1.0)}));
   @override
   void sigue(String cual, double fuerza, double ritmo) => unawaited(_ordenes.invokeMethod<void>('sigue', {'cual': cual, 'fuerza': fuerza.clamp(0.0, 1.0), 'ritmo': ritmo.clamp(.5, 2.0)}));
+  @override
+  void dice(String frase) => unawaited(_ordenes.invokeMethod<void>('dice', {'frase': frase}));
   @override
   Future<(double, double)> medir() async {
     final m = await _ordenes.invokeListMethod<double>('medir') ?? const [0.0, 0.0];
