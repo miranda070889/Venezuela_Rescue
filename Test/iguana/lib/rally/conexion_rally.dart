@@ -15,9 +15,12 @@ class EnSalaRally {
 }
 
 class PartidaRally {
-  const PartidaRally({required this.corredores, required this.yo, required this.etapas, required this.semilla, required this.canal, required this.hora});
+  const PartidaRally({required this.corredores, required this.yo, required this.etapas, required this.semilla, required this.canal, required this.hora, this.pista});
   final List<Corredor> corredores;
   final int yo, etapas, semilla;
+
+  /// La que se escogió, si es una sola etapa (null: al azar).
+  final int? pista;
   final Partida canal;
   final int Function() hora;
 }
@@ -36,6 +39,9 @@ abstract class SalaRally {
   /// Hasta cuántos jugadores, y cuántas etapas: lo escogió quien la abrió.
   int get cupo;
   int get etapas;
+
+  /// Con una sola etapa, la que se escogió (null: al azar).
+  int? get pista;
   ValueListenable<List<EnSalaRally>> get gente;
 
   /// El primero de la lista decide cuándo empezar.
@@ -56,6 +62,6 @@ typedef FichaRally = ({String apodo, Color4 color});
 abstract class ConexionRally {
   bool get disponible;
   Future<SalaRally> cualquiera(FichaRally yo);
-  Future<SalaRally> crear(FichaRally yo, {required int cupo, required int etapas});
+  Future<SalaRally> crear(FichaRally yo, {required int cupo, required int etapas, int? pista});
   Future<SalaRally> entrar(String codigo, FichaRally yo);
 }

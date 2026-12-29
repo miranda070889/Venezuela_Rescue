@@ -35,6 +35,40 @@ class Auto {
   /// Dónde va del camino.
   double s = 0, d = 0;
 
+  /// En cuál de las otras calles anda (-1: en el camino), y dónde va de ella. [ds] y [dd] sirven para las dos: son [s] y
+  /// [d] en el camino, y en la calle lo que entiende [Pista.altura].
+  int calle = -1;
+  double _cs = 0, _cd = 0;
+  double get ds => calle < 0 ? s : _cs;
+  double get dd => calle < 0 ? d : _cd;
+
+  /// Va por donde no es, alejándose del camino.
+  bool get perdido {
+    if (calle < 0) return false;
+    final t = pista.dentroDe(calle, _cs);
+    return t > pista.cruces[calle].cierre * paso2 + 5 && cos(rumbo - pista.en(pista.rumbo, _cs)) > -.35;
+  }
+
+  /// Después de saber [s] y [d]: si está en el camino o en una calle abierta. Cerca de donde se separan pertenece a la
+  /// que tiene más debajo.
+  void situar() {
+    if (!pista.abiertas) return;
+    final b = calle >= 0 ? calle + 1 : pista.bolsa[pista.muestra(s)];
+    if (b == 0) return;
+    final q = pista.cruces[b - 1];
+    final (t, u) = pista.enCalle(b - 1, x, z);
+    final suya = Cruce.medio - u.abs(), via = pista.en(pista.ancho, s) - d.abs();
+    if (calle < 0) {
+      if (t > (q.cierre - 3) * paso2 && suya > -1 && suya > via + .5) calle = b - 1;
+    } else if (t < (q.cierre - 4) * paso2 || via > 0 && via > suya + .5) {
+      calle = -1;
+    }
+    if (calle >= 0) {
+      _cs = pista.enLaCalle(calle, t);
+      _cd = u;
+    }
+  }
+
   /// El volante de verdad (sigue al mando poco a poco), y cómo se mueve la carrocería.
   double volante = 0, cabeceo = 0, ladeo = 0, sube = 0, vSube = 0, ruedas = 0, suciedad = 0;
   double ax = 0, ay = 0;
@@ -67,6 +101,7 @@ class Auto {
   void ponerEn(double ss, double dd) {
     s = ss;
     d = dd;
+    calle = -1;
     final (px, py, pz) = pista.lugar(s, d);
     x = px;
     y = py;
@@ -141,21 +176,21 @@ class Auto {
     _recien = max(0, _recien - dt);
     final antes = sup;
     _ubicar(s);
-    sup = pista.superficie(s, d);
+    sup = pista.superficie(ds, dd);
     if (sup != antes && !enAire && rapidez > 6) {
       if (sup == Superficie.vado || sup == Superficie.charco) sucesos.add((Suceso.agua, rapidez));
       if (sup == Superficie.lodo) sucesos.add((Suceso.lodo, rapidez));
       // La cuneta se siente: la rueda cae en la zanja.
       if (sup == Superficie.fuera) vSube -= min(1.1, rapidez * .035);
     }
-    final i = pista.muestra(s), pend = (pista.y[min(pista.n - 1, i + 2)] - pista.y[max(0, i - 2)]) / (4 * paso2);
+    final i = pista.indice(ds), pend = (pista.y[pista.vecina(i, 2)] - pista.y[pista.vecina(i, -2)]) / (4 * paso2);
     acelerando = suelto && m.acelera;
     frenando = !suelto || m.frena;
     if (!suelto) {
       vx = vz = gira = ax = ay = 0;
     } else if (!enAire) {
       _rueda(m, i, pend);
-    } else if (y - pista.altura(s, d) < HandlingConfig.vueloRasante) {
+    } else if (y - pista.altura(ds, dd) < HandlingConfig.vueloRasante) {
       // Despegó apenas (una rampa a la salida de una curva): las llantas todavía rozan, y la dirección responde.
       _rueda(m, i, pend);
     } else {
@@ -186,19 +221,19 @@ class Auto {
       if (sup != Superficie.asfalto && sup != Superficie.nieve && sup != Superficie.lodo && sup != Superficie.vado && sup != Superficie.charco && !(sup == Superficie.fuera && pista.bioma[i] == Bioma.nieve.index)) suciedad = max(suciedad, min(.65, suciedad + dt * .012));
       if (sup == Superficie.vado) suciedad = max(0, suciedad - dt * .8);
     }
-    if (s > avance && s < avance + 60) avance = s;
+    if (calle < 0 && s > avance && s < avance + 60) avance = s;
     // Atascado, al revés del todo o fuera del camino: vuelve solo.
     _quieto = suelto && m.acelera && rapidez < 1.2 ? _quieto + dt : 0;
-    if (_quieto > 2.5 || (s - avance).abs() > 90) reponer();
+    if (_quieto > 2.5 || calle < 0 && (s - avance).abs() > 90) reponer();
   }
 
   /// Con las ruedas en el suelo: motor, frenos, aire, cuesta y las llantas de cada eje.
   void _rueda(Mandos m, int i, double pend) {
     const dt = pasoFisica;
     var f = haciaAdelante, l = deLado;
-    final v0 = rapidez, giro0 = rumbo - pista.rumbo[i], mojado = pista.en(pista.lluvia, s) * (1 - pista.en(pista.techo, s));
+    final v0 = rapidez, giro0 = rumbo - pista.rumbo[i], mojado = pista.en(pista.lluvia, ds) * (1 - pista.en(pista.techo, ds));
     // El peso: en una cresta el auto se aligera, en una hondonada se aplasta, y el alerón lo pega al piso.
-    final p2 = pista.y[min(pista.n - 1, i + 3)] - 2 * pista.y[i] + pista.y[max(0, i - 3)], salta = v0 * v0 * p2 / 36;
+    final p2 = pista.y[pista.vecina(i, 3)] - 2 * pista.y[i] + pista.y[pista.vecina(i, -3)], salta = v0 * v0 * p2 / 36;
     carga += ((1 + salta / 15).clamp(HandlingConfig.pesoCresta, HandlingConfig.pesoHondonada) - carga) * min(1, dt * 14);
     final agarre = HandlingConfig.agarre * sup.agarre * (1 - (sup == Superficie.asfalto ? .22 : .10) * mojado) * (carga + HandlingConfig.apoyo * v0 * v0 * .35);
     final abs = m.frena && !m.mano && f > 1;
@@ -319,14 +354,17 @@ class Auto {
   static const paso2 = 2.0;
 
   void _ubicar(double cerca) {
-    final (a, b) = pista.ubicar(x, z, cerca);
+    // Desde otra calle se busca siempre cerca del cruce: que no se vaya a otra parte del camino.
+    final desde = calle < 0 ? cerca : (pista.cruces[calle].i + min(pista.dentroDe(calle, _cs) / paso2, 24)) * paso2;
+    final (a, b) = pista.ubicar(x, z, desde);
     s = a;
     d = b;
+    situar();
   }
 
   void _vertical(double dt) {
-    final suelo = pista.altura(s, d);
-    final i = pista.muestra(s), pend = (pista.y[min(pista.n - 1, i + 1)] - pista.y[max(0, i - 1)]) / (2 * paso2);
+    final suelo = pista.altura(ds, dd);
+    final i = pista.indice(ds), pend = (pista.y[pista.vecina(i, 1)] - pista.y[pista.vecina(i, -1)]) / (2 * paso2);
     final sigue = pend * haciaAdelante;
     if (enAire) {
       // Donde no hay un salto de verdad no se queda flotando: cae rápido.
@@ -376,7 +414,27 @@ class Auto {
     vz *= k;
   }
 
+  /// Las orillas de otra calle, y las vallas donde se acaba.
+  void _orillasCalle() {
+    final q = pista.cruces[calle];
+    final (t, u) = pista.enCalle(calle, x, z);
+    final e = pista.enLaCalle(calle, t), r = pista.en(pista.rumbo, e), a = rumbo - r;
+    final medio = medioAncho * cos(a).abs() + medioLargo * sin(a).abs() * .8;
+    // Antes de que se separen, por dentro no hay orilla: ahí está el camino.
+    final junta = t < q.cierre * paso2;
+    final der = junta && q.lado < 0 ? 1e9 : pista.en(pista.bordeD, e) - medio, izq = junta && q.lado > 0 ? -1e9 : medio - pista.en(pista.bordeI, e);
+    final entra = u > der ? u - der : (u < izq ? izq - u : 0.0);
+    if (entra > 0) {
+      final l = u > der ? -1.0 : 1.0;
+      _rebota(cos(r) * l, sin(r) * l, entra, .22, .5);
+    }
+    final pasa = t + medioLargo * cos(a).abs() + medioAncho * sin(a).abs() - q.fin * paso2 + .4;
+    if (pasa > 0) _rebota(-sin(r), cos(r), pasa, .15, .35, blando: .5);
+    if (entra > 0 || pasa > 0) _ubicar(s);
+  }
+
   void _orillas() {
+    if (calle >= 0) return _orillasCalle();
     final (ns, nd) = pista.ubicar(x, z, s);
     final r = pista.en(pista.rumbo, ns), a = (rumbo - r);
     // Lo que ocupa a lo ancho según cómo va atravesado.
@@ -400,7 +458,7 @@ class Auto {
   final salenVolando = <(Obstaculo, double, double)>[];
 
   void _obstaculos() {
-    if (enAire && y > pista.altura(s, d) + 1.2) return;
+    if (enAire && y > pista.altura(ds, dd) + 1.2) return;
     final t = s ~/ (pasosTrozo * paso2);
     for (var k = max(0, t - 1); k <= t + 1; k++) {
       for (final o in pista.obstaculos(k)) {
@@ -531,7 +589,12 @@ class Chofer {
     return 0;
   }
 
+  double _perdido = 0;
+
   void pensar(List<Auto> todos) {
+    // Lo empujaron a una calle que no es: vuelve al camino.
+    _perdido = auto.calle < 0 ? 0 : _perdido + pasoFisica;
+    if (_perdido > 2) auto.reponer();
     final p = auto.pista, v = auto.rapidez;
     _cambia -= pasoFisica;
     if (_cambia < 0) {

@@ -1,7 +1,9 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iguana/rally/carrera.dart';
 import 'package:iguana/rally/fisica.dart';
+import 'package:iguana/rally/mundo.dart';
 import 'package:iguana/rally/pista.dart';
 import 'package:iguana/rally/reglas.dart';
 import 'package:iguana/rally/trazado.dart';
@@ -298,7 +300,7 @@ void main() {
             hueco = max(hueco, va);
           }
           cuantos++;
-          expect(hueco, greaterThan(medioAncho * 2 + 1.5), reason: '${e.nombre} ${q.que}');
+          expect(hueco, q.que == Detalle.portonAngosto ? inInclusiveRange(medioAncho * 2 + .5, medioAncho * 2 + 1) : greaterThan(medioAncho * 2 + 1.5), reason: '${e.nombre} ${q.que}');
         }
       }
     }
@@ -346,14 +348,14 @@ void main() {
     var con = 0;
     for (final e in etapas) {
       final p = Pista(e), otra = Pista(e);
-      expect(p.cruces.length, lessThanOrEqualTo(7), reason: e.nombre);
+      expect(p.cruces.length, lessThanOrEqualTo(8), reason: e.nombre);
       expect([for (final c in p.cruces) (c.i, c.lado, c.cierre)], [for (final c in otra.cruces) (c.i, c.lado, c.cierre)]);
       if (p.cruces.isNotEmpty) con++;
       for (final (k, c) in p.cruces.indexed) {
         final b = p.inicioCalle(k);
         // Donde empalma está a la altura del camino, y sin escalones en todo lo que mide.
         expect(p.y[b], closeTo(p.y[c.i], .3));
-        for (var j = 1; j < Cruce.muestras; j++) {
+        for (var j = 1; j < p.muestrasCalle; j++) {
           expect((p.y[b + j] - p.y[b + j - 1]).abs() / paso, lessThan(.36), reason: '${e.nombre} $k $j');
           for (var i = 0; i < p.n; i += 2) {
             if (i > c.i - 26 && i < c.i + 50) continue;
@@ -362,7 +364,7 @@ void main() {
         }
       }
     }
-    expect(con, inInclusiveRange(8, 12));
+    expect(con, inInclusiveRange(8, 13));
     expect(Pista(valleDelMosela).cruces.length, greaterThanOrEqualTo(5));
   });
 
@@ -372,6 +374,7 @@ void main() {
       for (final espejo in [false, true]) {
         final p = Pista(e, espejo: espejo);
         for (final (k, c) in p.cruces.indexed) {
+          if (c.abierto) continue;
           final a = Auto(0, p)..ponerEn(c.i * paso - 6, 0), b = p.inicioCalle(k), m = Mandos();
           a.avance = a.s;
           a.fantasma = 0;
@@ -400,6 +403,126 @@ void main() {
       }
     }
     expect(cuantas, greaterThan(40));
+  });
+
+  // Lleva el auto por el centro de la calle [k], para allá o de vuelta.
+  void porLaCalle(Pista p, Auto a, int k, Mandos m, {bool vuelve = false}) {
+    final t = p.enCalle(k, a.x, a.z).$1 + (vuelve ? -7 : 7), q = p.inicioCalle(k) + (t / paso).round().clamp(0, p.muestrasCalle - 1);
+    final g = (atan2(p.x[q] - a.x, -(p.z[q] - a.z)) - a.rumbo + pi) % (2 * pi) - pi;
+    m
+      ..giro = (g * 3).clamp(-1.0, 1.0)
+      ..frena = false
+      ..acelera = a.rapidez < 12;
+  }
+
+  test('por una calle abierta se puede ir, el juego avisa, no se avanza, y se regresa manejando', () {
+    var cuantas = 0;
+    for (final espejo in [false, true]) {
+      final p = Pista(bosqueDelAlba, espejo: espejo);
+      expect(p.cruces.length, greaterThanOrEqualTo(6));
+      for (final (k, c) in p.cruces.indexed) {
+        final que = 'calle $k espejo $espejo', a = Auto(0, p)..ponerEn(c.i * paso - 6, 0), m = Mandos();
+        a
+          ..avance = a.s
+          ..fantasma = 0;
+        var lejos = 0.0, yAntes = a.y, salto = 0.0, repuesto = false, avisado = 0;
+        void anda({bool vuelve = false}) {
+          porLaCalle(p, a, k, m, vuelve: vuelve);
+          a.paso(m);
+          repuesto |= a.sucesos.any((e) => e.$1 == Suceso.repuesto);
+          a.sucesos.clear();
+          salto = max(salto, (a.y - yAntes).abs());
+          yAntes = a.y;
+          if (a.perdido) avisado++;
+        }
+
+        for (var t = 0; t < 60 * 15; t++) {
+          anda();
+          lejos = max(lejos, p.enCalle(k, a.x, a.z).$1);
+          if (lejos > 126) break;
+        }
+        expect(lejos, greaterThan(125), reason: que);
+        expect(a.calle, k, reason: que);
+        expect(a.perdido, true, reason: que);
+        expect(avisado, greaterThan(60), reason: que);
+        expect(a.avance, lessThan(c.i * paso + 60), reason: que);
+        // De regreso: mirando para el camino ya no hace falta el aviso.
+        final t0 = p.enCalle(k, a.x, a.z).$1;
+        a
+          ..vx = 0
+          ..vz = 0
+          ..rumbo += pi;
+        for (var t = 0; t < 60; t++) {
+          anda(vuelve: true);
+        }
+        expect(p.enCalle(k, a.x, a.z).$1, lessThan(t0), reason: que);
+        expect(a.perdido, false, reason: que);
+        for (var t = 0; t < 60 * 14 && a.calle >= 0; t++) {
+          anda(vuelve: true);
+        }
+        expect(a.calle, -1, reason: que);
+        expect(repuesto, false, reason: que);
+        // Ni al entrar ni al salir hay escalones, y el auto no se dañó.
+        expect(salto, lessThan(.25), reason: que);
+        cuantas++;
+      }
+    }
+    expect(cuantas, greaterThan(11));
+  });
+
+  test('donde se acaba la calle abierta hay vallas, y de ahí también se sale', () {
+    final p = Pista(bosqueDelAlba);
+    for (final (k, c) in p.cruces.indexed) {
+      final a = Auto(0, p)..ponerEn(c.i * paso - 6, 0), m = Mandos();
+      a.avance = a.s;
+      var lejos = 0.0;
+      for (var t = 0; t < 60 * 20 && !a.sucesos.any((e) => e.$1 == Suceso.repuesto); t++) {
+        porLaCalle(p, a, k, m);
+        a.paso(m);
+        lejos = max(lejos, p.enCalle(k, a.x, a.z).$1);
+      }
+      expect(lejos, inInclusiveRange(c.fin * paso - 7, c.fin * paso + 1), reason: '$k');
+      expect(a.calle, -1, reason: 'si se queda pegado contra las vallas, lo devuelven');
+      expect(a.s, lessThan(c.i * paso + 60));
+    }
+  });
+
+  test('la etapa del amanecer: sale de noche, a mitad de camino aclara y termina con sol', () {
+    final p = Pista(bosqueDelAlba), l = p.meta - Pista.salida;
+    double n(double f) => p.noche(Pista.salida + l * f);
+    expect(n(0), inInclusiveRange(.8, .95));
+    expect(n(.37), inInclusiveRange(.2, .7));
+    expect(n(.55), 0);
+    for (var f = .0; f < 1; f += .01) {
+      expect(n(f + .01), lessThanOrEqualTo(n(f)));
+    }
+    double luz(double f) => Ambiente.en(p, Pista.salida + l * f).take(6).reduce((a, b) => a + b);
+    expect(luz(.8), greaterThan(luz(0) * 2.5));
+    expect(Pista(valleDelMosela).noche(900), 0);
+    expect(Pista(nocheDeMontana).noche(900), 1);
+    // Tiene de todo: barro y grava enteros, portones angostos, rectas largas que acaban en U.
+    for (final q in [Superficie.lodo, Superficie.grava, Superficie.asfalto]) {
+      expect(p.sup.take(p.n).where((x) => x == q.index).length * paso, greaterThan(500), reason: '$q');
+    }
+    expect(p.detalles.where((d) => d.que == Detalle.portonAngosto).length, greaterThanOrEqualTo(3));
+  });
+
+  test('las pistas salen al azar, sin repetir, y si se escoge una es la primera', () {
+    for (var s = 0; s < 60; s++) {
+      final l = Carrera.sorteo(s), con = Carrera.sorteo(s, 16);
+      expect({...l}.length, etapas.length);
+      expect({...con}.length, etapas.length);
+      expect(con.first, 16);
+      expect(Carrera.sorteo(s), l);
+    }
+    // Todas tienen la misma suerte de salir primero.
+    final veces = List.filled(etapas.length, 0);
+    for (var s = 0; s < 1700; s++) {
+      veces[Carrera.sorteo(s * 7919).first]++;
+    }
+    expect(veces.reduce(min), greaterThan(55));
+    expect(veces.reduce(max), lessThan(160));
+    expect(maxEtapas, etapas.length);
   });
 
   test('por el puente angosto cabe un auto solo, y se pasa limpio si se va despacio', () {

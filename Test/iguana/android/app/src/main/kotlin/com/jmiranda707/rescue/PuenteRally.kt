@@ -87,7 +87,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
                 gestos(false)
                 sonidos = Sonidos(actividad)
                 voz = Voz(actividad) { sonidos?.baja(it) }
-                val p = Pantalla(flutter.renderer.createSurfaceProducer(), c.argument<Int>("an")!!, c.argument<Int>("al")!!, c.argument<Boolean>("liviano") == true)
+                val p = Pantalla(flutter.renderer.createSurfaceProducer(), c.argument<Int>("an")!!, c.argument<Int>("al")!!, c.argument<Boolean>("liviano") == true, c.argument<Boolean>("light") == true)
                 pantalla = p
                 p.abrir { error ->
                     principal.post { if (error == null) r.success(p.id) else r.error("rally", error, null) }
@@ -184,7 +184,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
         override fun onAccuracyChanged(s: Sensor?, precision: Int) {}
     }
 
-    private class Pantalla(private val productor: TextureRegistry.SurfaceProducer, private var an: Int, private var al: Int, private val pedido: Boolean) {
+    private class Pantalla(private val productor: TextureRegistry.SurfaceProducer, private var an: Int, private var al: Int, private val pedido: Boolean, private val light: Boolean) {
         val id = productor.id()
         private val hilo = HandlerThread("rally", Thread.MAX_PRIORITY - 2).apply { start() }
         private val mano = Handler(hilo.looper)
@@ -226,7 +226,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
             mano.post {
                 try {
                     contexto()
-                    if (basico) motor.aliviar()
+                    if (light) motor.minimizar() else if (basico) motor.aliviar()
                     superficie()
                     check(sup != EGL14.EGL_NO_SURFACE) { "Sin superficie" }
                     motor.iniciar()
@@ -241,8 +241,8 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
         private fun contexto() {
             dis = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             check(EGL14.eglInitialize(dis, IntArray(1), 0, IntArray(1), 0)) { "EGL no abre" }
-            basico = pedido
-            crear(if (basico) intArrayOf(2, 0) else intArrayOf(4, 2, 0))
+            basico = pedido || light
+            crear(if (light) intArrayOf(0) else if (basico) intArrayOf(2, 0) else intArrayOf(4, 2, 0))
             if (basico) return
             // Con el contexto puesto se sabe qué procesador gráfico es.
             val cual = if (EGL14.eglMakeCurrent(dis, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, ctx)) GLES30.glGetString(GLES30.GL_RENDERER) ?: "" else ""
@@ -361,7 +361,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
         fun medir(): List<Double> = synchronized(candado) {
             val t = System.nanoTime()
             val r = listOf(cuantos * 1e9 / (t - desde), if (cuantos == 0) 0.0 else gasto / 1e6 / cuantos)
-            Log.i("Rally", "%.0f cuadros, %.1f ms, %d x %d, liviano %b".format(r[0], r[1], an, al, basico))
+            Log.i("Rally", "%.0f cuadros, %.1f ms, %d x %d, liviano %b, light %b".format(r[0], r[1], an, al, basico, light))
             cuantos = 0
             gasto = 0
             desde = t

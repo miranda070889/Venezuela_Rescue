@@ -53,6 +53,10 @@ vec3 cielo(vec3 d) {
 }
 vec3 aire(vec3 c, vec3 v) {
   float r = length(v), q = r * uNiebla.w;
+#ifdef MINIMO
+  // Y lo último que se dibuja se pierde en el aire, para que nada aparezca de golpe.
+  return mix(c, uNiebla.rgb, max(1.0 - exp(-q * sqrt(q) * 0.9), smoothstep(0.70, 1.0, r / uVar.x)));
+#endif
 #ifndef LIVIANO
   // Niebla con volumen: más espesa cerca del suelo (la suma exacta a lo largo de la mirada) y en bancos que se mueven.
   float baja = abs(v.y) < 0.05 ? 0.64 : (0.644 - exp(-0.22 * clamp(v.y + 2.0, -5.0, 60.0))) / (0.22 * v.y);
@@ -89,7 +93,7 @@ vec3 faros(vec3 v) {
   if (a < 0.5) return vec3(0.0);
   float k = smoothstep(0.80, 0.10, l / (a + 2.5)) * smoothstep(0.5, 4.0, a) / (1.0 + a * a * 0.0009);
   k *= smoothstep(0.34, 0.06, abs(p.y) / (a + 4.0));
-  return vec3(1.0, 0.93, 0.80) * k * 2.6;
+  return vec3(1.0, 0.93, 0.80) * k * 2.6 * uPiso.w;
 }
 // La luz dentro de un túnel: la lámpara que está a [d] metros, y los faros hacia adelante.
 vec3 lampara(float d, vec3 v) {
@@ -116,6 +120,12 @@ float cerro(float a, float k) {
 void main() {
   vec3 d = normalize(vD);
   vec3 c = cielo(d);
+#ifdef MINIMO
+  c += uLuz.rgb * smoothstep(0.9988, 0.9996, dot(d, uSol.xyz)) * 3.0 * (1.0 - uSol.w);
+  c = mix(c, mix(uAlto.rgb * 0.42 + uPiso.rgb * 0.5, uNiebla.rgb, 0.65), smoothstep(0.003, -0.003, d.y - 0.085 - 0.055 * cerro(atan(d.x, d.z), 1.0)) * (1.0 - uSol.w * 0.7));
+  c = mix(c, uNiebla.rgb, max(smoothstep(0.10, -0.02, d.y), uAlto.w * smoothstep(1.1, 0.25, d.y)));
+  o = vec4(tono(c), 1.0); return;
+#endif
   if (d.y > 0.015) {
     vec2 u = d.xz / (d.y + 0.16) * 0.10 + uOjo.w * 0.0012;
     float n = textureLod(uSuelo, vec3(u, 5.0), 0.0).a;
@@ -126,8 +136,8 @@ void main() {
     c = mix(c, uNiebla.rgb * 0.55 + uLuz.rgb * 0.42 + 0.05 * (1.0 - uPiso.w), k * 0.72);
     if (uPiso.w > 0.5) { // Estrellas, y la luna donde de día va el sol.
       vec2 g = d.xz / (d.y + 0.35) * 70.0, q = floor(g); float z = fract(sin(dot(q, vec2(12.99, 78.23))) * 43758.5);
-      c += vec3(0.75, 0.82, 1.0) * step(0.975, z) * smoothstep(0.30, 0.05, length(g - q - 0.5)) * (z - 0.97) * 26.0 * (1.0 - k) * smoothstep(0.05, 0.3, d.y);
-      c += vec3(0.62, 0.68, 0.78) * smoothstep(0.9988, 0.9992, dot(d, uSol.xyz));
+      c += vec3(0.75, 0.82, 1.0) * step(0.975, z) * smoothstep(0.30, 0.05, length(g - q - 0.5)) * (z - 0.97) * 26.0 * (1.0 - k) * smoothstep(0.05, 0.3, d.y) * smoothstep(0.5, 0.8, uPiso.w);
+      c += vec3(0.62, 0.68, 0.78) * smoothstep(0.9988, 0.9992, dot(d, uSol.xyz)) * smoothstep(0.5, 0.8, uPiso.w);
     }
   }
   float sol = max(dot(d, uSol.xyz), 0.0);
@@ -299,6 +309,51 @@ void main() {
   }
   o = vec4(tono(aire(c, vV * (1.0 - 0.7 * te))), 1.0);
 }"""
+        // El suelo del modo light: la luz se saca en las esquinas y cada punto lee dos texturas. El lodo, la roca y el agua se
+        // siguen distinguiendo, porque de eso depende cómo se maneja.
+        private const val V_SUELO_MIN = COMUN + """
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aU; layout(location=3) in vec4 aM; layout(location=4) in vec4 aC;
+out vec3 vV; out vec3 vL; out vec2 vU; out vec4 vM; out vec4 vC; out vec2 vW;
+void main() {
+  vV = aP - uOjo.xyz; vU = aU; vM = aM; vC = aC;
+  vW = aP.xz - floor(uOjo.xz * 0.001 + 0.5) * 1000.0;
+  vec3 n = normalize(aN);
+  vL = mix(uPiso.rgb, uCielo.rgb, n.y * 0.5 + 0.5) * 1.25 + uLuz.rgb * max(dot(n, uSol.xyz), 0.0) * (1.0 - uSol.w * 0.85) * (1.0 - 0.67 * aC.r * (1.0 - uSol.w));
+  vL *= 1.0 - 0.35 * uSol.w;
+  gl_Position = uVP * vec4(vV, 1.0);
+}"""
+        private const val F_SUELO_MIN = COMUN + """
+uniform vec4 uCapas;
+uniform sampler2D uCamA, uTerA, uCamB, uTerB, uRoca, uLodo;
+in vec3 vV; in vec3 vL; in vec2 vU; in vec4 vM; in vec4 vC; in vec2 vW; out vec4 o;
+vec4 una(vec4 t, float a) {
+  if (a > 8.5) {
+    vec3 n = vec3(0.80, 0.85, 0.92) * (0.80 + 0.26 * t.a);
+    t.rgb = a > 9.5 ? mix(t.rgb * 0.9, n, 0.62 + 0.3 * smoothstep(0.75, 0.35, t.a)) : n;
+  }
+  return t;
+}
+void main() {
+  bool asfalto = abs((vC.a < 0.5 ? uCapas.x : uCapas.z) - 7.0) < 0.5;
+  vec2 uc = vec2(vU.x * 0.25, vU.y * (asfalto ? 0.25 : 0.1667)), ut = vW * 0.17;
+  float pasa = clamp((vC.a - 0.5) * 2.5 + 0.5, 0.0, 1.0), nivel = log2(max(length(vV), 1.0));
+  vec4 cam = una(texture(uCamA, uc), uCapas.x), ter = una(texture(uTerA, ut), uCapas.y);
+  if (uCapas.x != uCapas.z) cam = mix(cam, una(texture(uCamB, uc), uCapas.z), pasa);
+  if (uCapas.y != uCapas.w) ter = mix(ter, una(texture(uTerB, ut), uCapas.w), pasa);
+  float w = vC.g * 15.94;
+  if (asfalto) cam.rgb = mix(cam.rgb, vec3(0.80, 0.78, 0.70), 0.7 * (step(abs(abs(vU.x) - w + 0.45), 0.07) + step(abs(vU.x), 0.06) * step(0.5, fract(vU.y / 8.0))));
+  else cam.rgb *= 1.0 - 0.24 * smoothstep(0.24, 0.04, abs(abs(vU.x / max(w, 1.0)) - 0.36));
+  vec4 b = mix(cam, ter, smoothstep(0.30, 0.70, vM.x + (ter.a - cam.a) * 0.45));
+  // Con el tamaño sacado de la distancia: dentro de un «si» no se puede dejar que lo calcule el teléfono.
+  if (vM.y > 0.02) b = mix(b, textureLod(uRoca, vec2(vU.y * 0.125, (vV.y + uOjo.y) * 0.11 + vU.x * 0.05), max(0.0, nivel - 2.5)), smoothstep(0.25, 0.75, vM.y));
+  if (vM.z > 0.01) b = mix(b, textureLod(uLodo, vW * 0.22, max(0.0, nivel - 1.5)), smoothstep(0.30, 0.62, vM.z + (0.5 - b.a) * 0.4));
+  vec3 c = lin(b.rgb) * (0.94 + 0.16 * b.a);
+  float agua = vM.w > 0.01 ? smoothstep(0.42, 0.56, vM.w + (0.5 - b.a) * 0.18) : 0.0;
+  c *= mix(vL + faros(vV) * (asfalto ? 2.6 : 1.3), vC.b > 0.01 ? lampara(abs(mod(vU.y + 4.0, 16.0) - 8.0), vV) * 1.7 : vec3(0.0), vC.b);
+  // El agua, de un solo color: el del cielo, más oscuro.
+  c = mix(c, mix(uNiebla.rgb, uAlto.rgb, 0.6) * 0.42 + vec3(0.0, 0.012, 0.018), agua * 0.88);
+  o = vec4(tono(aire(c, vV * (1.0 - 0.7 * vC.b))), 1.0);
+}"""
         private const val V_COSA = COMUN + """
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aU; layout(location=3) in vec4 aM; layout(location=4) in vec4 aC;
 layout(location=5) in vec4 iA; layout(location=6) in vec4 iB;
@@ -363,8 +418,10 @@ void main() {
   vec4 t = texture(uPlantas, vU);
   if (t.a < 0.42) discard;
   float contra = max(dot(normalize(vV), uSol.xyz), 0.0);
-  float ni = step(4.0, vT.x);
-  vec3 c = lin(t.rgb) * (vT.x - 5.0 * ni) * 1.15;
+  // De 10 en adelante, con hojas de otoño; de 5 en adelante, con nieve.
+  float otono = step(9.0, vT.x), tona = vT.x - 10.0 * otono, ni = step(4.0, tona);
+  vec3 c = lin(t.rgb) * (tona - 5.0 * ni) * 1.15;
+  c *= mix(vec3(1.0), vec3(3.0, 1.15, 0.45), otono);
   c = mix(c, vec3(0.56, 0.64, 0.76), ni * smoothstep(0.12, 0.38, dot(t.rgb, vec3(0.33)) + vT.y * 0.12) * 0.86);
   vec3 l = uCielo.rgb * (0.75 + 0.5 * vT.y) + uLuz.rgb * (0.34 + 0.36 * vT.y + contra * contra * 0.55) * (1.0 - uSol.w * 0.85) + faros(vV) * 0.7;
   vec3 hoja = c * l;
@@ -531,6 +588,9 @@ void main() {
   float te = max(0.0, -uA[6].y), som = te > 0.0 ? 1.0 - te : uA[6].y, dif = max(dot(n, uSol.xyz), 0.0) * som * (1.0 - uSol.w * 0.85);
   float oc = clamp(0.35 + vL.y * 0.9, 0.0, 1.0); if (uRueda.w > 0.5) oc = 0.6;
   c *= (mix(uPiso.rgb, uCielo.rgb, n.y * 0.5 + 0.5) * 1.35 * (1.0 - 0.62 * te) + uLuz.rgb * dif + faros(vV) * 0.7) * oc;
+#ifdef MINIMO
+  c += mix(uPiso.rgb, uCielo.rgb, smoothstep(-0.1, 0.4, r.y)) * re * oc * (1.0 - 0.78 * te);
+#else
   vec3 amb = r.y > 0.0 ? cielo(r) : mix(uNiebla.rgb * 0.55, uPiso.rgb * 0.9, min(1.0, -r.y * 3.0));
   amb = mix(amb, uPiso.rgb * 1.1, smoothstep(0.16, 0.02, abs(r.y - 0.05)) * 0.55);
   c += amb * re * oc * (1.0 - 0.78 * te);
@@ -546,6 +606,7 @@ void main() {
     c += uCielo.rgb * smoothstep(0.02, 0.10, r.y) * smoothstep(0.55, 0.12, r.y) * (0.05 + 0.30 * fr) * limpio;
     c += uLuz.rgb * pow(brilla, 28.0) * 0.16 * som * limpio * (1.0 - uSol.w);
   }
+#endif
   c += luz * (1.0 - su * 0.7);
   o = vec4(tono(aire(c, vV * (1.0 - 0.7 * te))), 1.0);
 }"""
@@ -788,6 +849,15 @@ void main() {
     var liviano = false
         private set
 
+    /** El modo light, que se escoge en el menú: lo mínimo. Va antes de [iniciar], y no se quita. */
+    var minimo = false
+        private set
+
+    fun minimizar() {
+        minimo = true
+        liviano = true
+    }
+
     fun aliviar() {
         if (liviano) return
         liviano = true
@@ -800,7 +870,7 @@ void main() {
         val p = glCreateProgram()
         for ((tipo, texto) in listOf(GL_VERTEX_SHADER to v, GL_FRAGMENT_SHADER to fr)) {
             val s = glCreateShader(tipo)
-            glShaderSource(s, if (liviano) texto.replaceFirst("\n", "\n#define LIVIANO\n") else texto)
+            glShaderSource(s, if (minimo) texto.replaceFirst("\n", "\n#define LIVIANO\n#define MINIMO\n") else if (liviano) texto.replaceFirst("\n", "\n#define LIVIANO\n") else texto)
             glCompileShader(s)
             val ok = IntArray(1)
             glGetShaderiv(s, GL_COMPILE_STATUS, ok, 0)
@@ -826,7 +896,7 @@ void main() {
 
     private fun programas() {
         cielo = programa(V_CIELO, F_CIELO)
-        suelo = programa(V_SUELO, F_SUELO, "uCapas")
+        suelo = if (minimo) programa(V_SUELO_MIN, F_SUELO_MIN, "uCapas") else programa(V_SUELO, F_SUELO, "uCapas")
         cosa = programa(V_COSA, F_COSA)
         mata = programa(V_MATA, F_MATA)
         auto = programa(V_AUTO, F_AUTO, "uA", "uRueda", "uGira")
@@ -970,7 +1040,7 @@ void main() {
                 glBindTexture(GL_TEXTURE_2D, q)
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
-                glTexParameteri(GL_TEXTURE_2D, 0x84FE, 4)
+                if (!minimo) glTexParameteri(GL_TEXTURE_2D, 0x84FE, 4)
             }
             glTexParameteri(GL_TEXTURE_2D_ARRAY, 0x84FE, 4) // Filtro anisotrópico, donde lo haya: el camino se ve de canto.
             glGetError()
@@ -991,7 +1061,7 @@ void main() {
             val (de, q) = if (k < 6) placas to k - 2 else pinturas to k - 6
             if (de[q] != 0) glDeleteTextures(1, intArrayOf(de[q]), 0)
             de[q] = id
-            if (k >= 6) {
+            if (k >= 6 && !minimo) {
                 glTexParameteri(GL_TEXTURE_2D, 0x84FE, 4) // Anisotrópico, donde lo haya: el techo y el capó se ven de canto.
                 glGetError()
             }
@@ -1178,7 +1248,7 @@ void main() {
             if (t.matas == 0) continue
             instancias(t.instancias, 0, 32)
             // Primero vienen los árboles y después la hierba: en los básicos se deja la mitad de la hierba.
-            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, if (liviano) t.matas * 3 / 4 else t.matas)
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, if (minimo) (t.matas + 1) / 2 else if (liviano) t.matas * 3 / 4 else t.matas)
         }
         sinInstancias()
         glUseProgram(cielo.id)
@@ -1199,6 +1269,10 @@ void main() {
             instancias(bufCuadro, ns * 32, PARTICULA * 4, true)
             glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, np)
             sinInstancias()
+        }
+        if (minimo) {
+            glDepthMask(true)
+            return
         }
         glUseProgram(lluvia.id)
         if (f[37] > .02f) {

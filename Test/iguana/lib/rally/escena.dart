@@ -31,13 +31,16 @@ class _Vista {
 }
 
 class Escena {
-  Escena(this.pista, this.motor, this.autos, this.colores, {this.yo = 0}) : mundo = Mundo(pista);
+  Escena(this.pista, this.motor, this.autos, this.colores, {this.yo = 0, this.light = false}) : mundo = Mundo(pista);
   final Pista pista;
   final Mundo mundo;
   final Motor motor;
   final List<Auto> autos;
   final List<Color4> colores;
   final int yo;
+
+  /// El modo light: sin polvo, agua, fuego, huellas ni rayos, y se dibuja menos lejos. Solo cambia lo que se ve.
+  final bool light;
   final cuadro = Cuadro();
 
   /// De 0 (la más liviana) a 2.
@@ -56,17 +59,18 @@ class Escena {
   double _giroCam = 0, _rapCam = 0, _tiembla = 0, _altoCam = 0, _moja = 0, _abre = 0, _bajada = 0, _frena = 0, _asoma = 0;
   bool _nueva = true;
 
-  double get distancia => const [260.0, 340.0, 430.0][calidad];
+  double get distancia => light ? 200 : const [260.0, 340.0, 430.0][calidad];
 
   /// Arma los trozos que faltan cerca de [s]: hasta [cuantos] por cuadro, el más cercano primero.
   void prepararPista(double s, {int cuantos = 1}) {
     const m = pasosTrozo * paso;
     final aqui = s ~/ m, desde = max(0, aqui - 1), hasta = min(pista.trozos - 1, aqui + (distancia / m).ceil() + 1);
-    // Las calles cerradas van detrás del camino, y solo mientras están cerca.
+    // Las otras calles van detrás del camino, y solo mientras están cerca.
     final quiere = [
       for (var t = desde; t <= hasta; t++) t,
       for (final (k, c) in pista.cruces.indexed)
-        if (s > c.i * paso - 230 && s < c.i * paso + 100) ...[pista.trozos + 2 * k, pista.trozos + 2 * k + 1],
+        if (s > c.i * paso - 230 && s < c.i * paso + 100 || k == autos[yo].calle)
+          for (var q = 0; q < pista.trozosCalle; q++) pista.trozos + pista.trozosCalle * k + q,
     ];
     for (final t in quiere) {
       if (cuantos <= 0) break;
@@ -105,6 +109,7 @@ class Escena {
   _Particula _otra() => _polvo[_turno = (_turno + 1) % _polvo.length];
 
   void sopla(double x, double y, double z, double vx, double vy, double vz, double tam, double crece, double vida, int color, double a, {double clase = 0, double cae = 0}) {
+    if (light) return;
     _otra()
       ..x = x
       ..y = y
@@ -183,6 +188,7 @@ class Escena {
 
   /// Una explosión en el tubo de escape: la llama corta, unas chispas y el humito que queda.
   void fogonazo(Auto a) {
+    if (light) return;
     _fogonazo[a.id] = .11;
     final sr = sin(a.rumbo), cr = cos(a.rumbo);
     for (final l in const [-.44, .44]) {
@@ -231,6 +237,11 @@ class Escena {
         for (var k = 0; k <= calidad; k++) {
           sopla(bx, v.y + .15, bz, a.vx * .6 + _r(3), sube * 1.3, a.vz * .6 + _r(3), .016 + _azar.nextDouble() * .022, 0, .6, 0xdfeaec, 1, clase: 1.3, cae: 9);
         }
+      } else if (a.sup == Superficie.lodo && a.pista.sup[a.pista.muestra(a.s)] == Superficie.lodo.index) {
+        // Por el camino de barro no hay polvo: vuelan pegotes.
+        for (var k = 0; k <= calidad; k++) {
+          sopla(bx + _r(.2), v.y + .12, bz + _r(.2), a.vx * .35 + _r(2.2), 1.6 + _azar.nextDouble() * (1.2 + rap * .10), a.vz * .35 + _r(2.2), .035 + _azar.nextDouble() * .06, 0, .8, 0x3a2817, 1, clase: 1, cae: 9);
+        }
       } else {
         sopla(bx, v.y + .18, bz, a.vx * .30 + _r(.8), .5 + _azar.nextDouble() * .9, a.vz * .30 + _r(.8), .30, 2.9 + a.derrape * 2.2, 1.3 + _azar.nextDouble() * 1.2 + a.derrape * .6, _colorPolvo(a), (.25 + .22 * min(1, seco)).toDouble());
         if (a.sup != Superficie.asfalto && a.sup != Superficie.nieve && _azar.nextDouble() < .35 + a.derrape * .5) sopla(bx, v.y + .1, bz, a.vx * .25 + _r(2.4), 1.5 + _azar.nextDouble() * 2.4, a.vz * .25 + _r(2.4), .035 + _azar.nextDouble() * .04, 0, .7, mojado > .4 ? 0x3a2a1c : 0x6d543c, 1, clase: 1, cae: 9);
@@ -258,7 +269,13 @@ class Escena {
     final va = atan2(a.vx, -a.vz), sr = sin(v.rumbo), cr = cos(v.rumbo);
     for (final l in const [-.78, .78]) {
       final x = v.x - sr * 1.25 + cr * l, z = v.z + cr * 1.25 + sr * l;
-      final (s, d) = pista.ubicar(x, z, a.s);
+      double s, d;
+      if (a.calle < 0) {
+        (s, d) = pista.ubicar(x, z, a.s);
+      } else {
+        final (t, u) = pista.enCalle(a.calle, x, z);
+        (s, d) = (pista.enLaCalle(a.calle, t), u);
+      }
       final y = pista.altura(s, d);
       _huellas[_pisada = (_pisada + 1) % _huellas.length]
         ..x = x
@@ -289,6 +306,9 @@ class Escena {
     }
   }
 
+  /// [mas] metros más adelante, por la vía en que va.
+  double _sigue(Auto a, double mas) => a.calle < 0 ? a.s + mas : pista.enLaCalle(a.calle, pista.dentroDe(a.calle, a.ds) + mas);
+
   /// Un cuadro. [entre]: qué parte del próximo paso de la física ya pasó; [dt]: desde el cuadro anterior.
   void pintar(double entre, double dt, {bool desdeAdelante = false, double giroVista = 0}) {
     hora += dt;
@@ -301,9 +321,11 @@ class Escena {
         ..y = p.y + (a.y - p.y) * f
         ..z = p.z + (a.z - p.z) * f
         ..rumbo = p.rumbo + (a.rumbo - p.rumbo) * f;
-      _polvareda(a, v, dt);
-      _fuego(a, v, dt);
-      _marca(a, v, dt);
+      if (!light) {
+        _polvareda(a, v, dt);
+        _fuego(a, v, dt);
+        _marca(a, v, dt);
+      }
       while (a.salenVolando.isNotEmpty) {
         final (o, vx, vz) = a.salenVolando.removeLast();
         _sueltas.add(_Suelta(_figura(o.tipo), o.x, o.y, o.z, vx * .9 + _r(3), 4 + _azar.nextDouble() * 3, vz * .9 + _r(3), o.giro));
@@ -327,7 +349,7 @@ class Escena {
     // Mira más hacia donde va que hacia donde apunta: así el derrape se ve.
     final desliza = yoA.rapidez > 6 ? atan2(yoA.deLado, max(3, yoA.haciaAdelante)).clamp(-.8, .8) * .58 : 0.0;
     // En las curvas se asoma un poco hacia adentro: así se ve la salida de una horquilla.
-    final dobla = desdeAdelante ? 0.0 : ((pista.en(pista.rumbo, yoA.s + 9 + yoA.rapidez * .35) - pista.en(pista.rumbo, yoA.s)) * .26).clamp(-.24, .24);
+    final dobla = desdeAdelante ? 0.0 : ((pista.en(pista.rumbo, _sigue(yoA, 9 + yoA.rapidez * .35)) - pista.en(pista.rumbo, yoA.ds)) * .26).clamp(-.24, .24);
     _asoma += (dobla - _asoma) * min(1, dt * 3.2);
     var g = (v.rumbo + desliza + _asoma - _giroCam + pi) % (2 * pi) - pi;
     _giroCam += g * min(1, dt * 5.6);
@@ -336,7 +358,7 @@ class Escena {
     _altoCam += (v.y - _altoCam) * min(1, dt * 14);
     _tiembla = max(0, _tiembla - dt * 2.4);
     // En bajada el suelo de atrás queda más alto que el auto: la cámara sube con él, para que el auto no tape el camino.
-    final baja = desdeAdelante ? 0.0 : ((pista.altura(yoA.s, yoA.d) - pista.altura(yoA.s + 14, yoA.d)) / 14).clamp(0.0, .4);
+    final baja = desdeAdelante ? 0.0 : ((pista.altura(yoA.ds, yoA.dd) - pista.altura(_sigue(yoA, 14), yoA.dd)) / 14).clamp(0.0, .4);
     _bajada += (baja - _bajada) * min(1, dt * 4);
     _abre += ((yoA.turbo > 0 ? 1 : 0) - _abre) * min(1, dt * 3);
     final tr = _tiembla * _tiembla * .5 + rap * rap * (yoA.sup == Superficie.asfalto ? .004 : yoA.sup == Superficie.fuera ? .035 : .016) * (yoA.enAire ? 0 : 1);
@@ -345,8 +367,18 @@ class Escena {
     final gc = _giroCam + giroVista + (desdeAdelante ? pi : 0), atras = 5.45 - _rapCam * .80 + _abre * .25 - _frena * .20;
     var cx = v.x - sin(gc) * atras + _r(tr), cz = v.z + cos(gc) * atras + _r(tr);
     // Que no se meta en la pared ni bajo el suelo.
-    final (cs, cd) = pista.ubicar(cx, cz, yoA.s);
-    final dd = cd.clamp(.5 - pista.en(pista.bordeI, cs), pista.en(pista.bordeD, cs) - .5);
+    double cs, cd;
+    var junta = 0;
+    if (yoA.calle < 0) {
+      (cs, cd) = pista.ubicar(cx, cz, yoA.s);
+    } else {
+      final (t, u) = pista.enCalle(yoA.calle, cx, cz);
+      final q = pista.cruces[yoA.calle];
+      (cs, cd) = (pista.enLaCalle(yoA.calle, t), u);
+      // Donde todavía va pegada al camino, de ese lado no hay orilla.
+      if (t < q.cierre * paso) junta = q.lado;
+    }
+    final dd = cd.clamp(junta > 0 ? -99.0 : .5 - pista.en(pista.bordeI, cs), junta < 0 ? 99.0 : pista.en(pista.bordeD, cs) - .5);
     if (dd != cd) {
       final r = pista.en(pista.rumbo, cs);
       cx += cos(r) * (dd - cd);
@@ -356,7 +388,9 @@ class Escena {
     final f = c.f, am = Ambiente.en(pista, yoA.s), ll = pista.en(pista.lluvia, yoA.s).clamp(0.0, 1.0);
     final cab = [cx, cy, cz, v.x + sin(gc) * 6, _altoCam + .84 - _bajada * 5, v.z - cos(gc) * 6, (51 + 23 * _rapCam + 8 * _abre - 3.5 * _frena) * pi / 180, -yoA.volante * .022 * _rapCam, hora % 600];
     f.setAll(0, cab);
-    final sol = Taller.unidad((.62, pista.bioma[pista.muestra(yoA.s)] == Bioma.desierto.index ? .42 : .50, -.60));
+    // Al amanecer el sol sale despacio detrás del bosque; en lo demás está siempre a la misma altura.
+    final noche = pista.noche(yoA.s), parte = (yoA.s - Pista.salida) / (pista.meta - Pista.salida);
+    final sol = Taller.unidad((.62, pista.etapa.amanece ? .10 + .40 * ((parte - .36) / .40).clamp(0.0, 1.0) : pista.bioma[pista.muestra(yoA.s)] == Bioma.desierto.index ? .42 : .50, -.60));
     f
       ..[9] = sol.$1
       ..[10] = sol.$2
@@ -385,14 +419,14 @@ class Escena {
     f[38] += (max(max(f[37], nieva * .3), _moja * .7) - f[38]) * min(1, dt * 1.5);
     f[31] = autos.length.toDouble();
     f[34] = yo.toDouble();
-    f[39] = pista.etapa.noche ? 1 : 0;
+    f[39] = noche;
     f[35] = distancia;
 
     for (final (i, a) in autos.indexed) {
       final v = _vista[i], sr = sin(v.rumbo), cr = cos(v.rumbo);
       // El suelo de adelante, de atrás y de los lados inclina el auto.
-      final q = pista.muestra(a.s), av = pista.altura(a.s + 1.6, a.d) - pista.altura(max(0, a.s - 1.6), a.d), al = -pista.peralte[q];
-      final giroRel = v.rumbo - pista.rumbo[q], cab = (a.enAire ? atan2(a.vy, max(8, a.rapidez)) * .5 : av / 3.2 * cos(giroRel)) + a.cabeceo, lad = (a.enAire ? 0 : al * cos(giroRel)) + a.ladeo * -1;
+      final q = pista.muestra(a.s), av = pista.altura(_sigue(a, 1.6), a.dd) - pista.altura(max(0, _sigue(a, -1.6)), a.dd), al = -pista.peralte[pista.indice(a.ds)];
+      final giroRel = v.rumbo - pista.rumbo[pista.indice(a.ds)], cab = (a.enAire ? atan2(a.vy, max(8, a.rapidez)) * .5 : av / 3.2 * cos(giroRel)) + a.cabeceo, lad = (a.enAire ? 0 : al * cos(giroRel)) + a.ladeo * -1;
       final fr = Taller.unidad((sr, cab, -cr)), de0 = (cr, lad, sr);
       final up = Taller.unidad(Taller.cruz(de0, fr)), de = Taller.cruz(fr, up);
       final alto = v.y + a.sube, quien = colores[i], modelo = quien.modelo, col = modelo?.rin ?? quien.valor, bajo = pista.techo[q], osc = bajo > 0 ? -bajo : (pista.bioma[q] == Bioma.bosque.index ? .72 : 1.0);
@@ -400,10 +434,10 @@ class Escena {
       c.auto(i, [
         de.$1, de.$2, de.$3, up.$1, up.$2, up.$3, -fr.$1, -fr.$2, -fr.$3, v.x, alto, v.z, //
         (col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, a.volante * .42 * (1 - rap * .55), a.ruedas, a.frenando ? 1 : 0,
-        a.dano[0].toDouble(), a.dano[1].toDouble(), a.dano[2].toDouble(), a.dano[3].toDouble(), a.sube.clamp(-.08, .08), i.toDouble(), a.suciedad, osc, a.enAire ? 0 : 1, pista.etapa.noche || ll > .3 || bajo > 0 || f[36] > .2 || pista.bioma[q] == Bioma.montana.index || pista.bioma[q] == Bioma.nieve.index ? 1 : .35, //
+        a.dano[0].toDouble(), a.dano[1].toDouble(), a.dano[2].toDouble(), a.dano[3].toDouble(), a.sube.clamp(-.08, .08), i.toDouble(), a.suciedad, osc, a.enAire ? 0 : 1, noche > .15 || ll > .3 || bajo > 0 || f[36] > .2 || pista.bioma[q] == Bioma.montana.index || pista.bioma[q] == Bioma.nieve.index ? 1 : .35, //
         // Sin franja (-1): así sabe el dibujante que es la edición especial; de -2 a -5, los que tienen nombre: ahí el color
         // es el de los rines, y después van sus rayos.
-        a.enAire ? pista.altura(a.s, a.d) : v.y, modelo != null ? -2.0 - modelo.index : (especial ? -1 : (claro ? .92 : .98)), modelo != null ? modelo.rayos.toDouble() : (claro ? .92 : .74), claro ? .90 : .04,
+        a.enAire ? pista.altura(a.ds, a.dd) : v.y, modelo != null ? -2.0 - modelo.index : (especial ? -1 : (claro ? .92 : .98)), modelo != null ? modelo.rayos.toDouble() : (claro ? .92 : .74), claro ? .90 : .04,
       ]);
     }
 
@@ -472,21 +506,31 @@ class Escena {
       final o = q.clase < 2 ? os : 1.0;
       c.particula(q.x, q.y, q.z, max(.01, q.tam), q.r * o, q.g * o, q.b * o, q.a * (humo ? min(1, (1 - k) * 8) * k : min(1, k * 3)), q.clase, q.giro);
     }
-    if (pista.etapa.noche) {
+    if (pista.etapa.amanece && !light && noche < .5) {
+      // Con el sol bajo se ve lo que flota en el aire: polen y hojitas que brillan. Van en una caja alrededor de la cámara.
+      final da = (1 - noche * 2) * .62;
+      for (var k = 0; k < 14 * (calidad + 1); k++) {
+        final a = Mundo.ruido(k * 3.7, 1.3) * 26, b = Mundo.ruido(k * 5.1, 7.9) * 5, e = Mundo.ruido(k * 2.3, 4.1) * 26;
+        final px = cx + sin(gc) * 13 + (a + hora * .8 + sin(hora * .7 + k) * .6 - cx) % 26 - 13, pz = cz - cos(gc) * 13 + (e + sin(hora * .5 + k * 2) * .8 - cz) % 26 - 13;
+        final py = _altoCam + .4 + (b - hora * (.12 + k % 5 * .05)) % 4.6;
+        c.particula(px, py, pz, .035 + k % 4 * .014, 1, .80, .42, da * (.55 + .45 * sin(hora * 2.4 + k * 1.7)), 4, 0);
+      }
+    }
+    if (noche > .05) {
       // De noche se ven brillar las luces de todos.
       for (final (i, a) in autos.indexed) {
         final v = _vista[i], sr = sin(v.rumbo), cr = cos(v.rumbo), y = v.y + .66;
         for (final l in const [-.62, .62]) {
-          if (a.dano[0] < 2 || (a.dano[0] < 3 && l < 0)) c.particula(v.x + sr * 2.2 + cr * l, y, v.z - cr * 2.2 + sr * l, .55, 1, .93, .78, .75, 4, 0);
-          if (a.dano[1] < 2 || (a.dano[1] < 3 && l < 0)) c.particula(v.x - sr * 2.2 + cr * l, y + .1, v.z + cr * 2.2 + sr * l, a.frenando ? .48 : .30, 1, .05, .03, a.frenando ? .8 : .45, 4, 0);
+          if (a.dano[0] < 2 || (a.dano[0] < 3 && l < 0)) c.particula(v.x + sr * 2.2 + cr * l, y, v.z - cr * 2.2 + sr * l, .55, 1, .93, .78, .75 * noche, 4, 0);
+          if (a.dano[1] < 2 || (a.dano[1] < 3 && l < 0)) c.particula(v.x - sr * 2.2 + cr * l, y + .1, v.z + cr * 2.2 + sr * l, a.frenando ? .48 : .30, 1, .05, .03, (a.frenando ? .8 : .45) * noche, 4, 0);
         }
       }
     }
     // El resplandor de las luces: al frenar y con el turbo.
     for (final (i, a) in autos.indexed) {
-      if (!a.frenando && a.turbo <= 0) continue;
+      if (light || !a.frenando && a.turbo <= 0) continue;
       final v = _vista[i], sr = sin(v.rumbo), cr = cos(v.rumbo);
-      if (a.frenando && !pista.etapa.noche) {
+      if (a.frenando && noche < .5) {
         for (final l in const [-.62, .62]) {
           if (a.dano[1] < 2 || (a.dano[1] < 3 && l < 0)) c.particula(v.x - sr * 2.2 + cr * l, v.y + .76, v.z + cr * 2.2 + sr * l, .46, 1, .07, .04, .55, 4, 0);
         }
@@ -511,7 +555,7 @@ class Escena {
         c.particula(x, v.y + .31, z, .55 * k, 1, .62, .20, .9, 4, 0);
       }
     }
-    final luz = am[16] * (1 - ll) * (pista.etapa.noche ? 0 : 1);
+    final luz = am[16] * (1 - ll) * (1 - noche);
     if (luz > .05 && calidad > 0) {
       for (var k = t; k <= t + 4; k++) {
         for (final (x, y, z) in _rayos[k] ?? const <P3>[]) {

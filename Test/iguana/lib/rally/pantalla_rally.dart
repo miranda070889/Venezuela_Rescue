@@ -39,13 +39,16 @@ class PantallaRally extends StatefulWidget {
 class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserver {
   Color4 _color = Color4.chucho;
   final _apodo = TextEditingController();
-  /// Con cuál pista empieza la práctica (null: al azar).
+  /// Con cuál pista empieza la práctica, y la que se corre en línea cuando es una sola (null: al azar).
   int? _pista;
   Control _control = Control.botones;
   bool _linea = false;
 
   /// Si se quieren ocultar las notificaciones al correr, y si el teléfono ya dio el permiso (null: no puede).
   bool _silencio = false;
+
+  /// El modo light: los gráficos al mínimo, para teléfonos sencillos.
+  bool _light = false;
   bool? _permitido;
   int _cupo = 4, _etapas = etapasPorDefecto, _maquinas = 3;
   bool _ocupado = false;
@@ -73,6 +76,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
         _apodo.text = p.getString('rally_apodo') ?? limpiarApodo(p.getString('boxeo_apodo') ?? '');
         _control = Control.values.where((c) => c.name == p.getString('rally_control')).firstOrNull ?? _control;
         _silencio = p.getBool('rally_silencio') ?? false;
+        _light = p.getBool('rally_light') ?? false;
       });
     } catch (e) {
       debugPrint('Rally: $e');
@@ -112,7 +116,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t), duration: const Duration(seconds: 3)));
 
-  Future<void> _correr(Carrera c) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCarrera(carrera: c, motor: widget.motor?.call() ?? MotorNativo(), sonido: widget.sonido, control: _control, silencio: _silencio)));
+  Future<void> _correr(Carrera c) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCarrera(carrera: c, motor: widget.motor?.call() ?? MotorNativo(), sonido: widget.sonido, control: _control, silencio: _silencio, light: _light)));
 
   /// Oculta o deja ver las notificaciones al correr; la primera vez lleva a dar el permiso.
   Future<void> _notificacionesDelMenu() async {
@@ -135,6 +139,15 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     if (ir == true) await abrirAjustesDeSilencio();
   }
 
+  Future<void> _cambiaLight(bool si) async {
+    setState(() => _light = si);
+    try {
+      await (await SharedPreferences.getInstance()).setBool('rally_light', si);
+    } catch (e) {
+      debugPrint('Rally: $e');
+    }
+  }
+
   Future<void> _controlesDelMenu() async {
     final c = await escogerControl(context, _control);
     if (c == null || !mounted) return;
@@ -154,7 +167,8 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
       corredores: [Corredor(_nombre.isEmpty ? 'Piloto' : _nombre, _color), for (var i = 0; i < _maquinas; i++) Corredor(nombres[i], otros[i], maquina: true)],
       yo: 0,
       etapasTotal: _etapas,
-      semilla: DateTime.now().millisecondsSinceEpoch % 9000 * etapas.length + (_pista ?? DateTime.now().microsecond % etapas.length),
+      semilla: DateTime.now().microsecondsSinceEpoch % 1000003,
+      primera: _pista,
       hora: () => reloj.elapsedMilliseconds,
     )));
   }
@@ -185,7 +199,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     if (!mounted || !identical(_sala, s)) return p == null ? null : unawaited(p.canal.salir());
     setState(() => _sala = null);
     if (p == null) return;
-    await _correr(Carrera(corredores: p.corredores, yo: p.yo, etapasTotal: p.etapas, semilla: p.semilla, hora: p.hora, canal: p.canal));
+    await _correr(Carrera(corredores: p.corredores, yo: p.yo, etapasTotal: p.etapas, semilla: p.semilla, hora: p.hora, canal: p.canal, primera: p.pista));
   }
 
   Future<void> _conCodigo() async {
@@ -241,14 +255,22 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
                 ),
                 Align(
                   alignment: Alignment.bottomLeft,
-                  child: Row(
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (_permitido != null) ...[
-                        _texto('rally_silencio', 'Recibir mensajes: ${_silencio && _permitido! ? 'No' : 'Sí'}', () => unawaited(_notificacionesDelMenu())),
-                        const SizedBox(width: 8),
-                      ],
-                      _texto('rally_controles', 'Control: ${_control.nombre}', () => unawaited(_controlesDelMenu())),
+                      _interruptorLight(),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_permitido != null) ...[
+                            _texto('rally_silencio', 'Recibir mensajes: ${_silencio && _permitido! ? 'No' : 'Sí'}', () => unawaited(_notificacionesDelMenu())),
+                            const SizedBox(width: 8),
+                          ],
+                          _texto('rally_controles', 'Control: ${_control.nombre}', () => unawaited(_controlesDelMenu())),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -278,6 +300,30 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
     child: Text(t, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+  );
+
+  Widget _interruptorLight() => MergeSemantics(
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => unawaited(_cambiaLight(!_light)),
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.only(left: 10, right: 2),
+        decoration: BoxDecoration(color: const Color(0x660d1118), borderRadius: BorderRadius.circular(16)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Modo light', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+            SizedBox(
+              width: 46,
+              child: FittedBox(
+                child: Switch(key: const Key('rally_light'), value: _light, activeTrackColor: _naranja, activeThumbColor: Colors.white, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, onChanged: (v) => unawaited(_cambiaLight(v))),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 
   /// Un renglón con su valor entre dos flechas.
@@ -386,7 +432,8 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
 
   /// Primero quién eres, después cómo juegas: solo o en línea, cada cual con lo suyo.
   Widget _menu() {
-    final pista = _pista == null ? 'Cualquiera' : '${etapas[_pista!].nombre}${etapas[_pista!].noche ? ' (noche)' : ''}';
+    final pista = _pista == null ? 'Cualquiera' : '${etapas[_pista!].nombre}${etapas[_pista!].noche ? ' (noche)' : etapas[_pista!].amanece ? ' (amanece)' : ''}';
+    void cambiaPista(int d) => _pista = (p) { return p < 0 ? null : p; }(_da(_pista ?? -1, d, -1, etapas.length - 1));
     return _caja([
       Row(
         children: [
@@ -407,13 +454,15 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
         child: Row(children: [_pestana('PRÁCTICA', Icons.sports_motorsports, false), _pestana('EN LÍNEA', Icons.public, true)]),
       ),
       const SizedBox(height: 8),
-      if (_linea) _renglon('Jugadores', '$_cupo', (d) => _cupo = _da(_cupo, d, 2, maxAutos)) else _renglon('Empezar en', pista, (d) => _pista = (p) { return p < 0 ? null : p; }(_da(_pista ?? -1, d, -1, etapas.length - 1)), ancho: true),
+      if (_linea) _renglon('Jugadores', '$_cupo', (d) => _cupo = _da(_cupo, d, 2, maxAutos)) else _renglon('Empezar en', pista, cambiaPista, ancho: true),
       _renglon('Etapas', '$_etapas', (d) => _etapas = _da(_etapas, d, 1, maxEtapas)),
+      // En línea, varias salen al azar; si es una sola, la escoge quien abre la sala.
+      if (_linea && _etapas == 1) _renglon('Pista', pista, cambiaPista, ancho: true),
       if (_linea)
         Row(children: [_boton('CÓDIGO', Icons.password, () => unawaited(_conCodigo())), _boton('BUSCAR', Icons.travel_explore, () => unawaited(_entrar((r) => r.cualquiera(_ficha))))])
       else
         _renglon('Máquinas', '$_maquinas', (d) => _maquinas = _da(_maquinas, d, 0, 3)),
-      Row(children: [_linea ? _boton('CREAR SALA', Icons.add_circle, () => unawaited(_entrar((r) => r.crear(_ficha, cupo: _cupo, etapas: _etapas))), fuerte: true) : _boton('¡A CORRER!', Icons.flag, _practicar, fuerte: true)]),
+      Row(children: [_linea ? _boton('CREAR SALA', Icons.add_circle, () => unawaited(_entrar((r) => r.crear(_ficha, cupo: _cupo, etapas: _etapas, pista: _etapas == 1 ? _pista : null))), fuerte: true) : _boton('¡A CORRER!', Icons.flag, _practicar, fuerte: true)]),
     ]);
   }
 
@@ -427,7 +476,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
             const Text('SALA ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             Text(s.codigo, key: const Key('rally_codigo'), style: const TextStyle(fontSize: 34, height: 1.1, letterSpacing: 6, fontWeight: FontWeight.w900, color: _naranja)),
             const Spacer(),
-            Text('${gente.length} de ${s.cupo}\n${s.etapas} ${s.etapas == 1 ? 'etapa' : 'etapas'}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            Text('${gente.length} de ${s.cupo}\n${s.etapas} ${s.etapas == 1 ? 'etapa' : 'etapas'}${s.pista == null ? '' : '\n${etapas[s.pista!].nombre}'}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
           ],
         ),
         const SizedBox(height: 8),
@@ -486,13 +535,16 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
 // ---------------------------------------------------------------------------------------------
 
 class PantallaCarrera extends StatefulWidget {
-  const PantallaCarrera({super.key, required this.carrera, required this.motor, this.sonido = true, this.control = Control.botones, this.inclinacion, this.silencio = false});
+  const PantallaCarrera({super.key, required this.carrera, required this.motor, this.sonido = true, this.control = Control.botones, this.inclinacion, this.silencio = false, this.light = false});
   final Carrera carrera;
   final Motor motor;
   final bool sonido;
 
   /// Sin notificaciones mientras dure la carrera.
   final bool silencio;
+
+  /// Los gráficos al mínimo.
+  final bool light;
 
   /// Con qué se gira.
   final Control control;
@@ -567,9 +619,9 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     unawaited(_abrir());
   }
 
-  /// Hasta 720 líneas: en un teléfono no se nota más, y cuesta la mitad.
+  /// Hasta 720 líneas: en un teléfono no se nota más, y cuesta la mitad. En el modo light, 480.
   (int, int) get _puntos {
-    final al = min(720.0, _tam.height) * _escalaTam;
+    final al = min(widget.light ? 480.0 : 720.0, _tam.height) * _escalaTam;
     return ((al * _tam.width / _tam.height / 2).round() * 2, (al / 2).round() * 2);
   }
 
@@ -577,8 +629,8 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     try {
       final p = await SharedPreferences.getInstance();
       final (an, al) = _puntos;
-      final t = await motor.abrir(an, al, liviano: p.getBool('rally_liviano') ?? false);
-      _liviano = await motor.basico();
+      final t = await motor.abrir(an, al, liviano: p.getBool('rally_liviano') ?? false, light: widget.light);
+      _liviano = widget.light || await motor.basico();
       if (!mounted) return;
       mensajesDeMallas().forEach(motor.poner);
       motor
@@ -603,7 +655,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
 
   void _otraPista() {
     final antes = _escena;
-    final e = _escena = Escena(c.pista, motor, c.autos, [for (final x in c.corredores) x.color], yo: c.yo)..olvidar();
+    final e = _escena = Escena(c.pista, motor, c.autos, [for (final x in c.corredores) x.color], yo: c.yo, light: widget.light)..olvidar();
     e.calidad = antes?.calidad ?? (_liviano ? 0 : 2);
     e.prepararPista(c.mio.s, cuantos: 20);
     _pitos = -1;
@@ -714,8 +766,18 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
 
   Copiloto _copiloto = Copiloto();
 
+  /// Ya se le dijo que va por donde no es.
+  bool _avisado = false;
+
   /// Canta las curvas en voz alta. La primera, desde la cuenta.
   void _cantar() {
+    if (c.mio.calle < 0) _avisado = false;
+    if (c.mio.perdido && !_avisado) {
+      _avisado = true;
+      if (widget.sonido) motor.dice('Camino equivocado, da la vuelta');
+      vibrar(120, .5);
+    }
+    if (c.mio.calle >= 0) return;
     if (!widget.sonido || c.llegue || c.momento != Momento.corre && !(c.momento == Momento.cuenta && c.reloj > -1500)) return;
     final frase = _copiloto.toca(c.pista.notas, c.mio.s, c.mio.rapidez);
     if (frase != null) motor.dice(frase);
@@ -1183,7 +1245,8 @@ class _Tablero extends StatelessWidget {
       queda = 'Quedan ${max(0, q.ceil())} s para llegar a la meta';
     }
     // Mientras dice «¡YA!» no: en una pantalla chica se encimarían.
-    final nota = c.momento == Momento.corre && !c.llegue && grande == null ? NotaCopiloto.para(c.pista, c.mio.s, c.mio.rapidez) : null;
+    final perdido = c.momento == Momento.corre && !c.llegue && c.mio.perdido;
+    final nota = c.momento == Momento.corre && !c.llegue && grande == null && c.mio.calle < 0 ? NotaCopiloto.para(c.pista, c.mio.s, c.mio.rapidez) : null;
     return IgnorePointer(
       child: SafeArea(
         minimum: const EdgeInsets.all(12),
@@ -1243,6 +1306,30 @@ class _Tablero extends StatelessWidget {
                 ],
               ),
             ),
+            if (perdido)
+              Align(
+                alignment: const Alignment(0, -.42),
+                child: Container(
+                  key: const Key('rally_perdido'),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                  decoration: BoxDecoration(color: const Color(0xd9b3140c), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white, width: 2)),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.u_turn_left, size: 40, color: Colors.white),
+                      SizedBox(width: 10),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('CAMINO EQUIVOCADO', style: TextStyle(fontSize: 20, height: 1.1, fontWeight: FontWeight.w900, color: Colors.white)),
+                          Text('Da la vuelta y regresa a la pista', style: TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w700, color: Colors.white)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (grande != null || chico != null)
               Align(
                 alignment: const Alignment(0, -.42),

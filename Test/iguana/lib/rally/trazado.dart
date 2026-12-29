@@ -11,7 +11,7 @@ import 'reglas.dart';
 
 /// Lo que se puede afinar de un tramo.
 class Receta {
-  const Receta({this.largo = 6400, this.severidad = 3, this.desnivel = 60, this.rectas = .30, this.ancho = 8.8, this.cruces = 0, this.quebradas = false});
+  const Receta({this.largo = 6400, this.severidad = 3, this.desnivel = 60, this.rectas = .30, this.ancho = 8.8, this.cruces = 0, this.quebradas = false, this.abiertos = false});
 
   /// Metros de la salida a la meta.
   final double largo;
@@ -31,6 +31,9 @@ class Receta {
 
   /// Las horquillas suben o bajan en plena curva, y por dentro tienen el piso suelto.
   final bool quebradas;
+
+  /// Las otras calles no tienen vallas ni aviso: se puede entrar, y después toca devolverse.
+  final bool abiertos;
 }
 
 /// Un azar propio (Park-Miller): el mismo en cualquier teléfono y con cualquier versión.
@@ -171,7 +174,8 @@ class _Trazador {
     return switch (monte) { 1 => (Lado.caida, Lado.pared), -1 => (Lado.pared, Lado.caida), 2 => (Lado.pared, Lado.pared), _ => (Lado.talud, Lado.talud) };
   }
 
-  Superficie? _piso(Seccion s) => s.asfalto ? Superficie.asfalto : null;
+  Superficie? _piso(Seccion s) => s.piso ?? _asfalto(s);
+  Superficie? _asfalto(Seccion s) => s.asfalto ? Superficie.asfalto : null;
 
   Pieza _curva(Seccion s, int sev, int lado, {double? grados, double? cuesta, double cresta = 0, double abre = 0, List<Zona> zonas = const []}) {
     final (r0, r1) = _radios[sev - 1];
@@ -330,10 +334,15 @@ class _Trazador {
           final (iz, de) = _orillas(s);
           final libre = p.tunel || p.rio > 0 || p.izq != Lado.talud || p.der != Lado.talud;
           // Cada rasgo se dobla para el lado que convenga.
-          final l = p.giro == 0 ? 1 : _lado(p.giro.abs());
+          final cola = p.sigue, mayor = cola.fold(p.giro.abs(), (a, q) => a > q.giro.abs() ? a : q.giro.abs());
+          final l = mayor == 0 ? 1 : _lado(mayor);
           idea = [p.con(giro: p.giro.abs() * l, sube: p.sube == 0 ? 0 : _cuesta(p.largo, p.sube / p.largo), sup: p.sup ?? _piso(s), izq: libre ? null : iz, der: libre ? null : de)];
-          if (p.giro != 0) signo = l;
-          fueRecta = p.giro.abs() < 12;
+          // Lo que va pegado a él: dobla para el mismo lado.
+          for (final q in cola) {
+            idea.add(q.con(giro: q.giro * l, sube: q.sube == 0 ? 0 : _cuesta(q.largo, q.sube / q.largo), sup: q.sup ?? _piso(s)));
+          }
+          if (mayor != 0) signo = l;
+          fueRecta = mayor < 12;
           curvas = 0;
         } else if (!recta && az.sale(r.rectas)) {
           idea = [_tramo(s, az.entre(24, 52))];
@@ -377,9 +386,9 @@ List<(Seccion, Pieza)> trazar(Etapa e) => e.receta != null
 
 /// Otra calle que sale del camino y está cerrada con vallas: por ahí no es.
 class Cruce {
-  const Cruce(this.i, this.lado, this.recta, this.cierre);
+  const Cruce(this.i, this.lado, this.recta, this.cierre, {this.abierto = false});
 
-  /// En qué muestra del camino empieza, y en cuál de las suyas están las vallas.
+  /// En qué muestra del camino empieza, y en cuál de las suyas ya se separó de él: ahí están las vallas, si las tiene.
   final int i, cierre;
 
   /// A qué lado se va: 1 a la derecha.
@@ -388,11 +397,17 @@ class Cruce {
   /// Sale de una recta y es ella la que dobla. Si no, es la vía la que dobla y la otra calle sigue derecho.
   final bool recta;
 
-  /// Las muestras que mide (dos trozos y una más), y su media anchura.
-  static const muestras = 49, medio = 3.7;
+  /// Sin vallas: se puede seguir por ella hasta casi el final.
+  final bool abierto;
+
+  /// Las muestras que mide (dos trozos y una más; la abierta, cuatro), y su media anchura.
+  static const muestras = 49, largas = 97, medio = 3.7;
+
+  /// La muestra donde ya no se puede seguir.
+  int get fin => abierto ? largas - 10 : cierre;
 
   /// Cuánto dobla en su muestra [j] (1/m, positivo a la derecha).
-  double curva(int j) => recta ? (j < 17 ? lado / 38 : 0) : (j < 13 ? 0 : lado / 85);
+  double curva(int j) => abierto && j >= 42 ? 0 : recta ? (j < 17 ? lado / 38 : 0) : (j < 13 ? 0 : lado / 85);
 }
 
 /// Dónde caben las calles cerradas de [e]: en sus desvíos, y en las curvas que pida la receta. Nunca encima de otra parte
@@ -415,19 +430,19 @@ List<Cruce> crucesDe(Etapa e, List<(Seccion, Pieza)> piezas) {
       h += da;
     }
   }
-  final n = px.length, ocupa = <(double, double)>[];
+  final n = px.length, ocupa = <(double, double)>[], mide = r.abiertos ? Cruce.largas : Cruce.muestras;
 
   Cruce? prueba(int i, int lado, bool recta) {
     if (i < 60 || i + 60 > n - 240) return null;
-    if (l.any((c) => (c.i - i).abs() < 110)) return null;
+    if (l.any((c) => (c.i - i).abs() < (r.abiertos ? 175 : 110))) return null;
     // La orilla de ese lado tiene que ser terreno normal, y sin cosas del camino.
     for (var k = i - 14; k < i + 44; k++) {
       final p = piezas[de[k]].$2;
-      if (p.tunel || p.rio > 0 || (lado > 0 ? p.der : p.izq) != Lado.talud || p.detalle == Detalle.porton || p.detalle == Detalle.pacas || p.cresta > 0 && k > i - 6) return null;
+      if (p.tunel || p.rio > 0 || (lado > 0 ? p.der : p.izq) != Lado.talud || p.detalle == Detalle.porton || p.detalle == Detalle.pacas || p.detalle == Detalle.portonAngosto && k < i + 18 || p.cresta > 0 && k > i - 6) return null;
     }
-    final c = Cruce(i, lado, recta, 0), van = <(double, double)>[];
+    final c = Cruce(i, lado, recta, 0, abierto: r.abiertos), van = <(double, double)>[];
     var cx = px[i], cz = pz[i], ch = ph[i], cierre = 0;
-    for (var j = 0; j < Cruce.muestras; j++) {
+    for (var j = 0; j < mide; j++) {
       van.add((cx, cz));
       if (cierre == 0 && j > 6) {
         // Ya se separaron: entre las dos calles queda un pico de tierra.
@@ -459,9 +474,15 @@ List<Cruce> crucesDe(Etapa e, List<(Seccion, Pieza)> piezas) {
       }
     }
     ocupa.addAll(van);
-    return Cruce(i, lado, recta, cierre);
+    return Cruce(i, lado, recta, cierre, abierto: r.abiertos);
   }
 
+  // Los que van en un sitio fijo: la vía dobla y la otra calle sigue derecho.
+  for (final (k, (_, p)) in piezas.indexed) {
+    if (!p.cruce) continue;
+    final c = prueba(empieza[k] - 1, p.giro > 0 ? -1 : 1, false);
+    if (c != null) l.add(c);
+  }
   for (final (k, (_, p)) in piezas.indexed) {
     if (p.detalle != Detalle.desvio) continue;
     final a = k.isEven ? 1 : -1;

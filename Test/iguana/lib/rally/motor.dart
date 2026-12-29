@@ -115,7 +115,8 @@ Future<Uint8List> mensajeDeRecurso(int cual, String ruta) async {
 
 /// Donde se dibuja y suena: el teléfono, o nada (en las pruebas).
 abstract class Motor {
-  Future<int?> abrir(int an, int al, {bool liviano = false});
+  /// [light]: lo mínimo, si así se escogió en el menú.
+  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false});
 
   /// Si es un teléfono sencillo, que ya está dibujando con el modo liviano; y para pasarse a él en plena carrera.
   Future<bool> basico() async => false;
@@ -144,7 +145,7 @@ class MotorNativo implements Motor {
   static const _cuadros = BasicMessageChannel<ByteData?>('rally/cuadros', BinaryCodec());
 
   @override
-  Future<int?> abrir(int an, int al, {bool liviano = false}) => _ordenes.invokeMethod<int>('abrir', {'an': an, 'al': al, 'liviano': liviano});
+  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false}) => _ordenes.invokeMethod<int>('abrir', {'an': an, 'al': al, 'liviano': liviano, 'light': light});
   @override
   Future<bool> basico() async => await _ordenes.invokeMethod<bool>('basico') ?? false;
   @override

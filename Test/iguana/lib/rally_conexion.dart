@@ -1,5 +1,5 @@
 /// Las salas del Rally, sobre la misma red de las peleas (duelo.dart):
-///   salas/m1060/{código}  {estado: 'espera'|'va', version, abierta, creada, cupo, etapas, a..d: jugador (con su color),
+///   salas/m1060/{código}  {estado: 'espera'|'va', version, abierta, creada, cupo, etapas, pista (si es una sola y se escogió), a..d: jugador (con su color),
 ///                          ta..td: su última señal, van: los que corren, en orden, partida: su clave, llena: cuándo empezó}
 library;
 
@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'duelo.dart';
 import 'rally/carrera.dart';
 import 'rally/conexion_rally.dart';
+import 'rally/pista.dart' show etapas;
 import 'rally/reglas.dart';
 
 const salaRally = 1060;
@@ -23,6 +24,9 @@ String limpiarCodigo(String t) => t.toUpperCase().replaceAll(RegExp('[^A-Z]'), '
 
 bool _calla(Object? t, int ahora) => t is! num || ahora - t > caducaSala;
 int _entero(Object? v, int si, int de, int a) => v is num ? v.toInt().clamp(de, a) : si;
+
+/// La pista escogida: solo cuenta en las carreras de una etapa.
+int? _pistaDe(Object? v, int cuantas) => cuantas == 1 && v is num && v >= 0 && v < etapas.length ? v.toInt() : null;
 
 Map<String, Jugador> _presentes(Map<Object?, Object?> v, int ahora) => {
   for (final k in _puestos)
@@ -41,11 +45,11 @@ bool _libre(Object? v, int ahora) {
 /// Sentarse (la función de la transacción): en qué letra, o por qué no. Si su color ya lo tiene otro, le toca el primero
 /// libre. Con [crea] (cupo y etapas), si no existe se abre. La primera vez Firebase llama con null aunque la sala exista.
 @visibleForTesting
-({Transaction cambio, String? letra, String porque}) sentarseRally(Object? v, Jugador yo, {required int ahora, ({int cupo, int etapas, bool abierta})? crea}) {
+({Transaction cambio, String? letra, String porque}) sentarseRally(Object? v, Jugador yo, {required int ahora, ({int cupo, int etapas, int? pista, bool abierta})? crea}) {
   ({Transaction cambio, String? letra, String porque}) no(String porque) => (cambio: Transaction.abort(), letra: null, porque: porque);
   if (v == null || _libre(v, ahora)) {
     if (crea == null) return v == null ? (cambio: Transaction.success(null), letra: null, porque: 'No hay ninguna sala con ese código') : no('Esa sala ya no está');
-    return (cambio: Transaction.success({'estado': 'espera', 'version': versionRally, 'abierta': crea.abierta, 'cupo': crea.cupo, 'etapas': crea.etapas, 'creada': ahora, 'a': yo.aMapa(), 'ta': ahora}), letra: 'a', porque: '');
+    return (cambio: Transaction.success({'estado': 'espera', 'version': versionRally, 'abierta': crea.abierta, 'cupo': crea.cupo, 'etapas': crea.etapas, 'pista': ?_pistaDe(crea.pista, crea.etapas), 'creada': ahora, 'a': yo.aMapa(), 'ta': ahora}), letra: 'a', porque: '');
   }
   final s = v as Map, suya = s['version'];
   if (suya != versionRally) return no(suya is num && suya > versionRally ? 'Esa sala usa una versión más nueva del juego: actualiza la tuya' : 'Esa sala usa una versión más vieja del juego: tienen que actualizarla');
@@ -78,13 +82,14 @@ class ConexionRallyDuelo implements ConexionRally {
 
   Future<Jugador> _yo(FichaRally f) async => _pintado(Jugador(uid: await red.conectar().timeout(_tope), nombre: f.apodo.isEmpty ? 'Piloto' : f.apodo, sexo: 'm', puesto: const []), f.color);
 
-  Future<_Sala> _sentar(String codigo, Jugador yo, {({int cupo, int etapas, bool abierta})? crea}) async {
+  Future<_Sala> _sentar(String codigo, Jugador yo, {({int cupo, int etapas, int? pista, bool abierta})? crea}) async {
     var r = sentarseRally(null, yo, ahora: _salas.ahora);
     final t = await _salas.cambiar(salaRally, codigo, (v) => (r = sentarseRally(v, yo, ahora: _salas.ahora, crea: crea)).cambio).timeout(_tope);
     final letra = r.letra, q = t.queda;
     if (!t.hecho || letra == null || q is! Map) throw RallyNoSePudo(r.porque.isEmpty ? 'No se pudo entrar a la sala' : r.porque);
     await _salas.alCaerse(salaRally, codigo, letra).timeout(_tope);
-    return _Sala(this, codigo, yo, letra, cupo: _entero(q['cupo'], maxAutos, 2, maxAutos), etapas: _entero(q['etapas'], etapasPorDefecto, 1, maxEtapas));
+    final cuantas = _entero(q['etapas'], etapasPorDefecto, 1, maxEtapas);
+    return _Sala(this, codigo, yo, letra, cupo: _entero(q['cupo'], maxAutos, 2, maxAutos), etapas: cuantas, pista: _pistaDe(q['pista'], cuantas));
   }
 
   String _codigoNuevo(Iterable<String> usados) {
@@ -116,13 +121,13 @@ class ConexionRallyDuelo implements ConexionRally {
         continue; // Se llenó o empezó justo ahora.
       }
     }
-    return _sentar(_codigoNuevo(l.keys), yo, crea: (cupo: maxAutos, etapas: etapasPorDefecto, abierta: true));
+    return _sentar(_codigoNuevo(l.keys), yo, crea: (cupo: maxAutos, etapas: etapasPorDefecto, pista: null, abierta: true));
   }
 
   @override
-  Future<SalaRally> crear(FichaRally f, {required int cupo, required int etapas}) async {
+  Future<SalaRally> crear(FichaRally f, {required int cupo, required int etapas, int? pista}) async {
     final yo = await _yo(f), l = await _leer();
-    return _sentar(_codigoNuevo(l.keys), yo, crea: (cupo: cupo, etapas: etapas, abierta: false));
+    return _sentar(_codigoNuevo(l.keys), yo, crea: (cupo: cupo, etapas: etapas, pista: pista, abierta: false));
   }
 
   @override
@@ -134,7 +139,7 @@ class ConexionRallyDuelo implements ConexionRally {
 }
 
 class _Sala implements SalaRally {
-  _Sala(this._de, this.codigo, this._yo, this._letra, {required this.cupo, required this.etapas}) {
+  _Sala(this._de, this.codigo, this._yo, this._letra, {required this.cupo, required this.etapas, this.pista}) {
     _sub = _salas.ver(salaRally, codigo).listen((v) => unawaited(_revisa(v)), onError: (Object e) => debugPrint('Rally: $e'));
     _late = Timer.periodic(const Duration(milliseconds: latidoSala), (_) => latir());
   }
@@ -144,6 +149,8 @@ class _Sala implements SalaRally {
   final String codigo;
   @override
   final int cupo, etapas;
+  @override
+  final int? pista;
   Jugador _yo;
   String _letra;
   late final StreamSubscription<Object?> _sub;
@@ -182,7 +189,7 @@ class _Sala implements SalaRally {
     _sentandose = true;
     try {
       var r = sentarseRally(null, _yo, ahora: _salas.ahora);
-      final t = await _salas.cambiar(salaRally, codigo, (v) => (r = sentarseRally(v, _yo, ahora: _salas.ahora, crea: (cupo: cupo, etapas: etapas, abierta: false))).cambio).timeout(ConexionRallyDuelo._tope);
+      final t = await _salas.cambiar(salaRally, codigo, (v) => (r = sentarseRally(v, _yo, ahora: _salas.ahora, crea: (cupo: cupo, etapas: etapas, pista: pista, abierta: false))).cambio).timeout(ConexionRallyDuelo._tope);
       if (_cerrada) return;
       if (t.hecho && r.letra != null) {
         _letra = r.letra!;
@@ -248,6 +255,7 @@ class _Sala implements SalaRally {
       corredores: [for (final j in l) Corredor(j.nombre, colorDe(j) ?? Color4.rojo, uid: j.uid)],
       yo: mio,
       etapas: etapas,
+      pista: pista,
       semilla: '$codigo$partida'.codeUnits.fold(7, (a, b) => (a * 31 + b) % 1000003),
       canal: _de.red.grupo(partida, [for (final (i, j) in l.indexed) if (i != mio) j.uid]),
       hora: () => _salas.ahora,

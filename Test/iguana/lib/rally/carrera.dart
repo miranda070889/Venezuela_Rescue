@@ -16,6 +16,7 @@ import '../duelo.dart' show BalaRival, Evento, Partida, PoseRival, RivalSeFue, T
 import 'fisica.dart';
 import 'pista.dart';
 import 'reglas.dart';
+import 'trazado.dart' show Azar;
 
 enum Momento { espera, cuenta, corre, tabla, podio }
 
@@ -38,12 +39,29 @@ abstract final class _Aviso {
 }
 
 class Carrera {
-  Carrera({required this.corredores, required this.yo, required this.etapasTotal, required this.semilla, required this.hora, this.canal}) : campeonato = Campeonato(corredores.length) {
+  Carrera({required this.corredores, required this.yo, required this.etapasTotal, required this.semilla, required this.hora, this.canal, this.primera}) : campeonato = Campeonato(corredores.length) {
     _sub = canal?.eventos.listen(_llega);
     _preparar(0);
   }
   final List<Corredor> corredores;
   final int yo, etapasTotal, semilla;
+
+  /// Con cuál se empieza, si alguien la escogió (null: también al azar).
+  final int? primera;
+
+  /// En qué orden salen las etapas: al azar y sin repetir, igual en todos los teléfonos.
+  static List<int> sorteo(int semilla, [int? primera]) {
+    final az = Azar(semilla), l = [for (var i = 0; i < etapas.length; i++) i];
+    for (var i = l.length - 1; i > 0; i--) {
+      final j = az.hasta(i + 1), t = l[i];
+      l[i] = l[j];
+      l[j] = t;
+    }
+    if (primera != null && l.remove(primera)) l.insert(0, primera);
+    return l;
+  }
+
+  late final _orden = sorteo(semilla, primera);
 
   /// La hora común (ms): la del servidor en línea.
   final int Function() hora;
@@ -90,8 +108,7 @@ class Carrera {
 
   void _preparar(int k) {
     etapa = k;
-    // Se empieza por cualquiera, y no se repite ninguna en la misma carrera.
-    pista = Pista(etapas[(semilla + k) % etapas.length]);
+    pista = Pista(etapas[_orden[k % etapas.length]]);
     autos = [for (var i = 0; i < jugadores; i++) Auto(i, pista)];
     final lugar = campeonato.parrilla(semilla);
     for (final (i, a) in autos.indexed) {
@@ -208,6 +225,8 @@ class Carrera {
     final mas = edad - dt, v = sqrt(l.vx * l.vx + l.vz * l.vz);
     if (mas > 0 && v > 3 && l.vx * sin(l.rumbo) - l.vz * cos(l.rumbo) > 0) {
       final (a, d) = pista.ubicar(x, z, l.avance);
+      // Anda por otra calle: ahí no hay camino que seguir.
+      if (d.abs() > pista.en(pista.ancho, a) + 6) return (x, z, r);
       final b = a + v * mas;
       final (px, _, pz) = pista.lugar(b, d);
       x = px;
@@ -238,13 +257,15 @@ class Carrera {
     a
       ..s = s
       ..d = d
-      ..sup = pista.superficie(s, d)
+      ..situar();
+    a
+      ..sup = pista.superficie(a.ds, a.dd)
       // Lo que se ve de él ya es adivinado: que no le estorbe a nadie.
       ..fantasma = edad > _viejo ? .3 : max(0, a.fantasma - dt)
       // Para la tabla y la barra: dónde va ahora, no dónde iba cuando avisó.
       ..avance = max(l.avance, min(s, l.avance + 90))
       ..ruedas = (a.ruedas + a.haciaAdelante * dt / .33) % (2 * pi);
-    final suelo = pista.altura(s, d);
+    final suelo = pista.altura(a.ds, a.dd);
     // En el aire sigue su caída entre un aviso y otro.
     if (a.enAire) {
       a.y += a.vy * dt;

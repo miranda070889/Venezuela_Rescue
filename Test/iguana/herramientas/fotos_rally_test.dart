@@ -1,6 +1,7 @@
 // Prepara escenas del Rally para verlas en la PC con el dibujante de verdad (herramientas/banco_rally).
 // flutter test herramientas/fotos_rally_test.dart
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -28,7 +29,7 @@ class MotorArchivo implements Motor {
   @override
   void alivia() {}
   @override
-  Future<int?> abrir(int an, int al, {bool liviano = false}) async => 0;
+  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false}) async => 0;
   @override
   void poner(Uint8List m) => _uno(0, m);
   @override
@@ -137,8 +138,38 @@ void main() => testWidgets('escenas', (t) async {
       }
       // Con BLANCO=1 el mío es la edición especial; con GIRO se mira desde otro lado (radianes).
       final blanco = Platform.environment['BLANCO'] != null, giro = double.tryParse(Platform.environment['GIRO'] ?? '');
-      final e = Escena(p, m, autos, [for (var i = 0; i < 4; i++) blanco && i == 0 ? Color4.blanco : quien(i)])..olvidar();
+      final e = Escena(p, m, autos, [for (var i = 0; i < 4; i++) blanco && i == 0 ? Color4.blanco : quien(i)], light: Platform.environment['LIGHT'] == '1')..olvidar();
       e.prepararPista(s0, cuantos: 20);
+      // SOLO=1: sin los demás delante. CALLE=k: metido en esa calle que no es, a CALLE_M metros.
+      if (Platform.environment['SOLO'] != null) {
+        for (final a in autos.skip(1)) {
+          a.ponerEn(max(4, s0 - 200 - a.id * 9), 0);
+        }
+      }
+      if (int.tryParse(Platform.environment['CALLE'] ?? '') case final k?) {
+        final t = double.parse(Platform.environment['CALLE_M'] ?? '90'), a = autos[0], i = p.inicioCalle(k) + t ~/ paso;
+        final (s, d) = p.ubicar(p.x[i], p.z[i], p.cruces[k].i * paso + min(t, 50));
+        a
+          ..x = p.x[i]
+          ..z = p.z[i]
+          ..rumbo = p.rumbo[i]
+          ..vx = 0
+          ..vz = 0
+          ..s = s
+          ..d = d
+          ..avance = s
+          ..calle = k
+          ..situar();
+        a.y = p.altura(a.ds, a.dd);
+        e.prepararPista(a.s, cuantos: 20);
+        for (var q = 0; q < 40; q++) {
+          e.recordar();
+          a.paso(Mandos()..acelera = true);
+          m.guarda = q == 39;
+          e.pintar(1, pasoFisica, giroVista: 0);
+        }
+        continue;
+      }
       for (var q = 0; q < (parrilla ? 20 : 70); q++) {
         e.recordar();
         for (final (i, a) in autos.indexed) {

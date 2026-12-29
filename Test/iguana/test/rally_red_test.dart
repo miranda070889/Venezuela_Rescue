@@ -142,7 +142,7 @@ void main() {
     hasta(() => m.cs.every((c) => c.etapa == 1), 540);
     final p = [for (var i = 0; i < 2; i++) m.cs[0].campeonato.total(i)];
     expect(m.cs[0].autos[0].s, m.cs[0].autos[1].s);
-    expect(m.cs[0].pista.etapa.nombre, etapas[(9 + 1) % etapas.length].nombre);
+    expect(m.cs[0].pista.etapa.nombre, etapas[Carrera.sorteo(9)[1]].nombre);
     expect(m.cs[0].mio.dano, [0, 0, 0, 0]);
     hasta(() => m.cs.every((c) => c.momento == Momento.podio), 540);
     expect(m.cs[0].campeonato.total(0), greaterThan(p[0]));
@@ -213,6 +213,22 @@ void main() {
     expect({for (final x in p) x!.semilla}.length, 1);
     expect(p[2]!.etapas, 5);
     expect(p[2]!.corredores[1].color, libre);
+  });
+
+  test('en una sola etapa se corre la que escogió quien abrió la sala; en varias, al azar', () async {
+    for (final (cuantas, sale) in [(1, 16), (3, null)]) {
+      final s = ServidorLocal(), r = [for (var i = 0; i < 2; i++) ConexionRallyDuelo(RedLocal(s, 'u$i'))];
+      final a = await r[0].crear((apodo: 'Ana', color: Color4.azul), cupo: 2, etapas: cuantas, pista: 16);
+      final b = await r[1].entrar(a.codigo, (apodo: 'Beto', color: Color4.verde));
+      await un();
+      expect([a.pista, b.pista], [sale, sale]);
+      expect(await a.empezar(), true);
+      final p = await Future.wait([a.empieza, b.empieza]);
+      expect([for (final x in p) x!.pista], [sale, sale]);
+      final c = [for (final x in p) Carrera(corredores: x!.corredores, yo: x.yo, etapasTotal: x.etapas, semilla: x.semilla, primera: x.pista, hora: () => 0)];
+      expect(c[0].pista.etapa.nombre, c[1].pista.etapa.nombre);
+      if (sale != null) expect(c[0].pista.etapa.nombre, etapas[16].nombre);
+    }
   });
 
   test('buscar junta a los que buscan, y al salir se libera el puesto', () async {

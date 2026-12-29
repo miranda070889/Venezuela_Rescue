@@ -33,6 +33,7 @@ fun main(a: Array<String>) {
     println(GLES30.glGetString(GLES30.GL_RENDERER))
     val m = MotorRally()
     if (a.getOrNull(3) == "liviano") m.aliviar()
+    if (a.getOrNull(3) == "light") m.minimizar()
     m.iniciar()
     val b = File(a[1]).readBytes()
     val t = BufferUtils.createByteBuffer(b.size).put(b).flip().order(ByteOrder.LITTLE_ENDIAN)
