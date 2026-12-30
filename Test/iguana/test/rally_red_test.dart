@@ -290,6 +290,21 @@ void main() {
     }
   });
 
+  test('solo botones: lo decide quien abre la sala y les llega a todos; buscando rivales, cada uno con lo suyo', () async {
+    for (final si in [true, false]) {
+      final s = ServidorLocal(), r = [for (var i = 0; i < 2; i++) ConexionRallyDuelo(RedLocal(s, 'u$i'))];
+      final a = await r[0].crear((apodo: 'Ana', color: Color4.impreza), cupo: 2, etapas: 3, soloBotones: si);
+      final b = await r[1].entrar(a.codigo, (apodo: 'Beto', color: Color4.toyota));
+      await un();
+      expect([a.soloBotones, b.soloBotones], [si, si]);
+      expect(await a.empezar(), true);
+      expect([for (final p in await Future.wait([a.empieza, b.empieza])) p!.soloBotones], [si, si]);
+    }
+    final c = await ConexionRallyDuelo(RedLocal(ServidorLocal(), 'u')).cualquiera((apodo: 'C', color: Color4.citroen));
+    expect(c.soloBotones, false);
+    await c.salir();
+  });
+
   test('buscar junta a los que buscan, y al salir se libera el puesto', () async {
     final s = ServidorLocal(), r = [for (var i = 0; i < 3; i++) ConexionRallyDuelo(RedLocal(s, 'u$i'))];
     final a = await r[0].cualquiera((apodo: 'A', color: Color4.citroen)), b = await r[1].cualquiera((apodo: 'B', color: Color4.toyota));

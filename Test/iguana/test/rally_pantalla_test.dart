@@ -189,6 +189,39 @@ void main() {
     expect(motores.single.cerrado, true);
   });
 
+  for (final si in [true, false]) {
+    testWidgets('sala ${si ? 'solo con botones: el que tiene volante corre con botones, y conserva su volante' : 'normal: cada uno con su control'}', (t) async {
+      await preparar(t, const Size(720, 360));
+      SharedPreferences.setMockInitialValues({'rally_control': 'volante'});
+      final sv = ServidorLocal();
+      await t.pumpWidget(app(PantallaRally(red: ConexionRallyDuelo(RedLocal(sv, 'yo')), sonido: false, motor: MotorMudo.new)));
+      await t.pump();
+      expect(find.byKey(const Key('rally_solo_botones')), findsNothing);
+      await t.tap(find.byKey(const Key('rally_en_linea')));
+      await t.pump(const Duration(milliseconds: 300));
+      if (si) await t.tap(find.byKey(const Key('rally_solo_botones')));
+      await t.pump(const Duration(milliseconds: 300));
+      if (si) await foto(t, 'menu_solo_botones');
+      await t.tap(find.text('CREAR SALA'));
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      await ConexionRallyDuelo(RedLocal(sv, 'otro')).entrar(t.widget<Text>(find.byKey(const Key('rally_codigo'))).data!, (apodo: 'Ana', color: Color4.impreza));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.pump(const Duration(milliseconds: 50));
+      if (si) await foto(t, 'sala_solo_botones');
+      await t.tap(find.text('EMPEZAR CON 2'));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 60));
+      }
+      expect(t.widget<PantallaCarrera>(find.byType(PantallaCarrera)).control, si ? Control.botones : Control.volante);
+      expect((await SharedPreferences.getInstance()).getString('rally_control'), 'volante');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 20));
+    });
+  }
+
   testWidgets('los controles se escogen en el menú y quedan guardados', (t) async {
     await preparar(t, const Size(720, 360));
     await t.pumpWidget(app(const PantallaRally(sonido: false)));

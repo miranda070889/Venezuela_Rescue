@@ -45,6 +45,9 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
   Control _control = Control.botones;
   bool _linea = false;
 
+  /// La sala que se cree será solo con botones: sin volante ni inclinación para nadie.
+  bool _soloBotones = false;
+
   /// Si se quieren ocultar las notificaciones al correr, y si el teléfono ya dio el permiso (null: no puede).
   bool _silencio = false;
 
@@ -125,7 +128,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t), duration: const Duration(seconds: 3)));
 
-  Future<void> _correr(Carrera c) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCarrera(carrera: c, motor: widget.motor?.call() ?? MotorNativo(), sonido: widget.sonido, control: _control, silencio: _silencio, light: _light || _ultra, copiloto: !_sinAsistente)));
+  Future<void> _correr(Carrera c, {bool soloBotones = false}) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PantallaCarrera(carrera: c, motor: widget.motor?.call() ?? MotorNativo(), sonido: widget.sonido, control: soloBotones ? Control.botones : _control, silencio: _silencio, light: _light || _ultra, copiloto: !_sinAsistente)));
 
   /// Oculta o deja ver las notificaciones al correr; la primera vez lleva a dar el permiso.
   Future<void> _notificacionesDelMenu() async {
@@ -226,7 +229,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     if (!mounted || !identical(_sala, s)) return p == null ? null : unawaited(p.canal.salir());
     setState(() => _sala = null);
     if (p == null) return;
-    await _correr(Carrera(corredores: p.corredores, yo: p.yo, etapasTotal: p.etapas, semilla: p.semilla, hora: p.hora, canal: p.canal, primera: p.pista, solo: _ultra));
+    await _correr(Carrera(corredores: p.corredores, yo: p.yo, etapasTotal: p.etapas, semilla: p.semilla, hora: p.hora, canal: p.canal, primera: p.pista, solo: _ultra), soloBotones: p.soloBotones);
   }
 
   Future<void> _conCodigo() async {
@@ -378,6 +381,30 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
       ],
     ),
   );
+  /// Al crear la sala: que todos giren con los botones, o que cada uno use lo suyo.
+  Widget _filaSoloBotones() => MergeSemantics(
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _soloBotones = !_soloBotones),
+      child: Container(
+        height: 42,
+        margin: const EdgeInsets.only(bottom: 5),
+        padding: const EdgeInsets.only(left: 12, right: 4),
+        decoration: BoxDecoration(color: const Color(0x18ffffff), borderRadius: BorderRadius.circular(12)),
+        child: Row(
+          children: [
+            const Expanded(child: Text('Todos con botones (sin volante)', style: TextStyle(fontSize: 13, color: Colors.white70, fontWeight: FontWeight.w700))),
+            SizedBox(
+              width: 50,
+              child: FittedBox(
+                child: Switch(key: const Key('rally_solo_botones'), value: _soloBotones, activeTrackColor: _naranja, activeThumbColor: Colors.white, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap, onChanged: (v) => setState(() => _soloBotones = v)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
   Widget _valor(String v) => FittedBox(fit: BoxFit.scaleDown, child: Text(v, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)));
 
   Widget _boton(String t, IconData i, VoidCallback? f, {bool fuerte = false}) => Expanded(
@@ -441,11 +468,12 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
       _renglon('Etapas', '$_etapas', (d) => _etapas = _da(_etapas, d, 1, maxEtapas)),
       // En línea, varias salen al azar; si es una sola, la escoge quien abre la sala.
       if (_linea && _etapas == 1) _renglon('Pista', pista, cambiaPista, ancho: true),
+      if (_linea) _filaSoloBotones(),
       if (_linea)
         Row(children: [_boton('CÓDIGO', Icons.password, () => unawaited(_conCodigo())), _boton('BUSCAR', Icons.travel_explore, () => unawaited(_entrar((r) => r.cualquiera(_ficha))))])
       else
         _renglon('Máquinas', '$_maquinas', (d) => _maquinas = _da(_maquinas, d, 0, 3)),
-      Row(children: [_linea ? _boton('CREAR SALA', Icons.add_circle, () => unawaited(_entrar((r) => r.crear(_ficha, cupo: _cupo, etapas: _etapas, pista: _etapas == 1 ? _pista : null))), fuerte: true) : _boton('¡A CORRER!', Icons.flag, _practicar, fuerte: true)]),
+      Row(children: [_linea ? _boton('CREAR SALA', Icons.add_circle, () => unawaited(_entrar((r) => r.crear(_ficha, cupo: _cupo, etapas: _etapas, pista: _etapas == 1 ? _pista : null, soloBotones: _soloBotones))), fuerte: true) : _boton('¡A CORRER!', Icons.flag, _practicar, fuerte: true)]),
     ]);
   }
 
