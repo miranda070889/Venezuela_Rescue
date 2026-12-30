@@ -18,7 +18,7 @@ class MotorRally {
     companion object {
         const val TROZOS = 18
         // Tantas como el enum Cosa de mallas.dart; el auto va después.
-        const val COSAS = 24
+        const val COSAS = 26
         const val CARROCERIA = COSAS
         const val RUEDA = COSAS + 1
         const val ESPECIAL = COSAS + 2

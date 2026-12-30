@@ -424,7 +424,7 @@ MallaRally rueda() {
 /// Media vuelta del túnel, del piso al techo (a lo ancho, a lo alto).
 const _tubo = <(double, double)>[(6.72, -.4), (6.64, 1.2), (6.55, 3.0), (5.9, 4.5), (4.3, 5.7), (2.2, 6.35), (0.0, 6.55)];
 
-enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza, porton, pancarta, pancarta2, desvio, publico, paca, lenos, mojon, vina, pretil }
+enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza, porton, pancarta, pancarta2, desvio, publico, paca, lenos, mojon, vina, pretil, senalGira, senalDerecho }
 
 const _tierra = 1, _roca = 4, _liso = 0;
 
@@ -524,6 +524,23 @@ MallaRally cosa(Cosa c) {
         t.cuadro((x - .16, 1.0, .06), (x, 1.0, .06), (x + .18, 1.25, .06), (x + .02, 1.25, .06), _liso, color: 0xf6f2ea);
         t.cuadro((x + .02, 1.25, .06), (x + .18, 1.25, .06), (x, 1.5, .06), (x - .16, 1.5, .06), _liso, color: 0xf6f2ea);
       }
+    case Cosa.senalGira || Cosa.senalDerecho: // El aviso de un cruce, que mira a +z: panel azul con la flecha blanca (hacia +x, o derecho).
+      for (final x in const [-.62, .62]) {
+        t.caja((x, 1.0, 0), (.08, 2.2, .08), _liso, color: 0x8d9398);
+      }
+      t.caja((0, 2.15, .04), (1.9, 1.62, .05), _liso, color: 0xf4f6f8);
+      t.caja((0, 2.15, .06), (1.78, 1.50, .05), _liso, color: 0x1450b4);
+      void blanco(double x0, double y0, double x1, double y1) => t.cuadro((x0, y0, .10), (x1, y0, .10), (x1, y1, .10), (x0, y1, .10), _liso, color: 0xffffff);
+      if (c == Cosa.senalGira) {
+        blanco(-.52, 1.54, -.28, 2.42);
+        blanco(-.28, 2.18, .22, 2.42);
+        t.cuadro((.22, 1.96, .10), (.70, 2.30, .10), (.22, 2.64, .10), (.22, 1.96, .10), _liso, color: 0xffffff);
+      } else {
+        blanco(-.12, 1.54, .12, 2.36);
+        t.cuadro((-.36, 2.30, .10), (.36, 2.30, .10), (0, 2.80, .10), (-.36, 2.30, .10), _liso, color: 0xffffff);
+      }
+      // La franja amarilla de abajo: ojo, cruce.
+      t.caja((0, 1.18, .04), (1.9, .22, .05), _liso, color: 0xffc21c);
     case Cosa.baliza: // Una estaca blanca con la punta roja, que de noche alumbra (la parte 1).
       t.caja((0, .42, 0), (.12, .90, .12), _liso, color: 0xf0ede4);
       t.caja((0, .97, 0), (.14, .22, .14), _liso, color: 0xe0261a, parte: 1);

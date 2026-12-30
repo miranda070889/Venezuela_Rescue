@@ -54,8 +54,8 @@ void main() => testWidgets('autos', (t) async {
       final q = Color4.values[k], a = Auto(0, p)..ponerEn(330, 0);
       m
         ..a = a
-        ..poner(await mensajeDePlaca(0, 'jose', (q == Color4.lancer ? Color4.rojo : q).valor, letra: 'x'));
-      if (q.modelo case final x?) m.poner(await mensajeDePintura(0, x));
+        ..poner(await mensajeDePlaca(0, 'jose', q.placa, letra: 'x'));
+      m.poner(await mensajeDePintura(0, q.modelo));
       final e = Escena(p, m, [a], [q])..olvidar();
       e.prepararPista(330, cuantos: 20);
       for (final (g, l, h, w) in vistas) {
@@ -88,7 +88,7 @@ void main() => testWidgets('autos', (t) async {
         final q = Color4.values[i];
         m
           ..poner(await mensajeDePlaca(i, const ['jose', 'Yovanny', 'Dariana', 'Arnaldo'][i], q.valor, letra: 'x'))
-          ..poner(await mensajeDePintura(i, q.modelo!));
+          ..poner(await mensajeDePintura(i, q.modelo));
       }
       m
         ..a = autos[0]

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iguana/rally/mallas.dart';
 import 'package:iguana/rally/mundo.dart';
 import 'package:iguana/rally/pista.dart';
 
@@ -26,7 +27,7 @@ void main() => test('huellas', () {
     final notas = _fnv(p.notas.map((n) => '${n.s} ${n.texto}').join('|').codeUnits);
     var d = 0x811c9dc5;
     for (var t = 0; t < p.trozos + p.trozosCalle * p.cruces.length; t += t < p.trozos ? 3 : 1) {
-      d = _fnv(m.armar(t, 0).mensaje, d);
+      d = _fnv(m.armar(t, 0).mensaje.skip((12 + Cosa.values.length) * 4), d); // Sin la cabecera: cambia si se agrega una figura.
     }
     o.writeln('${e.nombre}: $h $notas $d');
   }

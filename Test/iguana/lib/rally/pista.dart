@@ -23,7 +23,7 @@ enum Lado { talud, pared, caida, playa }
 enum Detalle { porton, desvio, pacas, portonAngosto }
 
 class Pieza {
-  const Pieza(this.largo, {this.giro = 0, this.sube = 0, this.ancho = 11, this.sup, this.izq = Lado.talud, this.der = Lado.talud, this.valla = false, this.lomas = 0, this.cresta = 0, this.rio = 0, this.tunel = false, this.publico = false, this.detalle, this.zonas = const [], this.cruce = false, this.sigue = const []});
+  const Pieza(this.largo, {this.giro = 0, this.sube = 0, this.ancho = 11, this.sup, this.izq = Lado.talud, this.der = Lado.talud, this.valla = false, this.lomas = 0, this.cresta = 0, this.rio = 0, this.tunel = false, this.publico = false, this.detalle, this.zonas = const [], this.cruce = false, this.escuadra = false, this.sigue = const []});
   final double largo;
 
   /// Grados que dobla (a la derecha, positivo) y metros que sube.
@@ -50,7 +50,11 @@ class Pieza {
   final bool cruce;
   final List<Pieza> sigue;
 
-  Pieza con({double? giro, double? sube, Superficie? sup, Lado? izq, Lado? der}) => Pieza(largo, giro: giro ?? this.giro, sube: sube ?? this.sube, ancho: ancho, sup: sup ?? this.sup, izq: izq ?? this.izq, der: der ?? this.der, valla: valla, lomas: lomas, cresta: cresta, rio: rio, tunel: tunel, publico: publico, detalle: detalle, zonas: zonas, cruce: cruce);
+  /// La otra calle sale a noventa grados: de la mitad de la recta en un [Detalle.desvio]; en un [cruce], para el lado
+  /// contrario al que dobla el camino (una T).
+  final bool escuadra;
+
+  Pieza con({double? giro, double? sube, Superficie? sup, Lado? izq, Lado? der}) => Pieza(largo, giro: giro ?? this.giro, sube: sube ?? this.sube, ancho: ancho, sup: sup ?? this.sup, izq: izq ?? this.izq, der: der ?? this.der, valla: valla, lomas: lomas, cresta: cresta, rio: rio, tunel: tunel, publico: publico, detalle: detalle, zonas: zonas, cruce: cruce, escuadra: escuadra);
 }
 
 /// Un charco o un lodazal: [en] y [largo] a lo largo de la pieza (de 0 a 1), [d] y [ancho] a lo ancho (de -1 a 1).
@@ -82,6 +86,16 @@ const rectaConU = Pieza(180, lomas: 1.5, sube: -13, ancho: 9.4, sigue: [_u]), re
 
 /// Noventa grados, y enseguida un portón por donde cabe el auto justo. La otra calle sigue derecho.
 const cruceConPorton = Pieza(38, giro: 90, ancho: 9, cruce: true, sigue: [Pieza(46, ancho: 3.6, valla: true, detalle: Detalle.portonAngosto)]);
+
+/// Los cruces que se avisan. Rectas que siguen derecho por donde no es: el camino dobla noventa grados, en llano, subiendo,
+/// bajando o detrás de un cambio de rasante; la T, donde la otra calle va para el lado contrario; la Y, que se abre poco a
+/// poco; y rectas de las que sale otra calle a noventa grados, donde lo correcto es no doblar.
+const _esquina = Pieza(32, giro: 90, ancho: 9, cruce: true), _te = Pieza(32, giro: 88, ancho: 9, cruce: true, escuadra: true);
+const esquinaLlana = Pieza(110, ancho: 8.6, sigue: [_esquina]), esquinaSubiendo = Pieza(116, sube: 14, ancho: 8.6, sigue: [_esquina]), esquinaBajando = Pieza(116, sube: -13, ancho: 8.6, sigue: [_esquina]);
+const esquinaCiega = Pieza(58, cresta: 1.9, ancho: 8.8, sigue: [Pieza(26, ancho: 8.8), _esquina]);
+const cruceTe = Pieza(104, ancho: 8.6, sigue: [_te]), cruceTeBajando = Pieza(110, sube: -12, ancho: 8.6, sigue: [_te]);
+const cruceY = Pieza(70, ancho: 8.6, sigue: [Pieza(38, giro: 44, ancho: 9, cruce: true)]);
+const rectaCruzada = Pieza(130, ancho: 8.8, detalle: Detalle.desvio, escuadra: true), rectaCruzadaSube = Pieza(130, sube: 13, ancho: 8.8, detalle: Detalle.desvio, escuadra: true);
 const adoquin = Pieza(120, giro: 48, sup: _asf, valla: true, ancho: 8);
 
 class Seccion {
@@ -100,7 +114,7 @@ class Seccion {
 }
 
 class Etapa {
-  const Etapa(this.nombre, this.secciones, {this.semilla = 1, this.noche = false, this.molinos = false, this.lenos = false, this.amanece = false, this.receta});
+  const Etapa(this.nombre, this.secciones, {this.semilla = 1, this.noche = false, this.molinos = false, this.lenos = false, this.amanece = false, this.agarre = 1, this.receta});
 
   /// Un lugar de verdad que se le parece: la pista es inventada.
   final String nombre;
@@ -110,6 +124,9 @@ class Etapa {
 
   /// Se sale terminando la noche, y a mitad de camino sale el sol.
   final bool amanece;
+
+  /// Qué parte del agarre de siempre queda en todos los pisos, además de lo que quita la lluvia.
+  final double agarre;
 
   /// Pilas de leña a la orilla: hay aserraderos.
   final bool lenos;
@@ -274,8 +291,18 @@ const bosqueDelAlba = Etapa('Jyväskylä, Finlandia', semilla: 230, amanece: tru
   Seccion(Bioma.bosque, [rectaConU, granSalto, cruceConPorton], piso: Superficie.grava),
 ]);
 
+/// La de los cruces, toda con lluvia y resbalosa: en rectas, subidas y bajadas sale de repente otra calle que no es. Está
+/// abierta y se puede entrar; solo las señales y el copiloto dicen por dónde. Asfalto entre viñedos, pueblo, bosque y grava.
+const crucesDeZlin = Etapa('Zlín, Chequia', semilla: 521, lenos: true, agarre: .90, receta: Receta(severidad: 2.7, largo: 6900, desnivel: 130, ancho: 8.4, cruces: 1, quebradas: true, abiertos: true, avisa: true), [
+  Seccion(Bioma.bosque, [esquinaLlana, rectaCruzada, cruceTe], asfalto: true, vinas: true, casas: true, lluvia: 1),
+  Seccion(Bioma.bosque, [cruceY, rectaCruzada, esquinaSubiendo, lodazal], piso: Superficie.grava, lluvia: 1),
+  Seccion(Bioma.bosque, [rectaCruzadaSube, esquinaCiega, adoquin], asfalto: true, lluvia: 1),
+  Seccion(Bioma.bosque, [cruceTeBajando, rectaCruzada, charcos, rectaCruzadaSube], lluvia: 1),
+  Seccion(Bioma.bosque, [esquinaBajando, rectaCruzada, cruceY, cruceTe], asfalto: true, vinas: true, casas: true, lluvia: 1),
+]);
+
 /// Todas. En una carrera salen al azar, sin repetir.
-const etapas = [vueltaCompleta, sierraNevada, altaMontana, dunasRojas, nocheDeMontana, costaDelSol, rioBravo, valleDelMosela, sabana, tierraDeHielo, colinasMojadas, nocheDelDesierto, pasoDelCondor, costaVerde, laTormenta, tierraDeCanales, bosqueDelAlba];
+const etapas = [vueltaCompleta, sierraNevada, altaMontana, dunasRojas, nocheDeMontana, costaDelSol, rioBravo, valleDelMosela, sabana, tierraDeHielo, colinasMojadas, nocheDelDesierto, pasoDelCondor, costaVerde, laTormenta, tierraDeCanales, bosqueDelAlba, crucesDeZlin];
 
 const paso = 2.0;
 
@@ -487,7 +514,7 @@ class Pista {
     zanjaI = f()..fillRange(0, n, 1);
     zanjaD = f()..fillRange(0, n, 1);
     bolsa = Uint8List(n);
-    cruces = [for (final q in crucesDe(etapa, piezas)) espejo ? Cruce(q.i, -q.lado, q.recta, q.cierre, abierto: q.abierto) : q];
+    cruces = [for (final q in crucesDe(etapa, piezas)) espejo ? Cruce(q.i, -q.lado, q.recta, q.cierre, abierto: q.abierto, avisa: q.avisa, escuadra: q.escuadra) : q];
     _calles();
   }
 
@@ -497,7 +524,7 @@ class Pista {
   bool get abiertas => etapa.receta?.abiertos ?? false;
 
   /// Lo que mide cada una, y cuántos trozos de dibujo son.
-  late final int muestrasCalle = abiertas ? Cruce.largas : Cruce.muestras;
+  late final int muestrasCalle = (etapa.receta?.avisa ?? false) ? Cruce.medianas : abiertas ? Cruce.largas : Cruce.muestras;
   int get trozosCalle => muestrasCalle ~/ pasosTrozo;
 
   /// El mismo [s], pero de una calle: los metros que lleva después de todo el camino. [altura], [en] y [superficie]
@@ -640,6 +667,7 @@ class Pista {
         (l > 0 ? altoD : altoI)[a] = afuera;
         (l > 0 ? altoI : altoD)[a] = 1.0;
       }
+      if (q.avisa && q.recta) avisos.add((q.i * paso, cruceDerecho));
       if (!q.abierto) avisos.add((q.i * paso + 6, q.recta ? 'desvío cerrado, sigue derecho' : 'en el cruce'));
     }
   }

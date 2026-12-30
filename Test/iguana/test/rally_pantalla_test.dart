@@ -1,4 +1,5 @@
 // Las pantallas del Rally: menú, sala y una carrera de práctica con sus controles. Guarda fotos en build/capturas/ra_*.png.
+import 'dart:math';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -139,7 +140,7 @@ void main() {
       await foto(t, 'menu_una_$n');
       await t.tap(find.byKey(const Key('Etapas-')));
       await t.pump();
-      expect(find.text('17'), findsOneWidget);
+      expect(find.text('18'), findsOneWidget);
       // Sin conexión lo dice, y no se cae.
       await t.ensureVisible(find.text('BUSCAR'));
       await t.tap(find.text('BUSCAR'));
@@ -168,7 +169,7 @@ void main() {
     expect(find.text('FALTA UN JUGADOR'), findsOneWidget);
     expect(find.text('El Chucho'), findsOneWidget);
     expect(find.text('Rayo FX'), findsNothing);
-    final otro = await ConexionRallyDuelo(RedLocal(sv, 'otro')).entrar(cod, (apodo: 'Darianny', color: Color4.azul));
+    final otro = await ConexionRallyDuelo(RedLocal(sv, 'otro')).entrar(cod, (apodo: 'Darianny', color: Color4.impreza));
     await t.pump(const Duration(milliseconds: 50));
     await t.pump(const Duration(milliseconds: 50));
     expect(find.textContaining('Darianny'), findsOneWidget);
@@ -248,7 +249,7 @@ void main() {
       // De varios oyentes: cerrar uno de un solo oyente que nadie escuchó no termina nunca.
       final sensor = StreamController<double>.broadcast();
       addTearDown(sensor.close);
-      final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+      final c = Carrera(corredores: const [Corredor('José', Color4.impreza)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
       await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: MotorMudo(), sonido: false, control: control, inclinacion: () => sensor.stream)));
       for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -308,7 +309,7 @@ void main() {
   testWidgets('un teléfono lento corre igual que uno rápido', (t) async {
     Future<double> avanza(int ms) async {
       var hora = 0;
-      final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => hora);
+      final c = Carrera(corredores: const [Corredor('José', Color4.impreza)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => hora);
       await t.pumpWidget(app(PantallaCarrera(key: UniqueKey(), carrera: c, motor: MotorMudo(), sonido: false)));
       for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -341,7 +342,7 @@ void main() {
   testWidgets('el botón de volver queda encima del turbo, separado, y no tapa nada en una pantalla baja', (t) async {
     await preparar(t, const Size(720, 360));
     var ms = 0;
-    final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+    final c = Carrera(corredores: const [Corredor('José', Color4.impreza)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
     await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: MotorMudo(), sonido: false)));
     for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -368,7 +369,7 @@ void main() {
     await preparar(t, const Size(1640, 720));
     var ms = 0;
     final m = MotorMudo()..fps = 40;
-    final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+    final c = Carrera(corredores: const [Corredor('José', Color4.impreza)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
     await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: m, sonido: false)));
     for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -400,7 +401,7 @@ void main() {
     Future<MotorMudo> corre(bool light) async {
       var ms = 0;
       final m = MotorMudo();
-      final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+      final c = Carrera(corredores: const [Corredor('José', Color4.impreza)], yo: 0, etapasTotal: 1, semilla: 3, primera: 12, hora: () => ms);
       await t.pumpWidget(app(PantallaCarrera(key: UniqueKey(), carrera: c, motor: m, sonido: false, light: light)));
       for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -480,7 +481,7 @@ void main() {
       for (final solo in [true, false]) {
         var ms = 0, notas = 0;
         final m = MotorMudo();
-        final c = Carrera(corredores: const [Corredor('José', Color4.azul), Corredor('Turbo', Color4.rojo, maquina: true)], yo: 0, etapasTotal: 1, semilla: 3, solo: solo, hora: () => ms);
+        final c = Carrera(corredores: const [Corredor('José', Color4.impreza), Corredor('Turbo', Color4.citroen, maquina: true)], yo: 0, etapasTotal: 1, semilla: 3, solo: solo, hora: () => ms);
         await t.pumpWidget(app(PantallaCarrera(key: UniqueKey(), carrera: c, motor: m, light: true)));
         for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
           await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -520,27 +521,27 @@ void main() {
     expect({for (final c in Color4.values) t.getRect(find.byKey(Key('auto_${c.name}'))).top}.length, 1);
     expect({for (final c in Color4.values) c.nombre}.length, Color4.values.length);
     expect(find.text('Hyundai i20'), findsOneWidget);
-    expect((seVe(Color4.chucho), seVe(Color4.blanco)), (true, false));
+    expect((seVe(Color4.chucho), seVe(Color4.hyundai)), (true, false));
     await foto(t, 'autos_1');
     await t.drag(find.byKey(const Key('rally_autos')), const Offset(-900, 0));
     await t.pumpAndSettle();
-    expect(seVe(Color4.blanco), true);
+    expect(seVe(Color4.hyundai), true);
     await foto(t, 'autos_2');
-    await t.tap(find.byKey(const Key('auto_blanco')));
+    await t.tap(find.byKey(const Key('auto_hyundai')));
     await t.pumpAndSettle();
     // Al volver, el escogido queda a la vista.
     await t.pumpWidget(const SizedBox());
-    SharedPreferences.setMockInitialValues({'rally_color': 'blanco'});
+    SharedPreferences.setMockInitialValues({'rally_color': 'hyundai'});
     await t.pumpWidget(app(const PantallaRally(sonido: false)));
     await t.pumpAndSettle();
-    expect(seVe(Color4.blanco), true);
+    expect(seVe(Color4.hyundai), true);
     // Los nombres cortos de las pistas.
     expect([for (final e in etapas) if (e.nombre.contains('Usa')) e.nombre], ['Salt Lake City, Usa']);
     for (var i = 0; i < etapas.length; i++) {
       await t.tap(find.byKey(const Key('Empezar en+')));
       await t.pump();
     }
-    expect(find.text('Jyväskylä, Finlandia'), findsOneWidget);
+    expect(find.text('Zlín, Chequia'), findsOneWidget);
   });
 
   testWidgets('las flechas también giran con el pulgar en la orilla de la pantalla', (t) async {
@@ -548,7 +549,7 @@ void main() {
     // Una cámara a la izquierda: los botones se corren, pero la orilla sigue sirviendo.
     t.view.padding = const FakeViewPadding(left: 40);
     var ms = 0;
-    final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+    final c = Carrera(corredores: const [Corredor('José', Color4.impreza)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
     await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: MotorMudo(), sonido: false)));
     for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -635,7 +636,7 @@ void main() {
     for (final copiloto in [true, false]) {
       var ms = 0, notas = 0;
       final m = MotorMudo();
-      final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+      final c = Carrera(corredores: const [Corredor('José', Color4.impreza)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
       await t.pumpWidget(app(PantallaCarrera(key: UniqueKey(), carrera: c, motor: m, copiloto: copiloto)));
       for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -659,7 +660,7 @@ void main() {
   testWidgets('los botones de girar: mantenido no se suelta, se desliza de uno a otro, manda el último y no se pierde un toque corto', (t) async {
     await preparar(t, const Size(720, 360));
     var ms = 0;
-    final c = Carrera(corredores: const [Corredor('José', Color4.azul)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+    final c = Carrera(corredores: const [Corredor('José', Color4.impreza)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
     await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: MotorMudo(), sonido: false)));
     for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -698,6 +699,28 @@ void main() {
     expect(c.mandos.giro, -1);
     await a.up();
     await cuadros(4);
+    expect(c.mandos.giro, 0);
+    // Pero un roce lejos de los botones (la palma) no le quita el mando al pulgar; solo, sí gira.
+    final pulgar = await t.startGesture(izq, pointer: 35), palma = await t.startGesture(Offset(der.dx, 90), pointer: 36);
+    await cuadros(4);
+    expect(c.mandos.giro, -1);
+    await pulgar.up();
+    await cuadros(4);
+    expect(c.mandos.giro, 1);
+    await palma.up();
+    await cuadros(4);
+    // Andando: apretado gira todo; al soltar se acomoda apenas, y al rato nada.
+    c.mio.ponerEn(c.mio.s, 0);
+    c.mio
+      ..vx = sin(c.mio.rumbo) * 20
+      ..vz = -cos(c.mio.rumbo) * 20;
+    final toque = await t.startGesture(der, pointer: 37);
+    await cuadros(4);
+    expect(c.mandos.giro, 1);
+    await toque.up();
+    await cuadros(3);
+    expect(c.mandos.giro.abs(), inInclusiveRange(.001, .15));
+    await cuadros(20);
     expect(c.mandos.giro, 0);
     // El hueco entre los dos también sirve.
     final h = await t.startGesture(Offset((izq.dx + der.dx) / 2 + 2, der.dy), pointer: 33);
@@ -768,7 +791,7 @@ void main() {
     await preparar(t, const Size(915, 412));
     var ms = 0;
     final m = MotorMudo();
-    final c = Carrera(corredores: const [Corredor('José', Color4.azul), Corredor('Turbo', Color4.rojo, maquina: true), Corredor('Ceniza', Color4.verde, maquina: true), Corredor('Rayo', Color4.amarillo, maquina: true)], yo: 0, etapasTotal: 2, semilla: 3, hora: () => ms);
+    final c = Carrera(corredores: const [Corredor('José', Color4.impreza), Corredor('Turbo', Color4.citroen, maquina: true), Corredor('Ceniza', Color4.toyota, maquina: true), Corredor('Rayo', Color4.chucho, maquina: true)], yo: 0, etapasTotal: 2, semilla: 3, primera: 12, hora: () => ms);
     await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: m, sonido: false)));
     for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

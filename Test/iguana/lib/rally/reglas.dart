@@ -4,9 +4,9 @@ library;
 import 'autos.dart';
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 13;
+const versionRally = 15;
 
-const maxAutos = 4, maxEtapas = 17, etapasPorDefecto = 5;
+const maxAutos = 4, maxEtapas = 18, etapasPorDefecto = 5;
 const pasoFisica = 1 / 60;
 
 /// Desde que llega el primero, lo que tienen los demás para llegar; lo que se le suma además al que no llega; y lo que
@@ -18,8 +18,9 @@ const segundosParaLlegar = 60.0, segundosDeCastigo = 30.0, topeEtapa = 720.0;
 const velocidadMaxima = 175 / 3.6, reversaMaxima = 9.0;
 const medioLargo = 2.05, medioAncho = .93;
 
-/// Lo que pierde de velocidad máxima con el frente destruido.
-const castigoFrente = .10;
+/// Lo que pierde de velocidad máxima y de aceleración por cada parte dañada, según su color (sana, amarilla, naranja, roja).
+/// Se suman las cuatro partes, hasta [castigoTope]: destruido del todo, todavía sube las cuestas y llega a la meta.
+const castigoDano = [0.0, .02, .08, .15], castigoTope = .45;
 
 /// El turbo: cuánto suma, cuánto dura y cuánto hay que esperar después (segundos).
 const turboSuma = 30 / 3.6, turboDura = 10.0, turboEspera = 40.0;
@@ -30,29 +31,21 @@ const turboSuma = 30 / 3.6, turboDura = 10.0, turboEspera = 40.0;
 const golpeLeve = 20 / 3.6, golpeMediano = 40 / 3.6, golpeFuerte = 80 / 3.6, golpeBrutal = 100 / 3.6;
 
 enum Color4 {
-  /// Los seis con carrocería propia: cada uno con su carrocería y su pintura. Se manejan igual que los demás.
+  /// Los seis de rally, cada uno con su carrocería y su pintura. Todos se manejan igual.
   chucho('El Chucho', 0xffff8a1c, Modelo.chucho),
   impreza('Impreza', 0xff1c50e0, Modelo.impreza),
   citroen('Citroën C3', 0xffd3121e, Modelo.citroen),
   lancer('Lancer', 0xfff1f2f3, Modelo.lancer),
   toyota('Toyota', 0xff343a46, Modelo.toyota),
-  hyundai('Hyundai i20', 0xff8d9ab4, Modelo.hyundai),
+  hyundai('Hyundai i20', 0xff8d9ab4, Modelo.hyundai);
 
-  /// Los de un solo color.
-  rojo('Furia', 0xffd01818),
-  azul('Trueno', 0xff1238c8),
-  verde('Cobra', 0xff0f8f35),
-  amarillo('Avispa', 0xfff2b705),
-
-  /// La edición especial: otra carrocería, siempre blanca. Se maneja igual que las demás.
-  blanco('Mach 5', 0xffe9ebf0);
-
-  const Color4(this.nombre, this.valor, [this.modelo]);
-  final Modelo? modelo;
+  const Color4(this.nombre, this.valor, this.modelo);
+  final Modelo modelo;
   final String nombre;
   final int valor;
 
-  bool get especial => this == blanco;
+  /// El color de su placa: la del Lancer va roja, porque blanca no se vería.
+  int get placa => this == lancer ? 0xffd01818 : valor;
 
   /// Su foto, para escogerlo.
   String get foto => 'assets/rally/mini_$name.webp';

@@ -651,6 +651,9 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
 
   late Control _control = widget.control;
 
+  /// Hace cuánto soltó los botones de girar (s).
+  double _soltado = 99;
+
   /// Cuánto gira el volante de tocar o el teléfono inclinado, de -1 a 1.
   double _analogo = 0;
   final _inclinado = ValueNotifier(0.0);
@@ -716,9 +719,9 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
         ..poner(await mensajeDeRecurso(1, 'assets/rally/plantas.webp'));
       for (final (i, x) in c.corredores.indexed) {
         if (c.solo && i != c.yo) continue;
-        // La placa de la edición especial lleva las rayas rojas: blancas no se verían.
-        motor.poner(await mensajeDePlaca(i, x.apodo, (x.color.especial || x.color == Color4.lancer ? Color4.rojo : x.color).valor));
-        if (x.color.modelo case final m?) motor.poner(await mensajeDePintura(i, m));
+        motor
+          ..poner(await mensajeDePlaca(i, x.apodo, x.color.placa))
+          ..poner(await mensajeDePintura(i, x.color.modelo));
       }
       if (!mounted) return;
       setState(() => _textura = t);
@@ -771,12 +774,17 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     var e = _escena!;
     while (_debe >= pasoFisica) {
       _debe -= pasoFisica;
-      final freno = _freno.paso(), gas = _gas.paso();
+      final freno = _freno.paso(), gas = _gas.paso(), der = _der.paso(), izq = _izq.paso(), mano = _mano.paso();
+      _soltado = der || izq ? 0 : _soltado + pasoFisica;
       c.mandos
-        ..giro = _control == Control.botones ? (_der.paso() ? 1.0 : 0.0) - (_izq.paso() ? 1.0 : 0.0) : _analogo
+        ..giro = _control != Control.botones
+            ? _analogo
+            : der || izq
+            ? (der ? 1.0 : 0.0) - (izq ? 1.0 : 0.0)
+            : (mano ? 0.0 : c.mio.acomoda(_soltado))
         ..frena = freno
         ..acelera = gas && !freno
-        ..mano = _mano.paso()
+        ..mano = mano
         ..turbo = _turbo.paso();
       e.recordar();
       c.paso();
@@ -1219,7 +1227,7 @@ class _PedalState extends State<_Pedal> {
   );
 }
 
-/// Los dibujos de los controles: el pedal largo de acelerar, el ancho de frenar (metal con gomas), la llanta y las flechas.
+/// Los dibujos de los controles: el pedal largo de acelerar y el ancho de frenar (los dos plateados, con gomas), la llanta y las flechas.
 class _PintaPedal extends CustomPainter {
   const _PintaPedal(this.que, this.pisado);
   final _Dibujo que;
@@ -1234,7 +1242,7 @@ class _PintaPedal extends CustomPainter {
       ..strokeWidth = 2;
     switch (que) {
       case _Dibujo.gas || _Dibujo.freno:
-        final verde = que == _Dibujo.gas, color = verde ? const Color(0xff27a349) : const Color(0xffd3281f);
+        final verde = que == _Dibujo.gas;
         // Al pisarlo se hunde un poco.
         final r = (Offset.zero & s).deflate(pisado ? 4 : 1);
         // El de acelerar es más angosto arriba, como los de verdad.
@@ -1251,7 +1259,12 @@ class _PintaPedal extends CustomPainter {
           ..quadraticBezierTo(r.left + m, r.top, r.left + m + q, r.top)
           ..close();
         k
-          ..drawPath(forma, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(color, Colors.white, .22)!.withValues(alpha: fuerza), Color.lerp(color, Colors.black, .30)!.withValues(alpha: fuerza)]).createShader(r))
+          ..drawPath(forma, Paint()..shader = LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                stops: const [0, .28, .5, .72, 1],
+                colors: [for (final g in _plata) Color(g).withValues(alpha: fuerza)],
+              ).createShader(r))
           ..drawPath(forma, raya);
         // Las gomas: a lo ancho en el de acelerar, de arriba abajo en el de frenar.
         final goma = Paint()..color = Colors.black.withValues(alpha: pisado ? .55 : .38), n = verde ? 5 : 6;
@@ -1259,7 +1272,7 @@ class _PintaPedal extends CustomPainter {
           final f = (i + .5) / n;
           k.drawRRect(RRect.fromRectAndRadius(verde ? Rect.fromCenter(center: Offset(c.dx, r.top + 12 + (r.height - 42) * f), width: r.width * .56, height: 9) : Rect.fromCenter(center: Offset(r.left + 14 + (r.width - 28) * f, r.top + 12 + (r.height - 42) / 2), width: 8, height: r.height - 44), const Radius.circular(4)), goma);
         }
-        _letra(k, verde ? 'ACELERAR' : 'FRENO', Offset(c.dx, r.bottom - 14), verde ? 11.5 : 13);
+        _letra(k, verde ? 'ACELERAR' : 'FRENO', Offset(c.dx, r.bottom - 14), verde ? 11.5 : 13, tinta: true);
       case _Dibujo.llanta:
         final r = s.width / 2 - 2;
         k.drawCircle(c, r, Paint()..color = (pisado ? const Color(0xffff8a1e) : const Color(0xff101620)).withValues(alpha: pisado ? .85 : .6));
@@ -1297,8 +1310,12 @@ class _PintaPedal extends CustomPainter {
     }
   }
 
-  void _letra(Canvas k, String t, Offset c, double tam) {
-    final p = TextPainter(text: TextSpan(text: t, style: TextStyle(fontSize: tam, fontWeight: FontWeight.w900, color: Colors.white, shadows: _sombra)), textDirection: TextDirection.ltr)..layout();
+  /// El aluminio de los pedales, con su brillo cruzado.
+  static const _plata = [0xfff4f6f8, 0xffb9c0c8, 0xffeef1f4, 0xffa3abb5, 0xffd3d8dd];
+
+  /// [tinta]: oscura, para lo que va sobre el metal.
+  void _letra(Canvas k, String t, Offset c, double tam, {bool tinta = false}) {
+    final p = TextPainter(text: TextSpan(text: t, style: TextStyle(fontSize: tam, fontWeight: FontWeight.w900, color: tinta ? const Color(0xff161b22) : Colors.white, shadows: tinta ? null : _sombra)), textDirection: TextDirection.ltr)..layout();
     p.paint(k, c - Offset(p.width / 2, p.height / 2));
     p.dispose();
   }
@@ -1517,6 +1534,7 @@ class NotaCopiloto extends StatelessWidget {
 
   static const _colores = [Color(0xff9fb0c8), Color(0xffff4a3a), Color(0xffff7a2a), Color(0xffffb020), Color(0xffffe04a), Color(0xffa8e05a), Color(0xff6fd8a0)];
   static IconData _dibujo(Nota n) => switch ((n.lado, n.severidad)) {
+    (0, _) when n.cruce => Icons.straight,
     (0, _) => Icons.priority_high,
     (> 0, 1) => Icons.u_turn_right,
     (_, 1) => Icons.u_turn_left,
@@ -1541,7 +1559,7 @@ class NotaCopiloto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _colores[nota.severidad], extras = nota.extras.join(', ');
+    final color = nota.cruce ? const Color(0xffffd23a) : _colores[nota.severidad], extras = nota.cruce && nota.lado == 0 ? 'CRUCE: sigue derecho' : nota.extras.join(', ');
     return Container(
       key: const Key('rally_nota'),
       padding: const EdgeInsets.fromLTRB(8, 4, 12, 4),
@@ -1558,7 +1576,7 @@ class NotaCopiloto extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(nota.lado == 0 ? extras : '${nota.lado > 0 ? 'Derecha' : 'Izquierda'}${nota.severidad == 1 ? ', horquilla' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.15, fontWeight: FontWeight.w900)),
+                Text(nota.lado == 0 ? extras : '${nota.cruce ? 'CRUCE: ' : ''}${nota.lado > 0 ? 'Derecha' : 'Izquierda'}${nota.severidad == 1 ? ', horquilla' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.15, fontWeight: FontWeight.w900)),
                 Text([if (falta > 12) '${(falta / 10).round() * 10} m', if (nota.lado != 0 && extras.isNotEmpty) extras].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, height: 1.15, fontWeight: FontWeight.w600, color: Colors.white)),
               ],
             ),

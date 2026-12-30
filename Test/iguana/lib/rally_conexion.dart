@@ -59,7 +59,7 @@ bool _libre(Object? v, int ahora) {
   final letra = mia ?? (hay.length >= cupo ? null : _puestos.where((k) => !hay.containsKey(k)).firstOrNull);
   if (letra == null) return no('La sala está llena');
   final usados = {for (final e in hay.entries) if (e.key != letra) colorDe(e.value)};
-  final quiere = colorDe(yo) ?? Color4.rojo, color = usados.contains(quiere) ? Color4.values.firstWhere((c) => !usados.contains(c)) : quiere;
+  final quiere = colorDe(yo) ?? Color4.values.first, color = usados.contains(quiere) ? Color4.values.firstWhere((c) => !usados.contains(c)) : quiere;
   final n = {...s};
   for (final k in _puestos) {
     if (hay.containsKey(k)) continue;
@@ -176,7 +176,7 @@ class _Sala implements SalaRally {
       final hay = _presentes(v, _salas.ahora);
       if (hay[_letra]?.uid == _yo.uid) {
         _yo = hay[_letra]!;
-        gente.value = [for (final MapEntry(:key, value: j) in hay.entries) EnSalaRally(letra: key, soyYo: j.uid == _yo.uid, apodo: j.nombre, color: colorDe(j) ?? Color4.rojo)];
+        gente.value = [for (final MapEntry(:key, value: j) in hay.entries) EnSalaRally(letra: key, soyYo: j.uid == _yo.uid, apodo: j.nombre, color: colorDe(j) ?? Color4.values.first)];
         return;
       }
     }
@@ -252,7 +252,7 @@ class _Sala implements SalaRally {
     if (_cerrada) return;
     unawaited(_salas.yaNoAlCaerse(salaRally, codigo, _letra).catchError((Object e) => debugPrint('Rally: $e')));
     _acaba(PartidaRally(
-      corredores: [for (final j in l) Corredor(j.nombre, colorDe(j) ?? Color4.rojo, uid: j.uid)],
+      corredores: [for (final j in l) Corredor(j.nombre, colorDe(j) ?? Color4.values.first, uid: j.uid)],
       yo: mio,
       etapas: etapas,
       pista: pista,

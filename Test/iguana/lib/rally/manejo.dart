@@ -52,11 +52,16 @@ abstract final class HandlingConfig {
 
   /// Despacio, acelerar no le quita la dirección: cuánto agarre de lado se pierde ahí con el gas, y entre cuáles
   /// velocidades (m/s) se pasa a lo normal ([sueltaConGas]).
-  static const sueltaDespacio = .20, despacio = 11.0, yaRapido = 19.0;
+  static const sueltaDespacio = .20, despacio = 14.0, yaRapido = 24.0;
 
   /// Acelerando se levanta la nariz y las de adelante agarran menos: el auto seguía derecho, sobre todo en la salida. Con
   /// el botón apretado, qué parte de ese peso no se les quita, y qué parte del agarre de lado que se come el gas se siente.
   static const narizConGas = .6, gasDoblando = .85;
+
+  /// Con los botones solo se puede girar todo o nada, y el que juega con volante o inclinando corrige de a poco. Al soltar
+  /// los dos, el auto se acomoda apenas hacia la carretera: como mucho esta parte del giro, y se va apagando hasta este
+  /// tiempo (s). Tiene que ser un instante: si durara, a media velocidad el auto se manejaría solo.
+  static const ayudaBotones = .15, ayudaDura = .6;
 
   // --- El motor. ---
   /// Empuje máximo (m/s²) y potencia por kilo (m²/s³). Tracción en las cuatro: esta parte va adelante.
@@ -77,7 +82,15 @@ abstract final class HandlingConfig {
 
   /// El ABS: frenando con el pedal (no con el freno de mano) la cola no se suelta. Cuánto agarre de lado se pierde, qué
   /// parte del peso que corre para adelante se nota, y hasta qué ángulo (rad) se deja atravesar: algo más donde resbala.
-  static const absSuelta = .40, absPeso = .35, absAngulo = .34, absAnguloResbaloso = .44;
+  static const absSuelta = .40, absPeso = .35, absAngulo = .34, absAnguloResbaloso = .42;
+
+  /// Frenando con el volante girado, qué parte del freno se usa: la frenada es menos seca y queda más llanta para doblar.
+  static const frenoDoblando = .86;
+
+  // --- Las vallas. ---
+  /// Pegarle a la valla cuesta velocidad según qué tan de frente se le pega ([vallaRoce]), hasta perder [vallaTope] de un
+  /// golpe; y rasparla frena todo el tiempo que se toca (m/s²). Apoyarse en ella nunca puede ser mejor que frenar.
+  static const vallaRoce = 2.0, vallaTope = .70, vallaRaspa = 12.0;
 
   /// Las ruedas de atrás trancadas con el freno de mano: cuánto agarran de lado, y cuánto frenan.
   static const manoLateral = .26, manoFrena = 4.6;

@@ -163,7 +163,7 @@ void main() {
   test('Ultra light: en su teléfono tampoco lo mueve un auto que tenga encima', () {
     for (final solo in [true, false]) {
       var ms = 0;
-      final c = Carrera(corredores: const [Corredor('A', Color4.azul), Corredor('B', Color4.rojo, maquina: true)], yo: 0, etapasTotal: 1, semilla: 3, solo: solo, hora: () => ms)..estoyListo();
+      final c = Carrera(corredores: const [Corredor('A', Color4.impreza), Corredor('B', Color4.citroen, maquina: true)], yo: 0, etapasTotal: 1, semilla: 3, solo: solo, hora: () => ms)..estoyListo();
       while (c.momento != Momento.corre) {
         ms += 17;
         c.paso();
@@ -252,15 +252,15 @@ void main() {
 
   test('salas: cupo, un color para cada uno, y solo empieza quien la abrió', () async {
     final s = ServidorLocal(), r = [for (var i = 0; i < 4; i++) ConexionRallyDuelo(RedLocal(s, 'u$i'))];
-    final a = await r[0].crear((apodo: 'Ana', color: Color4.azul), cupo: 3, etapas: 5);
-    final b = await r[1].entrar(a.codigo, (apodo: 'Beto', color: Color4.azul));
-    final c = await r[2].entrar(a.codigo.toLowerCase(), (apodo: 'Caro', color: Color4.azul));
+    final a = await r[0].crear((apodo: 'Ana', color: Color4.impreza), cupo: 3, etapas: 5);
+    final b = await r[1].entrar(a.codigo, (apodo: 'Beto', color: Color4.impreza));
+    final c = await r[2].entrar(a.codigo.toLowerCase(), (apodo: 'Caro', color: Color4.impreza));
     await un();
     expect({for (final g in a.gente.value) g.color}.length, 3);
-    expect(a.gente.value.first.color, Color4.azul);
-    await expectLater(r[3].entrar(a.codigo, (apodo: 'Dani', color: Color4.verde)), throwsA(isA<Object>().having((e) => '$e', 'porque', 'La sala está llena')));
+    expect(a.gente.value.first.color, Color4.impreza);
+    await expectLater(r[3].entrar(a.codigo, (apodo: 'Dani', color: Color4.toyota)), throwsA(isA<Object>().having((e) => '$e', 'porque', 'La sala está llena')));
     final libre = Color4.values.firstWhere((x) => a.gente.value.every((g) => g.color != x));
-    expect(await b.escoger(Color4.azul), false);
+    expect(await b.escoger(Color4.impreza), false);
     expect(await b.escoger(libre), true);
     await un();
     expect(a.gente.value[1].color, libre);
@@ -277,8 +277,8 @@ void main() {
   test('en una sola etapa se corre la que escogió quien abrió la sala; en varias, al azar', () async {
     for (final (cuantas, sale) in [(1, 16), (3, null)]) {
       final s = ServidorLocal(), r = [for (var i = 0; i < 2; i++) ConexionRallyDuelo(RedLocal(s, 'u$i'))];
-      final a = await r[0].crear((apodo: 'Ana', color: Color4.azul), cupo: 2, etapas: cuantas, pista: 16);
-      final b = await r[1].entrar(a.codigo, (apodo: 'Beto', color: Color4.verde));
+      final a = await r[0].crear((apodo: 'Ana', color: Color4.impreza), cupo: 2, etapas: cuantas, pista: 16);
+      final b = await r[1].entrar(a.codigo, (apodo: 'Beto', color: Color4.toyota));
       await un();
       expect([a.pista, b.pista], [sale, sale]);
       expect(await a.empezar(), true);
@@ -292,12 +292,12 @@ void main() {
 
   test('buscar junta a los que buscan, y al salir se libera el puesto', () async {
     final s = ServidorLocal(), r = [for (var i = 0; i < 3; i++) ConexionRallyDuelo(RedLocal(s, 'u$i'))];
-    final a = await r[0].cualquiera((apodo: 'A', color: Color4.rojo)), b = await r[1].cualquiera((apodo: 'B', color: Color4.verde));
+    final a = await r[0].cualquiera((apodo: 'A', color: Color4.citroen)), b = await r[1].cualquiera((apodo: 'B', color: Color4.toyota));
     expect(b.codigo, a.codigo);
     await a.salir();
     await un();
     expect(b.mando, true);
-    final c = await r[2].cualquiera((apodo: 'C', color: Color4.rojo));
+    final c = await r[2].cualquiera((apodo: 'C', color: Color4.citroen));
     expect(c.codigo, a.codigo);
     await b.salir();
     await c.salir();

@@ -456,15 +456,13 @@ class Escena {
       final giroRel = v.rumbo - pista.rumbo[pista.indice(a.ds)], cab = (a.enAire ? atan2(a.vy, max(8, a.rapidez)) * .5 : av / 3.2 * cos(giroRel)) + a.cabeceo, lad = (a.enAire ? 0 : al * cos(giroRel)) + a.ladeo * -1;
       final fr = Taller.unidad((sr, cab, -cr)), de0 = (cr, lad, sr);
       final up = Taller.unidad(Taller.cruz(de0, fr)), de = Taller.cruz(fr, up);
-      final alto = v.y + a.sube, quien = colores[i], modelo = quien.modelo, col = modelo?.rin ?? quien.valor, bajo = pista.techo[q], osc = bajo > 0 ? -bajo : (pista.bioma[q] == Bioma.bosque.index ? .72 : 1.0);
-      final claro = quien == Color4.amarillo || quien == Color4.verde, especial = quien == Color4.blanco;
+      final alto = v.y + a.sube, modelo = colores[i].modelo, col = modelo.rin, bajo = pista.techo[q], osc = bajo > 0 ? -bajo : (pista.bioma[q] == Bioma.bosque.index ? .72 : 1.0);
       c.auto(solo ? 0 : i, [
         de.$1, de.$2, de.$3, up.$1, up.$2, up.$3, -fr.$1, -fr.$2, -fr.$3, v.x, alto, v.z, //
         (col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, a.volante * .42 * (1 - rap * .55), a.ruedas, a.frenando ? 1 : 0,
         a.dano[0].toDouble(), a.dano[1].toDouble(), a.dano[2].toDouble(), a.dano[3].toDouble(), a.sube.clamp(-.08, .08), i.toDouble(), a.suciedad, osc, a.enAire ? 0 : 1, noche > .15 || ll > .3 || bajo > 0 || f[36] > .2 || pista.bioma[q] == Bioma.montana.index || pista.bioma[q] == Bioma.nieve.index ? 1 : .35, //
-        // Sin franja (-1): así sabe el dibujante que es la edición especial; de -2 a -7, los que tienen nombre: ahí el color
-        // es el de los rines, y después van sus rayos.
-        a.enAire ? pista.altura(a.ds, a.dd) : v.y, modelo != null ? -2.0 - modelo.index : (especial ? -1 : (claro ? .92 : .98)), modelo != null ? modelo.rayos.toDouble() : (claro ? .92 : .74), claro ? .90 : .04,
+        // De -2 a -7: así sabe el dibujante cuál es. El color es el de los rines, y después van sus rayos.
+        a.enAire ? pista.altura(a.ds, a.dd) : v.y, -2.0 - modelo.index, modelo.rayos.toDouble(), .04,
       ]);
     }
 

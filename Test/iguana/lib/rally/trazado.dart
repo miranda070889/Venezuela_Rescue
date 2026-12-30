@@ -11,7 +11,7 @@ import 'reglas.dart';
 
 /// Lo que se puede afinar de un tramo.
 class Receta {
-  const Receta({this.largo = 6400, this.severidad = 3, this.desnivel = 60, this.rectas = .30, this.ancho = 8.8, this.cruces = 0, this.quebradas = false, this.abiertos = false});
+  const Receta({this.largo = 6400, this.severidad = 3, this.desnivel = 60, this.rectas = .30, this.ancho = 8.8, this.cruces = 0, this.quebradas = false, this.abiertos = false, this.avisa = false});
 
   /// Metros de la salida a la meta.
   final double largo;
@@ -34,6 +34,10 @@ class Receta {
 
   /// Las otras calles no tienen vallas ni aviso: se puede entrar, y después toca devolverse.
   final bool abiertos;
+
+  /// Con [abiertos]: cada cruce tiene sus señales antes de llegar y el copiloto lo canta, y las vallas están un poco adentro
+  /// de la calle que no es. Quien no presta atención se mete.
+  final bool avisa;
 }
 
 /// Un azar propio (Park-Miller): el mismo en cualquier teléfono y con cualquier versión.
@@ -386,7 +390,7 @@ List<(Seccion, Pieza)> trazar(Etapa e) => e.receta != null
 
 /// Otra calle que sale del camino y está cerrada con vallas: por ahí no es.
 class Cruce {
-  const Cruce(this.i, this.lado, this.recta, this.cierre, {this.abierto = false});
+  const Cruce(this.i, this.lado, this.recta, this.cierre, {this.abierto = false, this.avisa = false, this.escuadra = false});
 
   /// En qué muestra del camino empieza, y en cuál de las suyas ya se separó de él: ahí están las vallas, si las tiene.
   final int i, cierre;
@@ -400,14 +404,17 @@ class Cruce {
   /// Sin vallas: se puede seguir por ella hasta casi el final.
   final bool abierto;
 
-  /// Las muestras que mide (dos trozos y una más; la abierta, cuatro), y su media anchura.
-  static const muestras = 49, largas = 97, medio = 3.7;
+  /// Abierto pero con señales y copiloto ([Receta.avisa]); y si la otra calle sale a noventa grados.
+  final bool avisa, escuadra;
 
-  /// La muestra donde ya no se puede seguir.
-  int get fin => abierto ? largas - 10 : cierre;
+  /// Las muestras que mide (dos trozos y una más; la abierta, cuatro; la que se avisa, tres), y su media anchura.
+  static const muestras = 49, largas = 97, medianas = 73, medio = 3.7;
+
+  /// La muestra donde ya no se puede seguir: en las que se avisan, a unos sesenta metros de haberse separado.
+  int get fin => avisa ? cierre + 30 : abierto ? largas - 10 : cierre;
 
   /// Cuánto dobla en su muestra [j] (1/m, positivo a la derecha).
-  double curva(int j) => abierto && j >= 42 ? 0 : recta ? (j < 17 ? lado / 38 : 0) : (j < 13 ? 0 : lado / 85);
+  double curva(int j) => escuadra ? (j < 8 ? lado / 10.5 : 0) : abierto && j >= 42 ? 0 : recta ? (j < 17 ? lado / 38 : 0) : (j < 13 ? 0 : lado / 85);
 }
 
 /// Dónde caben las calles cerradas de [e]: en sus desvíos, y en las curvas que pida la receta. Nunca encima de otra parte
@@ -430,17 +437,17 @@ List<Cruce> crucesDe(Etapa e, List<(Seccion, Pieza)> piezas) {
       h += da;
     }
   }
-  final n = px.length, ocupa = <(double, double)>[], mide = r.abiertos ? Cruce.largas : Cruce.muestras;
+  final n = px.length, ocupa = <(double, double)>[], mide = r.avisa ? Cruce.medianas : r.abiertos ? Cruce.largas : Cruce.muestras;
 
-  Cruce? prueba(int i, int lado, bool recta) {
+  Cruce? prueba(int i, int lado, bool recta, [bool escuadra = false]) {
     if (i < 60 || i + 60 > n - 240) return null;
-    if (l.any((c) => (c.i - i).abs() < (r.abiertos ? 175 : 110))) return null;
+    if (l.any((c) => (c.i - i).abs() < (r.avisa ? 120 : r.abiertos ? 175 : 110))) return null;
     // La orilla de ese lado tiene que ser terreno normal, y sin cosas del camino.
     for (var k = i - 14; k < i + 44; k++) {
       final p = piezas[de[k]].$2;
       if (p.tunel || p.rio > 0 || (lado > 0 ? p.der : p.izq) != Lado.talud || p.detalle == Detalle.porton || p.detalle == Detalle.pacas || p.detalle == Detalle.portonAngosto && k < i + 18 || p.cresta > 0 && k > i - 6) return null;
     }
-    final c = Cruce(i, lado, recta, 0, abierto: r.abiertos), van = <(double, double)>[];
+    final c = Cruce(i, lado, recta, 0, abierto: r.abiertos, avisa: r.avisa, escuadra: escuadra), van = <(double, double)>[];
     var cx = px[i], cz = pz[i], ch = ph[i], cierre = 0;
     for (var j = 0; j < mide; j++) {
       van.add((cx, cz));
@@ -474,19 +481,20 @@ List<Cruce> crucesDe(Etapa e, List<(Seccion, Pieza)> piezas) {
       }
     }
     ocupa.addAll(van);
-    return Cruce(i, lado, recta, cierre, abierto: r.abiertos);
+    return Cruce(i, lado, recta, cierre, abierto: r.abiertos, avisa: r.avisa, escuadra: escuadra);
   }
 
   // Los que van en un sitio fijo: la vía dobla y la otra calle sigue derecho.
   for (final (k, (_, p)) in piezas.indexed) {
     if (!p.cruce) continue;
-    final c = prueba(empieza[k] - 1, p.giro > 0 ? -1 : 1, false);
+    final c = prueba(empieza[k] - 1, p.giro > 0 ? -1 : 1, false, p.escuadra);
     if (c != null) l.add(c);
   }
   for (final (k, (_, p)) in piezas.indexed) {
     if (p.detalle != Detalle.desvio) continue;
-    final a = k.isEven ? 1 : -1;
-    final c = prueba(empieza[k] + 4, a, true) ?? prueba(empieza[k] + 4, -a, true);
+    // A noventa grados sale de la mitad de la recta; en V, del comienzo.
+    final a = k.isEven ? 1 : -1, donde = empieza[k] + (p.escuadra ? (p.largo / paso).round() ~/ 2 : 4);
+    final c = prueba(donde, a, true, p.escuadra) ?? prueba(donde, -a, true, p.escuadra);
     if (c != null) l.add(c);
   }
   // Las demás, repartidas: en cada parte del tramo, la curva que mejor se preste y quede más cerca del medio.
@@ -511,7 +519,10 @@ List<Cruce> crucesDe(Etapa e, List<(Seccion, Pieza)> piezas) {
 
 /// Una nota del copiloto: qué curva viene y qué trae.
 class Nota {
-  const Nota(this.s, this.hasta, this.lado, this.severidad, this.extras);
+  const Nota(this.s, this.hasta, this.lado, this.severidad, this.extras, {this.cruce = false});
+
+  /// Hay otra calle por donde uno se puede equivocar: se avisa antes y con otras palabras.
+  final bool cruce;
 
   /// Dónde empieza y dónde acaba (metros).
   final double s, hasta;
@@ -520,7 +531,7 @@ class Nota {
   final int lado, severidad;
   final List<String> extras;
 
-  String get texto => [if (lado != 0) '${lado > 0 ? 'Derecha' : 'Izquierda'}${severidad == 1 ? ' horquilla' : ' $severidad'}', ...extras].join(', ');
+  String get texto => [if (cruce) 'Cruce', if (lado != 0) '${lado > 0 ? 'Derecha' : 'Izquierda'}${severidad == 1 ? ' horquilla' : ' $severidad'}', ...extras].join(', ');
 }
 
 /// Lo que el copiloto dice en voz alta. Cada nota una sola vez, con más anticipación mientras más rápido se va; y si la que
@@ -534,7 +545,7 @@ class Copiloto {
     while (_va < notas.length && notas[_va].s < s + 2) {
       _va++;
     }
-    if (_va >= notas.length || notas[_va].s - s > 22 + rapidez * 2.7) return null;
+    if (_va >= notas.length || notas[_va].s - s > 22 + rapidez * 2.7 + (notas[_va].cruce ? 25 : 0)) return null;
     final n = notas[_va++], otra = _va < notas.length ? notas[_va] : null;
     if (otra == null || otra.s - n.hasta > 16 || n.hasta - n.s > 60) return _frase(n, 2);
     _va++;
@@ -543,9 +554,13 @@ class Copiloto {
 
   static String _frase(Nota n, int extras) {
     final lado = n.lado > 0 ? 'derecha' : 'izquierda';
-    return [if (n.lado != 0) n.severidad == 1 ? 'horquilla $lado' : '$lado ${const ['', '', 'dos', 'tres', 'cuatro', 'cinco', 'seis'][n.severidad]}', ...n.extras.take(n.lado == 0 ? 1 : extras)].join(', ');
+    if (n.cruce && n.lado == 0) return 'atención, cruce, sigue derecho';
+    return [if (n.cruce) 'atención, en el cruce', if (n.lado != 0) n.severidad == 1 ? 'horquilla $lado' : '$lado ${const ['', '', 'dos', 'tres', 'cuatro', 'cinco', 'seis'][n.severidad]}', ...n.extras.take(n.lado == 0 ? 1 : extras)].join(', ');
   }
 }
+
+/// Lo que se canta donde la otra calle sale de una recta.
+const cruceDerecho = 'cruce, sigue derecho';
 
 /// Las notas de toda la pista, sacadas de la forma del camino.
 List<Nota> notasDe(Pista p) {
@@ -556,7 +571,7 @@ List<Nota> notasDe(Pista p) {
   var q = 0;
   void sueltas(double hasta) {
     for (; q < cosas.length && cosas[q].$1 < hasta; q++) {
-      l.add(Nota(cosas[q].$1, cosas[q].$1 + 8, 0, 0, [cosas[q].$2]));
+      l.add(Nota(cosas[q].$1, cosas[q].$1 + 8, 0, 0, [cosas[q].$2], cruce: cosas[q].$2 == cruceDerecho));
     }
   }
 
@@ -594,7 +609,9 @@ List<Nota> notasDe(Pista p) {
     while (q < cosas.length && cosas[q].$1 < b) {
       trae.add(cosas[q++].$2);
     }
-    l.add(Nota(a, b, s, sev, [
+    // La curva donde la otra calle sigue derecho (o se va para el lado contrario).
+    final cruce = p.cruces.any((c) => c.avisa && !c.recta && c.i * paso > a - 16 && c.i * paso < b);
+    l.add(Nota(a, b, s, sev, cruce: cruce, [
       if (cresta) 'sobre cresta',
       if (sev > 1 && m < 32) 'corta' else if (m > 95) 'larga',
       if (sev > 1 && (donde - i0) / (i - i0) > .66 && m > 40) 'se cierra',

@@ -52,7 +52,7 @@ class MotorArchivo implements Motor {
 }
 
 /// Con NUEVOS=0, los de un solo color; si no, los cuatro con nombre.
-Color4 quien(int i) => Color4.values[i % 4 + (Platform.environment['NUEVOS'] == '0' ? 6 : 0)];
+Color4 quien(int i) => Color4.values[i % 4];
 
 void main() => testWidgets('escenas', (t) async {
   await t.runAsync(() async {
@@ -65,8 +65,8 @@ void main() => testWidgets('escenas', (t) async {
       ..poner(await mensajeDeRecurso(0, 'assets/rally/suelo.webp'))
       ..poner(await mensajeDeRecurso(1, 'assets/rally/plantas.webp'));
     for (final (i, n) in ['jose', 'Yovanny', 'Dariana', 'Arnaldo'].indexed) {
-      m.poner(await mensajeDePlaca(i, n, (quien(i) == Color4.lancer ? Color4.rojo : quien(i)).valor, letra: 'x'));
-      if (quien(i).modelo case final x?) m.poner(await mensajeDePintura(i, x));
+      m.poner(await mensajeDePlaca(i, n, quien(i).placa, letra: 'x'));
+      m.poner(await mensajeDePintura(i, quien(i).modelo));
     }
     // (pista, metros, daño del mío, cámara girada, turbo)
     double donde(Etapa e, bool Function(Pista p, int i) que, double corre) {
@@ -136,9 +136,9 @@ void main() => testWidgets('escenas', (t) async {
             ..avance = a.s;
         }
       }
-      // Con BLANCO=1 el mío es la edición especial; con GIRO se mira desde otro lado (radianes).
-      final blanco = Platform.environment['BLANCO'] != null, giro = double.tryParse(Platform.environment['GIRO'] ?? '');
-      final e = Escena(p, m, autos, [for (var i = 0; i < 4; i++) blanco && i == 0 ? Color4.blanco : quien(i)], light: Platform.environment['LIGHT'] == '1')..olvidar();
+      // Con GIRO se mira desde otro lado (radianes).
+      final giro = double.tryParse(Platform.environment['GIRO'] ?? '');
+      final e = Escena(p, m, autos, [for (var i = 0; i < 4; i++) quien(i)], light: Platform.environment['LIGHT'] == '1')..olvidar();
       e.prepararPista(s0, cuantos: 20);
       // SOLO=1: sin los demás delante. CALLE=k: metido en esa calle que no es, a CALLE_M metros.
       if (Platform.environment['SOLO'] != null) {

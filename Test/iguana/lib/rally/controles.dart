@@ -101,6 +101,9 @@ class _BotonesGiroState extends State<BotonesGiro> {
   double get _medio => widget.orilla.left + BotonesGiro.lado + BotonesGiro.hueco / 2;
   static const _firme = 10.0;
 
+  /// Hasta cuánto por encima de los botones un segundo dedo todavía manda.
+  static const _cerca = 60.0;
+
   /// Cada dedo y su lado, del primero que se apoyó al último.
   final _dedos = <int, int>{};
   int _v = 0;
@@ -113,9 +116,19 @@ class _BotonesGiroState extends State<BotonesGiro> {
   }
 
   void _baja(PointerDownEvent e) {
-    _dedos
-      ..remove(e.pointer)
-      ..[e.pointer] = e.localPosition.dx < _medio ? -1 : 1;
+    final v = e.localPosition.dx < _medio ? -1 : 1;
+    _dedos.remove(e.pointer);
+    // Con el pulgar ya girando, un roce lejos de los botones (la palma, otro dedo) no le quita el mando.
+    final lejos = (context.size?.height ?? 0) - widget.orilla.bottom - BotonesGiro.lado - e.localPosition.dy > _cerca;
+    if (lejos && _dedos.isNotEmpty) {
+      final antes = {..._dedos};
+      _dedos
+        ..clear()
+        ..[e.pointer] = v
+        ..addAll(antes);
+    } else {
+      _dedos[e.pointer] = v;
+    }
     _manda();
   }
 
@@ -130,6 +143,7 @@ class _BotonesGiroState extends State<BotonesGiro> {
   }
 
   void _suelta(PointerEvent e) {
+    if (e is PointerCancelEvent) debugPrint('Rally: el teléfono le quitó el dedo al botón de girar');
     _dedos.remove(e.pointer);
     _manda();
   }

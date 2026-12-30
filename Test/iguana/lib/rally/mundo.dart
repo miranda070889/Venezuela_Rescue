@@ -377,6 +377,18 @@ class Mundo {
         cruza(k.isEven ? Cosa.pancarta : Cosa.pancarta2, q.fin + 1, -d, -pi / 2, 1, 1);
       }
     }
+    // Los avisos de los cruces: dos señales a cada lado, bastante antes y ya llegando. Por fuera de donde llega el auto.
+    for (final q in suya < 0 ? p.cruces : const <Cruce>[]) {
+      if (!q.avisa) continue;
+      for (final antes in const [44, 20]) {
+        final i = q.i - antes;
+        if (i < i0 || i >= i0 + pasosTrozo) continue;
+        for (final l in const [-1.0, 1.0]) {
+          final d = l * ((l > 0 ? p.bordeD : p.bordeI)[i] + 1.05);
+          pon(q.recta ? Cosa.senalDerecho : Cosa.senalGira, p.x[i] + cos(p.rumbo[i]) * d, _altura(i, d), p.z[i] + sin(p.rumbo[i]) * d, p.rumbo[i] - l * .10, q.recta ? 1 : -q.lado.toDouble(), 1, 0, 1);
+        }
+      }
+    }
     // Algo de [largo] metros puesto a lo largo de la orilla, mirando al camino.
     void alLado(Cosa c, int f, double l, double lejos, double largo, {double tono = 1}) {
       final i = min(fin, i0 + f), j = min(fin, i + (largo / paso).round());

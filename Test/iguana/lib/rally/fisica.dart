@@ -94,7 +94,19 @@ class Auto {
   double get haciaAdelante => vx * sin(rumbo) - vz * cos(rumbo);
   double get deLado => vx * cos(rumbo) + vz * sin(rumbo);
   double get derrape => rapidez < 4 ? 0 : (deLado.abs() / 7).clamp(0.0, 1.0);
-  double get topeVelocidad => velocidadMaxima * (dano[0] >= 3 ? 1 - castigoFrente : 1);
+
+  /// Lo que le queda de motor y de velocidad máxima según lo golpeado que va (1: sano).
+  double get fuerza => 1 - min(castigoTope, castigoDano[dano[0]] + castigoDano[dano[1]] + castigoDano[dano[2]] + castigoDano[dano[3]]);
+  /// Lo que se acomoda solo hacia la carretera, a los [hace] segundos de soltar los botones (ver manejo.dart). Nada si va
+  /// despacio, por el aire, por otra calle, cruzado en el camino o derrapando: ahí manda solo quien maneja.
+  double acomoda(double hace) {
+    if (hace >= HandlingConfig.ayudaDura || calle >= 0 || enAire || rapidez < 10 || haciaAdelante <= 0) return 0;
+    final va = (pista.en(pista.rumbo, min(pista.largo, s + 4 + rapidez * .30)) - rumbo + pi) % (2 * pi) - pi;
+    if (va.abs() > .6) return 0;
+    return (va * 3 - gira * .25).clamp(-HandlingConfig.ayudaBotones, HandlingConfig.ayudaBotones) * ((.7 - derrape) / .4).clamp(0.0, 1.0) * min(1, 2 - 2 * hace / HandlingConfig.ayudaDura);
+  }
+
+  double get topeVelocidad => velocidadMaxima * fuerza;
 
   final sucesos = <(Suceso, double)>[];
 
@@ -235,7 +247,7 @@ class Auto {
     // El peso: en una cresta el auto se aligera, en una hondonada se aplasta, y el alerón lo pega al piso.
     final p2 = pista.y[pista.vecina(i, 3)] - 2 * pista.y[i] + pista.y[pista.vecina(i, -3)], salta = v0 * v0 * p2 / 36;
     carga += ((1 + salta / 15).clamp(HandlingConfig.pesoCresta, HandlingConfig.pesoHondonada) - carga) * min(1, dt * 14);
-    final agarre = HandlingConfig.agarre * sup.agarre * (1 - (sup == Superficie.asfalto ? .22 : .10) * mojado) * (carga + HandlingConfig.apoyo * v0 * v0 * .35);
+    final agarre = HandlingConfig.agarre * pista.etapa.agarre * sup.agarre * (1 - (sup == Superficie.asfalto ? .22 : .10) * mojado) * (carga + HandlingConfig.apoyo * v0 * v0 * .35);
     final abs = m.frena && !m.mano && f > 1;
     final corre = (ax * HandlingConfig.pesoQueCorre).clamp(-HandlingConfig.pesoTope, HandlingConfig.pesoTope) * (abs ? HandlingConfig.absPeso : ax > 0 && !m.mano ? 1 - HandlingConfig.narizConGas * min(1, volante.abs()) : 1);
     final na = agarre * (.5 - corre), nb = agarre * (.5 + corre) * HandlingConfig.ventajaAtras;
@@ -263,11 +275,12 @@ class Auto {
     if (gas) {
       motor = min(HandlingConfig.empuje, HandlingConfig.potencia / max(v, 1)) * _torque(gira0) * (_cambiando > 0 ? .35 : 1);
       if (turbo > 0) motor = min(HandlingConfig.empuje * 1.15, motor + 5.2);
+      motor *= fuerza;
     }
     if (m.frena) {
       // Atravesado del todo casi no va hacia adelante, pero sigue resbalando: eso es frenar, no echar para atrás.
       if (f > .5 || f > -.5 && l.abs() > 1.5) {
-        freno = HandlingConfig.freno;
+        freno = HandlingConfig.freno * (m.mano ? 1 : 1 - (1 - HandlingConfig.frenoDoblando) * min(1, volante.abs()));
       } else {
         motor = f > -reversaMaxima ? -6 : 0;
       }
@@ -309,9 +322,8 @@ class Auto {
     final pisa = freno > 0 ? (fa + (m.mano ? 0 : fb)) * muerde : fa, va = sqrt(f * f + l * l), deLargo = freno > 0 && va > .1 ? f.abs() / va : 1.0, deCostado = freno > 0 && va > .1 ? l.abs() / va : 0.0;
     var quieta = pisa * deLargo + (m.mano || freno == 0 ? fb : 0) + sup.resiste * (v0 > 12 ? 1 : v0 / 12);
     if (!m.acelera && !m.frena) quieta += HandlingConfig.retiene;
-    // El frente destruido corta el aire peor: diez por ciento menos de velocidad máxima.
-    final k = topeVelocidad < velocidadMaxima ? velocidadMaxima / topeVelocidad : 1.0;
-    quieta += HandlingConfig.aire * f * f * k * k * k;
+    // Golpeado corta el aire peor: con el motor que le queda llega justo a su velocidad máxima.
+    quieta += HandlingConfig.aire * f * f / (fuerza * fuerza);
     // Pasado el tope del auto el motor ya no da más.
     final tope = topeVelocidad * (1 + (-pend * .4).clamp(0.0, .06)) + (turbo > 0 ? turboSuma : 0);
     if (f > tope) quieta += (f - tope) * 5;
@@ -415,16 +427,27 @@ class Auto {
   }
 
   /// Rebota contra algo quieto con la normal [nx],[nz], y mete el auto [entra] metros para afuera.
-  void _rebota(double nx, double nz, double entra, double rebote, double roce, {double blando = 1}) {
+  /// [tope]: lo más que puede perder de velocidad en un golpe.
+  void _rebota(double nx, double nz, double entra, double rebote, double roce, {double blando = 1, double tope = 1}) {
     x += nx * entra;
     z += nz * entra;
     final v = vx * nx + vz * nz;
     if (v >= 0) return;
-    gira *= .7;
+    // El golpe le quita el giro que lo mete más. El de salirse no: si no, quedaba pegado a la valla con el botón apretado.
+    if (gira * (nx * cos(rumbo) + nz * sin(rumbo)) <= 0) gira *= .7;
     golpe(-v * blando, nx, nz);
     vx -= (1 + rebote) * v * nx;
     vz -= (1 + rebote) * v * nz;
-    final k = max(0, 1 - roce * -v / max(8, rapidez));
+    final k = 1 - min(tope, roce * -v / max(8, rapidez));
+    vx *= k;
+    vz *= k;
+  }
+
+  /// Rozar una valla frena. Despacio no, para que siempre se pueda salir de ella.
+  void _raspa() {
+    final v = rapidez;
+    if (v < 8) return;
+    final k = 1 - min(v - 8, HandlingConfig.vallaRaspa * pasoFisica) / v;
     vx *= k;
     vz *= k;
   }
@@ -441,7 +464,8 @@ class Auto {
     final entra = u > der ? u - der : (u < izq ? izq - u : 0.0);
     if (entra > 0) {
       final l = u > der ? -1.0 : 1.0;
-      _rebota(cos(r) * l, sin(r) * l, entra, .22, .5);
+      _rebota(cos(r) * l, sin(r) * l, entra, .22, HandlingConfig.vallaRoce, tope: HandlingConfig.vallaTope);
+      _raspa();
     }
     final pasa = t + medioLargo * cos(a).abs() + medioAncho * sin(a).abs() - q.fin * paso2 + .4;
     if (pasa > 0) _rebota(-sin(r), cos(r), pasa, .15, .35, blando: .5);
@@ -459,7 +483,8 @@ class Auto {
     if (entra <= 0) return;
     final l = nd > der ? -1.0 : 1.0, nx = cos(r) * l, nz = sin(r) * l;
     final v = -(vx * nx + vz * nz);
-    _rebota(nx, nz, entra, .22, .5);
+    _rebota(nx, nz, entra, .22, HandlingConfig.vallaRoce, tope: HandlingConfig.vallaTope);
+    _raspa();
     // La valla endereza el auto a lo largo del camino.
     if (v > .3 && rapidez > 3) {
       var g = (r - rumbo + pi) % (2 * pi) - pi;
@@ -634,7 +659,7 @@ class Chofer {
     var puede = _despacio > 0 ? 17.0 : 99.0;
     for (var ds = 3.0; ds < 8 + v * 2.6; ds += 4) {
       final i = p.muestra(auto.s + ds), c = p.curva[i].abs();
-      final piso = HandlingConfig.agarre * p.superficie(auto.s + ds, 0).agarre * (1 - .16 * p.lluvia[i]);
+      final piso = HandlingConfig.agarre * p.etapa.agarre * p.superficie(auto.s + ds, 0).agarre * (1 - .16 * p.lluvia[i]);
       final vc = sqrt(piso * (.56 + .20 * mana) / max(c, .0015));
       puede = min(puede, sqrt(vc * vc + 2 * piso * .62 * max(0, ds - 4)));
       // Por el puente angosto se pasa despacio y por el centro.
