@@ -16,6 +16,7 @@ import 'conexion_rally.dart';
 import 'controles.dart';
 import 'escena.dart';
 import 'fisica.dart';
+import 'manejo.dart';
 import 'motor.dart';
 import 'pista.dart';
 import 'reglas.dart';
@@ -647,15 +648,18 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   bool _abierto = false;
 
   /// Los botones. En un teléfono lento un toque corto puede empezar y acabar entre dos cuadros: aquí no se pierde.
-  final _gas = Pisada(), _freno = Pisada(), _mano = Pisada(), _turbo = Pisada(), _izq = Pisada(), _der = Pisada();
+  final _gas = Pisada(), _freno = Pisada(), _turbo = Pisada(), _izq = Pisada(), _der = Pisada();
 
   late Control _control = widget.control;
 
-  /// Hace cuánto soltó los botones de girar (s).
-  double _soltado = 99;
+  /// Hace cuánto soltó los botones de girar (s), y para qué lado giraba.
+  double _soltado = 99, _ultimo = 0;
 
   /// Cuánto gira el volante de tocar o el teléfono inclinado, de -1 a 1.
   double _analogo = 0;
+
+  /// El volante de tocar con su peso (ver manejo.dart).
+  double _conPeso = 0;
   final _inclinado = ValueNotifier(0.0);
   StreamSubscription<double>? _sensor;
   AppLifecycleListener? _vida;
@@ -774,17 +778,20 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     var e = _escena!;
     while (_debe >= pasoFisica) {
       _debe -= pasoFisica;
-      final freno = _freno.paso(), gas = _gas.paso(), der = _der.paso(), izq = _izq.paso(), mano = _mano.paso();
+      final freno = _freno.paso(), gas = _gas.paso(), der = _der.paso(), izq = _izq.paso();
       _soltado = der || izq ? 0 : _soltado + pasoFisica;
+      _conPeso += (_analogo - _conPeso) * min(1, pasoFisica / HandlingConfig.pesoVolante);
+      if (der != izq) _ultimo = der ? 1 : -1;
       c.mandos
-        ..giro = _control != Control.botones
+        ..giro = _control == Control.volante
+            ? _conPeso
+            : _control == Control.inclinar
             ? _analogo
             : der || izq
             ? (der ? 1.0 : 0.0) - (izq ? 1.0 : 0.0)
-            : (mano ? 0.0 : c.mio.acomoda(_soltado))
+            : c.mio.acomoda(_soltado, _ultimo)
         ..frena = freno
         ..acelera = gas && !freno
-        ..mano = mano
         ..turbo = _turbo.paso();
       e.recordar();
       c.paso();
@@ -1094,14 +1101,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _Pedal('Freno de mano', 68, 68, _mano.pon, _Dibujo.llanta),
-                  const SizedBox(height: 10),
-                  _Pedal('Frenar', 112, 84, _freno.pon, _Dibujo.freno),
-                ],
-              ),
+              _Pedal('Frenar', 112, 84, _freno.pon, _Dibujo.freno),
               const SizedBox(width: 12),
               Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1191,7 +1191,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
 /// un teléfono sencillo eso solo ya dejaba el juego en diez cuadros por segundo.
 const _sombra = [Shadow(offset: Offset(1.2, 1.4), color: Color(0xd9000000))];
 
-enum _Dibujo { izquierda, derecha, gas, freno, llanta }
+enum _Dibujo { izquierda, derecha, gas, freno }
 
 /// Un botón que se mantiene apretado: cada dedo cuenta aparte.
 class _Pedal extends StatefulWidget {
@@ -1227,7 +1227,7 @@ class _PedalState extends State<_Pedal> {
   );
 }
 
-/// Los dibujos de los controles: el pedal largo de acelerar y el ancho de frenar (los dos plateados, con gomas), la llanta y las flechas.
+/// Los dibujos de los controles: el pedal largo de acelerar y el ancho de frenar (los dos plateados, con gomas), y las flechas.
 class _PintaPedal extends CustomPainter {
   const _PintaPedal(this.que, this.pisado);
   final _Dibujo que;
@@ -1273,23 +1273,6 @@ class _PintaPedal extends CustomPainter {
           k.drawRRect(RRect.fromRectAndRadius(verde ? Rect.fromCenter(center: Offset(c.dx, r.top + 12 + (r.height - 42) * f), width: r.width * .56, height: 9) : Rect.fromCenter(center: Offset(r.left + 14 + (r.width - 28) * f, r.top + 12 + (r.height - 42) / 2), width: 8, height: r.height - 44), const Radius.circular(4)), goma);
         }
         _letra(k, verde ? 'ACELERAR' : 'FRENO', Offset(c.dx, r.bottom - 14), verde ? 11.5 : 13, tinta: true);
-      case _Dibujo.llanta:
-        final r = s.width / 2 - 2;
-        k.drawCircle(c, r, Paint()..color = (pisado ? const Color(0xffff8a1e) : const Color(0xff101620)).withValues(alpha: pisado ? .85 : .6));
-        k.drawCircle(c, r, raya);
-        final o = c.translate(0, -7), goma = Paint()
-          ..color = blanco.color
-          ..style = PaintingStyle.stroke;
-        // El taco por fuera, la goma y el rin de cinco rayos.
-        for (var i = 0; i < 16; i++) {
-          k.drawLine(o + Offset.fromDirection(i * pi / 8, 16), o + Offset.fromDirection(i * pi / 8 + .1, 19), goma..strokeWidth = 3);
-        }
-        k.drawCircle(o, 14, goma..strokeWidth = 5);
-        for (var i = 0; i < 5; i++) {
-          k.drawLine(o, o + Offset.fromDirection(i * 2 * pi / 5 - pi / 2, 10), goma..strokeWidth = 2.4);
-        }
-        k.drawCircle(o, 2.6, blanco);
-        _letra(k, 'DERRAPE', c.translate(0, 20), 9.5);
       case _Dibujo.izquierda || _Dibujo.derecha:
         final r = RRect.fromRectAndRadius((Offset.zero & s).deflate(1), const Radius.circular(24)), l = que == _Dibujo.derecha ? 1.0 : -1.0;
         k

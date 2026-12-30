@@ -26,7 +26,11 @@ abstract final class HandlingConfig {
   static const volanteTope = .68, volanteMitad = 23.0;
 
   /// Qué tan rápido entra, cambia de lado y vuelve al centro (por segundo).
-  static const entra = 20.0, cambia = 14.0, vuelve = 10.0;
+  static const entra = 26.0, cambia = 20.0, vuelve = 10.0;
+
+  /// Con el botón a fondo y rápido, las ruedas de adelante giraban más de lo que agarran y resbalaban: el auto se sentía tieso.
+  /// Ahora no pasan de tantas veces el ángulo con que mejor agarran, como haría una mano fina en el volante.
+  static const ruedaTope = 1.15;
 
   /// El contravolante automático: qué parte del ángulo del derrape corrigen solas las ruedas.
   static const contravolante = .36, contravolanteMano = .30;
@@ -41,7 +45,7 @@ abstract final class HandlingConfig {
   /// Rápido, el auto obedece: entre estas dos velocidades (m/s) las llantas van agarrando más de lado (hasta tanto más) y
   /// la carrocería se deja atravesar menos (rad), para que doble hacia donde apunta y no siga de largo. Con el freno de
   /// mano no: el derrape queda igual. [agarreDoblar] es lo que agarran de más a cualquier velocidad.
-  static const rapidoDesde = 14.0, rapidoHasta = 34.0, agarreRapido = .15, anguloRapido = .35, agarreDoblar = .15;
+  static const rapidoDesde = 14.0, rapidoHasta = 34.0, agarreRapido = .19, anguloRapido = .35, agarreDoblar = .15;
 
   /// Al pasar de un lado al otro, cuánto se frena el giro que traía (por segundo): así responde de una vez.
   static const cambiaDeLado = 8.0;
@@ -60,8 +64,13 @@ abstract final class HandlingConfig {
 
   /// Con los botones solo se puede girar todo o nada, y el que juega con volante o inclinando corrige de a poco. Al soltar
   /// los dos, el auto se acomoda apenas hacia la carretera: como mucho esta parte del giro, y se va apagando hasta este
-  /// tiempo (s). Tiene que ser un instante: si durara, a media velocidad el auto se manejaría solo.
+  /// tiempo (s). Tiene que ser un instante: si durara, a media velocidad el auto se manejaría solo. Y nunca para el lado
+  /// contrario al que se acaba de girar: deshacía los toques de botón, y la dirección se sentía dura.
   static const ayudaBotones = .15, ayudaDura = .6;
+
+  /// Lo que pesa el volante de tocar (s): sigue al dedo apenas por detrás. Sin esto le sacaba hasta nueve segundos por etapa a
+  /// los botones; así, cerca de la mitad. El de inclinar ya es más lento por el sensor.
+  static const pesoVolante = .06;
 
   // --- El motor. ---
   /// Empuje máximo (m/s²) y potencia por kilo (m²/s³). Tracción en las cuatro: esta parte va adelante.
@@ -78,14 +87,12 @@ abstract final class HandlingConfig {
 
   /// Frenando derecho las llantas muerden más de lo que agarran de lado: en el piso duro y, menos, donde resbala (nieve,
   /// lodo). Solo acorta la frenada: lo que queda para doblar es lo mismo.
-  static const muerde = 1.28, muerdeResbaloso = 1.13;
+  static const muerde = 1.34, muerdeResbaloso = 1.18;
 
-  /// El ABS: frenando con el pedal (no con el freno de mano) la cola no se suelta. Cuánto agarre de lado se pierde, qué
-  /// parte del peso que corre para adelante se nota, y hasta qué ángulo (rad) se deja atravesar: algo más donde resbala.
-  static const absSuelta = .40, absPeso = .35, absAngulo = .34, absAnguloResbaloso = .42;
-
-  /// Frenando con el volante girado, qué parte del freno se usa: la frenada es menos seca y queda más llanta para doblar.
-  static const frenoDoblando = .86;
+  /// Frenar girando: el peso corre para adelante, la cola se aliviana y el auto derrapa un poco, sin botón aparte. Cuánto
+  /// agarre de lado se pierde, qué parte de ese peso se nota (el ABS sujeta el resto), y hasta qué ángulo (rad) se deja
+  /// atravesar: algo más donde resbala.
+  static const absSuelta = .40, absPeso = .60, absAngulo = .42, absAnguloResbaloso = .45;
 
   // --- Las vallas. ---
   /// Pegarle a la valla cuesta velocidad según qué tan de frente se le pega ([vallaRoce]), hasta perder [vallaTope] de un

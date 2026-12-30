@@ -206,7 +206,7 @@ void main() {
     expect(tras(60, 4, pasos: 3), 1);
   });
 
-  test('frenar girando también frena: no se atraviesa ni sigue de largo resbalando de lado', () {
+  test('frenar girando también frena: derrapa un poco, no se atraviesa ni sigue de largo', () {
     for (final s in [Superficie.asfalto, Superficie.tierra, Superficie.grava, Superficie.nieve, Superficie.lodo]) {
       for (final kmh in [60.0, 100.0, 140.0]) {
         double para(double giro) {
@@ -214,13 +214,24 @@ void main() {
           var pasos = 0;
           while (a.rapidez > 1) {
             a.paso(m);
-            if (a.rapidez > 5) expect(angulo(a), lessThan(s.agarre < .6 ? 24 : 18), reason: '${s.name} $kmh');
+            if (a.rapidez > 5) expect(angulo(a), lessThan(s.agarre < .6 ? 38 : 28), reason: '${s.name} $kmh');
             expect(++pasos, lessThan(400), reason: '${s.name} $kmh');
           }
           return sqrt((a.x - x) * (a.x - x) + (a.z - z) * (a.z - z));
         }
 
-        expect(para(1), lessThan(para(0) * 1.1), reason: '${s.name} $kmh');
+        expect(para(1), lessThan(para(0)), reason: '${s.name} $kmh');
+        // Medio segundo frenando y girando: la cola se corre un poco; y al soltar el freno y el botón, se endereza.
+        if (kmh < 100) continue;
+        final a = lanzado(s, kmh), m = Mandos()..frena = true..giro = 1;
+        for (var i = 0; i < 30; i++) {
+          a.paso(m);
+        }
+        expect(angulo(a), inInclusiveRange(8, 20), reason: '${s.name} $kmh');
+        for (var i = 0; i < 50; i++) {
+          a.paso(Mandos()..acelera = true);
+        }
+        expect(angulo(a), lessThan(s == Superficie.lodo ? 8 : 4), reason: '${s.name} $kmh');
       }
     }
   });
@@ -567,8 +578,16 @@ void main() {
     for (final espejo in [false, true]) {
       final p = Pista(crucesDeZlin, espejo: espejo);
       expect(p.cruces.length, greaterThanOrEqualTo(14));
-      expect(p.cruces.where((c) => c.recta && c.escuadra).length, greaterThanOrEqualTo(5), reason: 'los de seguir derecho');
-      expect(p.cruces.where((c) => !c.recta && c.escuadra).length, greaterThanOrEqualTo(3), reason: 'las T');
+      final derecho = p.cruces.where((c) => c.recta).length, izquierda = p.cruces.where((c) => !c.recta && c.lado > 0).length, derecha = p.cruces.where((c) => !c.recta && c.lado < 0).length;
+      // Ninguna respuesta es la obvia: hay parecido de las tres.
+      expect([derecho, izquierda, derecha], everyElement(inInclusiveRange(4, 6)));
+      // Donde se doblan noventa grados la callecita es tan angosta y cerrada como las que no son.
+      expect(p.cruces.where((c) => !c.recta && !c.escuadra && (p.rumbo[c.i + 16] - p.rumbo[c.i - 2]).abs() > 1.3).length, greaterThanOrEqualTo(5));
+      for (final c in p.cruces) {
+        expect(p.ancho[c.i], closeTo(Cruce.medio, .25));
+        expect([c.borra(0), c.borra(20), c.borra(40)], [1, 1, 0]);
+      }
+      expect(p.cruces.where((c) => !c.recta && c.escuadra).length, greaterThanOrEqualTo(2), reason: 'las T');
       expect(p.lluvia.take(p.n).reduce(min), greaterThan(.99));
       for (final (k, c) in p.cruces.indexed) {
         final que = 'cruce $k espejo $espejo', s = c.i * paso;
@@ -715,7 +734,7 @@ void main() {
           var k = 0;
           for (; k < 1200 && !a.sucesos.any((q) => q.$1 == Suceso.golpe || q.$1 == Suceso.roce); k++) {
             a.sucesos.clear();
-            final v = ayuda ? a.acomoda(k / 60) : 0.0;
+            final v = ayuda ? a.acomoda(k / 60, 0) : 0.0;
             expect(v.abs(), lessThanOrEqualTo(.15));
             if (k >= 36) expect(v, 0);
             a.paso(m
@@ -734,10 +753,12 @@ void main() {
     // Derrapando o cruzado no se mete.
     final a = lanzado(Superficie.tierra, 90);
     a.rumbo += .05;
-    expect(a.acomoda(0), isNot(0));
+    expect(a.acomoda(0, 0), isNot(0));
+    // Ni deshace el giro que se acaba de dar.
+    expect(a.acomoda(0, 1), 0);
     a.rumbo += .3;
     expect(a.derrape, greaterThan(.7));
-    expect(a.acomoda(0), 0);
+    expect(a.acomoda(0, 0), 0);
   });
 
   test('por el puente angosto cabe un auto solo, y se pasa limpio si se va despacio', () {

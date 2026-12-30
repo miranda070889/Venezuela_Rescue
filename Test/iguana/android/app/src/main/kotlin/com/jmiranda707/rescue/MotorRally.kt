@@ -155,10 +155,10 @@ void main() {
   o = vec4(tono(c), 1.0);
 }"""
         private const val V_SUELO = COMUN + """
-layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aU; layout(location=3) in vec4 aM; layout(location=4) in vec4 aC;
-out vec3 vV; out vec3 vN; out vec2 vU; out vec4 vM; out vec4 vC; out vec2 vW;
+layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec2 aU; layout(location=3) in vec4 aM; layout(location=4) in vec4 aC;
+out vec3 vV; out vec3 vN; out vec2 vU; out vec4 vM; out vec4 vC; out vec2 vW; out float vB;
 void main() {
-  vV = aP - uOjo.xyz; vN = aN; vU = aU; vM = aM; vC = aC;
+  vV = aP - uOjo.xyz; vN = aN.xyz; vU = aU; vM = aM; vC = aC; vB = aN.w;
   vW = aP.xz - floor(uOjo.xz * 0.001 + 0.5) * 1000.0; // Cerca de cero: con números grandes algunos teléfonos pierden el detalle. Todas las texturas calzan cada mil metros.
   gl_Position = uVP * vec4(vV, 1.0);
 }"""
@@ -168,7 +168,7 @@ uniform vec4 uCapas;
 // Cada textura del suelo va por separado: el PowerVR GE8320 (Infinix Hot 30 Play) se equivoca de capa si el número no es fijo,
 // y pintaba todo el camino con los puntos de colores del ruido.
 uniform sampler2D uCamA, uTerA, uCamB, uTerB, uRoca, uLodo;
-in vec3 vV; in vec3 vN; in vec2 vU; in vec4 vM; in vec4 vC; in vec2 vW; out vec4 o;
+in vec3 vV; in vec3 vN; in vec2 vU; in vec4 vM; in vec4 vC; in vec2 vW; in float vB; out vec4 o;
 // Las capas 9 (nieve) y 10 (camino nevado) salen de la arena y de la grava.
 vec4 una(vec4 t, float a) {
   if (a > 8.5) {
@@ -210,10 +210,10 @@ void main() {
   // Las huellas: dos franjas más oscuras y apretadas, con surcos a lo largo.
   float hu = exp(-cua((abs(q + 0.04) - 0.36) * 6.5)) + 0.6 * exp(-cua((abs(q - 0.10) - 0.20) * 8.0));
   float surco = texture(uSuelo, vec3(vU.x * 0.9, vU.y * 0.0208333, 5.0)).r;
-  if (!asfalto) cam.rgb *= 1.0 - hu * (0.12 + 0.34 * surco) * (uCapas.x > 9.5 ? 0.6 : 1.0);
+  if (!asfalto) cam.rgb *= 1.0 - hu * (1.0 - vB) * (0.12 + 0.34 * surco) * (uCapas.x > 9.5 ? 0.6 : 1.0);
   else {
     float raya = step(abs(abs(vU.x) - w + 0.45), 0.07) + step(abs(vU.x), 0.06) * step(0.5, fract(vU.y / 8.0));
-    cam.rgb = mix(cam.rgb, vec3(0.80, 0.78, 0.70), raya * (0.45 + 0.4 * cam.a));
+    cam.rgb = mix(cam.rgb, vec3(0.80, 0.78, 0.70), raya * (1.0 - vB) * (0.45 + 0.4 * cam.a));
   }
   float t = smoothstep(0.30, 0.70, vM.x + (ter.a - cam.a) * 0.45 + (mancha - 0.5) * 0.3);
   vec4 b = mix(cam, ter, t);
@@ -312,12 +312,12 @@ void main() {
         // El suelo del modo light: la luz se saca en las esquinas y cada punto lee dos texturas. El lodo, la roca y el agua se
         // siguen distinguiendo, porque de eso depende cómo se maneja.
         private const val V_SUELO_MIN = COMUN + """
-layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aU; layout(location=3) in vec4 aM; layout(location=4) in vec4 aC;
-out vec3 vV; out vec3 vL; out vec2 vU; out vec4 vM; out vec4 vC; out vec2 vW;
+layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec2 aU; layout(location=3) in vec4 aM; layout(location=4) in vec4 aC;
+out vec3 vV; out vec3 vL; out vec2 vU; out vec4 vM; out vec4 vC; out vec2 vW; out float vB;
 void main() {
-  vV = aP - uOjo.xyz; vU = aU; vM = aM; vC = aC;
+  vV = aP - uOjo.xyz; vU = aU; vM = aM; vC = aC; vB = aN.w;
   vW = aP.xz - floor(uOjo.xz * 0.001 + 0.5) * 1000.0;
-  vec3 n = normalize(aN);
+  vec3 n = normalize(aN.xyz);
   vL = mix(uPiso.rgb, uCielo.rgb, n.y * 0.5 + 0.5) * 1.25 + uLuz.rgb * max(dot(n, uSol.xyz), 0.0) * (1.0 - uSol.w * 0.85) * (1.0 - 0.67 * aC.r * (1.0 - uSol.w));
   vL *= 1.0 - 0.35 * uSol.w;
   gl_Position = uVP * vec4(vV, 1.0);
@@ -325,7 +325,7 @@ void main() {
         private const val F_SUELO_MIN = COMUN + """
 uniform vec4 uCapas;
 uniform sampler2D uCamA, uTerA, uCamB, uTerB, uRoca, uLodo;
-in vec3 vV; in vec3 vL; in vec2 vU; in vec4 vM; in vec4 vC; in vec2 vW; out vec4 o;
+in vec3 vV; in vec3 vL; in vec2 vU; in vec4 vM; in vec4 vC; in vec2 vW; in float vB; out vec4 o;
 vec4 una(vec4 t, float a) {
   if (a > 8.5) {
     vec3 n = vec3(0.80, 0.85, 0.92) * (0.80 + 0.26 * t.a);
@@ -341,8 +341,8 @@ void main() {
   if (uCapas.x != uCapas.z) cam = mix(cam, una(texture(uCamB, uc), uCapas.z), pasa);
   if (uCapas.y != uCapas.w) ter = mix(ter, una(texture(uTerB, ut), uCapas.w), pasa);
   float w = vC.g * 15.94;
-  if (asfalto) cam.rgb = mix(cam.rgb, vec3(0.80, 0.78, 0.70), 0.7 * (step(abs(abs(vU.x) - w + 0.45), 0.07) + step(abs(vU.x), 0.06) * step(0.5, fract(vU.y / 8.0))));
-  else cam.rgb *= 1.0 - 0.24 * smoothstep(0.24, 0.04, abs(abs(vU.x / max(w, 1.0)) - 0.36));
+  if (asfalto) cam.rgb = mix(cam.rgb, vec3(0.80, 0.78, 0.70), 0.7 * (1.0 - vB) * (step(abs(abs(vU.x) - w + 0.45), 0.07) + step(abs(vU.x), 0.06) * step(0.5, fract(vU.y / 8.0))));
+  else cam.rgb *= 1.0 - 0.24 * (1.0 - vB) * smoothstep(0.24, 0.04, abs(abs(vU.x / max(w, 1.0)) - 0.36));
   vec4 b = mix(cam, ter, smoothstep(0.30, 0.70, vM.x + (ter.a - cam.a) * 0.45));
   // Con el tamaño sacado de la distancia: dentro de un «si» no se puede dejar que lo calcule el teléfono.
   if (vM.y > 0.02) b = mix(b, textureLod(uRoca, vec2(vU.y * 0.125, (vV.y + uOjo.y) * 0.11 + vU.x * 0.05), max(0.0, nivel - 2.5)), smoothstep(0.25, 0.75, vM.y));
@@ -1077,7 +1077,7 @@ void main() {
     private fun vertices(b: Int) {
         glBindBuffer(GL_ARRAY_BUFFER, b)
         glVertexAttribPointer(0, 3, GL_FLOAT, false, 32, 0)
-        glVertexAttribPointer(1, 3, GL_BYTE, true, 32, 12)
+        glVertexAttribPointer(1, 4, GL_BYTE, true, 32, 12)
         glVertexAttribPointer(2, 2, GL_FLOAT, false, 32, 16)
         glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, true, 32, 24)
         glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, true, 32, 28)

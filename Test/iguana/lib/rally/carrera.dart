@@ -127,7 +127,7 @@ class Carrera {
         ..er = 0;
     }
     var m = 0;
-    _choferes = [for (var i = 0; i < jugadores; i++) corredores[i].maquina ? Chofer(autos[i], const [.75, .45, .1][m++ % 3], semilla + i + k * 7) : null];
+    _choferes = [for (var i = 0; i < jugadores; i++) corredores[i].maquina ? Chofer(autos[i], const [1.55, 1.2, .85][m++ % 3], semilla + i + k * 7) : null];
     momento = Momento.espera;
     inicio = null;
     _desdeEspera = hora();
@@ -369,7 +369,11 @@ class Carrera {
         continue;
       }
       var m = i == yo ? mandos : _choferes[i]!.mandos;
-      if (i != yo) _choferes[i]!.pensar(autos);
+      if (i != yo) {
+        _choferes[i]!
+          ..leLleva = mio.avance - a.avance
+          ..pensar(autos);
+      }
       if (llegadas.containsKey(i) || (momento != Momento.corre && suelto)) {
         // Pasó la meta (o se acabó el tiempo): sigue solo y va frenando.
         final c = i == yo ? (_frena = identical(_frena?.auto, a) ? _frena! : (identical(_solo.auto, a) ? _solo : Chofer(a, 0, 1))) : _choferes[i]!;

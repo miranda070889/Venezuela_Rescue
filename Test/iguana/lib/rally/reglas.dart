@@ -4,7 +4,7 @@ library;
 import 'autos.dart';
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 15;
+const versionRally = 16;
 
 const maxAutos = 4, maxEtapas = 18, etapasPorDefecto = 5;
 const pasoFisica = 1 / 60;

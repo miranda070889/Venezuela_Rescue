@@ -488,7 +488,7 @@ class Mundo {
     for (var f = 0; f < pasosTrozo; f += 6) {
       // Flechas afuera de las curvas cerradas.
       final i = min(fin, i0 + f), c = p.curva[i];
-      if (c.abs() < .0135 || p.techo[i] > 0) continue;
+      if (c.abs() < .0135 || p.techo[i] > 0 || (suya < 0 ? p.cruces.any((q) => q.borra(i - q.i) > 0) : p.cruces[suya].avisa)) continue;
       final l = c > 0 ? -1.0 : 1.0, d = l * ((l > 0 ? p.bordeD : p.bordeI)[i] + .7);
       final (x, z) = (p.x[i] + cos(p.rumbo[i]) * d, p.z[i] + sin(p.rumbo[i]) * d);
       pon(Cosa.flecha, x, _altura(i, d) + .1, z, p.rumbo[i] + (c > 0 ? -.5 : .5), c > 0 ? 1 : -1, 1, 0, 1);
@@ -533,6 +533,7 @@ class Mundo {
     var o = cab * 4;
     for (var i = 1; i <= filasTrozo; i++) {
       final k = min(fin, i0 + i - 1);
+      final borra = !(p.etapa.receta?.avisa ?? false) ? 0.0 : suya >= 0 ? p.cruces[suya].borra(k - ini) : p.cruces.fold(0.0, (a, q) => max(a, q.borra(k - q.i)));
       for (var j = 0; j < columnasTrozo; j++, o += 32) {
         final q = pts[i][j], f = filas[i][j];
         final a = Taller.resta(pts[i + 1][j], pts[i - 1][j]), c = Taller.resta(pts[i][min(columnasTrozo - 1, j + 1)], pts[i][max(0, j - 1)]);
@@ -544,6 +545,7 @@ class Mundo {
           ..setInt8(o + 12, (n.$1 * 127).round())
           ..setInt8(o + 13, (n.$2 * 127).round())
           ..setInt8(o + 14, (n.$3 * 127).round())
+          ..setInt8(o + 15, (borra * 127).round())
           ..setFloat32(o + 16, f[0], Endian.little)
           ..setFloat32(o + 20, (i - 1) * paso, Endian.little);
         for (var m = 0; m < 4; m++) {

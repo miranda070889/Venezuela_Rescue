@@ -87,15 +87,18 @@ const rectaConU = Pieza(180, lomas: 1.5, sube: -13, ancho: 9.4, sigue: [_u]), re
 /// Noventa grados, y enseguida un portón por donde cabe el auto justo. La otra calle sigue derecho.
 const cruceConPorton = Pieza(38, giro: 90, ancho: 9, cruce: true, sigue: [Pieza(46, ancho: 3.6, valla: true, detalle: Detalle.portonAngosto)]);
 
-/// Los cruces que se avisan. Rectas que siguen derecho por donde no es: el camino dobla noventa grados, en llano, subiendo,
-/// bajando o detrás de un cambio de rasante; la T, donde la otra calle va para el lado contrario; la Y, que se abre poco a
-/// poco; y rectas de las que sale otra calle a noventa grados, donde lo correcto es no doblar.
-const _esquina = Pieza(32, giro: 90, ancho: 9, cruce: true), _te = Pieza(32, giro: 88, ancho: 9, cruce: true, escuadra: true);
-const esquinaLlana = Pieza(110, ancho: 8.6, sigue: [_esquina]), esquinaSubiendo = Pieza(116, sube: 14, ancho: 8.6, sigue: [_esquina]), esquinaBajando = Pieza(116, sube: -13, ancho: 8.6, sigue: [_esquina]);
-const esquinaCiega = Pieza(58, cresta: 1.9, ancho: 8.8, sigue: [Pieza(26, ancho: 8.8), _esquina]);
-const cruceTe = Pieza(104, ancho: 8.6, sigue: [_te]), cruceTeBajando = Pieza(110, sube: -12, ancho: 8.6, sigue: [_te]);
-const cruceY = Pieza(70, ancho: 8.6, sigue: [Pieza(38, giro: 44, ancho: 9, cruce: true)]);
-const rectaCruzada = Pieza(130, ancho: 8.8, detalle: Detalle.desvio, escuadra: true), rectaCruzadaSube = Pieza(130, sube: 13, ancho: 8.8, detalle: Detalle.desvio, escuadra: true);
+/// Los cruces que se avisan. Todos se ven igual al llegar: una recta, y calles del mismo ancho, sin rayas ni huellas que digan
+/// cuál es la buena. A veces lo correcto es seguir derecho y a veces meterse de golpe por la callecita de noventa grados,
+/// en llano, subiendo, bajando o detrás de un cambio de rasante; también hay T y Y. Cada una dice su lado (I o D), para que
+/// salgan parejas: aquí no lo escoge el azar.
+const _calleD = Pieza(20, giro: 88, ancho: 7.4, cruce: true), _calleI = Pieza(20, giro: -88, ancho: 7.4, cruce: true);
+const _teD = Pieza(20, giro: 88, ancho: 7.4, cruce: true, escuadra: true), _teI = Pieza(20, giro: -88, ancho: 7.4, cruce: true, escuadra: true);
+const calleD = Pieza(124, ancho: 7.6, sigue: [_calleD]), calleI = Pieza(124, ancho: 7.6, sigue: [_calleI]);
+const calleSubeD = Pieza(124, sube: 13, ancho: 7.6, sigue: [_calleD]), calleBajaD = Pieza(124, sube: -12, ancho: 7.6, sigue: [_calleD]);
+const calleCiegaD = Pieza(58, cresta: 1.9, ancho: 7.8, sigue: [Pieza(30, ancho: 7.6), _calleD]);
+const cruceTeI = Pieza(104, ancho: 7.6, sigue: [_teI]), cruceTeBajaD = Pieza(110, sube: -12, ancho: 7.6, sigue: [_teD]);
+const cruceYD = Pieza(70, ancho: 7.6, sigue: [Pieza(38, giro: 44, ancho: 7.6, cruce: true)]), cruceYI = Pieza(70, ancho: 7.6, sigue: [Pieza(38, giro: -44, ancho: 7.6, cruce: true)]);
+const rectaCruzada = Pieza(130, ancho: 7.6, detalle: Detalle.desvio, escuadra: true), rectaCruzadaSube = Pieza(130, sube: 13, ancho: 7.6, detalle: Detalle.desvio, escuadra: true);
 const adoquin = Pieza(120, giro: 48, sup: _asf, valla: true, ancho: 8);
 
 class Seccion {
@@ -291,14 +294,14 @@ const bosqueDelAlba = Etapa('Jyväskylä, Finlandia', semilla: 230, amanece: tru
   Seccion(Bioma.bosque, [rectaConU, granSalto, cruceConPorton], piso: Superficie.grava),
 ]);
 
-/// La de los cruces, toda con lluvia y resbalosa: en rectas, subidas y bajadas sale de repente otra calle que no es. Está
-/// abierta y se puede entrar; solo las señales y el copiloto dicen por dónde. Asfalto entre viñedos, pueblo, bosque y grava.
-const crucesDeZlin = Etapa('Zlín, Chequia', semilla: 521, lenos: true, agarre: .90, receta: Receta(severidad: 2.7, largo: 6900, desnivel: 130, ancho: 8.4, cruces: 1, quebradas: true, abiertos: true, avisa: true), [
-  Seccion(Bioma.bosque, [esquinaLlana, rectaCruzada, cruceTe], asfalto: true, vinas: true, casas: true, lluvia: 1),
-  Seccion(Bioma.bosque, [cruceY, rectaCruzada, esquinaSubiendo, lodazal], piso: Superficie.grava, lluvia: 1),
-  Seccion(Bioma.bosque, [rectaCruzadaSube, esquinaCiega, adoquin], asfalto: true, lluvia: 1),
-  Seccion(Bioma.bosque, [cruceTeBajando, rectaCruzada, charcos, rectaCruzadaSube], lluvia: 1),
-  Seccion(Bioma.bosque, [esquinaBajando, rectaCruzada, cruceY, cruceTe], asfalto: true, vinas: true, casas: true, lluvia: 1),
+/// La de los cruces, toda con lluvia y resbalosa: en rectas, subidas y bajadas se abre de repente otra calle igual de ancha.
+/// Está abierta y se puede entrar; solo las señales y el copiloto dicen por dónde. Asfalto entre viñedos, bosque y grava.
+const crucesDeZlin = Etapa('Zlín, Chequia', semilla: 1011, lenos: true, agarre: .95, receta: Receta(severidad: 2.7, largo: 6900, desnivel: 130, ancho: 8.4, quebradas: true, abiertos: true, avisa: true), [
+  Seccion(Bioma.bosque, [calleI, rectaCruzada, cruceTeI], asfalto: true, vinas: true, casas: true, lluvia: 1),
+  Seccion(Bioma.bosque, [cruceYD, calleSubeD, lodazal, rectaCruzada], piso: Superficie.grava, lluvia: 1),
+  Seccion(Bioma.bosque, [rectaCruzadaSube, calleI, calleCiegaD], asfalto: true, lluvia: 1),
+  Seccion(Bioma.bosque, [cruceTeBajaD, calleI, charcos, calleD], lluvia: 1),
+  Seccion(Bioma.bosque, [rectaCruzada, calleBajaD, cruceYI, calleI], asfalto: true, vinas: true, casas: true, lluvia: 1),
 ]);
 
 /// Todas. En una carrera salen al azar, sin repetir.

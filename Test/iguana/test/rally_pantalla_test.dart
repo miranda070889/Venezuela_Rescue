@@ -276,13 +276,13 @@ void main() {
         // Fuera de su zona el dedo sigue mandando.
         await dedo.moveTo(const Offset(700, 40));
         await corre(.3);
-        expect(c.mandos.giro, 1);
+        expect(c.mandos.giro, closeTo(1, .02));
         expect(c.mio.volante, greaterThan(.9));
         await foto(t, 'volante');
         // Para el otro lado basta devolverse un poco más que el tope.
         await dedo.moveBy(const Offset(-150, 0));
         await corre(.3);
-        expect(c.mandos.giro, -1);
+        expect(c.mandos.giro, closeTo(-1, .02));
         await dedo.up();
       } else {
         sensor.add(2);
@@ -298,7 +298,7 @@ void main() {
         sensor.add(0);
       }
       await corre(.3);
-      expect(c.mandos.giro, 0);
+      expect(c.mandos.giro, closeTo(0, .02));
       expect(c.mandos.acelera, true);
       await gas.up();
       await t.pumpWidget(const SizedBox());
@@ -709,7 +709,7 @@ void main() {
     expect(c.mandos.giro, 1);
     await palma.up();
     await cuadros(4);
-    // Andando: apretado gira todo; al soltar se acomoda apenas, y al rato nada.
+    // Andando: apretado gira todo; al soltar se acomoda apenas, nunca en contra, y al rato nada.
     c.mio.ponerEn(c.mio.s, 0);
     c.mio
       ..vx = sin(c.mio.rumbo) * 20
@@ -719,7 +719,7 @@ void main() {
     expect(c.mandos.giro, 1);
     await toque.up();
     await cuadros(3);
-    expect(c.mandos.giro.abs(), inInclusiveRange(.001, .15));
+    expect(c.mandos.giro, inInclusiveRange(0, .15));
     await cuadros(20);
     expect(c.mandos.giro, 0);
     // El hueco entre los dos también sirve.

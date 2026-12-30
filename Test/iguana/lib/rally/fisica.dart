@@ -98,12 +98,14 @@ class Auto {
   /// Lo que le queda de motor y de velocidad máxima según lo golpeado que va (1: sano).
   double get fuerza => 1 - min(castigoTope, castigoDano[dano[0]] + castigoDano[dano[1]] + castigoDano[dano[2]] + castigoDano[dano[3]]);
   /// Lo que se acomoda solo hacia la carretera, a los [hace] segundos de soltar los botones (ver manejo.dart). Nada si va
-  /// despacio, por el aire, por otra calle, cruzado en el camino o derrapando: ahí manda solo quien maneja.
-  double acomoda(double hace) {
+  /// despacio, por el aire, por otra calle, cruzado en el camino o derrapando: ahí manda solo quien maneja. [lado]: para dónde
+  /// giraba; en contra de eso no hace nada.
+  double acomoda(double hace, double lado) {
     if (hace >= HandlingConfig.ayudaDura || calle >= 0 || enAire || rapidez < 10 || haciaAdelante <= 0) return 0;
     final va = (pista.en(pista.rumbo, min(pista.largo, s + 4 + rapidez * .30)) - rumbo + pi) % (2 * pi) - pi;
     if (va.abs() > .6) return 0;
-    return (va * 3 - gira * .25).clamp(-HandlingConfig.ayudaBotones, HandlingConfig.ayudaBotones) * ((.7 - derrape) / .4).clamp(0.0, 1.0) * min(1, 2 - 2 * hace / HandlingConfig.ayudaDura);
+    final pide = (va * 3 - gira * .25).clamp(-HandlingConfig.ayudaBotones, HandlingConfig.ayudaBotones);
+    return pide * lado < 0 ? 0 : pide * ((.7 - derrape) / .4).clamp(0.0, 1.0) * min(1, 2 - 2 * hace / HandlingConfig.ayudaDura);
   }
 
   double get topeVelocidad => velocidadMaxima * fuerza;
@@ -280,7 +282,7 @@ class Auto {
     if (m.frena) {
       // Atravesado del todo casi no va hacia adelante, pero sigue resbalando: eso es frenar, no echar para atrás.
       if (f > .5 || f > -.5 && l.abs() > 1.5) {
-        freno = HandlingConfig.freno * (m.mano ? 1 : 1 - (1 - HandlingConfig.frenoDoblando) * min(1, volante.abs()));
+        freno = HandlingConfig.freno;
       } else {
         motor = f > -reversaMaxima ? -6 : 0;
       }
@@ -300,9 +302,14 @@ class Auto {
     final libre = m.mano ? 0.0 : (1 - volante.abs() / HandlingConfig.volanteSuelto).clamp(0.0, 1.0);
     final corrige = m.mano ? HandlingConfig.contravolanteMano : HandlingConfig.contravolante;
     final contra = beta * (corrige + (HandlingConfig.contravolanteSuelto - corrige) * libre);
-    final delta = (volante * abre + contra).clamp(-.75, .75);
+    var delta = (volante * abre + contra).clamp(-.75, .75);
     final base = max(f.abs(), 3.0), sentido = f < -.5 ? -1.0 : 1.0;
-    final al = atan2(l + HandlingConfig.ejeA * gira, base) - delta * sentido, be = atan2(l - HandlingConfig.ejeB * gira, base);
+    final viene = atan2(l + HandlingConfig.ejeA * gira, base);
+    if (!m.mano && sentido > 0 && v0 > 8) {
+      final sobra = (delta - viene) * volante.sign - sup.resbala * HandlingConfig.ruedaTope;
+      if (sobra > 0) delta -= volante.sign * min(sobra, volante.abs() * abre);
+    }
+    final al = viene - delta * sentido, be = atan2(l - HandlingConfig.ejeB * gira, base);
     // Lo que ya se gasta frenando o empujando no queda para doblar.
     final suelta = HandlingConfig.sueltaDespacio + (HandlingConfig.sueltaConGas - HandlingConfig.sueltaDespacio) * ((v0 - HandlingConfig.despacio) / (HandlingConfig.yaRapido - HandlingConfig.despacio)).clamp(0.0, 1.0) * (m.mano ? 1 : 1 - (1 - HandlingConfig.gasDoblando) * min(1, volante.abs()));
     double queda(double usa, double hay) {
@@ -584,11 +591,16 @@ class Auto {
   }
 }
 
-/// Quien maneja un auto sin persona. [maña]: de 0 a 1, qué tan bien lo hace.
+/// Quien maneja un auto sin persona. [propia]: qué tan bien lo hace (0 flojo, 1 bueno, 2 casi al límite).
 class Chofer {
-  Chofer(this.auto, this.mana, int semilla) : _azar = Random(semilla);
+  Chofer(this.auto, this.propia, int semilla) : _azar = Random(semilla);
   final Auto auto;
-  final double mana;
+  final double propia;
+
+  /// Cuántos metros le lleva la persona (negativo: va detrás). Si se queda atrás arriesga más, y si va muy adelante afloja:
+  /// la carrera sigue peleada, con el mismo auto y la misma física que todos.
+  double leLleva = 0;
+  double get mana => (propia + (leLleva / 150).clamp(-1.4, 1.0) * .8).clamp(0.0, max(2.0, propia));
   final Random _azar;
   final mandos = Mandos();
   double _carril = 0, _cambia = 0, _atras = 0, _trabado = 0, _sinAvanzar = 0, _iba = 0;

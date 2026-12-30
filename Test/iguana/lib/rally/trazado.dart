@@ -339,13 +339,15 @@ class _Trazador {
           final libre = p.tunel || p.rio > 0 || p.izq != Lado.talud || p.der != Lado.talud;
           // Cada rasgo se dobla para el lado que convenga.
           final cola = p.sigue, mayor = cola.fold(p.giro.abs(), (a, q) => a > q.giro.abs() ? a : q.giro.abs());
-          final l = mayor == 0 ? 1 : _lado(mayor);
+          // En los cruces que se avisan el lado viene escrito.
+          final fijo = r.avisa ? cola.where((q) => q.cruce).firstOrNull : null;
+          final l = mayor == 0 || fijo != null ? 1 : _lado(mayor);
           idea = [p.con(giro: p.giro.abs() * l, sube: p.sube == 0 ? 0 : _cuesta(p.largo, p.sube / p.largo), sup: p.sup ?? _piso(s), izq: libre ? null : iz, der: libre ? null : de)];
           // Lo que va pegado a él: dobla para el mismo lado.
           for (final q in cola) {
             idea.add(q.con(giro: q.giro * l, sube: q.sube == 0 ? 0 : _cuesta(q.largo, q.sube / q.largo), sup: q.sup ?? _piso(s)));
           }
-          if (mayor != 0) signo = l;
+          if (mayor != 0) signo = fijo != null ? fijo.giro.sign.toInt() : l;
           fueRecta = mayor < 12;
           curvas = 0;
         } else if (!recta && az.sale(r.rectas)) {
@@ -409,6 +411,10 @@ class Cruce {
 
   /// Las muestras que mide (dos trozos y una más; la abierta, cuatro; la que se avisa, tres), y su media anchura.
   static const muestras = 49, largas = 97, medianas = 73, medio = 3.7;
+
+  /// Lo que se borran las rayas y las huellas a [j] muestras del cruce, igual en las dos calles (0 a 1): si las de la buena
+  /// siguieran marcadas, se vería de lejos cuál es.
+  double borra(int j) => !avisa ? 0 : j < 0 ? ((j + 16) / 5).clamp(0.0, 1.0) : ((30 - j) / 9).clamp(0.0, 1.0);
 
   /// La muestra donde ya no se puede seguir: en las que se avisan, a unos sesenta metros de haberse separado.
   int get fin => avisa ? cierre + 30 : abierto ? largas - 10 : cierre;
@@ -493,7 +499,7 @@ List<Cruce> crucesDe(Etapa e, List<(Seccion, Pieza)> piezas) {
   for (final (k, (_, p)) in piezas.indexed) {
     if (p.detalle != Detalle.desvio) continue;
     // A noventa grados sale de la mitad de la recta; en V, del comienzo.
-    final a = k.isEven ? 1 : -1, donde = empieza[k] + (p.escuadra ? (p.largo / paso).round() ~/ 2 : 4);
+    final a = (r.avisa ? l.where((c) => c.recta).length : k).isEven ? 1 : -1, donde = empieza[k] + (p.escuadra ? (p.largo / paso).round() ~/ 2 : 4);
     final c = prueba(donde, a, true, p.escuadra) ?? prueba(donde, -a, true, p.escuadra);
     if (c != null) l.add(c);
   }
