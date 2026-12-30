@@ -372,7 +372,7 @@ void main() {
     expect(lento, closeTo(rapido, 4));
   });
 
-  testWidgets('el botón de volver queda encima del turbo, separado, y no tapa nada en una pantalla baja', (t) async {
+  testWidgets('volver queda encima del freno, los pedales van separados, el turbo se siente en su orilla, y nada se tapa en una pantalla baja', (t) async {
     await preparar(t, const Size(720, 360));
     var ms = 0;
     final c = Carrera(corredores: const [Corredor('José', Color4.impreza)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
@@ -382,14 +382,39 @@ void main() {
       await t.pump();
     }
     final volver = t.getRect(find.byKey(const Key('rally_reponer'))), turbo = t.getRect(find.byKey(const Key('pedal_Turbo')));
-    expect(turbo.top - volver.bottom, greaterThanOrEqualTo(24));
-    expect(volver.center.dx, closeTo(turbo.center.dx, 12));
+    final freno = t.getRect(find.byKey(const Key('pedal_Frenar'))), acelera = t.getRect(find.byKey(const Key('pedal_Acelerar')));
+    expect(freno.top - volver.bottom, greaterThanOrEqualTo(18));
+    expect(volver.center.dx, closeTo(freno.center.dx, 1));
+    expect(turbo.left - volver.right, greaterThanOrEqualTo(24));
+    expect(acelera.left - freno.right, greaterThanOrEqualTo(30));
+    expect((turbo.overlaps(acelera), turbo.overlaps(freno), acelera.top - turbo.bottom), (false, false, 0));
     expect(volver.overlaps(t.getRect(find.byKey(const Key('rally_salir')))), false);
     expect(volver.top, greaterThan(0));
     for (var i = 0; i < 200; i++) {
       ms += 33;
       await t.pump(const Duration(milliseconds: 33));
     }
+    // Un toque corto, medio segundo antes de que esté listo y en la orilla de su zona: sale igual, apenas se puede.
+    Future<void> corre(int n) async {
+      for (var i = 0; i < n; i++) {
+        ms += 33;
+        await t.pump(const Duration(milliseconds: 33));
+      }
+    }
+
+    c.mio.recarga = .5;
+    await t.tapAt(turbo.topLeft + const Offset(4, 4));
+    await corre(3);
+    expect(c.mio.turbo, 0);
+    await corre(20);
+    expect(c.mio.turbo, greaterThan(9));
+    // Y uno mucho antes no se queda guardado.
+    c.mio
+      ..turbo = 0
+      ..recarga = 3;
+    await t.tapAt(turbo.center);
+    await corre(110);
+    expect((c.mio.turbo, c.mio.recarga), (0, 0));
     c.mio.ponerEn(c.mio.s + 30, 3);
     await t.tap(find.byKey(const Key('rally_reponer')));
     expect(c.mio.fantasma, greaterThan(0));
@@ -553,21 +578,23 @@ void main() {
 
     expect({for (final c in Color4.values) t.getRect(find.byKey(Key('auto_${c.name}'))).top}.length, 1);
     expect({for (final c in Color4.values) c.nombre}.length, Color4.values.length);
-    expect(find.text('Hyundai i20'), findsOneWidget);
-    expect((seVe(Color4.chucho), seVe(Color4.hyundai)), (true, false));
+    for (final n in ['Hyundai i20', 'BMW', 'Ford Focus']) {
+      expect(find.text(n), findsOneWidget);
+    }
+    expect((seVe(Color4.chucho), seVe(Color4.ford)), (true, false));
     await foto(t, 'autos_1');
     await t.drag(find.byKey(const Key('rally_autos')), const Offset(-900, 0));
     await t.pumpAndSettle();
-    expect(seVe(Color4.hyundai), true);
+    expect(seVe(Color4.ford), true);
     await foto(t, 'autos_2');
-    await t.tap(find.byKey(const Key('auto_hyundai')));
+    await t.tap(find.byKey(const Key('auto_ford')));
     await t.pumpAndSettle();
     // Al volver, el escogido queda a la vista.
     await t.pumpWidget(const SizedBox());
-    SharedPreferences.setMockInitialValues({'rally_color': 'hyundai'});
+    SharedPreferences.setMockInitialValues({'rally_color': 'ford'});
     await t.pumpWidget(app(const PantallaRally(sonido: false)));
     await t.pumpAndSettle();
-    expect(seVe(Color4.hyundai), true);
+    expect(seVe(Color4.ford), true);
     // Los nombres cortos de las pistas.
     expect([for (final e in etapas) if (e.nombre.contains('Usa')) e.nombre], ['Salt Lake City, Usa']);
     for (var i = 0; i < etapas.length; i++) {
@@ -630,6 +657,10 @@ void main() {
       }
       for (final x in find.textContaining('Maximiliano').evaluate()) {
         expect(r.overlaps(t.getRect(find.byWidget(x.widget))), false);
+      }
+      for (final x in [0, 1]) {
+        final q = find.byKey(Key('rally_atraso_$x'));
+        if (q.evaluate().isNotEmpty) expect(r.overlaps(t.getRect(q)), false, reason: 'atraso');
       }
     }
     await gas?.up();

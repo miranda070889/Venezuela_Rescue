@@ -113,8 +113,33 @@ class Carrera {
     return [for (var i = 0; i < jugadores; i++) i]..sort((a, b) => q(b).compareTo(q(a)));
   }
 
+  /// Cuándo pasó el primero (el que fuera) por cada tramo de diez metros, en ms desde la salida.
+  static const _tramo = 10.0;
+  final _pasadas = <int>[];
+
+  /// A cuántos segundos va del primero: hace cuánto pasó el primero por donde va este. Null para el primero, para el que
+  /// se quedó sin conexión y antes de salir.
+  double? atraso(int i, {int? primero}) {
+    if (i == (primero ?? enOrden.first) || !presente(i) || _pasadas.isEmpty || reloj < 0) return null;
+    if (llegadas[i] case final t?) return (t - llegadas.values.reduce(min)) / 1000;
+    final q = max(0.0, autos[i].avance) / _tramo, k = min(q.floor(), _pasadas.length - 1);
+    final a = _pasadas[k], b = k + 1 < _pasadas.length ? _pasadas[k + 1] : reloj;
+    return max(0, reloj - (a + (b - a) * min(1, q - k))) / 1000;
+  }
+
+  void _marcar() {
+    var lejos = 0.0;
+    for (final a in autos) {
+      lejos = max(lejos, a.avance);
+    }
+    for (final t = reloj; _pasadas.length <= lejos ~/ _tramo;) {
+      _pasadas.add(t);
+    }
+  }
+
   void _preparar(int k) {
     etapa = k;
+    _pasadas.clear();
     pista = Pista(etapas[_orden[k % etapas.length]]);
     autos = [for (var i = 0; i < jugadores; i++) Auto(i, pista)];
     final lugar = campeonato.parrilla(semilla);
@@ -386,6 +411,7 @@ class Carrera {
       }
       a.paso(m, suelto: suelto);
     }
+    if (momento == Momento.corre) _marcar();
     _choques();
     if (canal != null) {
       _tEstado += pasoFisica;

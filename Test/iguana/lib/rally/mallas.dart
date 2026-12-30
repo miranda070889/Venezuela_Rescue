@@ -17,6 +17,9 @@ abstract final class M {
 
   /// Lo de los autos con nombre (autos.dart): el color, y si es esmalte, plástico o vidrio, viene de su hoja pintada.
   static const pintado = 14;
+
+  /// Lo del BMW: los stops ahumados (negros hasta que frena), las luces de policía (siempre encendidas) y la fibra de carbono.
+  static const stopAhumado = 15, policiaRoja = 16, policiaAzul = 17, carbono = 18;
 }
 
 class MallaRally {

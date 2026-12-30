@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iguana/rally/carrera.dart';
+import 'package:iguana/rally/escena.dart';
 import 'package:iguana/rally/fisica.dart';
 import 'package:iguana/rally/mallas.dart';
 import 'package:iguana/rally/mundo.dart';
@@ -12,6 +13,16 @@ import 'package:iguana/rally/reglas.dart';
 import 'package:iguana/rally/trazado.dart';
 
 void main() {
+  test('las luces de la patrulla: dos destellos rojos, dos azules, y nunca a la vez', () {
+    var cambios = '';
+    for (var ms = 0; ms < 1440; ms++) {
+      final r = patrulla(ms / 1000, rojo: true), a = patrulla(ms / 1000, rojo: false), q = r ? 'r' : a ? 'a' : '-';
+      expect(r && a, false);
+      if (!cambios.endsWith(q)) cambios += q;
+    }
+    expect(cambios.replaceAll('-', ''), 'rraarraa');
+  });
+
   for (final (etapa, espejo) in [for (final e in etapas) (e, false), (vueltaCompleta, true)]) {
     test('${etapa.nombre} es continua y no se pisa a sí misma (espejo $espejo)', () {
       final p = Pista(etapa, espejo: espejo);

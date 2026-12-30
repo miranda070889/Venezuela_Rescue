@@ -676,6 +676,9 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   bool _abierto = false;
 
   /// Los botones. En un teléfono lento un toque corto puede empezar y acabar entre dos cuadros: aquí no se pierde.
+  /// El toque del turbo se recuerda un momento (en pasos): si le faltaba un segundo para estar listo, sale apenas lo esté.
+  static const _esperaTurbo = 90;
+  int _pideTurbo = 0;
   final _gas = Pisada(), _freno = Pisada(), _turbo = Pisada(), _izq = Pisada(), _der = Pisada();
 
   late Control _control = widget.control;
@@ -752,7 +755,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
       for (final (i, x) in c.corredores.indexed) {
         if (c.solo && i != c.yo) continue;
         motor
-          ..poner(await mensajeDePlaca(i, x.apodo, x.color.placa))
+          ..poner(await mensajeDePlaca(i, x.apodo, x.color.placa, negra: x.color.placaNegra))
           ..poner(await mensajeDePintura(i, x.color.modelo));
       }
       if (!mounted) return;
@@ -820,7 +823,8 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
             : c.mio.acomoda(_soltado, _ultimo)
         ..frena = freno
         ..acelera = gas && !freno
-        ..turbo = _turbo.paso();
+        ..turbo = _turbo.paso() || _pideTurbo > 0;
+      if (_pideTurbo > 0) _pideTurbo--;
       e.recordar();
       c.paso();
       _vigila();
@@ -1129,18 +1133,27 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _Pedal('Frenar', 112, 84, _freno.pon, _Dibujo.freno),
-              const SizedBox(width: 12),
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Encima del turbo, a mano para cuando se choca, y separado para no tocarlo sin querer.
+                  // Encima del freno, a mano para cuando se choca, y separado para no tocarlo sin querer.
                   _BotonReponer(() {
                     if (c.momento == Momento.corre && !c.llegue && c.mio.fantasma <= 0) c.mio.reponer();
                   }),
-                  const SizedBox(height: 26),
-                  _BotonTurbo(c, _tablero, _turbo.pon),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 20),
+                  _Pedal('Frenar', 112, 84, _freno.pon, _Dibujo.freno),
+                ],
+              ),
+              // Entre los dos pedales quedan 34 puntos: estos y lo que la zona del turbo se sale hacia la izquierda.
+              const SizedBox(width: 14),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _BotonTurbo(c, _tablero, (si) {
+                    _turbo.pon(si);
+                    if (si) _pideTurbo = _esperaTurbo;
+                  }),
                   _Pedal('Acelerar', 84, 138, _gas.pon, _Dibujo.gas),
                 ],
               ),
@@ -1348,14 +1361,24 @@ class _BotonReponer extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: toca,
       child: Container(
-        width: 68,
-        height: 52,
-        decoration: BoxDecoration(color: const Color(0x99101620), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white54, width: 1.5)),
+        width: 84,
+        height: 68,
+        decoration: BoxDecoration(color: const Color(0x99101620), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white70, width: 1.5)),
         child: const Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.restart_alt, size: 24, color: Colors.white),
-            Text('VOLVER', style: TextStyle(fontSize: 9.5, height: 1.1, fontWeight: FontWeight.w900, color: Colors.white)),
+            // El auto dentro de la flecha que da la vuelta.
+            SizedBox.square(
+              dimension: 46,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(Icons.refresh, size: 46, color: Colors.white),
+                  Icon(Icons.directions_car_filled, size: 17, color: Color(0xffffb020)),
+                ],
+              ),
+            ),
+            Text('VOLVER', style: TextStyle(fontSize: 11, height: 1.1, fontWeight: FontWeight.w900, color: Colors.white)),
           ],
         ),
       ),
@@ -1364,14 +1387,31 @@ class _BotonReponer extends StatelessWidget {
 }
 
 /// El turbo: el aro dice cuánto queda mientras corre, y cuánto falta para que vuelva a servir.
-class _BotonTurbo extends StatelessWidget {
+/// Se siente más allá de su dibujo (arriba, a los lados y hasta el pedal de abajo), y al tocarlo se aclara.
+class _BotonTurbo extends StatefulWidget {
   const _BotonTurbo(this.c, this.late, this.pisa);
   final Carrera c;
   final ValueNotifier<int> late;
   final ValueChanged<bool> pisa;
+
+  /// La zona del dedo: el dibujo mide 76.
+  static const zona = Size(104, 102);
+  @override
+  State<_BotonTurbo> createState() => _BotonTurboState();
+}
+
+class _BotonTurboState extends State<_BotonTurbo> {
+  Carrera get c => widget.c;
+  final _dedos = <int>{};
+  void _va(PointerEvent e, bool si) {
+    si ? _dedos.add(e.pointer) : _dedos.remove(e.pointer);
+    widget.pisa(_dedos.isNotEmpty);
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: late,
+    valueListenable: widget.late,
     builder: (_, _, _) {
       final a = c.mio, va = a.turbo > 0, espera = !va && a.recarga > 0;
       final lleno = va ? a.turbo / turboDura : (espera ? 1 - a.recarga / turboEspera : 1.0);
@@ -1382,15 +1422,18 @@ class _BotonTurbo extends StatelessWidget {
         child: Listener(
           key: const Key('pedal_Turbo'),
           behavior: HitTestBehavior.opaque,
-          onPointerDown: (_) => pisa(true),
-          onPointerUp: (_) => pisa(false),
-          onPointerCancel: (_) => pisa(false),
-          child: SizedBox.square(
-            dimension: 68,
+          onPointerDown: (e) => _va(e, true),
+          onPointerUp: (e) => _va(e, false),
+          onPointerCancel: (e) => _va(e, false),
+          child: Container(
+            width: _BotonTurbo.zona.width,
+            height: _BotonTurbo.zona.height,
+            // Centrado sobre el pedal de acelerar.
+            padding: const EdgeInsets.fromLTRB(24, 16, 4, 10),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: va ? const Color(0xccb5300a) : const Color(0x99101620))),
+                DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: va ? const Color(0xccb5300a) : _dedos.isNotEmpty ? const Color(0xcc7a4a08) : const Color(0x99101620))),
                 CircularProgressIndicator(value: lleno.clamp(0.0, 1.0), strokeWidth: 4, color: color, backgroundColor: Colors.white24),
                 Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -1453,6 +1496,12 @@ class _Tablero extends StatelessWidget {
                         Container(width: 10, height: 10, decoration: BoxDecoration(color: Color(c.corredores[i].color.valor), shape: BoxShape.circle, border: Border.all(color: Colors.white))),
                         const SizedBox(width: 6),
                         Text('${k + 1}. ${c.corredores[i].apodo}${c.presente(i) ? '' : ' (sin conexión)'}', style: TextStyle(fontSize: 13, fontWeight: i == c.yo ? FontWeight.w900 : FontWeight.w600, shadows: _sombra)),
+                        // A cuánto va del primero.
+                        if (c.atraso(i, primero: orden.first) case final s?)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 7),
+                            child: Text('+${s.round()} seg', key: Key('rally_atraso_$i'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xffffc44d), shadows: _sombra, fontFeatures: [FontFeature.tabularFigures()])),
+                          ),
                       ],
                     ),
                   ),

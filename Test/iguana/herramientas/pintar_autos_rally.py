@@ -1,4 +1,4 @@
-"""Pinta la carrocería de los seis autos con nombre del Rally: assets/rally/auto_*.webp
+"""Pinta la carrocería de los ocho autos con nombre del Rally: assets/rally/auto_*.webp
 
 python herramientas/pintar_autos_rally.py [nombre]
 
@@ -6,7 +6,7 @@ Cada hoja (1024 x 1024) trae los dos costados, lo de arriba, el frente, la cola,
 en metros, con las mismas medidas de lib/rally/autos.dart. La transparencia dice de qué es: 255 esmalte, 192 plástico
 mate, 128 vidrio (nunca menos de 102: Flutter pierde el color).
 """
-import math, os, sys
+import math, os, random, sys
 from PIL import Image, ImageDraw, ImageFont
 
 S = 3  # Se pinta al triple y se achica.
@@ -797,8 +797,208 @@ def hyundai():
     return h
 
 
+def carbono(z, pts, celda=.028, a=0x08090b, b=0x25282d, filo=True):
+    """Fibra de carbono: el tejido en diagonal, por dentro de [pts]."""
+    ex, ey = (z.ey, z.ex) if z.gira else (z.ex, z.ey)
+    cx, cy = celda * ex * S, celda * ey * S
+    n, m = int(z.im.width / cx) + 2, int(z.im.height / cy) + 2
+    t = Image.new('RGB', (n, m))
+    t.putdata([rgb(b if (i + j) % 4 < 2 else a) for j in range(m) for i in range(n)])
+    t = t.resize((round(n * cx), round(m * cy)), Image.NEAREST).crop((0, 0) + z.im.size)
+    q = Image.new('L', z.im.size)
+    ImageDraw.Draw(q).polygon([z.p(p) for p in pts], fill=255)
+    z.im.paste(t, (0, 0), q)
+    if filo:
+        z.linea(list(pts) + list(pts[:2]), 0x000000, .008)
+
+
+def bmw():
+    """El policía: negro liso y brillante, carbono solo en detalles (abajo y en el alerón), vidrios negros, y sin una sola letra."""
+    h = Hoja()
+    negro, linea, vidrio = 0x0a0b0d, 0x23262c, 0x020203
+    h.colores(negro, 0x121317, 0x1c1e23, (NEGRO, MATE), negro, 0x2a2d33, negro, 0x121317)
+    for z in h.lados:
+        z.fondo(negro)
+        # De carbono, solo la franja de abajo.
+        carbono(z, [(1.0, .15), (1.0, .36), (.70, .31), (-.62, .31), (-1.0, .40), (-1.0, .15)])
+        # La branquia detrás de la rueda de adelante.
+        z.poli([(.66, .80), (.52, .80), (.58, .52), (.64, .46)], 0x020203, MATE)
+        for k in range(3):
+            z.linea([(.64, .74 - k * .08), (.56, .72 - k * .08)], 0x33363d, .012)
+        ventana(z, [(.75, .99), (.27, 1.29), (-.13, 1.325), (-.13, .985)], vidrio)
+        ventana(z, [(-.21, .985), (-.21, 1.325), (-.62, 1.29), (-.86, 1.19), (-.86, 1.0)], vidrio)
+        ventana(z, [(-.92, 1.01), (-.92, 1.155), (-1.24, 1.045)], vidrio, .016)
+        # Las puertas y el filo del costado, apenas más claros: en negro sobre negro no se verían.
+        for a, b in ((.80, .86), (-.17, -.17), (-.80, -.92)):
+            z.linea([(a, .33), (b, .95)], linea, .009)
+        z.linea([(1.0, .865), (.2, .845), (-1.0, .90), (-1.9, .945)], 0x1b1d22, .012)
+        z.linea([(.60, .43), (-.55, .47)], 0x1b1d22, .012)
+        for f in (-.06, -.76):
+            z.ovalo(f, .895, .066, .024, 0x000000)
+            z.caja(f - .055, .890, f + .055, .908, 0x2a2d33)
+        faro_lado(z, .655, .745, 1.80, 0x101216)
+    z = h.arriba
+    z.fondo(negro)
+    # Lisos el capó, el techo y el maletero: apenas sus nervios.
+    for s in (-1, 1):
+        z.linea([(1.06, s * .20), (1.98, s * .14)], 0x1b1d22, .012)
+        z.linea([(-1.60, s * .66), (-2.10, s * .62)], linea, .010)
+    for s in (-1, 1):
+        rejilla(z, [(1.24, s * .28), (1.24, s * .58), (1.54, s * .58), (1.54, s * .28)], .03, 0x15171b)
+        z.linea([(1.02, s * .74), (1.98, s * .58)], linea, .010)
+    ventana(z, [(1.025, -.68), (1.025, .68), (.62, .64), (.23, .59), (.23, -.59), (.62, -.64)], vidrio)
+    ventana(z, [(-.86, -.53), (-.86, .53), (-1.52, .61), (-1.52, -.61)], vidrio)
+    z = h.frente
+    z.fondo(negro)
+    carbono(z, [(-1, .15), (1, .15), (1, .30), (.60, .25), (-.60, .25), (-1, .30)])
+    rejilla(z, [(-.46, .36), (.46, .36), (.40, .25), (-.40, .25)], .040, 0x1d2025)
+    for s in (-1, 1):
+        # La parrilla doble, alta, con sus barras.
+        rinon = [(s * .035, .735), (s * .25, .745), (s * .31, .69), (s * .27, .42), (s * .20, .385), (s * .05, .40)]
+        z.poli(rinon, 0x020203, MATE)
+        for k in range(5):
+            z.linea([(s * .06, .45 + k * .055), (s * .265, .45 + k * .055)], 0x24272d, .010)
+        z.linea(rinon + rinon[:2], 0x3a3e46, .016)
+        q = [(s * .50, .665), (s * .54, .745), (s * .98, .79), (s * .98, .685), (s * .78, .650)]
+        z.poli(q, 0x050608)
+        for x, y in ((.66, .690), (.81, .712)):
+            z.ovalo(s * x, y, .042, .036, 0x1c1f24)
+        z.linea(q + q[:2], 0x23262c, .010)
+        rejilla(z, [(s * .60, .55), (s * .92, .58), (s * .90, .34), (s * .56, .32)], .038, 0x1a1c21)
+    z = h.cola
+    z.fondo(negro)
+    # Chapa pintada: el brillo se junta en el hombro de la tapa y en el del parachoques, y se apaga hacia abajo.
+    for k in range(75):
+        y = .44 + k * .0085
+        b = max(math.exp(-((y - .995) / .045) ** 2), .75 * math.exp(-((y - .575) / .035) ** 2), .35 * math.exp(-((y - .80) / .07) ** 2))
+        z.caja(-1, y, 1, y + .009, (int(10 + 44 * b), int(11 + 47 * b), int(13 + 52 * b)))
+    # Solo lo de abajo del parachoques, de carbono. Lo ahumado es nada más la línea del stop.
+    z.linea([(-.70, .57), (-.74, .84), (-.72, 1.03), (.72, 1.03), (.74, .84), (.70, .57)], linea, .010)
+    carbono(z, [(-1, .15), (1, .15), (1, .50), (.72, .44), (-.72, .44), (-1, .50)])
+    z.poli([(-.30, .42), (.30, .42), (.36, .15), (-.36, .15)], 0x030304, MATE)
+    for s in (-1, 1):
+        # Lo ahumado: un filo alrededor de la línea que enciende.
+        z.linea([(s * .43, .862), (s * .81, .872), (s * .835, .955)], 0x1c0a0c, .050)
+        rejilla(z, [(s * .70, .56), (s * .90, .60), (s * .92, .48), (s * .74, .48)], .035, 0x1a1c21)
+    z.caja(-.35, .595, .35, .805, 0x030304, MATE)
+    carbono(h.aleron, [(-1, -.1), (1, -.1), (1, .1), (-1, .1)], filo=False)
+    return h
+
+
+def rasgon(z, az, a, b, g, c, dientes=9):
+    """Un zarpazo de [a] a [b]: grueso ([g]) al medio, en punta en los extremos y con el filo de atrás rasgado."""
+    (x0, y0), (x1, y1) = a, b
+    l = math.hypot(x1 - x0, y1 - y0)
+    nx, ny = -(y1 - y0) / l, (x1 - x0) / l
+    arriba, abajo = [], []
+    for i in range(dientes + 1):
+        t = i / dientes
+        w = g * math.sin(math.pi * min(1, t * .9 + .05)) ** .7
+        x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        r, s = w * (.42 + az.random() * .22), w * (.30 + az.random() * .40)
+        arriba.append((x + nx * r, y + ny * r))
+        abajo.append((x - nx * s, y - ny * s))
+        if 1 < i < dientes and i % 2:
+            # El diente: vuelve un poco sobre sus pasos.
+            q = t - .10
+            abajo.append((x0 + (x1 - x0) * q - nx * w * .15, y0 + (y1 - y0) * q - ny * w * .15))
+    z.poli([a] + arriba[1:-1] + [b] + abajo[1:-1][::-1], c)
+
+
+def ford():
+    h = Hoja()
+    naranja, negro, gris, blanco, quemado = 0xff7a08, 0x111216, 0x5c6068, 0xf4f4f0, 0xd44a04
+    h.colores(naranja, negro, gris, (NEGRO, MATE), (0x14151a, ESMALTE), blanco, 0xb00a10, quemado)
+    for z in h.lados:
+        az = random.Random(80)
+        z.fondo(naranja)
+        # Los zarpazos: salen de abajo, adelante, y suben hacia la cola.
+        for a, b, g, c in (
+            ((1.75, .52), (-.30, 1.02), .16, quemado), ((1.95, .60), (.20, .98), .13, negro),
+            ((1.15, .30), (-1.35, .98), .34, negro), ((.95, .52), (-.75, .97), .10, gris),
+            ((.75, .27), (-1.05, .66), .13, gris), ((.55, .24), (-.95, .52), .07, blanco),
+            ((-.20, .26), (-2.10, .98), .24, negro), ((-.55, .34), (-1.95, .84), .07, blanco),
+            ((-.95, .98), (-1.95, 1.44), .20, negro), ((-1.55, .30), (-2.15, .62), .16, gris),
+            ((2.10, .26), (1.45, .50), .16, negro), ((-.70, .82), (-1.75, 1.10), .06, quemado)):
+            rasgon(z, az, a, b, g, c)
+        z.caja(-1.0, .15, 1.0, .265, 0x15161a, MATE)
+        ventana(z, [(.80, 1.02), (.27, 1.345), (-.16, 1.385), (-.16, 1.03)])
+        ventana(z, [(-.24, 1.03), (-.24, 1.385), (-.82, 1.365), (-.96, 1.05)])
+        ventana(z, [(-1.03, 1.06), (-.93, 1.345), (-1.22, 1.29), (-1.50, 1.13)], borde=.018)
+        puertas(z, [(.86, .92), (-.20, -.20), (-.84, -.98)], 1.0)
+        manija(z, -.10, .935, negro)
+        manija(z, -.80, .955, negro)
+        numero(z, .52, .70, '80', 'RALLY', negro, alto=.34, ancho=.30)
+        z.texto('FORD', -.02, .66, .115, blanco, GRUESA, negro, .014, ancho=.46)
+        z.texto('RALLY TEAM', -.52, .565, .050, blanco, ITALICA, negro, .008, ancho=.42)
+        z.texto('FOCUS', -.55, .84, .078, naranja, ITALICA, negro, .012, ancho=.40)
+        z.texto('CASTROL', .02, .345, .044, blanco, NEGRITA, negro, .008, ancho=.30)
+        z.texto('MICHELIN', -1.955, .45, .034, 0xffd21c, NEGRITA, negro, .006, ancho=.21)
+        z.texto('SPARCO', 1.93, .53, .038, blanco, NEGRITA, negro, .007, ancho=.20)
+        faro_lado(z, .685, .80, 1.74, 0x3a3e45)
+        z.poli([(-2.15, .86), (-2.15, .985), (-1.86, 1.01), (-1.92, .88)], 0xb40c12)
+    z = h.arriba
+    az = random.Random(7)
+    z.fondo(naranja)
+    for s in (-1, 1):
+        for a, b, g, c in (((2.12, .20), (1.05, .62), .20, negro), ((1.95, .44), (1.05, .86), .14, gris), ((1.80, .16), (1.10, .34), .06, blanco), ((.20, .22), (-1.20, .60), .20, negro), ((-.10, .16), (-1.55, .40), .07, blanco), ((-.60, .50), (-1.60, .74), .10, gris)):
+            rasgon(z, az, (a[0], s * a[1]), (b[0], s * b[1]), g, c)
+        rejilla(z, [(1.16, s * .24), (1.16, s * .52), (1.38, s * .44), (1.38, s * .24)], .03)
+    z.texto('FORD', 1.66, 0, .110, blanco, GRUESA, negro, .016, ancho=.52)
+    capo(z, 1.07, 1.97, .75, .58)
+    seguros(z, 1.88, .44)
+    z.texto('80', -.62, 0, .24, blanco, GRUESA, negro, .022)
+    ventana(z, [(1.085, -.69), (1.085, .69), (.64, .655), (.23, .60), (.23, -.60), (.64, -.655)])
+    z.poli([(.375, -.615), (.375, .615), (.225, .60), (.225, -.60)], negro, VIDRIO)
+    z.texto('FORD RALLY', .302, 0, .068, naranja, NEGRITA, ancho=.80, ac=VIDRIO)
+    ventana(z, [(-1.60, -.57), (-1.60, .57), (-1.92, .63), (-1.92, -.63)])
+    z = h.frente
+    z.fondo(naranja)
+    az = random.Random(3)
+    z.poli([(-1, .15), (1, .15), (1, .36), (.66, .30), (-.66, .30), (-1, .36)], negro)
+    for s in (-1, 1):
+        rasgon(z, az, (s * .98, .40), (s * .55, .66), .10, negro)
+        rasgon(z, az, (s * .20, 1.22), (s * .36, .78), .10, negro)
+    # La boca en seis lados, y el óvalo azul encima.
+    boca = [(-.42, .66), (.42, .66), (.54, .50), (.44, .27), (-.44, .27), (-.54, .50)]
+    rejilla(z, boca, .036, 0x30333a)
+    z.linea(boca + boca[:2], negro, .024)
+    z.ovalo(0, .755, .118, .050, 0xe6eaee)
+    z.ovalo(0, .755, .108, .042, 0x0a2f86)
+    z.texto('Ford', 0, .755, .040, 0xffffff, F + 'georgiaz.ttf', ancho=.13)
+    z.texto('80', .24, .47, .105, blanco, GRUESA)
+    for s in (-1, 1):
+        faro(z, [(s * .50, .685), (s * .56, .760), (s * .78, .812), (s * .98, .85), (s * .98, .735), (s * .78, .675)], [(s * .68, .735, .042), (s * .85, .768, .040)], 0x2c3037)
+        rejilla(z, [(s * .64, .56), (s * .92, .59), (s * .90, .38), (s * .62, .35)], .034)
+    z = h.cola
+    z.fondo(naranja)
+    az = random.Random(5)
+    z.poli([(-1, .15), (1, .15), (1, .54), (.70, .47), (-.70, .47), (-1, .54)], negro)
+    for s in (-1, 1):
+        rasgon(z, az, (s * .98, .52), (s * .46, .80), .13, negro)
+        rasgon(z, az, (s * .92, .66), (s * .52, .83), .04, blanco)
+        luz = curva([(s * .54, .895), (s * .57, .985), (s * .97, 1.01), (s * .98, .835), (s * .78, .815)], 5, True)
+        z.poli(luz, 0x8c080e)
+        z.linea(luz + luz[:2], HULE, .014)
+        rejilla(z, [(s * .66, .42), (s * .94, .45), (s * .90, .28), (s * .68, .26)], .035)
+    z.linea([(-.74, .55), (-.70, 1.06), (.70, 1.06), (.74, .55)], 0x07080a, .011)
+    z.ovalo(0, .945, .118, .056, 0xe6eaee)
+    z.ovalo(0, .945, .108, .047, 0x0a2f86)
+    z.texto('Ford', 0, .945, .044, 0xffffff, F + 'georgiaz.ttf', ancho=.13)
+    z.texto('FOCUS', -.36, .935, .046, negro, ITALICA, ancho=.22)
+    z.texto('RALLY', .36, .935, .046, negro, ITALICA, ancho=.22)
+    z.caja(-.36, .58, .36, .80, negro)
+    z.texto('RALLY TEAM', 0, .41, .048, naranja, NEGRITA, ancho=.48)
+    h.aleron.fondo(negro)
+    h.aleron.texto('FORD', 0, 0, .092, blanco, GRUESA, ancho=.56)
+    for s in (-1, 1):
+        h.aleron.texto('80', s * .58, 0, .085, naranja, GRUESA)
+        h.aleron.poli([(s * .74, -.1), (s * 1.0, -.1), (s * 1.0, .1), (s * .84, .1)], naranja)
+    return h
+
+
 if __name__ == '__main__':
-    todos = {'chucho': chucho, 'impreza': impreza, 'citroen': citroen, 'lancer': lancer, 'toyota': toyota, 'hyundai': hyundai}
+    todos = {'chucho': chucho, 'impreza': impreza, 'citroen': citroen, 'lancer': lancer, 'toyota': toyota, 'hyundai': hyundai, 'bmw': bmw, 'ford': ford}
     for n in sys.argv[1:] or todos:
         im = todos[n]().guardar(n)
         print(n, im.size, os.path.getsize(os.path.join(RAIZ, f'auto_{n}.webp')) // 1024, 'KB')

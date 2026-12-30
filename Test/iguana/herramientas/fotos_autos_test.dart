@@ -1,5 +1,5 @@
-// Los autos (del 0 al 10), vistos de cerca con el dibujante de verdad (herramientas/banco_rally).
-// flutter test herramientas/fotos_autos_test.dart        (AUTOS=0,2 para ver solo esos)
+// Los autos (del 0 al 7), vistos de cerca con el dibujante de verdad (herramientas/banco_rally).
+// flutter test herramientas/fotos_autos_test.dart        (AUTOS=0,2 para ver solo esos; FRENA=1, frenando; LIGHT=1, en modo light; HORA=.4, otro momento de las luces de la patrulla)
 import 'dart:io';
 import 'dart:math';
 
@@ -54,9 +54,9 @@ void main() => testWidgets('autos', (t) async {
       final q = Color4.values[k], a = Auto(0, p)..ponerEn(330, 0);
       m
         ..a = a
-        ..poner(await mensajeDePlaca(0, 'jose', q.placa, letra: 'x'));
+        ..poner(await mensajeDePlaca(0, 'jose', q.placa, letra: 'x', negra: q.placaNegra));
       m.poner(await mensajeDePintura(0, q.modelo));
-      final e = Escena(p, m, [a], [q])..olvidar();
+      final e = Escena(p, m, [a], [q], light: Platform.environment['LIGHT'] == '1')..hora = double.parse(Platform.environment['HORA'] ?? '0')..olvidar();
       e.prepararPista(330, cuantos: 20);
       for (final (g, l, h, w) in vistas) {
         m
@@ -68,6 +68,7 @@ void main() => testWidgets('autos', (t) async {
         // Con DANO=3, chocado por todos lados.
         a.dano.fillRange(0, 4, int.parse(Platform.environment['DANO'] ?? '0'));
         a.volante = g < 1 ? -.5 : 0;
+        a.frenando = Platform.environment['FRENA'] == '1';
         e
           ..recordar()
           ..pintar(1, pasoFisica);

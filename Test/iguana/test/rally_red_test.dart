@@ -319,4 +319,30 @@ void main() {
     await un();
     expect(s.salas, isEmpty);
   });
+
+  test('a cuántos segundos va cada uno del primero', () {
+    var ms = 0;
+    final c = Carrera(corredores: const [Corredor('A', Color4.bmw), Corredor('B', Color4.ford, maquina: true)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms)..estoyListo();
+    expect((c.atraso(0), c.atraso(1)), (null, null));
+    // Yo quieto en la raya: la máquina se va, y mi atraso es lo que llevo ahí parado.
+    for (var i = 0; i < 60 * 30; i++) {
+      ms = i * 1000 ~/ 60;
+      c.paso();
+    }
+    expect(c.enOrden, [1, 0]);
+    expect(c.atraso(1), null);
+    expect(c.atraso(0), closeTo(c.reloj / 1000, 1.5));
+    // Puesto donde ella pasó hace diez segundos.
+    final donde = c.autos[1].avance;
+    for (var i = 60 * 30; i < 60 * 40; i++) {
+      ms = i * 1000 ~/ 60;
+      c.paso();
+    }
+    c.mio
+      ..ponerEn(donde, 0)
+      ..avance = donde;
+    expect(c.atraso(0), closeTo(10, .4));
+    c.llegadas.addAll({1: 200000, 0: 212500});
+    expect((c.atraso(1), c.atraso(0)), (null, 12.5));
+  });
 }

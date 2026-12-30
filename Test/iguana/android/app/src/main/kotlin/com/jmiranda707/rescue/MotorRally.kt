@@ -24,7 +24,7 @@ class MotorRally {
         const val ESPECIAL = COSAS + 2
         // Los que tienen nombre (el enum Modelo de autos.dart) van después, en su orden.
         const val MODELOS = COSAS + 3
-        const val MALLAS = MODELOS + 6
+        const val MALLAS = MODELOS + 8
         const val CAB = 44
         const val AUTO = 32
         const val PARTICULA = 10
@@ -560,6 +560,26 @@ void main() {
   } else if (vQ.x == 11) { c = vec3(0.30, 0.006, 0.010); re = 0.04 + 0.2 * fr; esp = 0.3; }
   else if (vQ.x == 12) { c = vec3(0.008, 0.045, 0.30); re = 0.02; }
   else if (vQ.x == 13) { c = vec3(0.50, 0.22, 0.12); re = 0.01; }
+  else if (vQ.x == 15) {
+    // El stop ahumado: apagado se adivina, un rojo muy oscuro detrás del papel; al frenar se enciende la línea roja.
+    bool roto = gr > 2.5 || (gr > 1.5 && vL.x > 0.0);
+    c = vec3(0.180, 0.012, 0.012); re = 0.08 + 0.5 * fr; esp = 0.8;
+    if (!roto) luz = vec3(1.0, 0.012, 0.010) * (0.075 + 1.9 * uA[4].y);
+  } else if (vQ.x == 16 || vQ.x == 17) {
+    // Las luces de policía: destellan dos veces las rojas y luego dos las azules, sin parar (el mismo compás de patrulla() en escena.dart).
+    bool rojo = vQ.x == 16; float t = fract(uOjo.w / 0.72 + (rojo ? 0.0 : 0.5));
+    float late = t < 0.20 || (t > 0.27 && t < 0.47) ? 1.0 : 0.0;
+    vec2 q = vec2(fract(vU.x * 3.0) - 0.5, vU.y - 0.5);
+    float foco = smoothstep(0.45, 0.10, length(q));
+    c = rojo ? vec3(0.10, 0.002, 0.002) : vec3(0.002, 0.010, 0.12); re = 0.06;
+    luz = (rojo ? vec3(1.0, 0.03, 0.02) : vec3(0.03, 0.16, 1.0)) * (1.5 + 1.8 * foco) * late + vec3(0.70) * foco * foco * late;
+  } else if (vQ.x == 18) {
+    // La fibra de carbono: el tejido en diagonal, que de lejos se vuelve parejo; encima, laca.
+    vec3 an = abs(vNL);
+    vec2 u = (an.y > an.x && an.y > an.z ? vL.xz : an.x > an.z ? vL.zy : vL.xy) / 0.019, g = floor(u);
+    float hilo = step(1.5, mod(g.x + g.y, 4.0)), cerca = clamp(1.9 - 1.6 * max(fwidth(u.x), fwidth(u.y)), 0.0, 1.0);
+    c = vec3(mix(0.024, mix(0.009, 0.044, hilo), cerca)); re = 0.06 + 0.45 * fr; esp = 0.8;
+  }
   else if (vQ.x == 5) { c = vec3(0.16); re = 0.45; esp = 1.0; }
   else if (vQ.x == 6) { c = lin(texture(uPlaca, vU).rgb); re = 0.03; luz = c * 0.22; }
   else if (vQ.x == 7) { c = vec3(0.013) * (0.7 + 0.6 * step(0.5, fract(vU.x * 9.0))); re = 0.02; }
@@ -580,10 +600,12 @@ void main() {
       c = mix(vec3(0.004), vec3(0.60, 0.62, 0.65), metal); re = 0.5 * metal; esp = metal;
     }
   } else c = vec3(0.003);
+  // El BMW (-8) es negro de noche y de día: refleja el cielo mucho menos que los demás, y el sol igual.
+  float brillo = uA[7].y < -7.5 && uA[7].y > -8.5 ? 0.36 : 1.0; re *= brillo; laca *= brillo;
   // El barro y el polvo: abajo y atrás, más con cada charco de lodo.
   float su = clamp(uA[6].x * 1.7 * (1.15 - vL.y * 0.75 + (vL.z > 1.6 ? 0.25 : 0.0)) - 0.25 + (mu - 0.5) * 0.7, 0.0, 0.92);
   if (uRueda.w > 0.5) su = clamp(uA[6].x * 0.9 + (mu - 0.5) * 0.4, 0.0, 0.8);
-  if (vQ.x == 3 || vQ.x == 4 || vQ.x == 6) su *= 0.35; if (vQ.x == 2) su *= 0.5;
+  if (vQ.x == 3 || vQ.x == 4 || vQ.x == 6 || (vQ.x > 14 && vQ.x < 18)) su *= 0.35; if (vQ.x == 2) su *= 0.5;
   c = mix(c, vec3(0.17, 0.105, 0.062), su); re *= 1.0 - su * 0.9; esp *= 1.0 - su;
   float te = max(0.0, -uA[6].y), som = te > 0.0 ? 1.0 - te : uA[6].y, dif = max(dot(n, uSol.xyz), 0.0) * som * (1.0 - uSol.w * 0.85);
   float oc = clamp(0.35 + vL.y * 0.9, 0.0, 1.0); if (uRueda.w > 0.5) oc = 0.6;
@@ -597,8 +619,8 @@ void main() {
   c += uLuz.rgb * (pow(max(dot(r, uSol.xyz), 0.0), 90.0) * 1.6 + pow(max(dot(r, uSol.xyz), 0.0), 9.0) * 0.06) * esp * som * (1.0 - uSol.w);
   // Luz de contorno, que despega el auto del fondo, y la laca: un reflejo del cielo arriba y el punto del sol.
   float canto = (1.0 - nv) * (1.0 - nv), brilla = max(dot(r, uSol.xyz), 0.0);
-  c += mix(uCielo.rgb, uLuz.rgb, 0.4) * canto * (1.0 - nv) * (vQ.x == 0 ? 0.55 : 0.18 + 0.30 * laca) * oc * (1.0 - su) * (1.0 - 0.75 * te);
-  c += uCielo.rgb * smoothstep(0.30, 0.90, r.y) * 0.09 * esp * (1.0 - 0.8 * te);
+  c += mix(uCielo.rgb, uLuz.rgb, 0.4) * canto * (1.0 - nv) * (vQ.x == 0 ? 0.55 : 0.18 * brillo + 0.30 * laca) * oc * (1.0 - su) * (1.0 - 0.75 * te);
+  c += uCielo.rgb * smoothstep(0.30, 0.90, r.y) * 0.09 * brillo * esp * (1.0 - 0.8 * te);
   c += uLuz.rgb * pow(brilla, 500.0) * 3.0 * esp * som * (1.0 - uSol.w);
   // La laca de los autos con nombre: el horizonte se refleja como una línea, y el sol deja su halo.
   if (laca > 0.0) {
@@ -1169,8 +1191,8 @@ void main() {
         for (k in 0 until autos) {
             val i = CAB + k * AUTO
             glBindTexture(GL_TEXTURE_2D, placas[f[i + 23].toInt().coerceIn(0, 3)])
-            // De -2 a -7: los que tienen nombre, con su carrocería y su pintura.
-            val modelo = if (f[i + 29] < -1.5f) (-2f - f[i + 29]).toInt().coerceIn(0, 5) else -1
+            // De -2 a -9: los que tienen nombre, con su carrocería y su pintura.
+            val modelo = if (f[i + 29] < -1.5f) (-2f - f[i + 29]).toInt().coerceIn(0, 7) else -1
             glActiveTexture(GL_TEXTURE0 + 10)
             glBindTexture(GL_TEXTURE_2D, pinturas[f[i + 23].toInt().coerceIn(0, 3)])
             glActiveTexture(GL_TEXTURE2)

@@ -1,4 +1,4 @@
-/// Los seis autos con carrocería propia: El Chucho, el Impreza, el C3, el Lancer, el Toyota y el Hyundai. Cada uno con su carrocería y su pintura
+/// Los ocho autos con carrocería propia: El Chucho, el Impreza, el C3, el Lancer, el Toyota, el Hyundai, el BMW y el Ford. Cada uno con su carrocería y su pintura
 /// (assets/rally/auto_*.webp, de herramientas/pintar_autos_rally.py: mismas medidas, en metros).
 /// Solo cambia lo que se ve: todos se manejan igual y chocan con el mismo tamaño.
 library;
@@ -15,7 +15,9 @@ enum Modelo {
   citroen(rin: 0xff4a4e55, rayos: 10),
   lancer(rin: 0xfff0f1f3, rayos: 8),
   toyota(rin: 0xff3f434a, rayos: 12),
-  hyundai(rin: 0xffe2202a, rayos: 10);
+  hyundai(rin: 0xffe2202a, rayos: 10),
+  bmw(rin: 0xff34373d, rayos: 10),
+  ford(rin: 0xff43464c, rayos: 12);
 
   const Modelo({required this.rin, required this.rayos});
 
@@ -116,6 +118,33 @@ const _formas = {
     puntas: .22,
     puntasAtras: .15,
   ),
+  // El policía: un sedán bajo y ancho, de techo tendido y maletero corto.
+  Modelo.bmw: _Forma(
+    cintura: [(-2.06, 1.035), (-1.95, 1.065), (-1.5, 1.055), (-1.1, 1.02), (-.4, .975), (.5, .955), (1.0, .95), (1.4, .915), (1.8, .85), (2.06, .775)],
+    ancho: [(-2.06, .83), (-1.9, .865), (-1.4, .89), (-.5, .845), (.4, .845), (1.3, .885), (1.75, .875), (2.06, .82)],
+    bulto: .125,
+    cabina: [(-1.62, 1.04), (-1.42, 1.10), (-1.12, 1.245), (-.82, 1.345), (-.45, 1.40), (-.05, 1.41), (.22, 1.375), (.56, 1.20), (1.04, .94)],
+    abajo: [(-1.62, .70), (-1.1, .765), (0, .785), (1.04, .75)],
+    arriba: [(-1.62, .64), (-.9, .575), (0, .60), (1.04, .70)],
+    nariz: [(.15, -.02), (.26, -.05), (.52, -.03), (.66, .01), (.80, .09)],
+    cola: [(.15, .05), (.38, -.01), (.66, 0), (.92, -.01), (1.04, .04)],
+    placa: .70,
+    puntas: .19,
+    puntasAtras: .13,
+  ),
+  // El Ford: compacto de cinco puertas, de techo largo y cola recta.
+  Modelo.ford: _Forma(
+    cintura: [(-2.06, 1.05), (-1.9, 1.08), (-1.5, 1.085), (-1.1, 1.055), (-.4, 1.01), (.5, .985), (1.05, .98), (1.4, .945), (1.75, .88), (2.06, .80)],
+    ancho: [(-2.06, .825), (-1.9, .86), (-1.4, .885), (-.5, .84), (.4, .84), (1.3, .885), (1.75, .875), (2.06, .83)],
+    bulto: .12,
+    cabina: [(-2.0, 1.07), (-1.88, 1.17), (-1.60, 1.35), (-1.25, 1.42), (-.7, 1.455), (-.15, 1.46), (.16, 1.425), (.58, 1.235), (1.10, .97)],
+    abajo: [(-2.0, .72), (-1.3, .785), (0, .79), (1.10, .755)],
+    arriba: [(-2.0, .67), (-1.3, .595), (0, .61), (1.10, .715)],
+    nariz: [(.15, -.02), (.26, -.05), (.52, -.03), (.70, .02), (.84, .10)],
+    cola: [(.15, .05), (.40, -.01), (.80, .01), (1.05, .05)],
+    placa: .69,
+    puntas: .20,
+  ),
 };
 
 // --- En qué parte de la hoja cae cada punto (x derecha, y arriba, z atrás). ---
@@ -202,8 +231,14 @@ MallaRally carroceriaDe(Modelo m) {
     t.caja((l * .985, yEspejo, -.58), (.19, .125, .11), M.pintado, parte: der ? 3 : 2, corre: .025, angosta: .82, mancha: _color(m == Modelo.chucho ? 4 : (m == Modelo.hyundai ? 2 : 0)));
     t.caja((l * .985, yEspejo - .004, -.522), (.15, .085, .01), M.vidrio, parte: der ? 3 : 2);
     t.caja((l * .87, yEspejo - .045, -.60), (.12, .03, .05), M.negro);
-    // Escapes.
-    t.tubo((l * .46, .30, 1.96), (l * .46, .30, 2.17), .060, 14, M.metal, tapa: M.hueco);
+    // Escapes: el BMW, dos por lado.
+    if (m == Modelo.bmw) {
+      for (final x in const [.39, .53]) {
+        t.tubo((l * x, .30, 1.96), (l * x, .30, 2.19), .056, 14, M.metal, tapa: M.hueco);
+      }
+    } else {
+      t.tubo((l * .46, .30, 1.96), (l * .46, .30, 2.17), .060, 14, M.metal, tapa: M.hueco);
+    }
   }
 
   // La cabina: los vidrios van en la pintura.
@@ -231,6 +266,7 @@ MallaRally carroceriaDe(Modelo m) {
       }
     }
   }
+  if (m == Modelo.bmw) _policia(t, o);
   _luces(t, m);
   _aleron(t, m);
 
@@ -256,9 +292,11 @@ MallaRally carroceriaDe(Modelo m) {
     }
   }
   // La toma del techo, las antenas y los limpiaparabrisas.
-  t.caja((0, techo + .040, .06), (.40, .080, .44), M.pintado, corre: .07, angosta: .84, mancha: _color(m == Modelo.citroen || m == Modelo.chucho || m == Modelo.toyota || m == Modelo.hyundai ? 1 : 0));
-  t.caja((0, techo + .034, -.165), (.33, .050, .02), M.hueco);
-  for (final x in m == Modelo.citroen ? const [-.10, .0, .10] : const [-.22]) {
+  if (m != Modelo.bmw) {
+    t.caja((0, techo + .040, .06), (.40, .080, .44), M.pintado, corre: .07, angosta: .84, mancha: _color(m == Modelo.citroen || m == Modelo.chucho || m == Modelo.toyota || m == Modelo.hyundai || m == Modelo.ford ? 1 : 0));
+    t.caja((0, techo + .034, -.165), (.33, .050, .02), M.hueco);
+  }
+  for (final x in m == Modelo.bmw ? const <double>[] : m == Modelo.citroen ? const [-.10, .0, .10] : const [-.22]) {
     t.tubo((x, techo, .52), (x, techo + (m == Modelo.citroen ? .13 : .34), .60), .008, 5, M.negro, r2: .004);
   }
   final vf = f1 - .06, vy = tabla(o.cabina, vf) + .028;
@@ -283,6 +321,48 @@ MallaRally carroceriaDe(Modelo m) {
   return t.lista();
 }
 
+/// Lo que solo lleva el BMW: la barra de luces, las aletas del techo y las piezas de carbono.
+void _policia(Taller t, _Forma o) {
+  double techo(double f) => tabla(o.cabina, f) + .012;
+  // La barra: baja y angosta, pegada al techo. Rojas a la izquierda, azules a la derecha; las de las puntas, en diagonal.
+  const zb = .10, rojo = M.policiaRoja, azul = M.policiaAzul;
+  final y = techo(-zb) + .016;
+  t.caja((0, y, zb), (.88, .018, .125), M.negro);
+  t.caja((0, y + .024, zb), (.05, .030, .100), M.negro);
+  t.caja((0, y + .042, zb), (.80, .006, .085), M.negro, angosta: .96);
+  for (final l in const [-1.0, 1.0]) {
+    t.caja((l * .34, y - .018, zb), (.04, .03, .10), M.negro);
+    for (var k = 0; k < 3; k++) {
+      t.caja((l * (.083 + k * .114), y + .024, zb), (.108, .030, .105), l < 0 ? rojo : azul, angosta: .97);
+    }
+    // La punta: por delante y por detrás se va cerrando.
+    P3 p(double x, double yy, double z) => (l * x, y + yy, zb + z);
+    final m = l < 0 ? rojo : azul;
+    void cara(P3 a, P3 b, P3 c, P3 d) => l > 0 ? t.cuadro(a, b, c, d, m) : t.cuadro(b, a, d, c, m);
+    cara(p(.368, .009, .0525), p(.432, .009, .020), p(.426, .039, .018), p(.368, .039, .051));
+    cara(p(.432, .009, -.020), p(.368, .009, -.0525), p(.368, .039, -.051), p(.426, .039, -.018));
+    cara(p(.432, .009, .020), p(.432, .009, -.020), p(.426, .039, -.018), p(.426, .039, .018));
+    cara(p(.368, .039, .051), p(.426, .039, .018), p(.426, .039, -.018), p(.368, .039, -.051));
+  }
+  // Las aletas de atrás del techo.
+  for (final x in const [-.42, -.25, -.085, .085, .25, .42]) {
+    t.caja((x, techo(-.80) + .012, .80), (.014, .060, .17), M.carbono, corre: .05, angosta: .6);
+  }
+  for (final l in const [-1.0, 1.0]) {
+    // Los faldones anchos, con su punta levantada antes de la rueda; y las aletas de las esquinas de adelante.
+    t.caja((l * .945, .215, 0), (.15, .035, 1.56), M.carbono);
+    t.caja((l * 1.0, .275, .66), (.022, .15, .24), M.carbono, corre: .05, angosta: .7);
+    t.caja((l * 1.0, .260, -.68), (.022, .11, .20), M.carbono, corre: .05, angosta: .7);
+    t.caja((l * .90, .36, -1.80), (.20, .016, .30), M.carbono, parte: 0, inclina: -.16);
+    t.caja((l * .90, .50, -1.80), (.15, .016, .30), M.carbono, parte: 0, inclina: -.16);
+    // Las salidas de aire del capó.
+    for (var k = 0; k < 3; k++) {
+      final f = 1.30 + k * .10;
+      t.caja((l * .43, tabla(o.cintura, f) + .022, -f), (.30, .016, .06), M.negro, parte: 0, inclina: -.25);
+    }
+  }
+}
+
 /// Los focos: van apenas por delante de los pintados, y son los que alumbran, frenan y se rompen.
 void _luces(Taller t, Modelo m) {
   void foco(double x, double y, double r) {
@@ -293,14 +373,14 @@ void _luces(Taller t, Modelo m) {
     }
   }
 
-  void franja(double x0, double y0, double x1, double y1, double alto, {bool atras = true}) {
+  void franja(double x0, double y0, double x1, double y1, double alto, {bool atras = true, int stop = M.stop}) {
     const n = 5;
     final z = atras ? 2.070 : -2.070;
     for (final l in const [-1.0, 1.0]) {
       for (var k = 0; k < n; k++) {
         final a = k / n, b = (k + 1) / n;
         final xa = l * (x0 + (x1 - x0) * a), xb = l * (x0 + (x1 - x0) * b), ya = y0 + (y1 - y0) * a, yb = y0 + (y1 - y0) * b;
-        t.cuadro((xa, ya - alto / 2, z), (xb, yb - alto / 2, z), (xb, yb + alto / 2, z), (xa, ya + alto / 2, z), atras ? M.stop : M.farol, parte: atras ? 1 : 0);
+        t.cuadro((xa, ya - alto / 2, z), (xb, yb - alto / 2, z), (xb, yb + alto / 2, z), (xa, ya + alto / 2, z), atras ? stop : M.farol, parte: atras ? 1 : 0);
       }
     }
   }
@@ -313,6 +393,8 @@ void _luces(Taller t, Modelo m) {
       Modelo.hyundai => const [(.71, .752, .028), (.87, .785, .028)],
       Modelo.toyota => const [(.67, .716, .026), (.84, .752, .026)],
       Modelo.lancer => const [(.60, .706, .030), (.77, .722, .032), (.75, .445, .058)],
+      Modelo.bmw => const [(.66, .690, .024), (.81, .712, .024)],
+      Modelo.ford => const [(.68, .735, .028), (.85, .768, .026)],
     }) {
       foco(l * x, y, r);
     }
@@ -338,6 +420,17 @@ void _luces(Taller t, Modelo m) {
     case Modelo.hyundai:
       franja(.64, .945, .80, .965, .036);
       franja(.78, .865, .82, .925, .036);
+    case Modelo.bmw:
+      // Delgados, en ángulo: la línea larga y su punta que sube. Y la del centro, abajo, entre las aletas.
+      franja(.44, .862, .82, .872, .026, stop: M.stopAhumado);
+      franja(.795, .885, .825, .950, .028, stop: M.stopAhumado);
+      t.cuadro((-.045, .30, 2.125), (.045, .30, 2.125), (.045, .39, 2.125), (-.045, .39, 2.125), M.stopAhumado, parte: 1);
+      for (final l in const [-1.0, 1.0]) {
+        t.cuadro((l > 0 ? .56 : -.90, .738, -2.069), (l > 0 ? .90 : -.56, .738, -2.069), (l > 0 ? .90 : -.56, .750, -2.069), (l > 0 ? .56 : -.90, .750, -2.069), M.farol, parte: 0);
+      }
+    case Modelo.ford:
+      franja(.60, .935, .80, .950, .038);
+      franja(.77, .850, .81, .915, .036);
   }
 }
 
@@ -404,5 +497,19 @@ void _aleron(Taller t, Modelo m) {
       lados(.915, 1.33, 1.69, 1.72, 2.16, 0, corre: .07);
       lados(.929, 1.35, 1.40, 1.76, 2.14, 2, corre: .01);
       postes(.60, 1.10, 1.60, 1.86, 1, fondo: .20);
+    case Modelo.bmw: // Todo de carbono, sobre el maletero: dos soportes inclinados y las tapas grandes.
+      t.caja((0, 1.395, 1.93), (1.80, .035, .34), M.carbono, inclina: .14);
+      t.caja((0, 1.445, 2.09), (1.80, .115, .022), M.carbono);
+      t.caja((0, 1.075, 1.98), (1.36, .030, .16), M.carbono, inclina: .20);
+      for (final l in const [-1.0, 1.0]) {
+        t.caja((l * .46, 1.215, 1.80), (.030, .36, .22), M.carbono, corre: .10, angosta: .80);
+        t.caja((l * .905, 1.36, 1.90), (.026, .28, .44), M.carbono, corre: .06);
+      }
+    case Modelo.ford: // Negro, al filo del techo, con las tapas naranjas.
+      tablaDe(.80, 1.43, 1.84, .40, .04, .08, 4);
+      tablaDe(.89, 1.575, 1.99, .30, .115, .18, 4, letrero: true);
+      lados(.895, 1.27, 1.65, 1.74, 2.14, 4, corre: .04);
+      lados(.909, 1.57, 1.62, 1.82, 2.12, 0, corre: .01);
+      postes(.36, 1.36, 1.58, 1.88, 4, fondo: .16);
   }
 }

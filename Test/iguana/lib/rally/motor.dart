@@ -79,20 +79,34 @@ List<Uint8List> mensajesDeMallas() {
 Uint8List mensajeDeImagen(int cual, int an, int al, Uint8List rgba) => _junta([3, cual, an, al], [rgba]);
 final mensajeOlvidar = _junta([5], const []);
 
-/// La placa de atrás, con el apodo.
-Future<Uint8List> mensajeDePlaca(int auto, String apodo, int color, {String? letra}) async {
+/// La placa de atrás, con el apodo. [negra]: sin marco ni color, con las letras grises en relieve.
+Future<Uint8List> mensajeDePlaca(int auto, String apodo, int color, {String? letra, bool negra = false}) async {
   const an = 256.0, al = 73.0;
   final g = ui.PictureRecorder(), c = ui.Canvas(g);
   c.drawRect(const ui.Rect.fromLTWH(0, 0, an, al), ui.Paint()..color = const ui.Color(0xff0b0c10));
-  c.drawRRect(ui.RRect.fromRectAndRadius(const ui.Rect.fromLTWH(4, 4, an - 8, al - 8), const ui.Radius.circular(9)), ui.Paint()..color = const ui.Color(0xfff4f1e6));
-  c.drawRect(const ui.Rect.fromLTWH(12, 10, 9, al - 20), ui.Paint()..color = ui.Color(color));
-  c.drawRect(const ui.Rect.fromLTWH(an - 21, 10, 9, al - 20), ui.Paint()..color = ui.Color(color));
+  c.drawRRect(ui.RRect.fromRectAndRadius(const ui.Rect.fromLTWH(4, 4, an - 8, al - 8), const ui.Radius.circular(9)), ui.Paint()..color = ui.Color(negra ? 0xff15161a : 0xfff4f1e6));
+  if (!negra) {
+    c.drawRect(const ui.Rect.fromLTWH(12, 10, 9, al - 20), ui.Paint()..color = ui.Color(color));
+    c.drawRect(const ui.Rect.fromLTWH(an - 21, 10, 9, al - 20), ui.Paint()..color = ui.Color(color));
+  }
   final t = apodo.toUpperCase();
-  final b = ui.ParagraphBuilder(ui.ParagraphStyle(textAlign: ui.TextAlign.center, maxLines: 1, fontSize: 265 / t.length.clamp(6, 16), fontWeight: ui.FontWeight.w900))
-    ..pushStyle(ui.TextStyle(fontFamily: letra, color: const ui.Color(0xff111318), fontWeight: ui.FontWeight.w900))
-    ..addText(t);
-  final p = b.build()..layout(const ui.ParagraphConstraints(width: an - 44));
-  c.drawParagraph(p, ui.Offset(22, (al - p.height) / 2));
+  void letras(int tinta, double dx, double dy) {
+    final b = ui.ParagraphBuilder(ui.ParagraphStyle(textAlign: ui.TextAlign.center, maxLines: 1, fontSize: 265 / t.length.clamp(6, 16), fontWeight: ui.FontWeight.w900))
+      ..pushStyle(ui.TextStyle(fontFamily: letra, color: ui.Color(tinta), fontWeight: ui.FontWeight.w900))
+      ..addText(t);
+    final p = b.build()..layout(const ui.ParagraphConstraints(width: an - 44));
+    c.drawParagraph(p, ui.Offset(22 + dx, (al - p.height) / 2 + dy));
+  }
+
+  if (negra) {
+    // El relieve: la sombra abajo a la derecha, el filo claro arriba a la izquierda, y encima la letra.
+    letras(0xff000000, 3, 3.5);
+    letras(0xff4a4d54, 1.5, 1.8);
+    letras(0xffd2d5da, -1.5, -1.6);
+    letras(0xff8b8f97, 0, 0);
+  } else {
+    letras(0xff111318, 0, 0);
+  }
   final im = await g.endRecording().toImage(an.toInt(), al.toInt());
   final d = (await im.toByteData(format: ui.ImageByteFormat.rawRgba))!;
   im.dispose();

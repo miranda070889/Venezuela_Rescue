@@ -4,6 +4,7 @@ library;
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'autos.dart';
 import 'fisica.dart';
 import 'mallas.dart';
 import 'motor.dart';
@@ -30,6 +31,13 @@ class _Suelta {
 /// Lo del auto que se ve en este cuadro, entre dos pasos de la física.
 class _Vista {
   double x = 0, y = 0, z = 0, rumbo = 0;
+}
+
+/// Si a esa hora (s) destellan las luces rojas (o las azules) de la patrulla: dos destellos de cada lado, uno tras otro.
+/// El mismo compás está en MotorRally.kt.
+bool patrulla(double hora, {required bool rojo}) {
+  final t = (hora / .72 + (rojo ? 0 : .5)) % 1;
+  return t < .20 || t > .27 && t < .47;
 }
 
 class Escena {
@@ -461,7 +469,7 @@ class Escena {
         de.$1, de.$2, de.$3, up.$1, up.$2, up.$3, -fr.$1, -fr.$2, -fr.$3, v.x, alto, v.z, //
         (col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, a.volante * .42 * (1 - rap * .55), a.ruedas, a.frenando ? 1 : 0,
         a.dano[0].toDouble(), a.dano[1].toDouble(), a.dano[2].toDouble(), a.dano[3].toDouble(), a.sube.clamp(-.08, .08), i.toDouble(), a.suciedad, osc, a.enAire ? 0 : 1, noche > .15 || ll > .3 || bajo > 0 || f[36] > .2 || pista.bioma[q] == Bioma.montana.index || pista.bioma[q] == Bioma.nieve.index ? 1 : .35, //
-        // De -2 a -7: así sabe el dibujante cuál es. El color es el de los rines, y después van sus rayos.
+        // De -2 a -9: así sabe el dibujante cuál es. El color es el de los rines, y después van sus rayos.
         a.enAire ? pista.altura(a.ds, a.dd) : v.y, -2.0 - modelo.index, modelo.rayos.toDouble(), .04,
       ]);
     }
@@ -548,8 +556,23 @@ class Escena {
         final v = _vista[i], sr = sin(v.rumbo), cr = cos(v.rumbo), y = v.y + .66;
         for (final l in const [-.62, .62]) {
           if (a.dano[0] < 2 || (a.dano[0] < 3 && l < 0)) c.particula(v.x + sr * 2.2 + cr * l, y, v.z - cr * 2.2 + sr * l, .55, 1, .93, .78, .75 * noche, 4, 0);
+          // Los stops ahumados no alumban si no frena.
+          if (colores[i].modelo == Modelo.bmw) {
+            if (a.frenando && (a.dano[1] < 2 || (a.dano[1] < 3 && l < 0))) c.particula(v.x - sr * 2.2 + cr * l, v.y + .90, v.z + cr * 2.2 + sr * l, .28, 1, .03, .02, .5 * noche, 4, 0);
+            continue;
+          }
           if (a.dano[1] < 2 || (a.dano[1] < 3 && l < 0)) c.particula(v.x - sr * 2.2 + cr * l, y + .1, v.z + cr * 2.2 + sr * l, a.frenando ? .48 : .30, 1, .05, .03, (a.frenando ? .8 : .45) * noche, 4, 0);
         }
+      }
+    }
+    // El resplandor de las luces de policía, solo del lado que destella: siempre, también en el modo light.
+    for (final (i, a) in autos.indexed) {
+      if (solo && i != yo || colores[i].modelo != Modelo.bmw) continue;
+      final v = _vista[i], sr = sin(v.rumbo), cr = cos(v.rumbo);
+      for (final rojo in const [true, false]) {
+        if (!patrulla(hora, rojo: rojo)) continue;
+        final l = rojo ? -.23 : .23;
+        c.particula(v.x - sr * .10 + cr * l, v.y + a.sube + 1.46, v.z + cr * .10 + sr * l, .50, rojo ? 1 : .08, rojo ? .06 : .22, rojo ? .04 : 1, .42 + .38 * noche, 4, 0);
       }
     }
     // El resplandor de las luces: al frenar y con el turbo.
@@ -557,8 +580,10 @@ class Escena {
       if (light || !a.frenando && a.turbo <= 0) continue;
       final v = _vista[i], sr = sin(v.rumbo), cr = cos(v.rumbo);
       if (a.frenando && noche < .5) {
+        // Los del BMW van más arriba y son una línea: alumban poco, sin teñir la cola.
+        final fino = colores[i].modelo == Modelo.bmw;
         for (final l in const [-.62, .62]) {
-          if (a.dano[1] < 2 || (a.dano[1] < 3 && l < 0)) c.particula(v.x - sr * 2.2 + cr * l, v.y + .76, v.z + cr * 2.2 + sr * l, .46, 1, .07, .04, .55, 4, 0);
+          if (a.dano[1] < 2 || (a.dano[1] < 3 && l < 0)) c.particula(v.x - sr * 2.2 + cr * l, v.y + (fino ? .90 : .76), v.z + cr * 2.2 + sr * l, fino ? .24 : .46, 1, fino ? .03 : .07, fino ? .02 : .04, fino ? .28 : .55, 4, 0);
         }
       }
       if (a.turbo <= 0) continue;
