@@ -148,12 +148,16 @@ void main() {
       expect(find.byKey(const Key('rally_repeticion')), solo ? findsNothing : findsOneWidget);
       expect(find.byKey(const Key('pedal_Acelerar')), solo ? findsOneWidget : findsNothing);
       // La cámara se fue a otra parte; el auto de verdad sigue frenando después de la meta.
-      final lejos = (m.f[0] - c.mio.x).abs() + (m.f[2] - c.mio.z).abs();
+      // Las tomas salen al azar, y la de la llegada queda cerca: se mira un buen rato.
+      var lejos = 0.0;
+      for (var i = 0; i < 40; i++) {
+        lejos = max(lejos, (m.f[0] - c.mio.x).abs() + (m.f[2] - c.mio.z).abs());
+        await corre(.5);
+      }
       expect(lejos, solo ? lessThan(20) : greaterThan(60));
       expect(c.mio.x, isNot(x));
       expect(c.mio.s, greaterThan(c.pista.meta));
       expect(c.llegadas[0], tiempo);
-      await corre(20);
       expect(t.takeException(), null);
       for (var i = 0; i < 80 && c.momento != Momento.tabla; i++) {
         await corre(1);
