@@ -1,6 +1,7 @@
 package com.jmiranda707.rescue
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -14,6 +15,20 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         rally = PuenteRally(this, flutterEngine)
+        // El informe del Rally, a WhatsApp o a donde se escoja (lib/rally/exportar.dart).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rally/compartir").setMethodCallHandler { call, result ->
+            if (call.method != "texto") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            try {
+                val envia = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.arguments as String)
+                startActivity(Intent.createChooser(envia, "Exportar informe"))
+                result.success(null)
+            } catch (e: Exception) {
+                result.error("compartir", e.message, null)
+            }
+        }
         // La vibración de los golpes del boxeo (lib/boxeo/vibracion.dart).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "boxeo/vibrar").setMethodCallHandler { call, result ->
             if (call.method != "vibrar") {

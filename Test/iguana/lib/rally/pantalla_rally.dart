@@ -15,6 +15,7 @@ import '../boxeo/vibracion.dart';
 import 'carrera.dart';
 import 'conexion_rally.dart';
 import 'controles.dart';
+import 'exportar.dart';
 import 'detalles.dart';
 import 'escena.dart';
 import 'fisica.dart';
@@ -1281,6 +1282,15 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     _tablero.value++;
   }
 
+  /// El informe de todo el campeonato, para mandarlo por WhatsApp. También queda copiado, por si se prefiere pegarlo.
+  bool _copiado = false;
+  Future<void> _exportar() async {
+    final si = await compartirInforme(informeEnTexto(c));
+    if (!mounted || !si) return;
+    setState(() => _copiado = true);
+    _tablero.value++;
+  }
+
   /// Escondió la tabla para ver la repetición completa.
   bool _sinTabla = false;
   Widget _conRepeticion() {
@@ -1373,7 +1383,9 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       OutlinedButton.icon(key: const Key('rally_ver_detalles'), onPressed: () => _verDetalles(true), icon: const Icon(Icons.query_stats), label: const Text('Ver detalles')),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(key: const Key('rally_exportar'), onPressed: () => unawaited(_exportar()), icon: const Icon(Icons.share), label: Text(_copiado ? 'Copiado' : 'Exportar')),
+                      const SizedBox(width: 10),
                       FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Volver al menú')),
                     ],
                   ),

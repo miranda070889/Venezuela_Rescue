@@ -322,6 +322,9 @@ class Carrera {
     }
   }
 
+  /// Si corre en Ultra light (según lo último que avisó).
+  bool enUltra(int i) => i == yo ? solo : _lejanos[i].solo;
+
   void _estado(int i, List<int> d) {
     final l = _lejanos[i], a = autos[i], t = d[1];
     if (l.hay && t <= l.t) return;
@@ -331,6 +334,7 @@ class Carrera {
         ..vx = d[6] / 100
         ..vz = d[7] / 100
         ..avance = d[11] / 10
+        ..solo = d[9] & 16 != 0
         ..t = t
         ..hay = true;
       a.fantasma = .3;

@@ -1020,12 +1020,44 @@ void main() {
       final boton = find.byKey(const Key('rally_ver_detalles'));
       expect(boton, findsOneWidget);
       await foto(t, 'final_$n');
+      // Exportar: un solo texto con todas las pistas y todos los pilotos, copiado y mandado a la lista de apps.
+      String? copiado, mandado;
+      final mensajero = t.binding.defaultBinaryMessenger;
+      mensajero.setMockMethodCallHandler(SystemChannels.platform, (l) async {
+        if (l.method == 'Clipboard.setData') copiado = (l.arguments as Map)['text'] as String;
+        return null;
+      });
+      mensajero.setMockMethodCallHandler(const MethodChannel('rally/compartir'), (l) async {
+        mandado = l.arguments as String;
+        return null;
+      });
+      await t.tap(find.byKey(const Key('rally_exportar')));
+      await corre(.2);
+      expect(find.text('Copiado'), findsOneWidget);
+      expect(mandado, isNotNull);
+      expect(copiado, mandado);
+      for (var e = 0; e < 2; e++) {
+        expect(mandado, contains('*Pista ${e + 1}: ${c.pistaDe(e).nombre}*'));
+      }
+      for (final x in c.corredores) {
+        // Una vez por pista, además del campeonato.
+        expect(RegExp('^${x.apodo}: ', multiLine: true).allMatches(mandado!).length, 2);
+      }
+      expect(mandado, isNot(contains('sin datos')));
+      Directory('build/rally').createSync(recursive: true);
+      File('build/rally/informe.txt').writeAsStringSync(mandado!);
+      mensajero.setMockMethodCallHandler(const MethodChannel('rally/compartir'), null);
       await t.tap(boton);
       await corre(.2);
       expect(find.byKey(const Key('rally_detalles')), findsOneWidget);
       expect(find.text('Frenadas'), findsOneWidget);
       expect(find.textContaining('peor 41'), findsOneWidget);
       await foto(t, 'detalles_$n');
+      final ultima = find.textContaining('Curva ${c.informes[0]![0]!.curvas.length} ');
+      await t.ensureVisible(ultima);
+      await corre(.2);
+      expect(ultima.hitTestable(), findsOneWidget);
+      await foto(t, 'detalles_abajo_$n');
       await t.tap(find.byKey(const Key('rally_detalle_1')));
       await corre(.2);
       await foto(t, 'detalles2_$n');
