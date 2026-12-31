@@ -1,7 +1,7 @@
 /// Las salas del Rally, sobre la misma red de las peleas (duelo.dart):
 ///   salas/m1060/{código}  {estado: 'espera'|'va', version, abierta, creada, cupo, etapas, pista (si es una sola y se escogió),
-///                          botones (true: todos giran con los botones), a..d: jugador (con su color),
-///                          ta..td: su última señal, van: los que corren, en orden, partida: su clave, llena: cuándo empezó}
+///                          botones (true: todos giran con los botones), a..d: jugador (con su color y lo que ha corrido),
+///                          ta..td: su última señal, van: los que corren, en orden, orden: las pistas que tocan, partida: su clave, llena: cuándo empezó}
 library;
 
 import 'dart:async';
@@ -11,6 +11,7 @@ import 'package:firebase_database/firebase_database.dart' show Transaction;
 import 'package:flutter/foundation.dart';
 
 import 'duelo.dart';
+import 'rally/bolsa.dart';
 import 'rally/carrera.dart';
 import 'rally/conexion_rally.dart';
 import 'rally/pista.dart' show etapas;
@@ -39,7 +40,10 @@ Map<String, Jugador> _presentes(Map<Object?, Object?> v, int ahora) => {
 };
 
 Color4? colorDe(Jugador j) => Color4.values.where((c) => j.puesto.contains('auto:${c.name}')).firstOrNull;
-Jugador _pintado(Jugador j, Color4 c) => Jugador(uid: j.uid, nombre: j.nombre, sexo: j.sexo, puesto: ['auto:${c.name}']);
+Jugador _pintado(Jugador j, Color4 c) => Jugador(uid: j.uid, nombre: j.nombre, sexo: j.sexo, puesto: ['auto:${c.name}', ...j.puesto.where((x) => !x.startsWith('auto:'))]);
+
+const _pistas = 'pistas:';
+Iterable<String> _historias(Iterable<Jugador> l) => [for (final j in l) for (final x in j.puesto) if (x.startsWith(_pistas)) x.substring(_pistas.length)];
 
 bool _libre(Object? v, int ahora) {
   if (v is! Map) return true;
@@ -78,6 +82,8 @@ bool _libre(Object? v, int ahora) {
 class ConexionRallyDuelo implements ConexionRally, RecordsEnLinea {
   ConexionRallyDuelo(this.red);
   final Red red;
+  @override
+  String historia = '';
   Salas get _salas => red as Salas;
   static const _tope = Duration(seconds: 15);
   final _azar = Random();
@@ -102,7 +108,7 @@ class ConexionRallyDuelo implements ConexionRally, RecordsEnLinea {
     return r.hecho;
   }
 
-  Future<Jugador> _yo(FichaRally f) async => _pintado(Jugador(uid: await red.conectar().timeout(_tope), nombre: f.apodo.isEmpty ? 'Piloto' : f.apodo, sexo: 'm', puesto: const []), f.color);
+  Future<Jugador> _yo(FichaRally f) async => _pintado(Jugador(uid: await red.conectar().timeout(_tope), nombre: f.apodo.isEmpty ? 'Piloto' : f.apodo, sexo: 'm', puesto: [if (historia.isNotEmpty) '$_pistas$historia']), f.color);
 
   Future<_Sala> _sentar(String codigo, Jugador yo, {({int cupo, int etapas, int? pista, bool abierta, bool botones})? crea}) async {
     var r = sentarseRally(null, yo, ahora: _salas.ahora);
@@ -193,7 +199,7 @@ class _Sala implements SalaRally {
     if (_cerrada) return;
     if (v is Map && v['estado'] == 'va') {
       final l = [for (final k in '${v['van'] ?? ''}'.split('')) Jugador.deMapa(v[k])], mio = l.indexWhere((j) => j?.uid == _yo.uid);
-      if (mio >= 0 && l.every((j) => j != null)) return _arranca(l.cast<Jugador>(), mio, '${v['partida']}');
+      if (mio >= 0 && l.every((j) => j != null)) return _arranca(l.cast<Jugador>(), mio, '${v['partida']}', v['orden']);
       if (!_calla(v['llena'], _salas.ahora)) return _acaba(null); // Empezó sin este jugador: se le había ido la red.
     }
     if (v is Map) {
@@ -265,14 +271,14 @@ class _Sala implements SalaRally {
       if (!_mia(v)) return Transaction.abort();
       final hay = _presentes(v as Map, _salas.ahora);
       if (hay.length < 2 || hay.keys.first != _letra) return Transaction.abort();
-      return Transaction.success({...v, 'estado': 'va', 'van': hay.keys.join(), 'partida': partida, 'llena': _salas.ahora});
+      return Transaction.success({...v, 'orden': BolsaPistas.saca(etapas, _historias(hay.values), _de._azar).join('.'), 'estado': 'va', 'van': hay.keys.join(), 'partida': partida, 'llena': _salas.ahora});
     }).timeout(ConexionRallyDuelo._tope);
     if (!r.hecho || r.queda == null) return false;
     _salas.borrarLuego(salaRally, codigo);
     return true;
   }
 
-  void _arranca(List<Jugador> l, int mio, String partida) {
+  void _arranca(List<Jugador> l, int mio, String partida, Object? orden) {
     if (_cerrada) return;
     unawaited(_salas.yaNoAlCaerse(salaRally, codigo, _letra).catchError((Object e) => debugPrint('Rally: $e')));
     _acaba(PartidaRally(
@@ -280,6 +286,7 @@ class _Sala implements SalaRally {
       yo: mio,
       etapas: etapas,
       pista: pista,
+      orden: pista != null || orden is! String ? null : [for (final x in orden.split('.')) int.tryParse(x) ?? -1],
       soloBotones: soloBotones,
       semilla: '$codigo$partida'.codeUnits.fold(7, (a, b) => (a * 31 + b) % 1000003),
       canal: _de.red.grupo(partida, [for (final (i, j) in l.indexed) if (i != mio) j.uid]),

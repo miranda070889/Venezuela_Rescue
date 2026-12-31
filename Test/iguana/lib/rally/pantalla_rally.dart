@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../boxeo/registro.dart' show largoApodo, limpiarApodo;
 import '../boxeo/vibracion.dart';
+import 'bolsa.dart';
 import 'carrera.dart';
 import 'conexion_rally.dart';
 import 'controles.dart';
@@ -21,6 +22,7 @@ import 'escena.dart';
 import 'fisica.dart';
 import 'manejo.dart';
 import 'motor.dart';
+import 'neumaticos.dart';
 import 'pista.dart';
 import 'reglas.dart';
 import 'repeticion.dart';
@@ -72,6 +74,9 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
   bool _ocupado = false;
   SalaRally? _sala;
 
+  /// Qué pistas tocan (bolsa.dart): las carreras en línea y las prácticas, cada una por su lado.
+  final _bolsaLinea = BolsaPistas('rally_bolsa_linea'), _bolsaPractica = BolsaPistas('rally_bolsa_practica');
+
   @override
   void initState() {
     super.initState();
@@ -86,6 +91,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
   }
 
   Future<void> _leer() async {
+    await Future.wait([_bolsaLinea.leer(), _bolsaPractica.leer()]);
     try {
       final p = await SharedPreferences.getInstance();
       if (!mounted) return;
@@ -202,12 +208,17 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     unawaited(_guardar());
     const nombres = ['Relámpago', 'Turbo', 'Ceniza'];
     final otros = Color4.values.where((c) => c != _color).toList(), reloj = Stopwatch()..start();
+    final orden = _bolsaPractica.tocan(_etapas, Random(), primera: _pista);
+    _bolsaPractica.nueva();
     unawaited(_correr(Carrera(
       corredores: [Corredor(_nombre.isEmpty ? 'Piloto' : _nombre, _color), for (var i = 0; i < _maquinas; i++) Corredor(nombres[i], otros[i], maquina: true)],
       yo: 0,
       etapasTotal: _etapas,
       semilla: DateTime.now().microsecondsSinceEpoch % 1000003,
       primera: _pista,
+      orden: orden,
+      alSalir: _bolsaPractica.corrio,
+      escogen: true,
       solo: _ultra,
       records: _records,
       hora: () => reloj.elapsedMilliseconds,
@@ -221,6 +232,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     FocusScope.of(context).unfocus();
     unawaited(_guardar());
     setState(() => _ocupado = true);
+    r.historia = _bolsaLinea.texto;
     try {
       final s = await como(r);
       if (!mounted) return unawaited(s.salir());
@@ -240,7 +252,8 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     if (!mounted || !identical(_sala, s)) return p == null ? null : unawaited(p.canal.salir());
     setState(() => _sala = null);
     if (p == null) return;
-    await _correr(Carrera(corredores: p.corredores, yo: p.yo, etapasTotal: p.etapas, semilla: p.semilla, hora: p.hora, canal: p.canal, primera: p.pista, solo: _ultra, records: _records), soloBotones: p.soloBotones);
+    _bolsaLinea.nueva();
+    await _correr(Carrera(corredores: p.corredores, yo: p.yo, etapasTotal: p.etapas, semilla: p.semilla, hora: p.hora, canal: p.canal, primera: p.pista, orden: p.orden, alSalir: _bolsaLinea.corrio, escogen: true, solo: _ultra, records: _records), soloBotones: p.soloBotones);
   }
 
   Future<void> _conCodigo() async {
@@ -783,7 +796,22 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     }
   }
 
+  /// Las fachadas de la ciudad ocupan mucho: se mandan solo si toca esa pista, y una vez.
+  bool _fachadas = false;
+  Future<void> _mandaFachadas() async {
+    if (_fachadas || c.pista.ciudad == null) return;
+    _fachadas = true;
+    try {
+      final m = await mensajeDeRecurso(12, 'assets/rally/fachadas.webp');
+      if (mounted) motor.poner(m);
+    } catch (e) {
+      _fachadas = false;
+      debugPrint('Rally: $e');
+    }
+  }
+
   void _otraPista() {
+    unawaited(_mandaFachadas());
     _acabaRepeticion(null);
     _repetida = false;
     _sinTabla = false;
@@ -1086,7 +1114,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
       // Las piedritas contra el piso del auto: más mientras más rápido y más de lado.
       ('grava', asfalto || a.sup == Superficie.vado || a.enAire ? 0 : min(.75, (v * .55 + a.derrape * .4) * piso), .8 + v * .45),
       ('viento', v * v * .5 + (a.turbo > 0 ? .3 : 0), .8 + v * .6),
-      ('lluvia', c.pista.en(c.pista.lluvia, a.s) * .5 * (1 - c.pista.en(c.pista.techo, a.s)), 1),
+      ('lluvia', c.tapada ? 0 : c.pista.en(c.pista.lluvia, a.s) * .5 * (1 - c.pista.en(c.pista.techo, a.s)), 1),
     ]);
   }
 
@@ -1169,6 +1197,8 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                   // En la repetición los pedales no hacen falta.
                   ValueListenableBuilder(valueListenable: _viendo, builder: (_, si, hijo) => Offstage(offstage: si, child: hijo), child: _controles()),
                   RepaintBoundary(child: ValueListenableBuilder(valueListenable: _tablero, builder: (_, _, _) => c.momento == Momento.tabla || c.momento == Momento.podio ? _conRepeticion() : const SizedBox.shrink())),
+                  // La cuenta y el texto se rehacen diez veces por segundo; se quita sola al acabarse el tiempo.
+                  RepaintBoundary(child: ValueListenableBuilder(valueListenable: _tablero, builder: (_, _, _) => c.tapada ? EscogeNeumaticos(c, cambia: () => _tablero.value++) : const SizedBox.shrink())),
                   // Viendo los detalles, la equis de esa esquina es la de cerrarlos.
                   if (!_detalles) SafeArea(child: Align(alignment: Alignment.topRight, child: IconButton(key: const Key('rally_salir'), tooltip: 'Salir', onPressed: () => unawaited(_salir()), icon: const Icon(Icons.close, shadows: _sombra)))),
                 ],
@@ -1255,21 +1285,20 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                   _Pedal('Frenar', 112, 84, _freno.pon, _Dibujo.freno),
                 ],
               ),
-              // Entre los dos pedales quedan 34 puntos: estos y lo que la zona del turbo se sale hacia la izquierda.
-              const SizedBox(width: 14),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  _BotonTurbo(c, _tablero, (si) {
-                    _turbo.pon(si);
-                    if (si) _pideTurbo = _esperaTurbo;
-                  }),
-                  _Pedal('Acelerar', 84, 138, _gas.pon, _Dibujo.gas),
-                ],
-              ),
+              const SizedBox(width: 34),
+              _Pedal('Acelerar', 84, 138, _gas.pon, _Dibujo.gas),
             ],
           ),
+        ),
+        // El turbo va a la izquierda, para no soltar el acelerador: encima de la flecha de la derecha y separado de ella, que
+        // no se toque sin querer. Va por encima de la zona de girar: ahí manda él. En el mismo sitio con los tres controles.
+        Positioned(
+          left: BotonesGiro.lado + BotonesGiro.hueco,
+          bottom: BotonesGiro.lado + 18,
+          child: _BotonTurbo(c, _tablero, (si) {
+            _turbo.pon(si);
+            if (si) _pideTurbo = _esperaTurbo;
+          }),
         ),
       ],
     ),
@@ -1357,6 +1386,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                   child: Row(
                     children: [
                       SizedBox(width: 26, child: Text('${k + 1}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900))),
+                      if (c.escogen) Padding(padding: const EdgeInsets.only(right: 8), child: CustomPaint(size: const Size(14, 20), painter: PintaCaucho(c.autos[i].neumatico))),
                       Expanded(child: Text(c.corredores[i].apodo, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
                       SizedBox(
                         width: 130,
@@ -1558,7 +1588,7 @@ class _BotonReponer extends StatelessWidget {
 }
 
 /// El turbo: el aro dice cuánto queda mientras corre, y cuánto falta para que vuelva a servir.
-/// Se siente más allá de su dibujo (arriba, a los lados y hasta el pedal de abajo), y al tocarlo se aclara.
+/// Se siente un poco más allá de su dibujo, y al tocarlo se aclara.
 class _BotonTurbo extends StatefulWidget {
   const _BotonTurbo(this.c, this.late, this.pisa);
   final Carrera c;
@@ -1599,8 +1629,7 @@ class _BotonTurboState extends State<_BotonTurbo> {
           child: Container(
             width: _BotonTurbo.zona.width,
             height: _BotonTurbo.zona.height,
-            // Centrado sobre el pedal de acelerar.
-            padding: const EdgeInsets.fromLTRB(24, 16, 4, 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -1636,7 +1665,9 @@ class _Tablero extends StatelessWidget {
     final falta = (-t / 1000).ceil();
     // Lo que sale en plena carrera va arriba y transparente, para no tapar la pista.
     String? grande, chico, queda;
-    if (c.momento == Momento.espera) {
+    if (c.tapada) {
+      // Ahí está la ventana de los cauchos, o la de esperar.
+    } else if (c.momento == Momento.espera) {
       chico = 'Esperando a los demás…';
     } else if (c.momento == Momento.cuenta) {
       grande = falta > 3 ? 'ETAPA ${c.etapa + 1}' : '$falta';
@@ -1679,20 +1710,24 @@ class _Tablero extends StatelessWidget {
                       ],
                     ),
                   ),
-                if (c.fantasma case final f?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Column(
-                      key: const Key('rally_fantasma'),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Récord: ${f.nombre}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xffbfe6ff), shadows: _sombra)),
-                        Text('${_tiempo(f.ms)}${switch (c.leLlevaSombra) { null => '', final s => '   ${s > 0 ? 'te lleva' : 'le llevas'} ${s.abs().toStringAsFixed(1)} seg' }}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xffbfe6ff), shadows: _sombra, fontFeatures: [FontFeature.tabularFigures()])),
-                      ],
-                    ),
-                  ),
               ],
             ),
+            // El récord, arriba a la derecha y debajo de la equis: a la izquierda quedaba detrás del botón del turbo.
+            if (c.fantasma case final f?)
+              Positioned(
+                top: 38,
+                right: 0,
+                width: 190,
+                child: Column(
+                  key: const Key('rally_fantasma'),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('Récord: ${f.nombre}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xffbfe6ff), shadows: _sombra)),
+                    Text('${_tiempo(f.ms)}${switch (c.leLlevaSombra) { null => '', final s => '\n${s > 0 ? 'Te lleva' : 'Le llevas'} ${s.abs().toStringAsFixed(1)} seg' }}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xffbfe6ff), shadows: _sombra, fontFeatures: [FontFeature.tabularFigures()])),
+                  ],
+                ),
+              ),
             Align(
               alignment: Alignment.topCenter,
               child: Column(
@@ -1731,12 +1766,14 @@ class _Tablero extends StatelessWidget {
                   const Text(' km/h', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, shadows: _sombra)),
                   const SizedBox(width: 12),
                   CustomPaint(size: const Size(24, 42), painter: _Danos([...c.mio.dano])),
+                  if (c.escogen) ...[const SizedBox(width: 8), CustomPaint(key: const Key('rally_caucho'), size: const Size(20, 30), painter: PintaCaucho(c.mio.neumatico, gastado: (c.mio.desgaste * 10).round() / 10))],
                 ],
               ),
             ),
             if (perdido)
               Align(
-                alignment: const Alignment(0, -.42),
+                // Más arriba que el turbo, para no taparlo en las pantallas chicas.
+                alignment: const Alignment(0, -.62),
                 child: Container(
                   key: const Key('rally_perdido'),
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),

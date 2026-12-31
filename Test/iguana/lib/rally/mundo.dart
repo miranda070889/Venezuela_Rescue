@@ -5,6 +5,7 @@ library;
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'ciudad.dart';
 import 'mallas.dart';
 import 'pista.dart';
 import 'reglas.dart';
@@ -22,9 +23,14 @@ class Ambiente {
     Bioma.nieve: Ambiente([1.10, 1.06, 1.02, .50, .57, .68, .36, .40, .47, .78, .84, .91, .0060, .46, .58, .74, 0]),
     Bioma.sabana: Ambiente([1.80, 1.26, .74, .42, .42, .46, .30, .22, .13, .88, .72, .52, .0036, .34, .46, .66, 0]),
     Bioma.playa: Ambiente([1.85, 1.50, 1.08, .42, .52, .66, .34, .30, .24, .74, .84, .92, .0024, .16, .44, .84, 0]),
+    // Las seis de la tarde: el sol naranja casi en el suelo, el horizonte encendido y el cielo morado.
+    Bioma.ciudad: Ambiente([2.70, 1.16, .46, .60, .48, .72, .33, .24, .26, 1.02, .46, .25, .0040, .23, .115, .42, .6]),
     Bioma.rio: Ambiente([1.60, 1.40, 1.10, .42, .50, .58, .22, .24, .18, .72, .80, .86, .0040, .24, .48, .80, .25]),
   };
   static const _lluvia = Ambiente([.42, .44, .48, .46, .50, .55, .17, .18, .18, .47, .52, .56, .0092, .36, .41, .47, 0]);
+
+  /// Lloviendo al atardecer: más gris, pero todavía morado y con el horizonte naranja.
+  static const _lluviaTarde = Ambiente([1.20, .58, .36, .54, .45, .64, .27, .21, .24, .80, .41, .36, .0058, .22, .135, .37, 0]);
 
   static const _niebla = Ambiente([.50, .50, .50, .56, .60, .64, .24, .25, .26, .72, .76, .79, .0165, .62, .67, .72, 0]);
 
@@ -51,7 +57,12 @@ class Ambiente {
 
   /// Cómo se ve en [s]: cambia poco a poco de un lugar a otro.
   static List<double> en(Pista p, double s) {
-    if (p.etapa.amanece) return _amanecer((s - Pista.salida) / (p.meta - Pista.salida));
+    if (p.etapa.amanece) {
+      // Lloviendo, el alba se ve más gris, pero sigue aclarando.
+      final f = (s - Pista.salida) / (p.meta - Pista.salida), alba = _amanecer(f);
+      return _mezcla(alba, _lluvia.v, p.en(p.lluvia, s).clamp(0.0, 1.0) * (.12 + .5 * f.clamp(0.0, 1.0)));
+    }
+    if (p.etapa.atardece) return _mezcla(_de[Bioma.ciudad]!.v, _lluviaTarde.v, p.en(p.lluvia, s).clamp(0.0, 1.0));
     final o = List.filled(17, 0.0);
     for (var k = 0; k < 9; k++) {
       final a = _de[Bioma.values[p.bioma[p.muestra(s + (k - 3) * 22)]]]!.v;
@@ -264,7 +275,282 @@ class Mundo {
   /// Y esto, para que tenga las hojas de otoño.
   static const dorado = 10.0;
 
+  /// Una fila de la ciudad: la calle, el bordillo, la acera hasta la pared, y lo que queda detrás: por dentro de las casas, o el
+  /// río, el parque o la ladera. [verde]: el trozo trae pasto, y las aceras llevan el piso de la calle.
+  List<List<double>> _filaCiudad(int i, bool verde) {
+    final c = p.ciudad!, s = i * paso, cr = cos(p.rumbo[i]), sr = sin(p.rumbo[i]), suya = i >= p.n;
+    final o = List.generate(columnasTrozo, (_) => List.filled(6, 0.0));
+    for (var j = 0; j < columnasTrozo; j++) {
+      final k = (j - (_lados - 1)).abs(), l = j < _lados - 1 ? -1.0 : 1.0, f = o[j];
+      final borde = (l > 0 ? p.bordeD : p.bordeI)[i], w = (l > 0 ? p.calleD : p.calleI)[i], boca = borde - w < .1;
+      double suelo(double d) => c.suelo(p.x[i] + cr * d, p.z[i] + sr * d) - (suya && c.enElCamino(p.x[i] + cr * d, p.z[i] + sr * d) ? .04 : 0);
+      if (k < 4) {
+        final d = l * w * const [0.0, .36, .70, 1.0][k];
+        f[0] = d;
+        f[1] = suelo(d);
+        if (!suya) {
+          for (final (q) in p.zonas) {
+            final a = (s - (q.s0 + q.s1) / 2) / ((q.s1 - q.s0) / 2), b = (d - (q.d0 + q.d1) / 2) / ((q.d1 - q.d0) / 2);
+            final v = (1.45 - (a * a + b * b)).clamp(0.0, 1.0), m = q.sup == Superficie.charco ? 5 : 4;
+            if (v > 0) f[m] = max(f[m], v);
+          }
+        } else if (p.sup[i] == Superficie.lodo.index || p.sup[i] == Superficie.charco.index) {
+          f[p.sup[i] == Superficie.lodo.index ? 4 : 5] = k == 3 ? .5 : .95;
+        }
+        // Lloviendo corre agua por las orillas.
+        if (k == 3 && !boca) f[5] = max(f[5], p.lluvia[i] * .46);
+        continue;
+      }
+      final que = suya ? Orilla.casas : (l > 0 ? c.ladoD : c.ladoI)[i];
+      f[2] = verde && k < 6 ? 0 : 1;
+      if (boca) {
+        // Aquí se abre otra calle: el piso lo pone ella.
+        f[0] = l * (borde + .02 + (k - 4) * .02);
+        f[1] = suelo(l * borde) - .02 - (k - 4) * .25;
+      } else if (k == 4) {
+        f[0] = l * (w + .07);
+        f[1] = suelo(l * w) + Ciudad.alto;
+      } else if (que == Orilla.casas) {
+        f[0] = l * (borde + (k == 5 ? .02 : 1.7 + (k - 6) * .05));
+        f[1] = suelo(l * borde) + Ciudad.alto - (k > 6 ? 1.5 : 0);
+      } else {
+        final y = suelo(l * borde) + Ciudad.alto, hasta = c.fondo(i, l), rio = que == Orilla.rio, ancho = hasta > 61;
+        final e = min(hasta, rio ? [.30, .50, .55, ancho ? hasta * .5 : hasta * .6, ancho && hasta < 63 ? 60.5 : hasta, ancho && hasta < 63 ? 60.7 : hasta + .1][k - 5] : const [.30, .70, 8.0, 20.0, 40.0, 62.0][k - 5]);
+        f[0] = l * (borde + e);
+        f[1] = c.detras(que, e, y);
+        if (rio) {
+          // El muro del muelle, el agua, y el muro del otro lado.
+          final alla = k == 10 && ancho && hasta < 63;
+          if (alla) f[1] = y;
+          f[3] = k < 7 || alla ? 1 : 0;
+          f[5] = k < 7 || alla ? 0 : 1;
+        } else if (e > 6) {
+          final x = p.x[i] + cr * f[0], z = p.z[i] + sr * f[0];
+          f[1] += (ruido(x * .06, z * .06) - .5) * (que == Orilla.parque ? .8 : 2.2);
+        }
+      }
+    }
+    return o;
+  }
+
+  P3 _paradaCiudad(double x, double z) {
+    const e = 1.5;
+    final c = p.ciudad!;
+    return Taller.unidad((c.suelo(x - e, z) - c.suelo(x + e, z), 2 * e, c.suelo(x, z - e) - c.suelo(x, z + e)));
+  }
+
+  /// De dos en dos, cada casa: las de los bulevares, y las del barrio viejo.
+  static const _altas = [Cosa.fachadaA, Cosa.fachadaB, Cosa.fachadaC, Cosa.fachadaD], _viejas = [Cosa.fachadaE, Cosa.fachadaF, Cosa.fachadaG, Cosa.fachadaH];
+
+  /// Un trozo de la ciudad: las casas pegadas a lo largo de cada pared, lo que hay en la calle, y lo que se ve detrás de las barandas.
+  Trozo _armarCiudad(int t, int lugar) {
+    final c = p.ciudad!, suya = t < p.trozos ? -1 : (t - p.trozos) ~/ p.trozosCalle;
+    final ini = suya < 0 ? 0 : p.inicioCalle(suya), fin = suya < 0 ? p.n - 1 : ini + p.muestrasCalle - 1;
+    final i0 = suya < 0 ? t * pasosTrozo : ini + (t - p.trozos) % p.trozosCalle * pasosTrozo, ultimo = min(fin, i0 + pasosTrozo);
+    bool pasto(int i) => suya < 0 && [c.ladoI[i], c.ladoD[i]].any((q) => q == Orilla.parque || q == Orilla.mirador);
+    final verde = suya < 0 && [for (var i = i0; i <= ultimo; i++) i].any(pasto);
+    final filas = [for (var i = -1; i <= filasTrozo; i++) _filaCiudad((i0 + i).clamp(ini, fin), verde)];
+    final pts = [for (final (k, f) in filas.indexed) [for (final c in f) _punto((i0 + k - 1).clamp(ini, fin), c)]];
+    final cosas = [for (final _ in Cosa.values) <double>[]], matas = <double>[], hierba = <double>[];
+    var van = 0;
+    void pon(Cosa c, double x, double y, double z, double giro, double sx, double sz, double cabeceo, double tono) {
+      if (van++ < maxCosas) cosas[c.index].addAll([x, y, z, giro, sx, sz, cabeceo, tono]);
+    }
+
+    final azar = Random(p.etapa.semilla * 7919 + t);
+    bool aqui(int i) => suya < 0 && i >= i0 && i < i0 + pasosTrozo;
+    // Primero lo que dice por dónde es (y nunca se queda por fuera): flechas en lo que queda al frente de cada curva cerrada.
+    for (final (k, q) in c.plano.indexed) {
+      if (suya >= 0 || q.giro.abs() < 35) continue;
+      final a0 = c.rectas[k].$2, curva = (k + 1 < c.rectas.length ? c.rectas[k + 1].$1 : p.n - 1) - a0, g = q.giro.sign.toDouble();
+      for (final parte in q.giro.abs() < 55 ? const [0.0] : const [0.0, .34]) {
+        final a = a0 + (curva * parte).round();
+        if (!aqui(a)) continue;
+        final sr = sin(p.rumbo[a]), cr = cos(p.rumbo[a]);
+        for (final d in [0.0, g * q.medio * .5, -g * q.medio * .5]) {
+          final x = p.x[a] + cr * d, z = p.z[a] + sr * d;
+          final (h, m) = c.pared(x, z, sr, -cr, 44);
+          if (m == null || h > q.radio + q.medio * 2 + 12) continue;
+          final lejos = m.que == Orilla.casas ? .5 + .9 * (1 - (m.nx * -sr + m.nz * cr).abs()) : -.35, fx = x + sr * (h - lejos), fz = z - cr * (h - lejos);
+          pon(Cosa.flecha, fx, c.suelo(fx, fz) + .05, fz, p.rumbo[a], g * 1.5, 1.2, 0, 1);
+          break;
+        }
+      }
+    }
+    // Las calles que no son: una señal en cada acera, antes de llegar. De los callejones no se dice nada.
+    for (final q in suya < 0 ? p.cruces : const <Cruce>[]) {
+      if (q.atajo) continue;
+      for (final antes in const [22, 9]) {
+        final i = q.i - antes;
+        if (!aqui(i)) continue;
+        for (final l in const [-1.0, 1.0]) {
+          final d = l * ((l > 0 ? p.bordeD : p.bordeI)[i] - .35), x = p.x[i] + cos(p.rumbo[i]) * d, z = p.z[i] + sin(p.rumbo[i]) * d;
+          pon(q.recta ? Cosa.senalDerecho : Cosa.senalGira, x, c.suelo(x, z), z, p.rumbo[i] - l * .10, q.recta ? 1 : -q.lado.toDouble(), 1, 0, 1);
+        }
+      }
+    }
+    if (suya >= 0 && !p.cruces[suya].atajo) {
+      // Lo que tapa el final.
+      final l = c.laterales[suya], e = l.x.length - 1;
+      if (l.ultima >= i0 - ini && l.ultima < i0 - ini + pasosTrozo || l.ultima ~/ pasosTrozo * pasosTrozo == i0 - ini) {
+        final sr = sin(l.rumbo[e]), cr = cos(l.rumbo[e]);
+        void cruza(Cosa que, double lejos, double d, double vuelta, double sx, double sz) {
+          final x = l.x[e] + sr * lejos + cr * d, z = l.z[e] - cr * lejos + sr * d;
+          pon(que, x, c.suelo(x, z), z, l.rumbo[e] + vuelta, sx, sz, 0, 1);
+        }
+
+        for (final d in const [-2.7, 0.0, 2.7]) {
+          cruza(Cosa.desvio, -3.2, d, 0, p.cruces[suya].lado.toDouble(), 1);
+        }
+        cruza(Cosa.pancarta, -2.8, 4.1, -pi / 2, 1, 1);
+        cruza(Cosa.pancarta2, -2.8, 0, -pi / 2, 1, 1);
+      }
+    }
+    for (final s in [Pista.salida + 4, p.meta]) {
+      if (suya < 0 && s ~/ (pasosTrozo * paso) == t) {
+        final (x, y, z) = p.lugar(s, 0);
+        pon(Cosa.arco, x, y, z, p.en(p.rumbo, s), 1.12, 1, 0, 1);
+      }
+    }
+    for (final (k, r) in c.rotondas.indexed) {
+      if (aqui(r.i)) pon(const [Cosa.arcoTriunfo, Cosa.fuente, Cosa.obelisco][k % 3], r.x, c.suelo(r.x, r.z), r.z, p.rumbo[r.i], 1, 1, 0, 1);
+    }
+
+    /// Algo puesto a lo largo de la calle desde la muestra [i] hasta [j], a [d] del centro y mirando hacia ella ([afuera]: al revés).
+    void alLargo(Cosa que, int i, int j, double Function(int) d, double l, double Function(int, double, double) y, double largo, double sx, double tono, {bool afuera = false}) {
+      final (a, b) = (l < 0) != afuera ? (i, j) : (j, i);
+      final ax = p.x[a] + cos(p.rumbo[a]) * d(a) * l, az = p.z[a] + sin(p.rumbo[a]) * d(a) * l, bx = p.x[b] + cos(p.rumbo[b]) * d(b) * l, bz = p.z[b] + sin(p.rumbo[b]) * d(b) * l, h = sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+      if (h < 1) return;
+      final ya = y(a, ax, az);
+      pon(que, ax, ya, az, atan2(bx - ax, -(bz - az)), sx, h / largo, (y(b, bx, bz) - ya) / h, tono);
+    }
+
+    if (suya < 0) {
+      for (final (k, q) in c.plano.indexed) {
+        final (a, b) = c.rectas[k];
+        final m = (a + b) ~/ 2;
+        if (q.puerta && aqui(m)) pon(Cosa.puerta, p.x[m], p.y[m], p.z[m], p.rumbo[m], q.medio / 5.4, 1, 0, 1);
+        // La iglesia, al fondo de la plaza.
+        if ((q.medioD ?? 0) > 15 && aqui(m)) {
+          final d = p.bordeD[m] - .25, x = p.x[m] + cos(p.rumbo[m]) * d, z = p.z[m] + sin(p.rumbo[m]) * d;
+          pon(Cosa.iglesia, x, c.suelo(x, z) - .1, z, p.rumbo[m] + pi, 1, 1, 0, 1);
+        }
+      }
+      // El agua, hasta donde se ve: cada dos trozos alcanza.
+      final rio = [for (var i = i0; i < ultimo; i += 4) if (c.ladoI[i] == Orilla.rio || c.ladoD[i] == Orilla.rio) i];
+      if (rio.isNotEmpty && (t.isEven || rio.length < 6)) {
+        final i = rio[rio.length ~/ 2], l = c.ladoI[i] == Orilla.rio ? -1.0 : 1.0, d = c.ladoI[i] == c.ladoD[i] ? 0.0 : l * 72;
+        pon(Cosa.lamina, p.x[i] + cos(p.rumbo[i]) * d, c.nivelRio + .05, p.z[i] + sin(p.rumbo[i]) * d, p.rumbo[i], c.ladoI[i] == c.ladoD[i] ? 2.4 : 1, 1, 0, 1);
+      }
+      // Los ojos de los puentes, por fuera de las barandas.
+      for (var i = i0; i < ultimo; i += 4) {
+        final q = c.plano[c.cuadraDe[i + 1]];
+        final (a, b) = c.rectas[c.cuadraDe[i + 1]];
+        if (q.izq == Orilla.casas || q.der == Orilla.casas || i < a || i + 4 > b) continue;
+        for (final l in const [-1.0, 1.0]) {
+          alLargo(Cosa.tajamar, i, i + 4, (k) => (l < 0 ? p.bordeI : p.bordeD)[k] + .62, l, (k, x, z) => p.y[k], 8, 1, 1, afuera: true);
+        }
+      }
+    }
+    // Las paredes: casas de varias puertas, cada una con su frente, o la baranda de piedra.
+    final cuadra = suya < 0 ? null : c.plano[c.cuadraDe[p.cruces[suya].i]];
+    for (final (k, m) in c.muros.indexed) {
+      if (m.trozo != t || !m.casa) continue;
+      final n = max(1, (m.largo / 4).round()), a = Random(k * 131 + 7), corta = m.largo < 7;
+      (double, double) en(double f) => (m.ax + (m.bx - m.ax) * f, m.az + (m.bz - m.az) * f);
+      final giro = atan2(m.bx - m.ax, -(m.bz - m.az));
+      if (m.que != Orilla.casas) {
+        for (var q = 0; q < n; q++) {
+          final (ax, az) = en(q / n);
+          final (bx, bz) = en((q + 1) / n);
+          final y = c.suelo(ax, az);
+          pon(Cosa.baranda, ax, y + Ciudad.alto, az, giro, 1, m.largo / n / 4, (c.suelo(bx, bz) - y) / (m.largo / n), 1);
+        }
+        continue;
+      }
+      // En las curvas las paredes son pedacitos: los que quedan cerca son de la misma casa.
+      final z = corta ? Random((m.ax / 19).floor() * 7919 + (m.az / 19).floor() * 104729 & 0xfffffff) : a;
+      final vieja = cuadra != null || c.plano[c.cuadraDe[min(p.n - 1, i0 + pasosTrozo ~/ 2)]].medio < 5.5, tipos = vieja ? _viejas : _altas;
+      for (var q = 0; q < n;) {
+        final van = corta ? n : min(n - q, 2 + z.nextInt(3)), cual = z.nextInt(tipos.length ~/ 2) * 2, sx = vieja ? .88 + z.nextDouble() * .22 : .95 + z.nextDouble() * .10, tono = .90 + z.nextDouble() * .16;
+        final (mx, mz) = en((q + van / 2) / n);
+        final y = c.suelo(mx, mz);
+        for (var w = 0; w < van; w++) {
+          final (ax, az) = en((q + w) / n);
+          pon(tipos[cual + ((w + (van > 2 ? 1 : 0)) % 2)], ax, y, az, giro, sx, m.largo / n / 4, 0, tono);
+        }
+        q += van;
+      }
+    }
+    if (suya < 0) {
+      // Lo que se ve detrás de las barandas.
+      for (final l in const [-1.0, 1.0]) {
+        final lados = l < 0 ? c.ladoI : c.ladoD, bordes = l < 0 ? p.bordeI : p.bordeD;
+        double terreno(int i, double e) => c.detras(lados[i], e, c.suelo(p.x[i] + cos(p.rumbo[i]) * bordes[i] * l, p.z[i] + sin(p.rumbo[i]) * bordes[i] * l) + Ciudad.alto);
+        for (var i = i0; i < ultimo; i += 2) {
+          final j = min(p.n - 1, i + 2), que = lados[i];
+          if (que == Orilla.casas || lados[j] != que || c.fondo(i, l) < 61 || c.fondo(i, l) > 63 || c.fondo(j, l) < 61) continue;
+          for (final e in que == Orilla.rio ? const [61.2] : que == Orilla.parque ? const [56.0] : const [30.0, 54.0]) {
+            // Las de la ladera, una sí y una no: se ven los techos y, entre ellos, los árboles.
+            if (que == Orilla.mirador && (i ~/ 6 + e ~/ 20) % 3 == 0) continue;
+            final d = bordes[i] + e;
+            if (c.lejos(p.x[i] + cos(p.rumbo[i]) * d * l, p.z[i] + sin(p.rumbo[i]) * d * l) < 9 || c.lejos(p.x[j] + cos(p.rumbo[j]) * d * l, p.z[j] + sin(p.rumbo[j]) * d * l) < 9) continue;
+            final z = Random((i ~/ 8) * 31 + e.toInt()), tipos = que == Orilla.mirador ? _viejas : _altas, y = (que == Orilla.rio ? terreno(i ~/ 8 * 8, 0) : terreno(i ~/ 8 * 8, e)) - .4;
+            alLargo(tipos[z.nextInt(2) * 2 + i ~/ 2 % 2], i, j, (k) => bordes[k] + e, l, (_, _, _) => y, 4, .9 + z.nextDouble() * .2, .86 + z.nextDouble() * .18);
+          }
+        }
+        void planta(double e, int cual, double an, double al, List<double> donde) {
+          final i = i0 + azar.nextInt(pasosTrozo), que = lados[i], tono = .8 + azar.nextDouble() * .4 + (cual == 2 && azar.nextInt(4) == 0 ? dorado : 0), voltea = azar.nextBool() ? 1.0 : -1.0;
+          if (que != Orilla.parque && que != Orilla.mirador || e > c.fondo(i, l) - 2) return;
+          final d = (bordes[i] + e) * l, x = p.x[i] + cos(p.rumbo[i]) * d, z = p.z[i] + sin(p.rumbo[i]) * d;
+          if (c.lejos(x, z) < (al > 4 ? 2.5 : .3)) return;
+          donde.addAll([x, terreno(i, e) - al * .04 - (que == Orilla.mirador ? .8 : 0), z, an, al, cual.toDouble(), tono, voltea]);
+        }
+
+        for (var k = 0; k < 17; k++) {
+          final g = .8 + azar.nextDouble() * .5, r = azar.nextDouble();
+          planta(3.5 + azar.nextDouble() * (k < 6 ? 12 : 46), r < .72 ? 2 : r < .86 ? 1 : 3, (r < .72 ? 8.5 : r < .86 ? 4.5 : 3.4) * g, (r < .72 ? 9.5 : r < .86 ? 10 : 2.8) * g, matas);
+        }
+        for (var k = 0; k < 14; k++) {
+          planta(.8 + azar.nextDouble() * 5, k % 4 == 0 ? 3 : 4, k % 4 == 0 ? 1.8 : 1.1, k % 4 == 0 ? 1.3 : .8, hierba);
+        }
+      }
+      // Los árboles de las aceras. Van de primeras: son sólidos y se tienen que ver en todos los modos.
+      final acera = <double>[
+        for (final (k, a) in c.arboles.indexed)
+          if (a.i >= i0 && a.i < ultimo) ...[a.x, c.suelo(a.x, a.z) + Ciudad.alto - .1, a.z, 5.4 + k * 7 % 5 * .22, 7.4 + k * 3 % 4 * .3, 2, .86 + k * 13 % 7 * .04 + (k % 5 == 0 ? dorado : 0), k.isEven ? 1 : -1],
+      ];
+      matas.insertAll(0, acera);
+    }
+    // En los modos livianos solo se dibuja la primera mitad de la lista: los árboles caben completos, y la hierba va detrás.
+    if (!limpio) {
+      final arboles = matas.length;
+      matas.addAll(hierba);
+      while (matas.length < arboles * 2) {
+        matas.addAll([p.x[i0], -999, p.z[i0], .01, .01, 4, 1, 1]);
+      }
+    }
+    if (matas.length > maxMatas * 8) matas.length = maxMatas * 8;
+    // La luz: faroles en las paredes del barrio viejo, y de pie en lo demás.
+    for (var i = i0 + 3; i < ultimo; i += 7) {
+      if (suya >= 0 && i - ini > p.cruces[suya].ultima - 2 || suya < 0 && c.rotonda(i * paso, 6) != null) continue;
+      final l = i ~/ 7 % 2 == 0 ? 1.0 : -1.0, b = (l > 0 ? p.bordeD : p.bordeI)[i], cr = cos(p.rumbo[i]) * l, sr = sin(p.rumbo[i]) * l;
+      if (b - (l > 0 ? p.calleD : p.calleI)[i] < .1 || b > 12) continue;
+      final abierta = suya < 0 && (l > 0 ? c.ladoD : c.ladoI)[i] != Orilla.casas;
+      if (b < 5.3 && !abierta) {
+        pon(Cosa.farola, p.x[i] + cr * b, p.y[i], p.z[i] + sr * b, p.rumbo[i] + (l > 0 ? pi : 0), 1, 1, 0, 1);
+      } else if (!limpio || abierta) {
+        final d = abierta ? b + .45 : b - .3, x = p.x[i] + cr * d, z = p.z[i] + sr * d;
+        pon(Cosa.farolPie, x, c.suelo(x, z) + Ciudad.alto - .05, z, p.rumbo[i] + (l > 0 ? pi : 0), 1, 1, 0, 1);
+      }
+    }
+    int piso(int i) => p.adoquin[i] > 0 ? 11 : 7;
+    int orilla(int i) => verde && (pasto(i) || pasto(min(ultimo, i + 1)) || pasto(max(i0, i - 1))) ? 1 : 12;
+    return Trozo(_escribir(t, lugar, i0, fin, filas, pts, matas, cosas, [piso(min(fin, i0 + 1)), verde ? orilla(i0) : 12, piso(ultimo), verde ? orilla(ultimo) : 12], (i) => p.adoquin[i] > 0 || suya >= 0 ? 1 : 0, 0, normal: _paradaCiudad), const []);
+  }
+
   Trozo armar(int t, int lugar) {
+    if (p.ciudad != null) return _armarCiudad(t, lugar);
     // Los trozos que siguen a los del camino son los de las otras calles.
     final suya = t < p.trozos ? -1 : (t - p.trozos) ~/ p.trozosCalle;
     final ini = suya < 0 ? 0 : p.inicioCalle(suya), fin = suya < 0 ? p.n - 1 : ini + p.muestrasCalle - 1;
@@ -339,7 +625,7 @@ class Mundo {
           if (r < .8) r < .42 ? mata(f, d, 2, 8 * e, 9 * e) : (r < .6 ? mata(f, d, 0, 6 * e, 11 * e) : mata(f, d, 3, 3.2 * e, 2.8 * e));
         case Bioma.nieve:
           if (r < .74) r < .62 ? mata(f, d, r < .34 ? 0 : 1, 6.4 * e, 12.5 * e) : mata(f, d, 7, 4.5 * e, 5 * e);
-        case Bioma.sabana:
+        case Bioma.sabana || Bioma.ciudad:
           if (r < .5) r < .22 ? mata(f, d, 2, 10 * e, 7 * e) : (r < .30 ? mata(f, d, 7, 5 * e, 5.5 * e) : mata(f, d, 6, 2.2 * e, 1.9 * e));
         case Bioma.playa:
           if (l < 0) r < .3 ? mata(f, d, 3, 3 * e, 2.6 * e) : (r < .5 ? mata(f, d, 2, 7 * e, 7.5 * e) : (r < .7 ? mata(f, d, 6, 1.9 * e, 1.7 * e) : null));
@@ -546,11 +832,19 @@ class Mundo {
     // --- El mensaje. ---
     // En Finlandia el camino es de tierra clara, de la que levanta polvo.
     final piso0 = p.etapa.arboles ? Bioma.desierto : b0, piso1 = p.etapa.arboles ? Bioma.desierto : b1;
+    double borra(int k) => !(p.etapa.receta?.avisa ?? false) ? 0.0 : suya >= 0 ? p.cruces[suya].borra(k - ini) : p.cruces.fold(0.0, (a, q) => max(a, q.borra(k - q.i)));
+    // Sombra de los árboles sobre el camino.
+    final sombra = b0 == Bioma.bosque ? .55 : (b0 == Bioma.rio ? .3 : 0.0);
+    return Trozo(_escribir(t, lugar, i0, fin, filas, pts, matas, cosas, [_camino(p.sup[i0], piso0), _terreno(b0), _camino(p.sup[ultimo], piso1), _terreno(b1)], borra, sombra), rayos);
+  }
+
+  /// El trozo, como lo lee el motor. [pisos]: el del camino y el de al lado, al empezar y al acabar.
+  Uint8List _escribir(int t, int lugar, int i0, int fin, List<List<List<double>>> filas, List<List<P3>> pts, List<double> matas, List<List<double>> cosas, List<int> pisos, double Function(int i) borrado, double sombra, {P3 Function(double x, double z)? normal}) {
     final cab = 12 + cosas.length;
     final total = cosas.fold(0, (a, l) => a + l.length) + matas.length;
     final b = ByteData(cab * 4 + filasTrozo * columnasTrozo * 32 + total * 4);
     final centro = pts[1 + pasosTrozo ~/ 2][_lados - 1];
-    for (final (k, v) in [1, lugar, t, matas.length ~/ 8, for (final l in cosas) l.length ~/ 8, _camino(p.sup[i0], piso0), _terreno(b0), _camino(p.sup[ultimo], piso1), _terreno(b1)].indexed) {
+    for (final (k, v) in [1, lugar, t, matas.length ~/ 8, for (final l in cosas) l.length ~/ 8, ...pisos].indexed) {
       b.setInt32(k * 4, v, Endian.little);
     }
     for (final (k, v) in [centro.$1, centro.$2, centro.$3, 110.0].indexed) {
@@ -559,11 +853,11 @@ class Mundo {
     var o = cab * 4;
     for (var i = 1; i <= filasTrozo; i++) {
       final k = min(fin, i0 + i - 1);
-      final borra = !(p.etapa.receta?.avisa ?? false) ? 0.0 : suya >= 0 ? p.cruces[suya].borra(k - ini) : p.cruces.fold(0.0, (a, q) => max(a, q.borra(k - q.i)));
+      final borra = borrado(k);
       for (var j = 0; j < columnasTrozo; j++, o += 32) {
         final q = pts[i][j], f = filas[i][j];
         final a = Taller.resta(pts[i + 1][j], pts[i - 1][j]), c = Taller.resta(pts[i][min(columnasTrozo - 1, j + 1)], pts[i][max(0, j - 1)]);
-        final n = f[5] > .5 ? (0.0, 1.0, 0.0) : Taller.unidad(Taller.cruz(c, a));
+        final n = normal != null ? normal(q.$1, q.$3) : f[5] > .5 ? (0.0, 1.0, 0.0) : Taller.unidad(Taller.cruz(c, a));
         b
           ..setFloat32(o, q.$1, Endian.little)
           ..setFloat32(o + 4, q.$2, Endian.little)
@@ -577,8 +871,7 @@ class Mundo {
         for (var m = 0; m < 4; m++) {
           b.setUint8(o + 24 + m, (f[2 + m] * 255).round().clamp(0, 255));
         }
-        // Sombra de los árboles sobre el camino, media anchura y por dónde va el cambio de un lugar a otro.
-        final sombra = b0 == Bioma.bosque ? .55 : (b0 == Bioma.rio ? .3 : 0.0);
+        // La sombra, media anchura y por dónde va el cambio de un lugar a otro.
         b
           ..setUint8(o + 28, (sombra * 255).round())
           ..setUint8(o + 29, (p.ancho[k] * 16).round().clamp(0, 255))
@@ -592,6 +885,6 @@ class Mundo {
         o += 4;
       }
     }
-    return Trozo(b.buffer.asUint8List(), rayos);
+    return b.buffer.asUint8List();
   }
 }

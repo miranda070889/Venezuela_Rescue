@@ -35,6 +35,9 @@ class Informe {
   double _sumaCuadros = 0;
   int _medidas = 0;
 
+  /// Con qué cauchos corrió (null: no se sabe).
+  Neumatico? neumatico;
+
   bool _frenaba = false;
   int _curva = 0, _tramo = 0, _desde = 0;
 
@@ -51,6 +54,7 @@ class Informe {
 
   /// Después de cada paso de la carrera. [reloj]: ms desde la salida; [nuevo]: desde cuál suceso no se ha contado.
   void paso(Auto a, int reloj, int nuevo) {
+    neumatico = a.neumatico;
     final frena = a.frenando && a.haciaAdelante > 2;
     if (frena) {
       _pasosFreno++;
@@ -96,6 +100,7 @@ class Informe {
   List<int> get datos => [
     frenadas, (frenando * 10).round(), golpes, (enValla * 10).round(), turbos, cuadros, peorCuadros, ...tramos, //
     for (var k = 0; k < curvas.length; k++) ...[entradas[k], salidas[k]],
+    neumatico?.index ?? -1,
   ];
 
   /// El de otro teléfono, o null si vino incompleto.
@@ -116,6 +121,8 @@ class Informe {
       o.entradas[k] = d[_fijos + k * 2];
       o.salidas[k] = d[_fijos + k * 2 + 1];
     }
+    final q = d.length > _fijos + curvas.length * 2 ? d[_fijos + curvas.length * 2] : -1;
+    if (q >= 0 && q < Neumatico.values.length) o.neumatico = Neumatico.values[q];
     return o;
   }
 }

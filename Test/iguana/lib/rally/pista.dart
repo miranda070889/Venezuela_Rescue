@@ -8,12 +8,13 @@ library;
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'ciudad.dart';
 import 'reglas.dart';
 import 'trazado.dart';
 
 export 'trazado.dart' show Cruce, Nota, Receta;
 
-enum Bioma { bosque, desierto, montana, rio, nieve, playa, sabana }
+enum Bioma { bosque, desierto, montana, rio, nieve, playa, sabana, ciudad }
 
 /// Lo que hay al lado del camino: una loma baja, una pared de roca, el vacío (siempre con valla de metal), o la arena y el mar.
 enum Lado { talud, pared, caida, playa }
@@ -128,7 +129,7 @@ class Seccion {
 }
 
 class Etapa {
-  const Etapa(this.nombre, this.secciones, {this.semilla = 1, this.noche = false, this.molinos = false, this.lenos = false, this.amanece = false, this.agarre = 1, this.arboles = false, this.receta});
+  const Etapa(this.nombre, this.secciones, {this.semilla = 1, this.noche = false, this.molinos = false, this.lenos = false, this.amanece = false, this.agarre = 1, this.arboles = false, this.atardece = false, this.plano, this.receta});
 
   /// Un lugar de verdad que se le parece: la pista es inventada.
   final String nombre;
@@ -144,6 +145,12 @@ class Etapa {
 
   /// Sin vallas: al salirse hay varios metros de monte con árboles de verdad, y contra ellos el auto se para.
   final bool arboles;
+
+  /// El sol a punto de ocultarse, de la salida a la meta.
+  final bool atardece;
+
+  /// Una ciudad: el camino son estas calles, y no hay receta (ver ciudad.dart).
+  final List<Cuadra>? plano;
 
   /// Pilas de leña a la orilla: hay aserraderos.
   final bool lenos;
@@ -328,8 +335,13 @@ const finlandia = Etapa('Finlandia', semilla: 428, arboles: true, lenos: true, a
   Seccion(Bioma.bosque, [chicana, saltoTorcido, rectaHorquilla, saltoLargo], lluvia: 1),
 ]);
 
+/// La ciudad, a las seis de la tarde: bulevares donde se corre, una colina con su rotonda enorme y una bajada larga al río, el puente,
+/// el barrio viejo de calles angostas, un parque, un mirador, un viaducto y una bajada final con descansos donde se vuela. Con
+/// rotondas que se toman por cualquier lado, callejones que son atajos (con menos curvas) y calles que no son.
+const guanajuato = Etapa('Guanajuato, México', semilla: 1811, agarre: .93, atardece: true, plano: planoCentro, [Seccion(Bioma.ciudad, [], asfalto: true, casas: true)]);
+
 /// Todas. En una carrera salen al azar, sin repetir.
-const etapas = [vueltaCompleta, sierraNevada, altaMontana, dunasRojas, nocheDeMontana, costaDelSol, rioBravo, valleDelMosela, sabana, tierraDeHielo, colinasMojadas, nocheDelDesierto, pasoDelCondor, costaVerde, laTormenta, tierraDeCanales, bosqueDelAlba, crucesDeZlin, finlandia];
+const etapas = [vueltaCompleta, sierraNevada, altaMontana, dunasRojas, nocheDeMontana, costaDelSol, rioBravo, valleDelMosela, sabana, tierraDeHielo, colinasMojadas, nocheDelDesierto, pasoDelCondor, costaVerde, laTormenta, tierraDeCanales, bosqueDelAlba, crucesDeZlin, finlandia, guanajuato];
 
 const paso = 2.0;
 
@@ -367,11 +379,60 @@ enum TipoObstaculo {
 const medioPorton = 2.8, medioPortonAngosto = 1.6;
 
 /// Una etapa ya medida: el centro del camino cada dos metros.
+/// El tiempo que hace el día de la carrera. Solo cambia dónde llueve: las curvas, el piso, los charcos, el lodo y la nieve son los
+/// de siempre. [propio] es el habitual de esa pista.
+enum Tiempo {
+  propio,
+  seco,
+  ratos,
+  lluvia;
+
+  /// El habitual de [e], dicho como uno de los otros tres.
+  static Tiempo habitual(Etapa e) {
+    if (e.plano != null) return ratos;
+    final moja = e.secciones.where((s) => s.lluvia > .2).length / e.secciones.length;
+    return moja == 0 ? seco : moja > .75 ? lluvia : ratos;
+  }
+
+  /// El de la etapa [k] de una carrera: sale de su [semilla], igual en todos los teléfonos. La mitad de las veces, el habitual; si
+  /// no, uno de los otros dos.
+  static Tiempo sorteado(Etapa e, int semilla, int k) {
+    final azar = Azar.deEtapa(semilla * 5 + 29, k), suyo = habitual(e);
+    if (azar.sale(.5)) return propio;
+    return [for (final t in values) if (t != propio && t != suyo) t][azar.hasta(2)];
+  }
+}
+
 class Pista {
-  Pista(this.etapa, {this.espejo = false}) {
+  Pista(this.etapa, {this.espejo = false, this.tiempo = Tiempo.propio}) {
     _medir();
   }
   final Etapa etapa;
+  final Tiempo tiempo;
+
+  /// Cambia dónde llueve ([ll], por muestra) si hoy no hace el tiempo habitual. Los ratos caen siempre en los mismos lugares de
+  /// cada pista: así los récords con ese clima se pueden comparar.
+  void _otroTiempo(Float64List ll) {
+    if (tiempo == Tiempo.propio) return;
+    final azar = Azar(etapa.semilla * 17 + 5);
+    var cae = azar.sale(.5);
+    for (var i = 0; i < ll.length;) {
+      final hasta = i + azar.entre(250, 600) ~/ paso, cuanto = azar.entre(.8, 1);
+      for (; i < ll.length && i < hasta; i++) {
+        // Donde nieva no llueve.
+        ll[i] = tiempo == Tiempo.seco || bioma[i] == Bioma.nieve.index || tiempo == Tiempo.ratos && !cae ? 0 : cuanto;
+      }
+      cae = !cae;
+    }
+  }
+
+  /// Las calles y sus paredes, si es una ciudad.
+  late final Ciudad? ciudad = etapa.plano == null ? null : Ciudad(etapa.plano!);
+
+  /// En la ciudad: hasta dónde llega la calle a cada lado, antes de la acera (en las esquinas no es lo mismo por dentro que por
+  /// fuera), y si es de adoquines.
+  late final Float64List calleI, calleD;
+  late final Uint8List adoquin;
 
   /// La misma, con las curvas al otro lado.
   final bool espejo;
@@ -404,6 +465,7 @@ class Pista {
   int get trozos => (n - 1) ~/ pasosTrozo;
 
   void _medir() {
+    if (ciudad case final c?) return _medirCiudad(c);
     final e = espejo ? -1.0 : 1.0;
     final piezas = trazar(etapa);
     final pasos = [for (final (_, p) in piezas) (p.largo / paso).round()];
@@ -525,6 +587,7 @@ class Pista {
     }
     altoI = _suave(_suave(ai, 8), 8);
     altoD = _suave(_suave(ad, 8), 8);
+    _otroTiempo(ll);
     lluvia.setAll(0, _suave(_suave(ll, 40), 40));
     niebla = _suave(_suave(ni, 40), 40);
     techo = _suave(Float64List.fromList([for (final t in tunel) t.toDouble()]), 3);
@@ -556,10 +619,10 @@ class Pista {
   /// En qué índice empiezan las muestras de la calle [c], y cuántas hay con todo.
   int inicioCalle(int c) => n + c * muestrasCalle;
   int get todas => n + cruces.length * muestrasCalle;
-  bool get abiertas => etapa.receta?.abiertos ?? false;
+  bool get abiertas => etapa.receta?.abiertos ?? ciudad != null;
 
   /// Lo que mide cada una, y cuántos trozos de dibujo son.
-  late final int muestrasCalle = (etapa.receta?.avisa ?? false) ? Cruce.medianas : abiertas ? Cruce.largas : Cruce.muestras;
+  late final int muestrasCalle = ciudad != null || (etapa.receta?.avisa ?? false) ? Cruce.medianas : abiertas ? Cruce.largas : Cruce.muestras;
   int get trozosCalle => muestrasCalle ~/ pasosTrozo;
 
   /// El mismo [s], pero de una calle: los metros que lleva después de todo el camino. [altura], [en] y [superficie]
@@ -581,6 +644,7 @@ class Pista {
 
   /// Qué tan de noche es en [s], de 0 a 1.
   double noche(double s) {
+    if (etapa.atardece) return .34;
     if (!etapa.amanece) return etapa.noche ? 1 : 0;
     final f = (((s - salida) / (meta - salida) - .24) / .26).clamp(0.0, 1.0);
     return .85 * (1 - f * f * (3 - 2 * f));
@@ -707,6 +771,128 @@ class Pista {
     }
   }
 
+  /// La ciudad ya trae su camino medido: aquí se le ponen las orillas, el piso y la lluvia.
+  void _medirCiudad(Ciudad c) {
+    n = c.n;
+    cruces = [for (final l in c.laterales) Cruce(l.i, l.lado, l.recta, 3, abierto: true, avisa: true, vuelve: l.vuelve, ultima: l.ultima)];
+    final m = n + cruces.length * Ciudad.muestrasLateral, azar = Azar(etapa.semilla * 31);
+    Float64List f([double v = 0]) => Float64List(m)..fillRange(0, m, v);
+    Uint8List o() => Uint8List(m);
+    x = f();
+    y = f();
+    z = f();
+    rumbo = f();
+    curva = f();
+    ancho = f();
+    bordeI = f();
+    bordeD = f();
+    calleI = f();
+    calleD = f();
+    zanjaI = f(1);
+    zanjaD = f(1);
+    altoI = f();
+    altoD = f();
+    peralte = f();
+    lluvia = f();
+    niebla = f();
+    techo = f();
+    playa = f();
+    cresta = f();
+    sup = o();
+    bioma = o()..fillRange(0, m, Bioma.ciudad.index);
+    valla = o();
+    rio = o();
+    tunel = o();
+    casas = o();
+    publico = o();
+    vinas = o();
+    adoquin = o();
+    bolsa = Uint8List(n);
+    meta = c.meta * paso;
+    final ll = Float64List(n);
+    for (var i = 0; i < n; i++) {
+      x[i] = c.x[i];
+      z[i] = c.z[i];
+      rumbo[i] = c.rumbo[i];
+      curva[i] = c.curva[i];
+      final e = (i * paso - salida) / (meta - salida);
+      ll[i] = Ciudad.llueve.any((q) => e >= q.$1 && e < q.$2) ? 1 : 0;
+    }
+    _otroTiempo(ll);
+    lluvia.setAll(0, _suave(_suave(ll, 12), 12));
+    for (final (k, l) in c.laterales.indexed) {
+      final a = inicioCalle(k);
+      for (var j = 0; j < Ciudad.muestrasLateral; j++) {
+        x[a + j] = l.x[j];
+        z[a + j] = l.z[j];
+        rumbo[a + j] = l.rumbo[j];
+        curva[a + j] = l.curva[j];
+        lluvia[a + j] = lluvia[l.atajo ? l.i + (l.vuelve - l.i) * min(j, l.ultima) ~/ l.ultima : l.i];
+      }
+    }
+    for (var i = 0; i < m; i++) {
+      y[i] = c.suelo(x[i], z[i]);
+      final cual = i < n ? -1 : (i - n) ~/ Ciudad.muestrasLateral, l = cual < 0 ? null : c.laterales[cual], cr = cos(rumbo[i]), sr = sin(rumbo[i]);
+      for (final d in const [-1.0, 1.0]) {
+        final b = l == null ? c.hastaDelCamino(x[i], z[i], cr * d, sr * d, 45) : c.hastaDeCalle(x[i], z[i], cr * d, sr * d, 9);
+        // Donde se abre otra calle no hay acera.
+        final px = x[i] + cr * d * (b + .3), pz = z[i] + sr * d * (b + .3), boca = l == null ? c.calleEn(px, pz) != null : l.atajo || c.enElCamino(x[i] + cr * d * (b - .2), z[i] + sr * d * (b - .2));
+        final w = boca ? b : b - (l == null ? c.acera(i) : Ciudad.aceraAparte);
+        (d < 0 ? bordeI : bordeD)[i] = b;
+        (d < 0 ? calleI : calleD)[i] = w;
+        if (boca) (d < 0 ? zanjaI : zanjaD)[i] = 0;
+      }
+      ancho[i] = min(9.0, min(calleI[i], calleD[i]));
+      sup[i] = Superficie.asfalto.index;
+    }
+    // Por pedazos, adoquines o pavimento; los callejones, siempre de adoquines, con barro y agua empozada.
+    for (var i = 0; i < n; i++) {
+      if (!c.plano[c.cuadraDe[i]].liso) adoquin[i] = 1;
+    }
+    for (final i in c.filos) {
+      cresta.fillRange(max(0, i - 8), min(n, i + 14), 1.4);
+      avisos.add((i * paso - 14, 'salto'));
+    }
+    for (final (k, q) in c.plano.indexed) {
+      final i = c.rectas[k].$1;
+      // Los pozos y el barro: casi siempre de un lado de la cuadra, y a veces en plena esquina.
+      final s0 = i * paso;
+      if (k > 0 && s0 + 20 < meta) {
+        void pozo(double s, double largo, double d, double medio) => zonas.add((s0: s - largo / 2, s1: s + largo / 2, d0: d - medio, d1: d + medio, sup: azar.sale(.58) ? Superficie.charco : Superficie.lodo));
+        final largo = (c.rectas[k].$2 - i) * paso;
+        if (q.rotonda == 0 && q.escalones == 0 && largo > 14 && azar.sale(.72)) pozo(s0 + largo * azar.entre(.3, .75), azar.entre(6, 12), azar.entre(.25, .5) * q.medio * (azar.sale(.5) ? 1 : -1), azar.entre(1.2, 2.0));
+        if (q.rotonda > 0) pozo(s0 + largo / 2 + azar.entre(-6, 6), 14, q.rotonda * .68 * (azar.sale(.5) ? 1 : -1), 2.4);
+        if (q.giro != 0 && azar.sale(.30)) pozo(s0 + largo + 5, 9, azar.entre(-1.5, 1.5), 1.7);
+      }
+    }
+    for (final (k, l) in c.laterales.indexed) {
+      final a = inicioCalle(k);
+      for (var j = 0; j < Ciudad.muestrasLateral; j++) {
+        adoquin[a + j] = l.atajo ? 1 : adoquin[l.i];
+        if (!l.atajo || j < 5 || j > l.ultima - 4) continue;
+        final q = j % 15;
+        if (q < 4) sup[a + j] = Superficie.lodo.index;
+        if (q == 9 || q == 10) sup[a + j] = Superficie.charco.index;
+      }
+      if (l.recta) avisos.add((l.i * paso, cruceDerecho));
+    }
+    for (final r in c.rotondas) {
+      avisos.add((r.i * paso - r.radio - 22, 'rotonda, por cualquier lado'));
+    }
+    for (final (k, q) in c.plano.indexed) {
+      if (q.lomo > 2.5) avisos.add((c.rectas[k].$1 * paso, 'puente'));
+      if (q.puerta) avisos.add((c.rectas[k].$1 * paso + 6, 'pasa el arco'));
+    }
+    // Con el día seco los charcos se secaron; el barro de los callejones queda.
+    if (tiempo == Tiempo.seco) zonas.removeWhere((q) => q.sup == Superficie.charco);
+  }
+
+  /// Lo que se levanta la acera a [d] del centro (muestra [i]): un bordillo que se sube con un golpe.
+  double _acera(int i, double d) {
+    final w = d < 0 ? calleI[i] : calleD[i], f = d.abs() - w;
+    return f <= 0 ? 0 : Ciudad.alto * min(1, f / .2) * (d < 0 ? zanjaI[i] : zanjaD[i]);
+  }
+
   /// Dónde queda un punto en la calle [c]: metros desde que empieza, y a cuánto de su centro.
   (double, double) enCalle(int c, double px, double pz) {
     final b = inicioCalle(c);
@@ -719,12 +905,18 @@ class Pista {
       }
     }
     final dx = px - x[a], dz = pz - z[a], r = rumbo[a];
+    if (ciudad case final q?) return (min((a - b) * paso, q.laterales[c].largo) + dx * sin(r) - dz * cos(r), dx * cos(r) + dz * sin(r));
     return ((a - b) * paso + dx * sin(r) - dz * cos(r), dx * cos(r) + dz * sin(r));
   }
 
   /// La altura de la calle [c] en su muestra [j], a [d] de su centro. Donde empalma es la del camino, un pelo por debajo:
   /// así el dibujo del camino la tapa.
   double alturaCalle(int c, int j, double d) {
+    if (ciudad case final q?) {
+      // Un pelo por debajo donde pasa sobre el camino: el dibujo del camino la tapa.
+      final a = inicioCalle(c) + j, px = x[a] + cos(rumbo[a]) * d, pz = z[a] + sin(rumbo[a]) * d;
+      return q.suelo(px, pz) + _acera(a, d) - (q.enElCamino(px, pz) ? .04 : 0);
+    }
     final q = cruces[c], a = inicioCalle(c) + j, f = ((j - q.cierre) / 8).clamp(0.0, 1.0), sola = f * f * (3 - 2 * f);
     final suya = y[a] - cuneta(max(0.0, d.abs() - Cruce.medio)) * (d.abs() > Cruce.medio ? sola : 0);
     if (j > q.cierre + 12) return suya;
@@ -767,6 +959,7 @@ class Pista {
       final a = alturaCalle(c, k, d);
       return a + (alturaCalle(c, k + 1, d) - a) * (j - k);
     }
+    if (ciudad case final c?) return c.suelo(en(x, s) + cos(en(rumbo, s)) * d, en(z, s) + sin(en(rumbo, s)) * d) + _acera(muestra(s), d);
     final w = en(ancho, s);
     final dentro = d.clamp(-w, w), fuera = d.abs() - w;
     return en(y, s) - dentro * en(peralte, s) - (fuera > 0 ? (etapa.arboles ? _orilla(s, d, fuera) : cuneta(fuera)) * en(d > 0 ? zanjaD : zanjaI, s) : 0);
@@ -810,10 +1003,11 @@ class Pista {
   }
 
   Superficie superficie(double s, double d) {
+    if (_esCalle(s) && ciudad != null) return Superficie.values[sup[indice(s)]];
     if (_esCalle(s)) return d.abs() > Cruce.medio + .3 ? Superficie.fuera : Superficie.values[sup[indice(s)]];
     final i = muestra(s);
     if (rio[i] == 1) return Superficie.vado;
-    if (d.abs() > ancho[i] + .3) {
+    if (ciudad == null && d.abs() > ancho[i] + .3) {
       final b = bolsa[i];
       if (b > 0 && d * cruces[b - 1].lado > 0) {
         final (px, _, pz) = lugar(s, d);
@@ -829,10 +1023,40 @@ class Pista {
     return Superficie.values[sup[i]];
   }
 
+  /// Cómo está el camino de la salida a la meta: qué parte lleva lluvia, lo mojado del suelo (las dos de 0 a 1), y cuánto hay
+  /// de cada piso.
+  late final ({double lluvia, double humedad, Map<Superficie, double> pisos}) estado = () {
+    var llueve = 0, moja = 0.0, m = 0;
+    final pisos = <Superficie, double>{};
+    for (var i = muestra(salida); i <= muestra(meta); i++, m++) {
+      final sup = superficie(i * paso, 0), ll = lluvia[i] * (1 - techo[i]);
+      if (ll > .2) llueve++;
+      moja += humedadDe(sup, ll);
+      pisos[sup] = (pisos[sup] ?? 0) + 1;
+    }
+    return (lluvia: llueve / m, humedad: moja / m, pisos: {for (final e in pisos.entries) e.key: e.value / m});
+  }();
+
+  /// Los que más agarran en promedio.
+  late final Neumatico mejorNeumatico = () {
+    double suma(Neumatico n) {
+      var o = 0.0, gasto = 0.0;
+      for (var i = muestra(salida); i <= muestra(meta); i += 2) {
+        final sup = superficie(i * paso, 0), ll = lluvia[i] * (1 - techo[i]);
+        o += n.en(sup, ll, gasto);
+        gasto = min(1, gasto + n.gasta(sup, ll) * 2 * paso);
+      }
+      return o;
+    }
+
+    return Neumatico.values.reduce((a, b) => suma(b) > suma(a) ? b : a);
+  }();
+
   final _obs = <int, List<Obstaculo>>{};
 
   /// Las rocas, conos y demás de un trozo: salen de la semilla, iguales en todos los teléfonos.
   List<Obstaculo> obstaculos(int trozo) => _obs[trozo] ??= () {
+    if (ciudad != null) return const <Obstaculo>[]; // Lo que estorba allí son paredes.
     final l = <Obstaculo>[], azar = Azar(etapa.semilla * 1009 + trozo * 7919);
     if (trozo < 3 || trozo >= trozos || (trozo + 2) * pasosTrozo * paso > meta) return l;
     final b = Bioma.values[bioma[trozo * pasosTrozo]];

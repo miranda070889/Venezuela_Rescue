@@ -11,6 +11,7 @@ library;
 
 import 'dart:math';
 
+import 'ciudad.dart';
 import 'manejo.dart';
 import 'pista.dart';
 import 'reglas.dart';
@@ -42,9 +43,12 @@ class Auto {
   double get ds => calle < 0 ? s : _cs;
   double get dd => calle < 0 ? d : _cd;
 
+  /// Va por un callejón de la ciudad que vuelve al camino más adelante: es tan válido como el camino, y el juego no dice nada.
+  bool get enAtajo => calle >= 0 && pista.cruces[calle].atajo;
+
   /// Va por donde no es, alejándose del camino.
   bool get perdido {
-    if (calle < 0) return false;
+    if (calle < 0 || enAtajo) return false;
     final t = pista.dentroDe(calle, _cs);
     return t > pista.cruces[calle].cierre * paso2 + 5 && cos(rumbo - pista.en(pista.rumbo, _cs)) > -.35;
   }
@@ -53,6 +57,7 @@ class Auto {
   /// que tiene más debajo.
   void situar() {
     if (!pista.abiertas) return;
+    if (pista.ciudad case final c?) return _situarCiudad(c);
     final b = calle >= 0 ? calle + 1 : pista.bolsa[pista.muestra(s)];
     if (b == 0) return;
     final q = pista.cruces[b - 1];
@@ -68,6 +73,21 @@ class Auto {
       _cd = u;
     }
   }
+
+  /// En la ciudad las calles son las que son: la que tiene debajo. En un callejón va avanzando desde donde lo tomó hasta donde
+  /// sale; en una calle tapada se queda donde la tomó.
+  void _situarCiudad(Ciudad c) {
+    calle = c.calleEn(x, z) ?? calle;
+    if (calle < 0) return;
+    final q = pista.cruces[calle];
+    final (t, u) = pista.enCalle(calle, x, z);
+    _cs = pista.enLaCalle(calle, t);
+    _cd = u;
+    s = _enElCamino(q, t);
+    d = 0;
+  }
+
+  static double _enElCamino(Cruce q, double t) => (q.atajo ? q.i + (q.vuelve - q.i) * (t / (q.ultima * paso2)).clamp(0.0, 1.0) : q.i) * paso2;
 
   /// El volante de verdad (sigue al mando poco a poco), y cómo se mueve la carrocería.
   double volante = 0, cabeceo = 0, ladeo = 0, sube = 0, vSube = 0, ruedas = 0, suciedad = 0;
@@ -86,6 +106,15 @@ class Auto {
 
   /// Si en este paso tocó la valla (solo para el informe).
   bool enValla = false;
+
+  /// Va sobre adoquines: el auto vibra.
+  bool get rugoso => sup == Superficie.asfalto && pista.ciudad != null && pista.adoquin[pista.indice(ds)] > 0;
+
+  /// Los cauchos con que corre esta etapa.
+  Neumatico neumatico = Neumatico.intermedio;
+
+  /// Lo gastados que van (0 a 1): los de lluvia, por lo seco.
+  double desgaste = 0;
 
   /// Lo que queda del turbo, y lo que falta para poder usarlo otra vez.
   double turbo = 0, recarga = 0;
@@ -135,14 +164,28 @@ class Auto {
     dano.fillRange(0, 4, 0);
     _recien = 0;
     suciedad = 0;
-    fantasma = turbo = recarga = 0;
+    fantasma = turbo = recarga = desgaste = 0;
     ponerEn(Pista.salida, (carril - 1.5) * 2.8);
     avance = s;
   }
 
   /// Vuelve al centro del camino.
   void reponer() {
-    ponerEn(avance.clamp(Pista.salida, pista.largo - 10), 0);
+    if (enAtajo) {
+      // En el mismo callejón: no pierde lo que llevaba.
+      final va = _cs, c = calle;
+      ponerEn(avance.clamp(Pista.salida, pista.largo - 10), 0);
+      calle = c;
+      _cs = va;
+      _cd = 0;
+      x = pista.en(pista.x, va);
+      z = pista.en(pista.z, va);
+      y = pista.altura(va, 0);
+      rumbo = pista.en(pista.rumbo, va);
+    } else {
+      final va = avance.clamp(Pista.salida, pista.largo - 10);
+      ponerEn(va, pista.ciudad?.centro(va) ?? 0);
+    }
     fantasma = 1.8;
     sucesos.add((Suceso.repuesto, 1));
   }
@@ -231,6 +274,7 @@ class Auto {
     cabeceo += (ax * .0078 - cabeceo) * min(1, dt * 8);
     ladeo += (-ay * .0072 - ladeo) * min(1, dt * 8);
     // La suspensión: firme, con poco rebote. El piso suelto la hace trabajar.
+    if (!enAire && rapidez > 5 && rugoso) vSube += sin(s * 3.7 + id) * sin(s * 1.31) * min(rapidez, 30) * .035 * dt * 10;
     if (!enAire && rapidez > 5 && sup != Superficie.asfalto) vSube += sin(s * 2.1 + id) * sin(s * .83) * min(rapidez, 30) * (sup == Superficie.fuera ? .20 : .07) * dt * 10;
     vSube += (-(sube + (carga - 1) * .06) * 150 - vSube * 15) * dt;
     sube = (sube + vSube * dt).clamp(-.16, .14);
@@ -239,7 +283,7 @@ class Auto {
       if (sup != Superficie.asfalto && sup != Superficie.nieve && sup != Superficie.lodo && sup != Superficie.vado && sup != Superficie.charco && !(sup == Superficie.fuera && pista.bioma[i] == Bioma.nieve.index)) suciedad = max(suciedad, min(.65, suciedad + dt * .012));
       if (sup == Superficie.vado) suciedad = max(0, suciedad - dt * .8);
     }
-    if (calle < 0 && s > avance && s < avance + 60) avance = s;
+    if ((calle < 0 || enAtajo) && s > avance && s < avance + 60) avance = s;
     // Atascado, al revés del todo o fuera del camino: vuelve solo.
     _quieto = suelto && m.acelera && rapidez < 1.2 ? _quieto + dt : 0;
     if (_quieto > 2.5 || calle < 0 && (s - avance).abs() > 90) reponer();
@@ -253,7 +297,9 @@ class Auto {
     // El peso: en una cresta el auto se aligera, en una hondonada se aplasta, y el alerón lo pega al piso.
     final p2 = pista.y[pista.vecina(i, 3)] - 2 * pista.y[i] + pista.y[pista.vecina(i, -3)], salta = v0 * v0 * p2 / 36;
     carga += ((1 + salta / 15).clamp(HandlingConfig.pesoCresta, HandlingConfig.pesoHondonada) - carga) * min(1, dt * 14);
-    final agarre = HandlingConfig.agarre * pista.etapa.agarre * sup.agarre * (1 - (sup == Superficie.asfalto ? .22 : .10) * mojado) * (carga + HandlingConfig.apoyo * v0 * v0 * .35);
+    final agarre = HandlingConfig.agarre * pista.etapa.agarre * sup.agarre * neumatico.en(sup, mojado, desgaste) * (1 - (sup == Superficie.asfalto ? .22 : .10) * mojado) * (carga + HandlingConfig.apoyo * v0 * v0 * .35);
+    // De lado se gastan más.
+    desgaste = min(1, desgaste + neumatico.gasta(sup, mojado) * v0 * (1 + derrape) * dt);
     final abs = m.frena && !m.mano && f > 1;
     final corre = (ax * HandlingConfig.pesoQueCorre).clamp(-HandlingConfig.pesoTope, HandlingConfig.pesoTope) * (abs ? HandlingConfig.absPeso : ax > 0 && !m.mano ? 1 - HandlingConfig.narizConGas * min(1, volante.abs()) : 1);
     final na = agarre * (.5 - corre), nb = agarre * (.5 + corre) * HandlingConfig.ventajaAtras;
@@ -391,9 +437,28 @@ class Auto {
 
   static const paso2 = 2.0;
 
+  /// Un auto que no se maneja aquí (el de otro teléfono, el fantasma): dónde está del camino, buscando desde [cerca].
+  void ubicarse(double cerca) {
+    if (pista.ciudad != null) return _ubicar(cerca);
+    final (a, b) = pista.ubicar(x, z, cerca);
+    s = a;
+    d = b;
+    situar();
+  }
+
   void _ubicar(double cerca) {
     // Desde otra calle se busca siempre cerca del cruce: que no se vaya a otra parte del camino.
     final desde = calle < 0 ? cerca : (pista.cruces[calle].i + min(pista.dentroDe(calle, _cs) / paso2, 24)) * paso2;
+    if (pista.ciudad case final c? when calle >= 0) {
+      // Al salir de un callejón se busca en la punta que tiene más cerca.
+      if ((c.calleEn(x, z) ?? calle) >= 0) return situar();
+      final q = pista.cruces[calle];
+      final (e, f) = pista.ubicar(x, z, (q.atajo && pista.dentroDe(calle, _cs) > q.ultima * paso2 / 2 ? q.vuelve : q.i) * paso2);
+      s = e;
+      d = f;
+      calle = -1;
+      return;
+    }
     final (a, b) = pista.ubicar(x, z, desde);
     s = a;
     d = b;
@@ -484,7 +549,64 @@ class Auto {
     if (entra > 0 || pasa > 0) _ubicar(s);
   }
 
+  /// Las paredes de la ciudad: la que toque cada punta del auto, y las esquinas de las casas que se le metan de costado.
+  void _muros(Ciudad c) {
+    var toca = false;
+    for (var vez = 0; vez < 4; vez++) {
+      final sr = sin(rumbo), cr = cos(rumbo), cerca = c.cerca(x, z);
+      var mas = 0.0, nx = 0.0, nz = 0.0;
+      Muro? cual;
+      for (final (f, l) in const [(medioLargo, medioAncho), (medioLargo, -medioAncho), (-medioLargo, medioAncho), (-medioLargo, -medioAncho)]) {
+        final px = x + sr * f + cr * l, pz = z - cr * f + sr * l;
+        // La punta está metida en la casa por todas sus paredes: cuenta la que cruzó, la más cercana.
+        var menos = 2.0;
+        Muro? de;
+        for (final m in cerca) {
+          final p = -((px - m.ax) * m.nx + (pz - m.az) * m.nz);
+          if (p <= 0 || p >= menos || (x - m.ax) * m.nx + (z - m.az) * m.nz <= 0) continue;
+          final u = ((px - m.ax) * (m.bx - m.ax) + (pz - m.az) * (m.bz - m.az)) / m.largo;
+          if (u < -m.antes || u > m.largo + m.despues) continue;
+          menos = p;
+          de = m;
+        }
+        if (de != null && menos > mas) {
+          mas = menos;
+          nx = de.nx;
+          nz = de.nz;
+          cual = de;
+        }
+      }
+      if (cual == null) {
+        for (final m in cerca) {
+          for (final (ex, ez) in [(m.ax, m.az), (m.bx, m.bz)]) {
+            final dx = ex - x, dz = ez - z, f = dx * sr - dz * cr, l = dx * cr + dz * sr, a = medioLargo - f.abs(), b = medioAncho - l.abs();
+            if (a < .02 || b < .02 || min(a, b) <= mas) continue;
+            mas = min(a, b);
+            final k = b < a ? (l > 0 ? -1.0 : 1.0) : (f > 0 ? -1.0 : 1.0);
+            nx = b < a ? cr * k : sr * k;
+            nz = b < a ? sr * k : -cr * k;
+          }
+        }
+      }
+      if (mas <= 1e-6) break;
+      toca = true;
+      final v = -(vx * nx + vz * nz);
+      _rebota(nx, nz, mas + 1e-4, .22, HandlingConfig.vallaRoce, tope: HandlingConfig.vallaTope);
+      // Rozando, la pared lo endereza; de frente, no.
+      if (cual != null && v > .3 && rapidez > 3) {
+        final r = atan2(-nz, -nx) + pi; // A lo largo de la pared: la normal, girada.
+        var g = (r - rumbo) % pi;
+        if (g > pi / 2) g -= pi;
+        if (g.abs() < .7) rumbo += g * min(.10, .015 + v * .008);
+      }
+    }
+    if (!toca) return;
+    _raspa();
+    _ubicar(s);
+  }
+
   void _orillas() {
+    if (pista.ciudad case final c?) return _muros(c);
     if (calle >= 0) return _orillasCalle();
     final (ns, nd) = pista.ubicar(x, z, s);
     final r = pista.en(pista.rumbo, ns), a = (rumbo - r);
@@ -649,6 +771,22 @@ class Chofer {
 
   double _perdido = 0;
 
+  /// Por dónde pasar en la ciudad: sin tocar lo que sobresale, y alrededor de la fuente por el lado que ya va.
+  double _porLaCiudad(Ciudad c, double s, double carril) {
+    if (c.rotonda(s) case (final r, final q)) return ((auto.d.abs() > 1.5 && c.rotonda(auto.s) != null ? auto.d : _carril) < 0 ? -1 : 1) * r.desvio(q);
+    final (izq, der) = c.libre;
+    var a = 24.0, b = 24.0;
+    for (var k = -1; k <= 2; k++) {
+      final i = auto.pista.muestra(s) + k;
+      if (i < 0 || i >= c.n) continue;
+      a = min(a, izq[i]);
+      b = min(b, der[i]);
+    }
+    a = 1.35 - a;
+    b -= 1.35;
+    return a > b ? (a + b) / 2 : (carril * .4).clamp(a, b);
+  }
+
   void pensar(List<Auto> todos) {
     // Lo empujaron a una calle que no es: vuelve al camino.
     _perdido = auto.calle < 0 ? 0 : _perdido + pasoFisica;
@@ -667,8 +805,8 @@ class Chofer {
       if (ds > 0 && ds < 16 && (o.d - auto.d).abs() < 2.4) carril = o.d > 0 ? o.d - 3.0 : o.d + 3.0;
     }
     carril = _esquiva(carril, v);
-    final mira = 5.5 + v * .40, adelante = min(p.largo, auto.s + mira), w = p.en(p.ancho, adelante) - 1.1;
-    final (tx, _, tz) = p.lugar(adelante, carril.clamp(-w, w));
+    final urbe = p.ciudad, mira = urbe == null ? 5.5 + v * .40 : 4.2 + v * .28, adelante = min(p.largo, auto.s + mira), w = p.en(p.ancho, adelante) - 1.1;
+    final (tx, _, tz) = p.lugar(adelante, urbe == null ? carril.clamp(-w, w) : _porLaCiudad(urbe, adelante, carril));
     var a = atan2(tx - auto.x, -(tz - auto.z)) - auto.rumbo;
     a = (a + pi) % (2 * pi) - pi;
     // Pide el giro que hace falta y descuenta el que ya lleva, para no pasarse.
@@ -676,11 +814,15 @@ class Chofer {
     // La curva más cerrada de las que vienen dice a qué velocidad ir.
     var puede = _despacio > 0 ? 17.0 : 99.0;
     for (var ds = 3.0; ds < 8 + v * 2.6; ds += 4) {
-      final i = p.muestra(auto.s + ds), c = p.curva[i].abs();
-      final piso = HandlingConfig.agarre * p.etapa.agarre * p.superficie(auto.s + ds, 0).agarre * (1 - .16 * p.lluvia[i]);
+      final i = p.muestra(auto.s + ds), c = p.curva[i].abs() * (urbe == null ? 1 : .8);
+      final sup = p.superficie(auto.s + ds, 0), piso = HandlingConfig.agarre * p.etapa.agarre * sup.agarre * auto.neumatico.en(sup, p.lluvia[i], auto.desgaste) * (1 - .16 * p.lluvia[i]);
       final vc = sqrt(piso * (.56 + .20 * mana) / max(c, .0015));
       puede = min(puede, sqrt(vc * vc + 2 * piso * .62 * max(0, ds - 4)));
       // Por el puente angosto se pasa despacio y por el centro.
+      if (urbe != null) {
+        if (urbe.rotonda(auto.s + ds) case (final r, _)) puede = min(puede, sqrt(piso * (.50 + .20 * mana) * r.vuelta * .8 + 2 * piso * .5 * max(0, ds - 4)));
+        continue;
+      }
       if (p.ancho[i] < 2.4) puede = min(puede, sqrt(15 * 15 + 2 * piso * .5 * max(0, ds - 6)));
     }
     mandos

@@ -123,6 +123,7 @@ class _DetallesRallyState extends State<DetallesRally> {
                         for (final i in orden) Expanded(flex: 4, child: _texto(tiempo(i) == null ? 'no llegó' : _tiempo(tiempo(i)!), color: tiempo(i) != null && tiempo(i) == primero ? _mejor : Colors.white, fuerte: true, centro: true)),
                       ],
                     ),
+                    fila('Cauchos', (x) => x.neumatico?.nombre ?? '–'),
                     fila('Frenadas', (x) => '${x.frenadas} (${x.frenando.toStringAsFixed(1)} s)', (x) => x.frenando),
                     fila('Golpes', (x) => '${x.golpes}', (x) => x.golpes),
                     fila('Contra la valla', (x) => '${x.enValla.toStringAsFixed(1)} s', (x) => x.enValla),

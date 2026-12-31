@@ -13,7 +13,7 @@ import 'pista.dart';
 class Obrero {
   Obrero(Pista p, {bool limpio = false}) {
     _buzon.listen(_llega);
-    unawaited(_empieza(p.etapa, p.espejo, limpio));
+    unawaited(_empieza(p.etapa, p.espejo, p.tiempo, limpio));
   }
   final _buzon = ReceivePort();
   Isolate? _hilo;
@@ -31,9 +31,9 @@ class Obrero {
   bool get libre => _pide != null && _faltan.length < 2;
   bool pedido(int t) => _faltan.contains(t);
 
-  Future<void> _empieza(Etapa e, bool espejo, bool limpio) async {
+  Future<void> _empieza(Etapa e, bool espejo, Tiempo tiempo, bool limpio) async {
     try {
-      final h = await Isolate.spawn(_trabaja, (_buzon.sendPort, e, espejo, limpio), debugName: 'rally', onError: _buzon.sendPort, onExit: _buzon.sendPort);
+      final h = await Isolate.spawn(_trabaja, (_buzon.sendPort, e, espejo, tiempo, limpio), debugName: 'rally', onError: _buzon.sendPort, onExit: _buzon.sendPort);
       if (_cerrado) return h.kill(priority: Isolate.immediate);
       _hilo = h;
     } catch (e) {
@@ -68,9 +68,9 @@ class Obrero {
     listos.clear();
   }
 
-  static void _trabaja((SendPort, Etapa, bool, bool) x) {
-    final (sale, etapa, espejo, limpio) = x;
-    final m = Mundo(Pista(etapa, espejo: espejo), limpio: limpio), entra = ReceivePort();
+  static void _trabaja((SendPort, Etapa, bool, Tiempo, bool) x) {
+    final (sale, etapa, espejo, tiempo, limpio) = x;
+    final m = Mundo(Pista(etapa, espejo: espejo, tiempo: tiempo), limpio: limpio), entra = ReceivePort();
     sale.send(entra.sendPort);
     entra.listen((t) {
       final z = m.armar(t as int, 0);

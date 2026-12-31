@@ -49,6 +49,16 @@ class Azar {
   }
   int _s;
   double da() => (_s = _s * 48271 % 2147483647) / 2147483647;
+
+  /// El de la etapa [k] de una carrera. Sumarle algo a la semilla no basta: lo de una etapa quedaba amarrado a lo de la anterior.
+  factory Azar.deEtapa(int semilla, int k) {
+    final a = Azar(semilla);
+    for (var j = 0; j < k * 7; j++) {
+      a.da();
+    }
+    return a;
+  }
+
   double entre(double a, double b) => a + (b - a) * da();
   bool sale(double p) => da() < p;
   int hasta(int n) => (da() * n).floor();
@@ -392,7 +402,7 @@ List<(Seccion, Pieza)> trazar(Etapa e) => e.receta != null
 
 /// Otra calle que sale del camino y está cerrada con vallas: por ahí no es.
 class Cruce {
-  const Cruce(this.i, this.lado, this.recta, this.cierre, {this.abierto = false, this.avisa = false, this.escuadra = false});
+  const Cruce(this.i, this.lado, this.recta, this.cierre, {this.abierto = false, this.avisa = false, this.escuadra = false, this.vuelve = -1, this.ultima = -1});
 
   /// En qué muestra del camino empieza, y en cuál de las suyas ya se separó de él: ahí están las vallas, si las tiene.
   final int i, cierre;
@@ -409,6 +419,10 @@ class Cruce {
   /// Abierto pero con señales y copiloto ([Receta.avisa]); y si la otra calle sale a noventa grados.
   final bool avisa, escuadra;
 
+  /// Solo en la ciudad (ciudad.dart): la muestra del camino donde vuelve a él, si es un atajo (-1: no vuelve), y la última suya.
+  final int vuelve, ultima;
+  bool get atajo => vuelve >= 0;
+
   /// Las muestras que mide (dos trozos y una más; la abierta, cuatro; la que se avisa, tres), y su media anchura.
   static const muestras = 49, largas = 97, medianas = 73, medio = 3.7;
 
@@ -417,7 +431,7 @@ class Cruce {
   double borra(int j) => !avisa ? 0 : j < 0 ? ((j + 16) / 5).clamp(0.0, 1.0) : ((30 - j) / 9).clamp(0.0, 1.0);
 
   /// La muestra donde ya no se puede seguir: en las que se avisan, a unos sesenta metros de haberse separado.
-  int get fin => avisa ? cierre + 30 : abierto ? largas - 10 : cierre;
+  int get fin => ultima >= 0 ? ultima : avisa ? cierre + 30 : abierto ? largas - 10 : cierre;
 
   /// Cuánto dobla en su muestra [j] (1/m, positivo a la derecha).
   double curva(int j) => escuadra ? (j < 8 ? lado / 10.5 : 0) : abierto && j >= 42 ? 0 : recta ? (j < 17 ? lado / 38 : 0) : (j < 13 ? 0 : lado / 85);
@@ -615,11 +629,13 @@ List<Nota> notasDe(Pista p) {
     while (q < cosas.length && cosas[q].$1 < b) {
       trae.add(cosas[q++].$2);
     }
-    // La curva donde la otra calle sigue derecho (o se va para el lado contrario).
-    final cruce = p.cruces.any((c) => c.avisa && !c.recta && c.i * paso > a - 16 && c.i * paso < b);
+    // La curva donde la otra calle sigue derecho (o se va para el lado contrario). De los atajos no se dice nada: los
+    // descubre cada quien.
+    final cruce = p.cruces.any((c) => c.avisa && !c.recta && !c.atajo && c.i * paso > a - 16 && c.i * paso < b);
     l.add(Nota(a, b, s, sev, cruce: cruce, [
       if (cresta) 'sobre cresta',
-      if (sev > 1 && m < 32) 'corta' else if (m > 95) 'larga',
+      // En la ciudad todas las esquinas son iguales de cortas: sobra decirlo.
+      if (sev > 1 && m < 32 && p.ciudad == null) 'corta' else if (m > 95) 'larga',
       if (sev > 1 && (donde - i0) / (i - i0) > .66 && m > 40) 'se cierra',
       // En una horquilla, lo que cambia el terreno en plena vuelta.
       if (sev == 1 && p.y[i] - p.y[i0] > 3) 'subiendo' else if (sev == 1 && p.y[i] - p.y[i0] < -3) 'bajando',

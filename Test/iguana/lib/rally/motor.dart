@@ -13,7 +13,7 @@ import 'mallas.dart';
 import 'mundo.dart';
 
 /// Los tamaños de lo que se manda en cada cuadro: los mismos de MotorRally.kt.
-const cabCuadro = 44, porAuto = 32, porParticula = 10, porSuelta = 8, maxParticulas = 640, maxSueltas = 48, trozosALaVez = 18;
+const cabCuadro = 44, porAuto = 32, porParticula = 10, porSuelta = 8, maxParticulas = 900, maxSueltas = 48, trozosALaVez = 18;
 const _enParticulas = cabCuadro + 5 * porAuto, _enSueltas = _enParticulas + maxParticulas * porParticula;
 
 class Cuadro {
@@ -25,7 +25,7 @@ class Cuadro {
 
   void auto(int k, List<double> v) => f.setAll(cabCuadro + k * porAuto, v);
 
-  /// [clase]: 0 polvo o humo, 1 gota o piedrita, 2 chispa, 3 rayo de luz, 4 fuego, 6 huella en el suelo (ahí [r] es la
+  /// [clase]: 0 polvo o humo, .1 la nube espesa que queda en el camino, 1 gota o piedrita, 2 chispa, 3 rayo de luz, 4 fuego, 6 huella en el suelo (ahí [r] es la
   /// cuesta y [g] lo oscura o clara que es).
   void particula(double x, double y, double z, double tam, double r, double g, double b, double a, double clase, double giro) {
     if (_p >= maxParticulas) return;

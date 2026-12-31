@@ -43,11 +43,11 @@ class _Lejano {
 }
 
 abstract final class _Aviso {
-  static const listo = 1, largada = 2, llegue = 3, resultados = 4, informe = 5;
+  static const listo = 1, largada = 2, llegue = 3, resultados = 4, informe = 5, elegido = 6;
 }
 
 class Carrera {
-  Carrera({required this.corredores, required this.yo, required this.etapasTotal, required this.semilla, required this.hora, this.canal, this.primera, this.solo = false, this.records}) : campeonato = Campeonato(corredores.length) {
+  Carrera({required this.corredores, required this.yo, required this.etapasTotal, required this.semilla, required this.hora, this.canal, this.primera, this.solo = false, this.records, this.escogen = false, this.orden, this.alSalir}) : campeonato = Campeonato(corredores.length) {
     _sub = canal?.eventos.listen(_llega);
     if (solo) canal?.despacio();
     _preparar(0);
@@ -58,6 +58,41 @@ class Carrera {
   /// El Ultra light: en este teléfono no se ven los rivales, así que con él no choca nadie, ni en este ni en los otros. Todo
   /// lo demás (tiempos, puestos, y los choques entre los otros) sigue igual.
   final bool solo;
+
+  /// Antes de cada etapa hay unos segundos para escoger los cauchos.
+  final bool escogen;
+
+  /// Ya dijo que está listo: la ventana de los cauchos no se ve más en esta etapa.
+  bool _escogio = false;
+
+  /// La cuenta que se ve con la pista ya delante (ms), y lo que falta de la ventana de los cauchos.
+  static const _cuentaLocal = 3600, _cuentaLinea = 4600;
+  bool get escogiendo => escogen && !_escogio && momento == Momento.cuenta && reloj < -_cuentaLocal;
+
+  /// Mientras se escogen los cauchos la pista no se ve (ni se oye la lluvia): se sabría el clima antes de tiempo. Aparece con la
+  /// cuenta, cuando todos están listos o se acabó el tiempo.
+  bool get tapada => escogen && (momento == Momento.espera || momento == Momento.cuenta && reloj < -_cuentaLocal);
+  int get quedaEscoger => max(0, (-reloj - _cuentaLocal) / 1000).ceil();
+
+  /// Se pueden cambiar hasta que se da la salida.
+  void escogeNeumatico(Neumatico n) {
+    if (momento == Momento.espera || momento == Momento.cuenta) mio.neumatico = n;
+  }
+
+  /// Quiénes ya dijeron LISTO en cada etapa.
+  final _elegidos = <int, Set<int>>{};
+  final _adelantadas = <int>{};
+  bool yaEligio(int i) => corredores[i].maquina || (_elegidos[etapa]?.contains(i) ?? false);
+
+  /// Solo contra las máquinas no hay que esperar a nadie: sale de una vez. En línea, cuando todos dijeron LISTO, o al acabarse el
+  /// tiempo: la salida es la misma para todos.
+  void neumaticoListo() {
+    if (!escogiendo) return;
+    _escogio = true;
+    (_elegidos[etapa] ??= {}).add(yo);
+    _avisa([_Aviso.elegido, etapa, yo]);
+    if (canal == null) inicio = min(inicio!, hora() + _cuentaLocal);
+  }
 
   /// Los récords de cada pista (null: no se guardan). En las prácticas, además, se corre contra el fantasma del mejor.
   final Records? records;
@@ -79,6 +114,9 @@ class Carrera {
 
   /// Contra quién se corre, y su auto. No está en [autos]: no choca, no estorba y no cuenta para nada.
   Fantasma? fantasma;
+
+  /// Ese récord se hizo con el clima que hace hoy.
+  bool mismoClima = true;
   Auto? sombra;
   int _pasosCorridos = 0;
   final _pasoSombra = <int>[], _pasoMio = <int>[];
@@ -87,9 +125,10 @@ class Carrera {
   Future<bool> buscarFantasma() async {
     final r = records, k = etapa;
     if (canal != null || r == null) return false;
-    final f = await r.mejor(pistaDe(k));
+    final v = await r.rival(pistaDe(k), tiempoDe(k)), f = v?.f;
     if (f == null || _cerrada || etapa != k || momento != Momento.espera && momento != Momento.cuenta) return false;
     fantasma = f;
+    mismoClima = v!.igual;
     f.pon(sombra = Auto(maxAutos, pista)..ponerEn(Pista.salida, 0), 0);
     return true;
   }
@@ -121,7 +160,7 @@ class Carrera {
     final f = _hecho, r = records, k = etapa;
     _hecho = null;
     if (f == null || r == null) return;
-    unawaited(r.anotar(pistaDe(k), f, linea: canal != null).then((si) {
+    unawaited(r.anotar(pistaDe(k), f, linea: canal != null, tiempo: tiempoDe(k)).then((si) {
       if (etapa == k) esRecord = si;
     }));
   }
@@ -141,7 +180,16 @@ class Carrera {
     return l;
   }
 
-  late final _orden = sorteo(semilla, primera);
+  /// Las pistas que tocan, ya sacadas de la bolsa (bolsa.dart). Null: las del [sorteo].
+  final List<int>? orden;
+
+  /// Se dio la salida en esa pista (su número en [etapas]).
+  final void Function(int pista)? alSalir;
+
+  late final _orden = switch (orden) {
+    final l? when l.isNotEmpty && l.toSet().length == l.length && l.every((i) => i >= 0 && i < etapas.length) => [...l, ...sorteo(semilla).where((i) => !l.contains(i))],
+    _ => sorteo(semilla, primera),
+  };
 
   /// La hora común (ms): la del servidor en línea.
   final int Function() hora;
@@ -238,6 +286,9 @@ class Carrera {
     }
   }
 
+  /// El clima que toca en la etapa [k]. Sin escoger cauchos es siempre el habitual: no habría cómo prepararse.
+  Tiempo tiempoDe(int k) => escogen ? Tiempo.sorteado(pistaDe(k), semilla, k) : Tiempo.propio;
+
   void _preparar(int k) {
     etapa = k;
     _pasadas.clear();
@@ -251,7 +302,7 @@ class Carrera {
     fantasma = null;
     sombra = null;
     esRecord = false;
-    pista = Pista(pistaDe(k));
+    pista = Pista(pistaDe(k), tiempo: tiempoDe(k));
     autos = [for (var i = 0; i < jugadores; i++) Auto(i, pista)];
     final lugar = campeonato.parrilla(semilla);
     for (final (i, a) in autos.indexed) {
@@ -267,6 +318,14 @@ class Carrera {
     _informado = false;
     for (final (i, d) in _informesAntes.remove(k) ?? const <(int, List<int>)>[]) {
       _informe(i, k, d);
+    }
+    _escogio = false;
+    if (escogen) {
+      // Las máquinas también escogen: casi siempre bien, y a veces se van por lo seguro.
+      final mejor = pista.mejorNeumatico;
+      for (final (i, a) in autos.indexed) {
+        if (corredores[i].maquina) a.neumatico = Azar(semilla + k * 31 + i * 977).sale(.75) ? mejor : Neumatico.intermedio;
+      }
     }
     var m = 0;
     _choferes = [for (var i = 0; i < jugadores; i++) corredores[i].maquina ? Chofer(autos[i], const [1.55, 1.2, .85][m++ % 3], semilla + i + k * 7) : null];
@@ -304,6 +363,8 @@ class Carrera {
             (_listos[k] ??= {}).add(i);
           case _Aviso.largada:
             _largadas[k] = datos[2];
+          case _Aviso.elegido:
+            (_elegidos[k] ??= {}).add(i);
           // Un tiempo que ni a fondo de punta a punta se puede hacer no vale: para los demás, no llegó.
           case _Aviso.llegue when datos[3] >= tiempoImposible:
             (_llegadas[k] ??= {})[i] = datos[3];
@@ -325,6 +386,8 @@ class Carrera {
   /// Si corre en Ultra light (según lo último que avisó).
   bool enUltra(int i) => i == yo ? solo : _lejanos[i].solo;
 
+  static Neumatico? _cual(int n) => n > 0 && n <= Neumatico.values.length ? Neumatico.values[n - 1] : null;
+
   void _estado(int i, List<int> d) {
     final l = _lejanos[i], a = autos[i], t = d[1];
     if (l.hay && t <= l.t) return;
@@ -337,7 +400,9 @@ class Carrera {
         ..solo = d[9] & 16 != 0
         ..t = t
         ..hay = true;
-      a.fantasma = .3;
+      a
+        ..neumatico = _cual(d[13]) ?? a.neumatico
+        ..fantasma = .3;
       return;
     }
     final x = d[2] / 100, z = d[4] / 100, r = d[5] / 1000, antes = _donde(l);
@@ -372,6 +437,7 @@ class Carrera {
       ..turbo = d[9] & 8 != 0 ? 1 : 0
       ..suciedad = d[12] / 100
       ..avance = d[11] / 10
+      ..neumatico = _cual(d[13]) ?? a.neumatico
       ..y = d[3] / 100;
     for (var k = 0; k < 4; k++) {
       final g = d[10] >> (k * 2) & 3;
@@ -391,6 +457,8 @@ class Carrera {
     var x = l.x + (l.vx * c - l.vz * s) * dt, z = l.z + (l.vx * s + l.vz * c) * dt, r = l.rumbo + g;
     final mas = edad - dt, v = sqrt(l.vx * l.vx + l.vz * l.vz);
     if (mas > 0 && v > 3 && l.vx * sin(l.rumbo) - l.vz * cos(l.rumbo) > 0) {
+      // En una calle aparte de la ciudad (un callejón), derecho.
+      if ((pista.ciudad?.calleEn(x, z) ?? -1) >= 0) return (x, z, r);
       final (a, d) = pista.ubicar(x, z, l.avance);
       // Anda por otra calle: ahí no hay camino que seguir.
       if (d.abs() > pista.en(pista.ancho, a) + 6) return (x, z, r);
@@ -425,11 +493,8 @@ class Carrera {
       ..rumbo = r + l.er
       ..vx = callado ? 0 : l.vx
       ..vz = callado ? 0 : l.vz;
-    final (s, d) = pista.ubicar(a.x, a.z, (a.s - a.avance).abs() > 40 ? a.avance : a.s);
-    a
-      ..s = s
-      ..d = d
-      ..situar();
+    a.ubicarse((a.s - a.avance).abs() > 40 ? a.avance : a.s);
+    final s = a.s;
     a
       ..sup = pista.superficie(a.ds, a.dd)
       // Lo que se ve de él ya es adivinado: que no le estorbe a nadie.
@@ -456,17 +521,30 @@ class Carrera {
       case Momento.espera:
         final todos = [for (var i = 0; i < jugadores; i++) if (presente(i) && !corredores[i].maquina) i], listos = _listos[etapa] ?? const <int>{};
         if (_mando && !_largadas.containsKey(etapa) && listos.contains(yo) && (todos.every(listos.contains) || ahora - _desdeEspera > 30000)) {
-          _largadas[etapa] = ahora + (canal == null ? 3600 : 4600);
+          _largadas[etapa] = ahora + (canal == null ? _cuentaLocal : _cuentaLinea) + (escogen ? paraEscoger : 0);
           _avisa([_Aviso.largada, etapa, _largadas[etapa]!]);
         }
         if (_largadas[etapa] case final t? when listos.contains(yo)) {
           // El tiempo de cada uno corre desde SU salida: si el aviso le llegó tarde (red o teléfono lentos), sale con su
-          // cuenta completa y no pierde nada.
-          inicio = t - ahora < 1000 || t - ahora > 8000 ? ahora + 3000 : t;
+          // cuenta completa y no pierde nada; y si ya casi no le quedaba con qué escoger los cauchos, tiene unos segundos.
+          final falta = t - ahora, corto = escogen ? _cuentaLocal + 5000 : 1000;
+          inicio = falta < corto || falta > 8000 + (escogen ? paraEscoger : 0) ? ahora + (escogen ? _cuentaLocal + 8000 : 3000) : t;
           momento = Momento.cuenta;
         }
       case Momento.cuenta:
-        if (reloj >= 0) momento = Momento.corre;
+        if (canal != null && _escogio && reloj < -_cuentaLocal) {
+          // Todos listos: el que manda adelanta la salida, y a los demás les llega la misma hora.
+          if (_mando && !_adelantadas.contains(etapa) && reloj < -_cuentaLinea && [for (var i = 0; i < jugadores; i++) if (presente(i)) i].every(yaEligio)) {
+            _adelantadas.add(etapa);
+            _largadas[etapa] = ahora + _cuentaLinea;
+            _avisa([_Aviso.largada, etapa, _largadas[etapa]!]);
+          }
+          if (_largadas[etapa] case final t? when t < inicio!) inicio = max(t, ahora + _cuentaLocal);
+        }
+        if (reloj >= 0) {
+          momento = Momento.corre;
+          alSalir?.call(_orden[etapa % etapas.length]);
+        }
       case Momento.corre:
         _meta();
         if (_acabo) {
@@ -476,7 +554,7 @@ class Carrera {
           _anotar(etapa);
           _guardarRecord();
           // El de la que sigue se va buscando de una vez.
-          if (canal == null && etapa + 1 < etapasTotal) unawaited(records?.mejor(pistaDe(etapa + 1)));
+          if (canal == null && etapa + 1 < etapasTotal) unawaited(records?.rival(pistaDe(etapa + 1), tiempoDe(etapa + 1)));
         }
       case Momento.tabla:
         if (ahora >= _finTabla) {
@@ -525,7 +603,7 @@ class Carrera {
       informes[etapa]?[i]?.llego(t);
       if (i == yo) {
         if (records != null && t >= tiempoImposible) {
-          _hecho = _graba.cierra(t, a, nombre: corredores[yo].apodo, color: corredores[yo].color, mas: {'version': versionRally, 'fecha': canal == null ? DateTime.now().millisecondsSinceEpoch : hora(), 'control': control, 'solo': solo, 'uid': corredores[yo].uid, 'informe': _miInforme.datos});
+          _hecho = _graba.cierra(t, a, nombre: corredores[yo].apodo, color: corredores[yo].color, mas: {'version': versionRally, 'fecha': canal == null ? DateTime.now().millisecondsSinceEpoch : hora(), 'control': control, 'goma': mio.neumatico.name, 'solo': solo, 'uid': corredores[yo].uid, 'informe': _miInforme.datos});
         }
         _avisa([_Aviso.llegue, etapa, yo, t]);
         _informar();
@@ -585,7 +663,7 @@ class Carrera {
         final a = mio;
         canal!.enviarPose([
           etapa, hora(), (a.x * 100).round(), (a.y * 100).round(), (a.z * 100).round(), (a.rumbo * 1000).round(), (a.vx * 100).round(), (a.vz * 100).round(), (a.volante * 100).round(), //
-          (a.frenando ? 1 : 0) | (a.enAire ? 2 : 0) | (a.fantasma > 0 || solo ? 4 : 0) | (a.turbo > 0 ? 8 : 0) | (solo ? 16 : 0), a.dano[0] | a.dano[1] << 2 | a.dano[2] << 4 | a.dano[3] << 6, (a.avance * 10).round(), (a.suciedad * 100).round(), 0,
+          (a.frenando ? 1 : 0) | (a.enAire ? 2 : 0) | (a.fantasma > 0 || solo ? 4 : 0) | (a.turbo > 0 ? 8 : 0) | (solo ? 16 : 0), a.dano[0] | a.dano[1] << 2 | a.dano[2] << 4 | a.dano[3] << 6, (a.avance * 10).round(), (a.suciedad * 100).round(), a.neumatico.index + 1,
         ]);
       }
     }

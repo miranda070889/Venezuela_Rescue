@@ -18,7 +18,7 @@ class MotorRally {
     companion object {
         const val TROZOS = 18
         // Tantas como el enum Cosa de mallas.dart; el auto va después.
-        const val COSAS = 28
+        const val COSAS = 46
         const val CARROCERIA = COSAS
         const val RUEDA = COSAS + 1
         const val ESPECIAL = COSAS + 2
@@ -29,7 +29,7 @@ class MotorRally {
         const val AUTO = 32
         const val PARTICULA = 10
         const val SUELTA = 8
-        const val MAX_PARTICULAS = 640
+        const val MAX_PARTICULAS = 900
         const val MAX_SUELTAS = 48
         // Los cuatro que corren, y el fantasma del récord (solo en las prácticas).
         const val AUTOS = 5
@@ -171,8 +171,24 @@ uniform vec4 uCapas;
 // y pintaba todo el camino con los puntos de colores del ruido.
 uniform sampler2D uCamA, uTerA, uCamB, uTerB, uRoca, uLodo;
 in vec3 vV; in vec3 vN; in vec2 vU; in vec4 vM; in vec4 vC; in vec2 vW; in float vB; out vec4 o;
-// Las capas 9 (nieve) y 10 (camino nevado) salen de la arena y de la grava.
+// Las capas 9 (nieve) y 10 (camino nevado) salen de la arena y de la grava; 11 (adoquines) y 12 (losas), del asfalto.
+vec2 gBulto = vec2(0.0);
 vec4 una(vec4 t, float a) {
+  if (a > 10.5) {
+    // Piedras trabadas, sacadas del lugar: de lejos se vuelven un solo color, para que no titilen.
+    bool losa = a > 11.5;
+    vec2 u = vW * (losa ? vec2(1.25, 1.25) : vec2(3.1, 4.9)); float f = floor(u.y);
+    u.x += 0.5 * mod(f, 2.0) + (losa ? 0.0 : 0.16 * sin(f * 12.7));
+    vec2 q = floor(u), d = u - q - 0.5, e = abs(d);
+    float lejos = length(vV), ve = 1.0 - smoothstep(losa ? 25.0 : 20.0, losa ? 70.0 : 62.0, lejos), z = fract(sin(dot(mod(q, 97.0), vec2(12.99, 78.23))) * 437.5), z2 = fract(z * 71.3);
+    float junta = losa ? max(smoothstep(0.46, 0.5, e.x), smoothstep(0.46, 0.5, e.y)) * ve : smoothstep(0.33, 0.50, pow(pow(e.x, 5.0) + pow(e.y, 5.0), 0.2) + 0.05 * (t.a - 0.5) + 0.03 * z2) * ve;
+    vec3 k = losa ? vec3(0.60, 0.55, 0.49) : mix(mix(vec3(0.33, 0.33, 0.35), vec3(0.50, 0.47, 0.43), z), vec3(0.42, 0.40, 0.39), 1.0 - ve);
+    t.rgb = k * (0.80 + 0.40 * t.a) * (0.92 + 0.22 * (z - 0.4) * ve) * (1.0 - (losa ? 0.52 : 0.74) * junta);
+    // Cada adoquín es un lomo, un poco torcido y más alto o más bajo que el de al lado: así lo toma la luz.
+    if (!losa) gBulto = (d * d * d * vec2(9.0, 7.0) + (vec2(z, z2) - 0.5) * 0.34) * ve * (1.0 - junta * 0.5);
+    t.a = clamp(t.a * 0.4 + 0.45 - 0.45 * junta, 0.0, 1.0);
+    return t;
+  }
   if (a > 8.5) {
     vec3 n = vec3(0.80, 0.85, 0.92) * (0.80 + 0.26 * t.a);
     t.rgb = a > 9.5 ? mix(t.rgb * 0.9, n, 0.62 + 0.3 * smoothstep(0.75, 0.35, t.a)) : n;
@@ -219,18 +235,21 @@ void main() {
   }
   float t = smoothstep(0.30, 0.70, vM.x + (ter.a - cam.a) * 0.45 + (mancha - 0.5) * 0.3);
   vec4 b = mix(cam, ter, t);
+  vec2 bulto = gBulto * (1.0 - t) * (1.0 - smoothstep(0.25, 0.6, max(vM.z, vM.w)));
   if (vM.y > 0.02) {
     vec4 r = textureLod(uRoca, ru, 0.5 * log2(max(max(dot(rx, rx), dot(ry, ry)), 1e-10)) + 8.7);
     b = mix(b, r, smoothstep(0.25, 0.75, vM.y + (r.a - 0.5) * 0.6));
   }
-  float liso = 0.0, brillo = uSol.w * (1.0 - t * 0.7) * 0.32;
+  float rio = 0.0, liso = 0.0, brillo = uSol.w * (1.0 - t * 0.7) * 0.32;
   if (vM.z > 0.01) {
     vec4 l = textureLod(uLodo, vW * 0.22, lej - 2.5);
     float k = smoothstep(0.30, 0.62, vM.z + (0.5 - b.a) * 0.4 + (mancha - 0.5) * 0.4);
     b = mix(b, l, k); brillo = max(brillo, k * 0.16 * (1.0 - l.a * 0.5)); 
   }
-  vec3 n = normalize(vN);
-  vec3 c = lin(b.rgb) * (0.86 + mancha * 0.36);
+  vec3 n = normalize(normalize(vN) + vec3(bulto.x, 0.0, bulto.y));
+  // Con el sol tan bajo, la cara que le da la espalda queda oscura y la otra encendida.
+  float canto = clamp(1.0 + dot(bulto, normalize(uSol.xz + 0.0001)) * 1.5 * (1.0 - 0.6 * uSol.w), 0.45, 1.6);
+  vec3 c = lin(b.rgb) * (0.86 + mancha * 0.36) * canto;
   // Oclusión: lo hundido del relieve queda más oscuro.
   c *= 0.91 + 0.16 * b.a;
   // Las vetas de la velocidad: ruido estirado a lo largo del camino, que pasa volando por las orillas. Se ve en cualquier teléfono.
@@ -244,11 +263,11 @@ void main() {
     vec2 du = vx * ((s.x * gy.y - s.y * gy.x) / det) + vy * ((gx.x * s.y - gx.y * s.x) / det);
     float nivel = max(0.0, lej - 2.6);
     float alto = t < 0.5 ? textureLod(uCamA, uc, nivel).a - textureLod(uCamA, uc + du * ec, nivel).a : textureLod(uTerA, ut, nivel).a - textureLod(uTerA, ut + s * 0.17, nivel).a;
-    float nieve = step(8.5, t < 0.5 ? uCapas.x : uCapas.y); // La nieve es suave: casi sin grano.
+    float ca = t < 0.5 ? uCapas.x : uCapas.y, nieve = step(8.5, ca) * step(ca, 10.5); // La nieve es suave: casi sin grano.
     c *= 1.0 + clamp(alto * 1.0, -0.22, 0.22) * cerca * (1.0 - 0.75 * nieve) * (1.0 - uSol.w * 0.7) * (1.0 - uPiso.w * 0.6);
   }
   // La nieve tiene cristales que chispean.
-  if (!asfalto && vC.b < 0.1 && (t < 0.5 ? uCapas.x : uCapas.y) > 8.5 && dist < 24.0) {
+  if (!asfalto && vC.b < 0.1 && abs((t < 0.5 ? uCapas.x : uCapas.y) - 9.5) < 0.9 && dist < 24.0) {
     // Cada cristal mira para un lado: se prende y se apaga según desde dónde se ve, así que al andar la nieve destella.
     vec2 g = floor(vW * 26.0); float z = fract(sin(dot(g, vec2(12.99, 78.23))) * 43758.5), z2 = fract(z * 917.3);
     float prende = 0.5 + 0.5 * sin(z2 * 60.0 + dot(vV, vec3(2.1, 3.3, 1.7)));
@@ -264,7 +283,8 @@ void main() {
     float orilla = smoothstep(0.10, 0.42, vM.w) * (1.0 - k);
     c *= 1.0 - 0.42 * orilla; brillo = max(brillo, orilla * 0.20);
     k *= smoothstep(0.78, 0.95, abs(plano.y) / max(length(plano), 1e-9)); // Por la orilla empinada no sube.
-    liso = k; c = mix(c, c * 0.16 + vec3(0.016, 0.034, 0.038), k); c = mix(c, vec3(0.008, 0.085, 0.115), k * smoothstep(9.0, 22.0, abs(vU.x) - w)); n = normalize(mix(n, vec3(0.0, 1.0, 0.0), k));
+    rio = step(11.5, uCapas.y) * smoothstep(0.8, 3.0, abs(vU.x) - w) * k;
+    liso = k; c = mix(c, c * 0.16 + vec3(0.016, 0.034, 0.038), k); c = mix(c, vec3(0.008, 0.085, 0.115), k * smoothstep(9.0, 22.0, abs(vU.x) - w)); c = mix(c, vec3(0.012, 0.045, 0.055), rio); n = normalize(mix(n, vec3(0.0, 1.0, 0.0), k));
   }
   c *= 1.0 - 0.35 * uSol.w * (1.0 - liso);
   // Sombras de los árboles, dibujadas con las mismas manchas.
@@ -290,7 +310,7 @@ void main() {
 #else
     vec3 o1 = textureLod(uSuelo, vec3(u, 5.0), max(0.0, lej - 2.4)).rgb + textureLod(uSuelo, vec3(u.yx * 1.9 - uOjo.w * 0.11, 5.0), max(0.0, lej - 1.5)).rgb - 1.0;
 #endif
-    vec3 nn = normalize(n + vec3(o1.x, 0.0, o1.y) * mix(0.22, 0.09, liso) * (1.0 + uSol.w));
+    vec3 nn = normalize(n + vec3(o1.x, 0.0, o1.y) * (mix(0.22, 0.09, liso) + 0.22 * rio) * (1.0 + uSol.w));
     vec3 r = reflect(v, nn); r.y = abs(r.y) + 0.02;
     float fr = 0.07 + 0.93 * pow(1.0 - clamp(dot(-v, nn), 0.0, 1.0), 4.0);
     vec3 espejo = cielo(r) * vec3(0.80, 0.87, 0.92);
@@ -299,7 +319,7 @@ void main() {
       float monte = textureLod(uSuelo, vec3(atan(r.x, -r.z) * 0.9, 0.37, 5.0), 2.0).a;
       espejo = mix(uPiso.rgb * 0.55 + uNiebla.rgb * 0.22, espejo, mix(1.0, smoothstep(0.0, 0.07, r.y - 0.05 - 0.16 * monte), liso * 0.85));
     }
-    c = mix(c, espejo * mix(0.75, 1.0, luz), clamp(fr * re * 1.2, 0.0, 0.95));
+    c = mix(c, espejo * mix(0.75, 1.0, luz), clamp(fr * re * 1.2, 0.0, 0.95) * (1.0 - 0.42 * rio));
     // El camino del sol sobre el agua: un resplandor ancho y, encima, destellos que saltan de ola en ola.
     float alSol = max(dot(r, uSol.xyz), 0.0);
     c += uLuz.rgb * pow(alSol, 20.0) * liso * 0.30 * luz * (1.0 - uSol.w);
@@ -328,7 +348,23 @@ void main() {
 uniform vec4 uCapas;
 uniform sampler2D uCamA, uTerA, uCamB, uTerB, uRoca, uLodo;
 in vec3 vV; in vec3 vL; in vec2 vU; in vec4 vM; in vec4 vC; in vec2 vW; in float vB; out vec4 o;
+vec2 gBulto = vec2(0.0);
 vec4 una(vec4 t, float a) {
+  if (a > 10.5) {
+    // Piedras trabadas, sacadas del lugar: de lejos se vuelven un solo color, para que no titilen.
+    bool losa = a > 11.5;
+    vec2 u = vW * (losa ? vec2(1.25, 1.25) : vec2(3.1, 4.9)); float f = floor(u.y);
+    u.x += 0.5 * mod(f, 2.0) + (losa ? 0.0 : 0.16 * sin(f * 12.7));
+    vec2 q = floor(u), d = u - q - 0.5, e = abs(d);
+    float lejos = length(vV), ve = 1.0 - smoothstep(losa ? 25.0 : 20.0, losa ? 70.0 : 62.0, lejos), z = fract(sin(dot(mod(q, 97.0), vec2(12.99, 78.23))) * 437.5), z2 = fract(z * 71.3);
+    float junta = losa ? max(smoothstep(0.46, 0.5, e.x), smoothstep(0.46, 0.5, e.y)) * ve : smoothstep(0.33, 0.50, pow(pow(e.x, 5.0) + pow(e.y, 5.0), 0.2) + 0.05 * (t.a - 0.5) + 0.03 * z2) * ve;
+    vec3 k = losa ? vec3(0.60, 0.55, 0.49) : mix(mix(vec3(0.33, 0.33, 0.35), vec3(0.50, 0.47, 0.43), z), vec3(0.42, 0.40, 0.39), 1.0 - ve);
+    t.rgb = k * (0.80 + 0.40 * t.a) * (0.92 + 0.22 * (z - 0.4) * ve) * (1.0 - (losa ? 0.52 : 0.74) * junta);
+    // Cada adoquín es un lomo, un poco torcido y más alto o más bajo que el de al lado: así lo toma la luz.
+    if (!losa) gBulto = (d * d * d * vec2(9.0, 7.0) + (vec2(z, z2) - 0.5) * 0.34) * ve * (1.0 - junta * 0.5);
+    t.a = clamp(t.a * 0.4 + 0.45 - 0.45 * junta, 0.0, 1.0);
+    return t;
+  }
   if (a > 8.5) {
     vec3 n = vec3(0.80, 0.85, 0.92) * (0.80 + 0.26 * t.a);
     t.rgb = a > 9.5 ? mix(t.rgb * 0.9, n, 0.62 + 0.3 * smoothstep(0.75, 0.35, t.a)) : n;
@@ -349,7 +385,7 @@ void main() {
   // Con el tamaño sacado de la distancia: dentro de un «si» no se puede dejar que lo calcule el teléfono.
   if (vM.y > 0.02) b = mix(b, textureLod(uRoca, vec2(vU.y * 0.125, (vV.y + uOjo.y) * 0.11 + vU.x * 0.05), max(0.0, nivel - 2.5)), smoothstep(0.25, 0.75, vM.y));
   if (vM.z > 0.01) b = mix(b, textureLod(uLodo, vW * 0.22, max(0.0, nivel - 1.5)), smoothstep(0.30, 0.62, vM.z + (0.5 - b.a) * 0.4));
-  vec3 c = lin(b.rgb) * (0.94 + 0.16 * b.a);
+  vec3 c = lin(b.rgb) * (0.94 + 0.16 * b.a) * clamp(1.0 + dot(gBulto, normalize(uSol.xz + 0.0001)) * 1.5 * (1.0 - vM.x), 0.5, 1.5);
   float agua = vM.w > 0.01 ? smoothstep(0.42, 0.56, vM.w + (0.5 - b.a) * 0.18) : 0.0;
   c *= mix(vL + faros(vV) * (asfalto ? 2.6 : 1.3), vC.b > 0.01 ? lampara(abs(mod(vU.y + 4.0, 16.0) - 8.0), vV) * 1.7 : vec3(0.0), vC.b);
   // El agua, de un solo color: el del cielo, más oscuro.
@@ -374,11 +410,47 @@ void main() {
   gl_Position = uVP * vec4(vV, 1.0);
 }"""
         private const val F_COSA = COMUN + """
-uniform sampler2DArray uSuelo;
+uniform sampler2DArray uSuelo; uniform sampler2D uFachadas;
 in vec3 vV; in vec3 vN; in vec2 vU; in vec3 vC; flat in float vT; flat in vec3 vE; in float vL; out vec4 o;
 void main() {
   vec3 n = normalize(vN), c = lin(vC);
-  if (vT > 0.5) c *= lin(texture(uSuelo, vec3(vU * 0.8, vT - 1.0)).rgb) * 2.2;
+  // Cuánto se achica la hoja, sacado afuera del «si» (ver F_SUELO).
+  vec2 fx = dFdx(vU), fy = dFdy(vU);
+  if (vT > 39.5 && vT < 40.5) {
+    // El frente de una casa: la transparencia dice si es pared, vidrio (refleja el cielo) o vidrio con luz adentro.
+    vec4 t = textureGrad(uFachadas, vU, fx, fy);
+    vec3 v = normalize(vV), p = lin(t.rgb) * c;
+    float vid = smoothstep(0.62, 0.42, t.a), pren = smoothstep(0.24, 0.12, t.a);
+    vec3 q = p * (mix(uPiso.rgb, uCielo.rgb, n.y * 0.5 + 0.5) * 1.25 + uLuz.rgb * max(dot(n, uSol.xyz), 0.0) * (1.0 - uSol.w * 0.85) + faros(vV) * 0.8);
+    vec3 r = reflect(v, n); r.y = abs(r.y) + 0.05;
+    float fr = 0.12 + 0.70 * pow(1.0 - clamp(abs(dot(v, n)), 0.0, 1.0), 3.0);
+    q = mix(q, cielo(r) * vec3(0.85, 0.92, 1.0), vid * (1.0 - pren) * fr);
+    q += lin(t.rgb) * vec3(1.0, 0.70, 0.40) * pren * 0.46;
+    o = vec4(tono(aire(q, vV)), 1.0); return;
+  }
+  if (vT > 42.5) {
+    // El río: hondo y oscuro de cerca, y de lejos refleja el cielo, partido por las olas.
+    float dist = length(vV), nv = max(0.0, log2(max(dist, 1.0)) - 3.0); vec3 v = vV / dist; vec2 m = vV.xz + uOjo.xz;
+    vec3 o1 = textureLod(uSuelo, vec3(m * 0.11 + uOjo.w * vec2(0.03, 0.02), 5.0), nv).rgb + textureLod(uSuelo, vec3(m.yx * 0.27 - uOjo.w * 0.04, 5.0), nv).rgb - 1.0;
+    vec3 nn = normalize(vec3(o1.x * 0.42, 1.0, o1.y * 0.42)), r = reflect(v, nn); r.y = abs(r.y) + 0.06;
+    float fr = 0.05 + 0.80 * pow(1.0 - clamp(dot(-v, nn), 0.0, 1.0), 3.0);
+    vec3 q = vec3(0.020, 0.075, 0.085) * (uCielo.rgb * 1.3 + uLuz.rgb * 0.5);
+    q = mix(q, cielo(r) * vec3(0.62, 0.74, 0.86), fr * 0.62);
+    q += uLuz.rgb * pow(max(dot(r, uSol.xyz), 0.0), 60.0) * 0.9 * (1.0 - uSol.w);
+    o = vec4(tono(aire(q, vV)), 1.0); return;
+  }
+  if (vT > 40.5) {
+    // Piedra cortada (41) o revoque (42): el grano y los chorreados del ruido, y las juntas por la medida en metros.
+    vec4 g = textureGrad(uSuelo, vec3(vU * 0.31, 5.0), fx * 0.31, fy * 0.31), h = textureGrad(uSuelo, vec3(vU * vec2(0.45, 0.05) + 0.3, 5.0), fx * vec2(0.45, 0.05), fy * vec2(0.45, 0.05));
+    c *= 0.74 + 0.28 * g.a + 0.26 * h.a;
+    if (vT < 41.5) {
+      vec2 u = vU * vec2(1.05, 2.1); u.x += 0.5 * mod(floor(u.y), 2.0);
+      vec2 e = abs(fract(u) - 0.5), an = max(abs(fx) + abs(fy), vec2(0.0005)) * vec2(1.05, 2.1); vec2 q = mod(floor(u), 61.0);
+      float ve = 1.0 - smoothstep(0.10, 0.40, max(an.x, an.y));
+      float junta = max(smoothstep(0.488 - an.x, 0.5, e.x), smoothstep(0.478 - an.y, 0.5, e.y)) * ve;
+      c *= (1.0 - 0.45 * junta) * (1.0 + (fract(sin(dot(q, vec2(12.99, 78.23))) * 437.5) - 0.5) * 0.20 * ve);
+    }
+  } else if (vT > 0.5) c *= lin(texture(uSuelo, vec3(vU * 0.8, vT - 1.0)).rgb) * 2.2;
   if (vE.y > 0.5) {
     float d = abs(vL - 4.0); if (vE.y > 1.5) d = 8.0 - d;
     c = vE.z > 0.5 ? (vE.y < 1.5 ? vec3(2.4, 1.9, 1.2) : vec3(0.02)) : c * lampara(d, vV);
@@ -394,7 +466,7 @@ void main() {
   float borde = 1.0 - clamp(abs(dot(v, n)), 0.0, 1.0);
   c += uCielo.rgb * borde * borde * borde * 0.14 * (0.4 + 0.6 * max(n.y, 0.0)); // Luz de contorno.
   float lejos = length(vV);
-  if (lejos < 55.0) c *= 1.0 + (textureLod(uSuelo, vec3((vV.xz + uOjo.xz) * 0.45 + vV.y * 0.6, 5.0), 1.0).b - 0.5) * 0.75 * smoothstep(55.0, 20.0, lejos);
+  if (lejos < 55.0) c *= 1.0 + (textureLod(uSuelo, vec3((vV.xz + uOjo.xz) * 0.45 + vV.y * vec2(0.17, 0.6), 5.0), 1.0).b - 0.5) * 0.75 * smoothstep(55.0, 20.0, lejos);
   c += uLuz.rgb * pow(max(dot(reflect(v, n), uSol.xyz), 0.0), 24.0) * 0.19 * (1.0 - uSol.w);
 #endif
   o = vec4(tono(aire(c, vV)), 1.0);
@@ -788,14 +860,14 @@ void main() {
   if (vK.x > 0.5) a = smoothstep(1.0, 0.5, d) * vC.a; // Piedrita.
   else {
     // Polvo, humo, agua pulverizada (0.25) y bancos de niebla (0.40): una bola de ruido que se revuelve y se deshace.
-    bool agua = vK.x > 0.15 && vK.x < 0.32, bruma = vK.x > 0.32;
+    bool agua = vK.x > 0.15 && vK.x < 0.32, bruma = vK.x > 0.32, nube = vK.x > 0.05 && vK.x < 0.15;
     float lejos = length(vV), n = texture(uSuelo, vec3(vU * 0.15 + vec2(0.37, 0.21) * vK.y + uOjo.w * (bruma ? 0.006 : 0.02), 5.0)).a;
 #ifndef LIVIANO
     float fino = texture(uSuelo, vec3(vU * (agua ? 0.85 : 0.42) - vK.y * 0.53 + vec2(-0.03, 0.05) * uOjo.w * (bruma ? 0.15 : 1.0), 5.0)).a;
     n = mix(n, fino, agua ? 0.60 : 0.40);
 #endif
-    a = smoothstep(1.0, bruma ? -0.25 : 0.12, d + (n - 0.5) * (agua ? 1.7 : bruma ? 0.7 : 1.35)) * smoothstep(1.0, 0.72, d);
-    a *= vC.a * (bruma ? smoothstep(4.0, 15.0, lejos) : smoothstep(1.6, 5.0, lejos));
+    a = smoothstep(1.0, bruma ? -0.25 : nube ? 0.30 : 0.12, d + (n - 0.5) * (agua ? 1.7 : bruma ? 0.7 : 1.35)) * smoothstep(1.0, 0.72, d);
+    a *= vC.a * (bruma ? smoothstep(4.0, 15.0, lejos) : nube ? smoothstep(1.2, 7.0, lejos) : smoothstep(1.6, 5.0, lejos));
     // La luz le da volumen: el lado del sol claro, el de abajo en sombra, y el borde encendido si el sol está detrás.
     vec3 h = normalize(uDer.xyz * vG.x + uArr.xyz * (vG.y + (n - 0.5) * 0.9) - uFre.xyz * sqrt(max(0.05, 1.0 - d * d)));
     float s = dot(h, uSol.xyz) * 0.5 + 0.5, tras = max(dot(vV / lejos, uSol.xyz), 0.0); tras *= tras; tras *= tras;
@@ -934,6 +1006,7 @@ void main() {
     private var texSuelo = 0
     private val hojas = IntArray(8)
     private var texPlantas = 0
+    private var texFachadas = 0
     private val placas = IntArray(AUTOS)
     private val pinturas = IntArray(AUTOS)
     private val f = FloatArray(FLOTANTES)
@@ -985,7 +1058,7 @@ void main() {
         check(ok[0] != 0) { "Programa: " + glGetProgramInfoLog(p) }
         glUniformBlockBinding(p, glGetUniformBlockIndex(p, "Escena"), 0)
         glUseProgram(p)
-        for ((n, k) in listOf("uSuelo" to 0, "uPlantas" to 1, "uPlaca" to 2, "uCamA" to 3, "uTerA" to 4, "uCamB" to 5, "uTerB" to 6, "uRoca" to 7, "uLodo" to 8, "uFoto" to 9, "uPintura" to 10)) {
+        for ((n, k) in listOf("uSuelo" to 0, "uPlantas" to 1, "uPlaca" to 2, "uCamA" to 3, "uTerA" to 4, "uCamB" to 5, "uTerB" to 6, "uRoca" to 7, "uLodo" to 8, "uFoto" to 9, "uPintura" to 10, "uFachadas" to 11)) {
             val l = glGetUniformLocation(p, n)
             if (l >= 0) glUniform1i(l, k)
         }
@@ -1147,7 +1220,9 @@ void main() {
             glGetError()
             return
         }
-        glActiveTexture(if (k == 1) GL_TEXTURE1 else GL_TEXTURE2)
+        // La 12, las fachadas de la ciudad: solo llega si toca esa pista.
+        if (k == 12 && texFachadas != 0) glDeleteTextures(1, intArrayOf(texFachadas), 0)
+        glActiveTexture(if (k == 1) GL_TEXTURE1 else if (k == 12) GL_TEXTURE11 else GL_TEXTURE2)
         glBindTexture(GL_TEXTURE_2D, id)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px)
         glGenerateMipmap(GL_TEXTURE_2D)
@@ -1155,7 +1230,11 @@ void main() {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
-        if (k == 1) {
+        if (k == 12) {
+            texFachadas = id
+            if (!minimo) glTexParameteri(GL_TEXTURE_2D, 0x84FE, 4)
+            glGetError()
+        } else if (k == 1) {
             texPlantas = id
         } else {
             // De la 2 a la 5, las placas; de la 6 a la 9, las pinturas de los autos con nombre; 10 y 11, las del fantasma.
@@ -1169,10 +1248,10 @@ void main() {
         }
     }
 
-    /** La nieve (9) sale de la arena y el camino nevado (10) de la grava. */
+    /** La nieve (9) sale de la arena, el camino nevado (10) de la grava, y los adoquines y las losas (11 y 12) del asfalto. */
     private fun hoja(donde: Int, capa: Int) {
         glActiveTexture(GL_TEXTURE0 + donde)
-        glBindTexture(GL_TEXTURE_2D, hojas[if (capa == 9) 2 else if (capa == 10) 6 else capa])
+        glBindTexture(GL_TEXTURE_2D, hojas[if (capa == 9) 2 else if (capa == 10) 6 else if (capa > 10) 7 else capa])
     }
 
     private fun vertices(b: Int) {
@@ -1261,6 +1340,9 @@ void main() {
         glBindTexture(GL_TEXTURE_2D_ARRAY, texSuelo)
         glActiveTexture(GL_TEXTURE1)
         glBindTexture(GL_TEXTURE_2D, texPlantas)
+        glActiveTexture(GL_TEXTURE11)
+        glBindTexture(GL_TEXTURE_2D, texFachadas)
+        glActiveTexture(GL_TEXTURE1)
         glDisable(GL_BLEND)
 
         // --- Los autos primero: tapan lo que hay detrás y eso ya no se pinta. ---

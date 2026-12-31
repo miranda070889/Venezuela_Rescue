@@ -142,18 +142,15 @@ class Fantasma {
     final anduvo = (a.x - x) * sin(a.rumbo) - (a.z - z) * cos(a.rumbo);
     if (anduvo.abs() < 6) a.ruedas = (a.ruedas + anduvo / .33) % (2 * pi);
     a.vy = salto ? 0 : (_py[i + 1] - _py[i]) / dt;
-    final (s, d) = a.pista.ubicar(a.x, a.z, a.s);
     // Lo repusieron lejos, o entró por otra calle: se busca desde donde venía.
-    a
-      ..s = s
-      ..d = d
-      ..avance = max(a.avance, s)
-      ..situar();
+    a.ubicarse(a.s);
+    a.avance = max(a.avance, a.s);
     a.sup = a.pista.superficie(a.ds, a.dd);
     a.ladeo += (-a.volante * min(a.rapidez, 25) * .5 * .0085 - a.ladeo) * .1;
     return q < hasta;
   }
 
   /// Con qué nombre se guarda el de cada pista: cambia si la pista ya no es la misma, o si el auto se maneja distinto.
-  static String clave(Etapa e) => 'v${versionRecords}_${e.semilla}';
+  /// Con cada clima hay uno aparte (el habitual conserva el nombre de siempre): no se compara lloviendo con seco.
+  static String clave(Etapa e, [Tiempo t = Tiempo.propio]) => 'v${versionRecords}_${e.semilla}${t == Tiempo.propio ? '' : '_${t.name}'}';
 }

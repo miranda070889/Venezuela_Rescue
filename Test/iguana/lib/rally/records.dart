@@ -64,9 +64,18 @@ class Records {
 
   static Fantasma? _menor(Fantasma? a, Fantasma? b) => a == null || b != null && b.ms < a.ms ? b : a;
 
-  /// Contra quién se practica en [e]. Se puede pedir antes: no se busca dos veces.
-  Future<Fantasma?> mejor(Etapa e) {
-    final k = Fantasma.clave(e);
+  /// Contra quién se practica en [e] con ese clima. Si con ese nadie ha corrido, el del clima habitual, o el más rápido de los que
+  /// haya: siempre se corre contra alguien. [igual]: si es con el mismo clima.
+  Future<({Fantasma f, bool igual})?> rival(Etapa e, Tiempo t) async {
+    if (await mejor(e, t) case final f?) return (f: f, igual: true);
+    final otros = await Future.wait([for (final o in Tiempo.values) if (o != t) mejor(e, o)]);
+    final f = t != Tiempo.propio && otros.first != null ? otros.first : otros.fold<Fantasma?>(null, _menor);
+    return f == null ? null : (f: f, igual: false);
+  }
+
+  /// El mejor en [e] con ese clima. Se puede pedir antes: no se busca dos veces.
+  Future<Fantasma?> mejor(Etapa e, [Tiempo t = Tiempo.propio]) {
+    final k = Fantasma.clave(e, t);
     return _pedidos[k] ??= () async {
       var deTodos = await _lee('todos', k);
       try {
@@ -85,14 +94,14 @@ class Records {
   }
 
   /// Terminó una pista: dice si es récord (de todos, si fue [linea]; si no, de este teléfono).
-  Future<bool> anotar(Etapa e, Fantasma f, {required bool linea}) async {
-    final k = Fantasma.clave(e);
+  Future<bool> anotar(Etapa e, Fantasma f, {required bool linea, Tiempo tiempo = Tiempo.propio}) async {
+    final k = Fantasma.clave(e, tiempo);
     try {
       if (linea) {
         if (enLinea == null || !await enLinea!.mejorar(k, f.aMapa()).timeout(const Duration(seconds: 20))) return false;
         await _escribe('todos', k, f);
       } else {
-        final antes = await mejor(e);
+        final antes = await mejor(e, tiempo);
         if (antes != null && antes.ms <= f.ms) return false;
         await _escribe('mio', k, f);
       }

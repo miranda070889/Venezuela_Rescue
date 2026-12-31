@@ -161,7 +161,7 @@ class Repeticion {
           : -1.0;
       final puede = [
         for (final t in TipoCamara.values)
-          if (t != _ultima && (t == TipoCamara.frente || pista.techo[medio] < .1) && !(j.que == Que.meta && t == TipoCamara.costado)) t,
+          if (t != _ultima && !(t == TipoCamara.orilla && pista.ciudad != null) && (t == TipoCamara.frente || pista.techo[medio] < .1) && !(j.que == Que.meta && t == TipoCamara.costado)) t,
       ];
       final tipo = puede.isEmpty ? TipoCamara.frente : puede[_az.nextInt(puede.length)];
       _ultima = tipo;
@@ -241,6 +241,13 @@ class Repeticion {
     (double, double, double, double) desde(double lado) {
       final (f, l) = toma.tipo == TipoCamara.costado ? (1.1, 3.9 * lado) : (5.8, 1.5 * lado);
       var x = a.x + sr * f + cr * l, z = a.z - cr * f + sr * l;
+      if (pista.ciudad case final c?) {
+        // En la ciudad, hasta donde deje la pared.
+        final h = sqrt((x - a.x) * (x - a.x) + (z - a.z) * (z - a.z)), va = max(.5, min(h, c.hasta(a.x, a.z, (x - a.x) / h, (z - a.z) / h, h + .5) - .45)) / h;
+        x = a.x + (x - a.x) * va;
+        z = a.z + (z - a.z) * va;
+        return (x, z, h * va, c.suelo(x, z));
+      }
       final (s, d) = pista.ubicar(x, z, a.s);
       final i = pista.muestra(s), w = pista.ancho[i];
       final dd = d.clamp(-min(w + 1.1, pista.bordeI[i] - .4), min(w + 1.1, pista.bordeD[i] - .4)), r = pista.en(pista.rumbo, s);

@@ -4,13 +4,13 @@ library;
 import 'autos.dart';
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 21;
+const versionRally = 23;
 
 /// Sube cuando un tiempo de antes ya no se puede comparar: cambió una pista, o cómo se maneja el auto. Los récords empiezan de
 /// cero.
 const versionRecords = 1;
 
-const maxAutos = 4, maxEtapas = 19, etapasPorDefecto = 5;
+const maxAutos = 4, maxEtapas = 20, etapasPorDefecto = 5;
 const pasoFisica = 1 / 60;
 
 /// Desde que llega el primero, lo que tienen los demás para llegar; lo que se le suma además al que no llega; y lo que
@@ -78,6 +78,52 @@ enum Superficie {
   /// agarra más: mientras más suelto el piso, más de lado hay que ir.
   final double agarre, resiste, resbala;
 }
+
+/// Lo mojado que está el suelo, de 0 a 1: lo que ese piso ya trae y lo que le llueve encima.
+double humedadDe(Superficie s, double lluvia) {
+  final trae = switch (s) {
+    Superficie.asfalto || Superficie.arena => 0.0,
+    Superficie.tierra || Superficie.grava => .15,
+    Superficie.fuera => .3,
+    Superficie.nieve => .7,
+    Superficie.lodo || Superficie.charco || Superficie.vado => 1.0,
+  };
+  return trae + (1 - trae) * lluvia.clamp(0.0, 1.0);
+}
+
+/// Los cauchos. Se escogen antes de cada etapa, y solo cambian cuánto agarra el auto según lo mojado que esté el suelo: ni el
+/// motor, ni el peso, ni la velocidad. El apropiado agarra como antes de que hubiera cauchos (los récords siguen valiendo); el equivocado, menos.
+enum Neumatico {
+  seco('Seco', 'Casi liso. El que más agarra en seco; en los charcos patina.', 0xffffd21c),
+  intermedio('Intermedios', 'Para piso húmedo, o si llueve a ratos. Nunca falla del todo.', 0xff3ecf6a),
+  lluvia('Lluvia', 'Surcos hondos que sacan el agua. En seco se gasta.', 0xff3a9bff);
+
+  const Neumatico(this.nombre, this.para, this.valor);
+  final String nombre, para;
+  final int valor;
+
+  /// Por cuánto se multiplica el agarre con esa [humedad] (0 a 1). Se cruzan cerca de .22 y de .64.
+  double agarre(double humedad) => switch (this) {
+    seco => 1 - .165 * humedad,
+    intermedio => humedad < .45 ? .947 + .034 * humedad / .45 : .981 - .054 * (humedad - .45) / .55,
+    lluvia => .893 + .107 * humedad,
+  };
+
+  /// Lo que agarra en ese piso, con lo que le llueve encima y lo [gastado] que va (0 a 1). En un charco el liso flota: no tiene por
+  /// dónde sacar el agua. Y el de lluvia, gastado, agarra menos en todas partes.
+  double en(Superficie s, double llueve, [double gastado = 0]) =>
+      agarre(humedadDe(s, llueve)) * (this == seco && (s == Superficie.charco || s == Superficie.vado) ? flotaEnCharco : 1) * (1 - quitaGastado * gastado);
+
+  /// Cuánto se gasta por metro (0 a 1): solo el de lluvia, que es blando, y solo donde no hay agua que lo enfríe.
+  double gasta(Superficie s, double llueve) => this == lluvia ? (1 - humedadDe(s, llueve) / .3).clamp(0.0, 1.0) / metrosParaGastarse : 0;
+}
+
+/// Qué parte del agarre le queda al caucho de seco en un charco (además de lo que pierde por mojado), qué parte pierde el de lluvia
+/// ya gastado, y en cuántos metros de pavimento seco se gasta del todo.
+const flotaEnCharco = .78, quitaGastado = .07, metrosParaGastarse = 3000.0;
+
+/// Lo que hay para escoger los cauchos antes de cada etapa (ms).
+const paraEscoger = 15000;
 
 /// El puesto en la etapa de cada uno (0 el primero), o null si no llegó a tiempo. [tiempos]: en ms, o null si no llegó.
 /// Con el mismo tiempo comparten puesto.

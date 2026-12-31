@@ -23,7 +23,7 @@ void main() {
     expect(cambios.replaceAll('-', ''), 'rraarraa');
   });
 
-  for (final (etapa, espejo) in [for (final e in etapas) (e, false), (vueltaCompleta, true)]) {
+  for (final (etapa, espejo) in [for (final e in etapas) if (e.plano == null) (e, false), (vueltaCompleta, true)]) {
     test('${etapa.nombre} es continua y no se pisa a sí misma (espejo $espejo)', () {
       final p = Pista(etapa, espejo: espejo);
       for (var i = 1; i < p.n; i++) {
@@ -86,7 +86,7 @@ void main() {
     // ignore: avoid_print
     print('${etapa.nombre}: largo ${p.meta - Pista.salida} m, llegan $llega, choques $golpes, repuestos $repuestos, tope ${(tope * 3.6).round()} km/h, en el aire ${aire / 60} s, daño ${[for (final a in autos) a.dano]}, s ${[for (final a in autos) a.s.round()]}');
     expect(llega.length, 4);
-    expect(llega.values.reduce(min), inInclusiveRange(220, 380));
+    expect(llega.values.reduce(min), inInclusiveRange(etapa.plano != null ? 180 : 220, 380));
   });
   }
 
@@ -280,6 +280,7 @@ void main() {
 
   test('las pistas son de rally: casi todo curvas, con subidas, y siempre la misma para la misma semilla', () {
     for (final e in etapas) {
+      if (e.plano != null) continue; // La ciudad es otra cosa: ver rally_ciudad_test.dart.
       final p = Pista(e), q = Pista(e), a = p.muestra(Pista.salida), b = p.muestra(p.meta);
       expect(p.n, q.n);
       expect(p.x, q.x);
@@ -447,6 +448,7 @@ void main() {
   test('las calles cerradas: pocas, en algunas pistas, lejos del resto del camino y siempre las mismas', () {
     var con = 0;
     for (final e in etapas) {
+      if (e.plano != null) continue; // La ciudad es otra cosa: ver rally_ciudad_test.dart.
       final p = Pista(e), otra = Pista(e);
       if (!identical(e, crucesDeZlin)) expect(p.cruces.length, lessThanOrEqualTo(8), reason: e.nombre);
       expect([for (final c in p.cruces) (c.i, c.lado, c.cierre)], [for (final c in otra.cruces) (c.i, c.lado, c.cierre)]);
@@ -658,7 +660,7 @@ void main() {
       }
     }
     // Agarra menos que las demás, igual que Finlandia (mojada a propósito).
-    expect([for (final e in etapas) if (e.agarre != 1) e.nombre], [crucesDeZlin.nombre, finlandia.nombre]);
+    expect([for (final e in etapas) if (e.agarre != 1) e.nombre], [crucesDeZlin.nombre, finlandia.nombre, guanajuato.nombre]);
   });
 
   test('la etapa del amanecer: sale de noche, a mitad de camino aclara y termina con sol', () {
@@ -867,7 +869,7 @@ void main() {
 
   test('en las pistas quebradas las horquillas suben o bajan en plena vuelta y cambian de agarre', () {
     for (final e in etapas) {
-      if (!e.receta!.quebradas) continue;
+      if (!(e.receta?.quebradas ?? false)) continue;
       final p = Pista(e), u = p.notas.where((n) => n.severidad == 1).toList();
       var quebradas = 0, sueltas = 0;
       for (final n in u) {

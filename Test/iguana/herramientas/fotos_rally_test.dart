@@ -66,7 +66,8 @@ void main() => testWidgets('escenas', (t) async {
     mensajesDeMallas().forEach(m.poner);
     m
       ..poner(await mensajeDeRecurso(0, 'assets/rally/suelo.webp'))
-      ..poner(await mensajeDeRecurso(1, 'assets/rally/plantas.webp'));
+      ..poner(await mensajeDeRecurso(1, 'assets/rally/plantas.webp'))
+      ..poner(await mensajeDeRecurso(12, 'assets/rally/fachadas.webp'));
     for (final (i, n) in ['jose', 'Yovanny', 'Dariana', 'Arnaldo'].indexed) {
       m.poner(await mensajeDePlaca(i, n, quien(i).placa, letra: 'x'));
       m.poner(await mensajeDePintura(i, quien(i).modelo));

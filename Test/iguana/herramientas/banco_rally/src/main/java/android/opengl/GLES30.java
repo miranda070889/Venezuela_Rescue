@@ -46,6 +46,7 @@ public final class GLES30 {
     public static final int GL_UNSIGNED_SHORT = org.lwjgl.opengles.GLES30.GL_UNSIGNED_SHORT;
     public static final int GL_VERTEX_SHADER = org.lwjgl.opengles.GLES30.GL_VERTEX_SHADER;
     public static final int GL_TEXTURE9 = org.lwjgl.opengles.GLES30.GL_TEXTURE9;
+    public static final int GL_TEXTURE11 = org.lwjgl.opengles.GLES30.GL_TEXTURE11;
     public static final int GL_RGB = org.lwjgl.opengles.GLES30.GL_RGB;
     public static final int GL_NO_ERROR = org.lwjgl.opengles.GLES30.GL_NO_ERROR;
     public static void glCopyTexSubImage2D(int a, int b, int c, int d, int e, int f, int g, int h) { org.lwjgl.opengles.GLES30.glCopyTexSubImage2D(a, b, c, d, e, f, g, h); }

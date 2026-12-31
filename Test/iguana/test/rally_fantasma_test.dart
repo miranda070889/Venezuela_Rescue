@@ -113,6 +113,10 @@ void main() {
       van.add(c.campeonato.etapas[0]!);
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (!con) continue;
+      // El récord se escribe en el disco: con el computador ocupado tarda más.
+      for (var k = 0; k < 50 && !c.esRecord; k++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
       expect(c.fantasma!.nombre, 'Pedro');
       print('sabana: ${c.llegadas[0]} ms contra ${c.fantasma!.ms}; el fantasma me lleva $l');
       expect(l.first.abs(), lessThan(5));

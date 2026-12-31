@@ -42,6 +42,7 @@ String informeEnTexto(Carrera c) {
       }
       o
         ..writeln('- Frenadas ${x.frenadas} (${x.frenando.toStringAsFixed(1)} s), golpes ${x.golpes}, valla ${x.enValla.toStringAsFixed(1)} s, turbos ${x.turbos}')
+        ..writeln('- Cauchos: ${x.neumatico?.nombre ?? '–'}')
         ..writeln('- Cuadros por segundo ${x.cuadros < 0 ? '–' : '${x.cuadros} (peor ${x.peorCuadros})'}')
         ..writeln('- Tramos (s): ${[for (final m in x.tramos) m < 0 ? '–' : (m / 1000).toStringAsFixed(1)].join(' / ')}');
     }

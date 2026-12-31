@@ -72,12 +72,19 @@ class Taller {
   }
 
   /// Un cuadro a b c d (contra las agujas del reloj visto desde afuera).
+  /// Dónde cae [p] en una pared que mira hacia [n], en metros.
+  static (double, double) _metros(P3 p, P3 n) {
+    if (n.$2.abs() > .75) return (p.$1, p.$3);
+    final l = sqrt(n.$1 * n.$1 + n.$3 * n.$3);
+    return ((p.$1 * n.$3 - p.$3 * n.$1) / l, p.$2);
+  }
+
   void cuadro(P3 a, P3 b, P3 c, P3 d, int mat, {int parte = 0, int color = 0xffffff, List<P3>? normales, List<(double, double)>? uv}) {
     final n = unidad(cruz(resta(c, a), resta(d, b)));
     final q = [a, b, c, d], i = _n;
     const u = [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)];
     for (var k = 0; k < 4; k++) {
-      final (s, t) = (uv ?? u)[k];
+      final (s, t) = uv != null ? uv[k] : mat >= _piedra ? _metros(q[k], n) : u[k];
       _vertice(q[k], normales?[k] ?? n, s, t, mat, parte, color);
     }
     _i.addAll([i, i + 1, i + 2, i, i + 2, i + 3]);
@@ -427,9 +434,15 @@ MallaRally rueda() {
 /// Media vuelta del túnel, del piso al techo (a lo ancho, a lo alto).
 const _tubo = <(double, double)>[(6.72, -.4), (6.64, 1.2), (6.55, 3.0), (5.9, 4.5), (4.3, 5.7), (2.2, 6.35), (0.0, 6.55)];
 
-enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza, porton, pancarta, pancarta2, desvio, publico, paca, lenos, mojon, vina, pretil, senalGira, senalDerecho, pino, abedul }
+enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza, porton, pancarta, pancarta2, desvio, publico, paca, lenos, mojon, vina, pretil, senalGira, senalDerecho, pino, abedul, fachadaA, fachadaB, fachadaC, fachadaD, fachadaE, fachadaF, fachadaG, fachadaH, baranda, arcoTriunfo, obelisco, fuente, iglesia, puerta, tajamar, farola, farolPie, lamina }
 
 const _tierra = 1, _roca = 4, _liso = 0;
+
+/// Lo pintado en la hoja de las fachadas (assets/rally/fachadas.webp): ocho frentes de 4 m de ancho por 16 de alto.
+const _pintado = 40;
+
+/// La piedra cortada y el revoque de la ciudad: el dibujante los saca de la medida en metros, así que no se estiran.
+const _piedra = 41, _revoque = 42;
 
 /// Letras de cinco por siete, para las telas.
 const _letras = {
@@ -471,6 +484,79 @@ void _tela(Taller t, String texto, int fondo, int tinta) {
       }
     }
   }
+}
+
+/// Cuatro metros de casa de la ciudad a lo largo de -z, con el frente hacia +x: el frente pintado ([cual], de la hoja), y con bulto lo
+/// que sobresale: la cornisa, los balcones, el toldo, la buhardilla y el techo. [h]: hasta dónde llega la pared.
+void _fachada(Taller t, int cual, double h, int piedra, {List<double> balcones = const [], double? corrido, int? toldo, bool teja = false, bool chimenea = false}) {
+  void frente(double x, double z0, double z1, double y0, double y1, int c, [int mat = _liso]) => t.cuadro((x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0), mat, color: c);
+  final u0 = (cual + .004) / 8, u1 = (cual + .996) / 8, sombra = _mezcla(piedra, 0x000000, .12);
+  t.cuadro((0, 0, 0), (0, 0, -4), (0, h, -4), (0, h, 0), _pintado, uv: [(u0, 1), (u1, 1), (u1, 1 - h / 16), (u0, 1 - h / 16)]);
+  frente(.05, 0, -4, -3, .32, _mezcla(piedra, 0x000000, .34), _piedra);
+  // Los costados, que se ven donde la casa de al lado es más baja. Un pelo hacia adentro: en las esquinas quedan detrás del
+  // frente de la otra calle, y no se pelean.
+  t.cuadro((-4.6, -9, -.05), (-.02, -9, -.05), (-.02, h, -.05), (-4.6, h, -.05), cual < 4 ? _piedra : _revoque, color: sombra);
+  t.cuadro((-.02, -9, -3.95), (-4.6, -9, -3.95), (-4.6, h, -3.95), (-.02, h, -3.95), cual < 4 ? _piedra : _revoque, color: sombra);
+  t.cuadro((-4.6, -9, -4), (-4.6, -9, 0), (-4.6, h, 0), (-4.6, h, -4), cual < 4 ? _piedra : _revoque, color: sombra);
+  // La cornisa: dos cantos, uno más salido.
+  t.caja((.10, h - .22, -2), (.22, .22, 4), _liso, color: _mezcla(piedra, 0x000000, .10));
+  t.caja((.17, h - .02, -2), (.40, .18, 4), _liso, color: _mezcla(piedra, 0xffffff, .22));
+  if (teja) {
+    t.cuadro((.42, h + .02, 0), (.42, h + .02, -4), (-2.3, h + 1.9, -4), (-2.3, h + 1.9, 0), _roca, color: 0xb0725a);
+    t.cuadro((-2.3, h + 1.9, 0), (-2.3, h + 1.9, -4), (-4.6, h + .2, -4), (-4.6, h + .2, 0), _roca, color: 0x9a6350);
+    for (final z in const [-.05, -3.95]) {
+      t.cuadro((-4.6, h, z), (.1, h, z), (-2.3, h + 1.88, z), (-2.3, h + 1.88, z), _liso, color: sombra);
+    }
+  } else {
+    // La mansarda de zinc, con su ventana.
+    t.cuadro((.05, h + .07, 0), (.05, h + .07, -4), (-.95, h + 2.7, -4), (-.95, h + 2.7, 0), _roca, color: 0x7c8692);
+    t.cuadro((-.95, h + 2.7, 0), (-.95, h + 2.7, -4), (-4.6, h + 3.2, -4), (-4.6, h + 3.2, 0), _roca, color: 0x8a939d);
+    for (final z in const [-.05, -3.95]) {
+      t.cuadro((-4.6, h, z), (.05, h, z), (-.95, h + 2.7, z), (-4.6, h + 3.2, z), _liso, color: 0x6a727c);
+    }
+    for (final z in const [-1.0, -3.0]) {
+      t.caja((-.42, h + 1.10, z), (.95, 1.75, 1.05), _liso, color: 0xd8cfbe);
+      t.caja((-.38, h + 2.05, z), (1.12, .16, 1.25), _liso, color: 0x5f6873);
+      frente(.075, z + .36, z - .36, h + .45, h + 1.80, 0x1b222b);
+      frente(.085, z + .03, z - .03, h + .45, h + 1.80, 0xe9e4d8);
+      frente(.085, z + .36, z - .36, h + 1.10, h + 1.15, 0xe9e4d8);
+    }
+  }
+  if (chimenea) {
+    t.caja((-2.6, h + (teja ? 2.0 : 3.6), -.55), (.7, 1.9, .9), _roca, color: 0xc08a6a);
+    for (final z in const [-.35, -.75]) {
+      t.caja((-2.6, h + (teja ? 3.15 : 4.75), z), (.2, .4, .2), _liso, color: 0xa85a3c);
+    }
+  }
+  // Los balcones: la losa y el pasamanos; los barrotes van pintados detrás y unos pocos de verdad.
+  void balcon(double y, double z0, double z1, double sale) {
+    final m = (z0 + z1) / 2, l = z0 - z1;
+    t.caja((sale / 2, y - .07, m), (sale, .13, l), _liso, color: _mezcla(piedra, 0xffffff, .12));
+    t.caja((sale - .03, y + .94, m), (.05, .05, l), _liso, color: 0x15171b);
+    t.caja((sale - .03, y + .10, m), (.03, .03, l), _liso, color: 0x15171b);
+    for (var q = 0, n = (l / .20).round(); q <= n; q++) {
+      frente(sale - .03, z0 - l * q / n + .013, z0 - l * q / n - .013, y, y + .94, 0x15171b);
+    }
+  }
+
+  if (corrido != null) balcon(corrido, 0, -4, .62);
+  for (final y in balcones) {
+    balcon(y, -.35, -1.65, .38);
+    balcon(y, -2.35, -3.65, .38);
+  }
+  if (toldo != null) {
+    // A rayas, con su falda.
+    for (var q = 0; q < 8; q++) {
+      final z = -.15 - q * .4625, c = q.isEven ? toldo : 0xe8dfcc;
+      t.cuadro((1.25, 2.50, z), (1.25, 2.50, z - .4625), (.06, 3.15, z - .4625), (.06, 3.15, z), _liso, color: c);
+      t.cuadro((1.25, 2.28, z), (1.25, 2.28, z - .4625), (1.25, 2.50, z - .4625), (1.25, 2.50, z), _liso, color: c);
+    }
+  }
+}
+
+int _mezcla(int a, int b, double f) {
+  int k(int s) => ((a >> s & 255) + ((b >> s & 255) - (a >> s & 255)) * f).round() << s;
+  return k(16) | k(8) | k(0);
 }
 
 MallaRally cosa(Cosa c) {
@@ -748,6 +834,182 @@ MallaRally cosa(Cosa c) {
       for (final (k, alto) in const [.5, 1.15, 1.32, 2.2, 2.32, 3.3, 3.48, 4.6, 4.75].indexed) {
         final hasta = const [1.15, 1.32, 2.2, 2.32, 3.3, 3.48, 4.6, 4.75, 7.4][k];
         t.tubo((0, alto, 0), (0, hasta, 0), .22 - alto * .014, 7, _liso, r2: .22 - hasta * .014, color: k.isOdd ? 0x4c4a48 : 0xc9c6bd);
+      }
+    // --- La ciudad. ---
+    case Cosa.fachadaA:
+      _fachada(t, 0, 15.6, 0xd9cdb6, corrido: 3.62, balcones: const [9.62], chimenea: true);
+    case Cosa.fachadaB:
+      _fachada(t, 1, 15.6, 0xd9cdb6, corrido: 3.62, balcones: const [9.62]);
+    case Cosa.fachadaC:
+      _fachada(t, 2, 15.6, 0xcfc4b2, balcones: const [6.62, 9.62], toldo: 0x7a2430);
+    case Cosa.fachadaD:
+      _fachada(t, 3, 15.6, 0xcfc4b2, balcones: const [6.62, 9.62], chimenea: true);
+    case Cosa.fachadaE:
+      _fachada(t, 4, 9.7, 0xd6c6a6, teja: true);
+    case Cosa.fachadaF:
+      _fachada(t, 5, 9.7, 0xd6c6a6, teja: true, chimenea: true);
+    case Cosa.fachadaG:
+      _fachada(t, 6, 9.7, 0xb9ad9a, teja: true, toldo: 0x2f4a3e);
+    case Cosa.fachadaH:
+      _fachada(t, 7, 9.7, 0xb9ad9a, teja: true, chimenea: true);
+    case Cosa.baranda: // Cuatro metros a lo largo de -z: balaustres de piedra, con la calle hacia +x.
+      t.caja((-.20, .09, -2), (.42, .22, 4), _piedra, color: 0xd2c6b0);
+      t.caja((-.20, .92, -2), (.40, .14, 4), _piedra, color: 0xe0d5c0);
+      t.caja((-.20, .50, -.22), (.38, .72, .44), _piedra, color: 0xd6cab4);
+      for (var k = 0; k < 9; k++) {
+        t.tubo((-.20, .18, -.66 - k * .38), (-.20, .52, -.66 - k * .38), .06, 5, _liso, r2: .095, color: 0xcfc3ad);
+        t.tubo((-.20, .52, -.66 - k * .38), (-.20, .86, -.66 - k * .38), .095, 5, _liso, r2: .055, color: 0xcfc3ad);
+      }
+    case Cosa.arcoTriunfo: // En una isla de quince metros: dos pilares, la bóveda y el ático. Se mira por ±z.
+      const piedra = 0xe2d6be, honda = 0xb5a88f;
+      t.tubo((0, -.8, 0), (0, .16, 0), 15.2, 32, _liso, color: 0xe8e2d4, tapa: _tierra, colorTapa: 0x9a9284);
+      t.tubo((0, .16, 0), (0, .30, 0), 10.6, 28, _liso, color: 0xd8cdb8, tapa: _liso, colorTapa: 0xcabfa9);
+      for (final l in const [-1.0, 1.0]) {
+        t.caja((5.6 * l, 6.3, 0), (5.2, 12.1, 7.0), _piedra, color: piedra);
+        t.caja((5.6 * l, 1.1, 0), (5.7, 1.9, 7.5), _piedra, color: honda);
+        for (final z in const [-1.0, 1.0]) {
+          // Los grupos de figuras, y la placa de encima.
+          t.caja((5.6 * l, 3.7, 3.75 * z), (2.6, 3.4, .8), _piedra, color: 0xcdbfa4, angosta: .72);
+          t.caja((5.6 * l, 6.1, 3.7 * z), (1.3, 1.8, .6), _piedra, color: 0xd6c9ae, angosta: .6);
+          t.caja((5.6 * l, 9.6, 3.56 * z), (3.3, 1.7, .22), _piedra, color: 0xcdbfa4);
+        }
+        // El paso de los costados.
+        t.cuadro((8.23 * l, .3, 1.3), (8.23 * l, .3, -1.3), (8.23 * l, 6.0, -1.3), (8.23 * l, 6.0, 1.3), _liso, color: 0x6d6352);
+        for (var k = 0; k < 6; k++) {
+          final a = k * pi / 6, b = (k + 1) * pi / 6;
+          t.cuadro((8.23 * l, 6.0, 1.3 * cos(a)), (8.23 * l, 6.0 + 1.3 * sin(a), 1.3 * cos(a)), (8.23 * l, 6.0 + 1.3 * sin(b), 1.3 * cos(b)), (8.23 * l, 6.0, 1.3 * cos(b)), _liso, color: 0x6d6352);
+        }
+      }
+      // La bóveda: por dentro redonda, y por delante lo que queda hasta la cornisa.
+      for (var k = 0; k < 10; k++) {
+        final a = pi * k / 10, b = pi * (k + 1) / 10, xa = 3.0 * cos(a), ya = 7.6 + 3.0 * sin(a), xb = 3.0 * cos(b), yb = 7.6 + 3.0 * sin(b);
+        t.cuadro((xa, ya, 3.5), (xb, yb, 3.5), (xb, yb, -3.5), (xa, ya, -3.5), _piedra, color: honda, normales: [(-cos(a), -sin(a), 0), (-cos(b), -sin(b), 0), (-cos(b), -sin(b), 0), (-cos(a), -sin(a), 0)]);
+        for (final z in const [-3.5, 3.5]) {
+          t.cuadro((xa, ya, z), (xa, 12.35, z), (xb, 12.35, z), (xb, yb, z), _piedra, color: piedra, normales: [for (var q = 0; q < 4; q++) (0.0, 0.0, z.sign)]);
+        }
+      }
+      t.caja((0, 12.7, 0), (17.4, .75, 8.0), _piedra, color: 0xeadfc9);
+      t.caja((0, 13.35, 0), (16.6, .7, 7.3), _piedra, color: honda);
+      t.caja((0, 13.95, 0), (17.9, .5, 8.5), _piedra, color: 0xeadfc9);
+      t.caja((0, 15.5, 0), (15.6, 2.7, 6.6), _piedra, color: piedra);
+      t.caja((0, 17.0, 0), (16.2, .42, 7.2), _piedra, color: 0xeadfc9);
+      for (var k = 0; k < 9; k++) {
+        for (final z in const [-3.36, 3.36]) {
+          t.caja((-6.6 + k * 1.65, 15.5, z), (.72, 1.5, .16), _piedra, color: honda);
+        }
+      }
+    case Cosa.obelisco: // En una isla de diez metros, con pasto y flores.
+      t.tubo((0, -.8, 0), (0, .16, 0), 10.1, 28, _liso, color: 0xe8e2d4, tapa: _tierra, colorTapa: 0x6f9a4e);
+      t.tubo((0, .16, 0), (0, .5, 0), 4.6, 20, _piedra, color: 0xd2c6b0, tapa: _liso, colorTapa: 0xc4b8a2);
+      t.caja((0, 1.5, 0), (3.0, 2.2, 3.0), _piedra, color: 0xd8ccb6);
+      t.caja((0, 2.75, 0), (3.5, .35, 3.5), _piedra, color: 0xe6dbc6);
+      t.caja((0, 9.6, 0), (1.9, 13.4, 1.9), _piedra, color: 0xd0a68c, angosta: .66);
+      t.caja((0, 16.9, 0), (1.25, 1.3, 1.25), _liso, color: 0xe2b23a, angosta: .04);
+      for (var k = 0; k < 20; k++) {
+        final a = k * pi / 10, x = 7.4 * cos(a), z = 7.4 * sin(a);
+        t.caja((x, .42, z), (1.7, .55, 1.7), _tierra, color: 0x4c7a36, angosta: .7);
+        t.caja((x, .76, z), (1.0, .16, 1.0), _liso, color: const [0xd8486a, 0xf0c848, 0xf2ece0][k % 3], angosta: .7);
+      }
+    case Cosa.iglesia: // Quince metros de frente hacia +x, con el centro en el origen: dos torres, el rosetón y tres puertas.
+      const piedra = 0xd8ccb4, honda = 0xa99c84, negro = 0x231f1c;
+      void ojiva(double z, double y0, double y1, double m, double x, int color) {
+        t.cuadro((x, y0, z + m), (x, y0, z - m), (x, y1, z - m), (x, y1, z + m), _liso, color: color);
+        t.cuadro((x, y1, z + m), (x, y1, z - m), (x, y1 + m * 1.5, z), (x, y1 + m * 1.5, z), _liso, color: color);
+      }
+      t.caja((-3, 8, 0), (6, 19, 7), _piedra, color: piedra);
+      for (final l in const [-1.0, 1.0]) {
+        final z = 5.4 * l;
+        t.caja((-2.4, 11, z), (5.4, 25, 4.6), _piedra, color: piedra);
+        for (final y in const [8.6, 15.6, 23.4]) {
+          t.caja((-2.3, y, z), (5.9, .45, 5.1), _piedra, color: 0xe6dbc6);
+        }
+        for (final q in const [-1.0, 1.0]) {
+          t.caja((.42, 8.5, z + q * 2.15), (.55, 17, .5), _piedra, color: 0xcfc2aa);
+          ojiva(z + q * .8, 17.2, 20.6, .5, .33, negro);
+        }
+        ojiva(z, 10.2, 12.8, .6, .33, 0x2b3a4a);
+        t.caja((-2.4, 27.4, z), (4.6, 7.6, 3.9), _piedra, color: 0x6f7883, angosta: .03);
+        ojiva(z, 0, 2.9, .95, .34, 0x4a2f1e);
+      }
+      ojiva(0, 0, 3.6, 1.35, .10, honda);
+      ojiva(0, 0, 3.4, 1.05, .14, 0x4a2f1e);
+      t.caja((.05, 8.6, 0), (.5, .4, 7), _piedra, color: 0xe6dbc6);
+      for (var k = 0; k < 16; k++) {
+        // El rosetón: vidrios de colores entre rayos de piedra.
+        final a = k * pi / 8, b = (k + 1) * pi / 8;
+        t.cuadro((.10, 12, 0), (.10, 12 + 2.1 * sin(a), 2.1 * cos(a)), (.10, 12 + 2.1 * sin(b), 2.1 * cos(b)), (.10, 12, 0), _liso, color: const [0x3a5a9a, 0x9a3a4a, 0x3a7a6a, 0xb08a3a][k % 4], parte: 1);
+        t.cuadro((.16, 12 + 2.1 * sin(a), 2.1 * cos(a)), (.16, 12 + 2.5 * sin(a), 2.5 * cos(a)), (.16, 12 + 2.5 * sin(b), 2.5 * cos(b)), (.16, 12 + 2.1 * sin(b), 2.1 * cos(b)), _liso, color: 0xe6dbc6);
+      }
+      t.cuadro((.02, 17.5, 3.4), (.02, 17.5, -3.4), (.02, 20.6, 0), (.02, 20.6, 0), _piedra, color: piedra);
+      for (var k = 0; k < 3; k++) {
+        t.caja((.55 - k * .16, .08 + k * .13, 0), (1.1 - k * .3, .16, 8 - k * .5), _liso, color: 0xcabfa9);
+      }
+    case Cosa.puerta: // La puerta vieja de la ciudad: un arco de piedra por encima de la calle, de diez metros y medio de hueco.
+      const piedra = 0xc9bca4;
+      for (final l in const [-1.0, 1.0]) {
+        t.caja((5.75 * l, 3.4, 0), (.75, 7.4, 3.4), _piedra, color: 0xb8ab93);
+      }
+      for (var k = 0; k < 10; k++) {
+        final a = pi * k / 10, b = pi * (k + 1) / 10, xa = 5.4 * cos(a), ya = 4.3 + 2.3 * sin(a), xb = 5.4 * cos(b), yb = 4.3 + 2.3 * sin(b);
+        t.cuadro((xa, ya, 1.6), (xb, yb, 1.6), (xb, yb, -1.6), (xa, ya, -1.6), _piedra, color: 0x9a8d76);
+        for (final z in const [-1.6, 1.6]) {
+          t.cuadro((xa, ya, z), (xa, 8.6, z), (xb, 8.6, z), (xb, yb, z), _piedra, color: piedra, normales: [for (var q = 0; q < 4; q++) (0.0, 0.0, z.sign)]);
+        }
+      }
+      t.caja((0, 8.8, 0), (13, .45, 3.9), _piedra, color: 0xe0d5c0);
+      t.caja((0, 11.0, 0), (4.2, 4.0, 3.0), _piedra, color: piedra);
+      t.caja((0, 13.2, 0), (4.8, .4, 3.6), _piedra, color: 0xe0d5c0);
+      t.caja((0, 14.9, 0), (4.4, 3.0, 3.2), _piedra, color: 0x6f7883, angosta: .05);
+      for (final z in const [-1.56, 1.56]) {
+        // El reloj.
+        t.tubo((0, 11.3, z), (0, 11.3, z + z.sign * .06), 1.15, 20, _liso, color: 0x2a2c30, tapa: _liso, colorTapa: 0xf2ead8, parte: 1);
+        t.caja((0, 11.65, z + z.sign * .09), (.09, .75, .03), _liso, color: 0x17181b);
+        t.caja((.24, 11.3, z + z.sign * .09), (.5, .09, .03), _liso, color: 0x17181b);
+      }
+      for (var k = 0; k < 7; k++) {
+        if (k != 3) t.caja((-5.4 + k * 1.8, 9.4, 0), (.95, .8, 3.5), _piedra, color: piedra);
+      }
+    case Cosa.tajamar: // Ocho metros de puente a lo largo de -z, por fuera (+x): la piedra, el ojo y su columna.
+      const piedra = 0xb9ac95;
+      t.caja((-.1, .02, -4), (.5, .34, 8), _piedra, color: 0xd8ccb6);
+      for (var k = 0; k < 8; k++) {
+        final a = pi * k / 8, b = pi * (k + 1) / 8, za = -4 + 3.2 * cos(a), ya = -3.9 + 3.0 * sin(a), zb = -4 + 3.2 * cos(b), yb = -3.9 + 3.0 * sin(b);
+        t.cuadro((0, ya, za), (0, yb, zb), (0, -.1, zb), (0, -.1, za), _piedra, color: piedra, normales: const [(1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 0.0, 0.0)]);
+        t.cuadro((-.06, -9, za), (-.06, -9, zb), (-.06, yb, zb), (-.06, ya, za), _liso, color: 0x17191c);
+      }
+      for (final z in const [-.4, -7.6]) {
+        t.caja((.12, -5, z), (.75, 9.8, .8), _piedra, color: 0xc4b7a0);
+      }
+    case Cosa.farola: // Pegada a la pared, que queda en x=0; alumbra hacia +x (la parte 1).
+      t.caja((.35, 3.55, 0), (.7, .06, .06), _liso, color: 0x1a1c20);
+      t.caja((.05, 3.35, 0), (.08, .6, .10), _liso, color: 0x1a1c20);
+      t.caja((.68, 3.22, 0), (.26, .42, .26), _liso, color: 0xffdf9a, parte: 1, angosta: 1.2);
+      t.caja((.68, 3.48, 0), (.40, .08, .40), _liso, color: 0x1a1c20);
+    case Cosa.farolPie: // De hierro, con dos brazos.
+      t.tubo((0, 0, 0), (0, .55, 0), .16, 8, _liso, r2: .10, color: 0x15201c);
+      t.tubo((0, .55, 0), (0, 4.0, 0), .06, 6, _liso, r2: .045, color: 0x15201c);
+      t.caja((0, 3.75, 0), (.05, .05, 1.1), _liso, color: 0x15201c);
+      for (final z in const [-.55, 0.0, .55]) {
+        final y = z == 0 ? 4.25 : 3.95;
+        t.caja((0, y, z), (.22, .38, .22), _liso, color: 0xffdf9a, parte: 1, angosta: 1.3);
+        t.caja((0, y + .24, z), (.34, .08, .34), _liso, color: 0x15201c);
+      }
+    case Cosa.lamina:
+      t.cuadro((-80, 0, 80), (80, 0, 80), (80, 0, -80), (-80, 0, -80), 43);
+    case Cosa.fuente: // En una isla de diez metros: el estanque, tres platos y los hilos de agua.
+      t.tubo((0, -.8, 0), (0, .16, 0), 10.1, 28, _liso, color: 0xe8e2d4, tapa: _tierra, colorTapa: 0x9a9284);
+      t.tubo((0, .16, 0), (0, 1.0, 0), 6.9, 28, _piedra, r2: 6.8, color: 0xd2c6b0, tapa: _liso, colorTapa: 0xc4b8a2);
+      t.tubo((0, 1.0, 0), (0, 1.01, 0), 6.2, 26, _liso, color: 0x37616d, tapa: _liso, colorTapa: 0x37616d);
+      t.tubo((0, 1.0, 0), (0, 3.2, 0), 1.0, 12, _piedra, r2: .6, color: 0xc9b99c);
+      t.tubo((0, 3.2, 0), (0, 3.9, 0), .9, 18, _piedra, r2: 3.0, color: 0xd6cab4, tapa: _liso, colorTapa: 0x44717d);
+      t.tubo((0, 3.8, 0), (0, 5.8, 0), .55, 10, _piedra, r2: .35, color: 0xc9b99c);
+      t.tubo((0, 5.8, 0), (0, 6.25, 0), .5, 14, _piedra, r2: 1.6, color: 0xd6cab4, tapa: _liso, colorTapa: 0x44717d);
+      t.tubo((0, 6.2, 0), (0, 7.6, 0), .3, 8, _piedra, r2: .12, color: 0xc9b99c);
+      for (var k = 0; k < 12; k++) {
+        final a = k * pi / 6, x = cos(a), z = sin(a);
+        t.caja((x * 3.0, 2.4, z * 3.0), (.10, 2.9, .10), _liso, color: 0xc4dde2);
+        if (k.isEven) t.caja((x * 1.6, 5.0, z * 1.6), (.08, 2.3, .08), _liso, color: 0xc4dde2);
+        t.caja((x * 8.6, .42, z * 8.6), (1.9, .55, 1.9), _tierra, color: 0x4c7a36, angosta: .7);
       }
     case Cosa.tronco:
       t.tubo((-1, .42, 0), (1, .42, 0), .46, 11, _tierra, tapa: _tierra, color: 0x8b6f55, colorTapa: 0xd9b98c);

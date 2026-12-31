@@ -304,7 +304,7 @@ void main() {
       expect(find.byKey(const Key('pedal_Derecha')), findsNothing);
       final gas = await t.startGesture(t.getCenter(find.byKey(const Key('pedal_Acelerar'))), pointer: 50);
       if (control == Control.volante) {
-        final dedo = await t.startGesture(const Offset(200, 250), pointer: 51);
+        final dedo = await t.startGesture(const Offset(100, 330), pointer: 51);
         await corre(.3);
         expect(c.mandos.giro, 0);
         // Deslizar poco gira poco.
@@ -377,7 +377,7 @@ void main() {
     expect(lento, closeTo(rapido, 4));
   });
 
-  testWidgets('volver queda encima del freno, los pedales van separados, el turbo se siente en su orilla, y nada se tapa en una pantalla baja', (t) async {
+  testWidgets('volver queda encima del freno, los pedales van separados, el turbo va a la izquierda sin pegarse a las flechas, y nada se tapa en una pantalla baja', (t) async {
     await preparar(t, const Size(720, 360));
     var ms = 0;
     final c = Carrera(corredores: const [Corredor('José', Color4.impreza)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
@@ -390,9 +390,18 @@ void main() {
     final freno = t.getRect(find.byKey(const Key('pedal_Frenar'))), acelera = t.getRect(find.byKey(const Key('pedal_Acelerar')));
     expect(freno.top - volver.bottom, greaterThanOrEqualTo(18));
     expect(volver.center.dx, closeTo(freno.center.dx, 1));
-    expect(turbo.left - volver.right, greaterThanOrEqualTo(24));
     expect(acelera.left - freno.right, greaterThanOrEqualTo(30));
-    expect((turbo.overlaps(acelera), turbo.overlaps(freno), acelera.top - turbo.bottom), (false, false, 0));
+    // El turbo se alcanza con el pulgar izquierdo: sobre la flecha de la derecha, con un espacio de por medio.
+    final der = t.getRect(find.byKey(const Key('pedal_Derecha'))), izq = t.getRect(find.byKey(const Key('pedal_Izquierda')));
+    expect(turbo.right, lessThan(t.view.physicalSize.width * .5));
+    expect(turbo.center.dx, closeTo(der.center.dx, 1));
+    expect(der.top - turbo.bottom, inInclusiveRange(12, 30));
+    expect(turbo.overlaps(izq), false);
+    // Tocar el turbo no gira, y la flecha no enciende el turbo.
+    final toque = await t.startGesture(turbo.center);
+    await t.pump(const Duration(milliseconds: 33));
+    expect(c.mandos.giro, 0);
+    await toque.up();
     expect(volver.overlaps(t.getRect(find.byKey(const Key('rally_salir')))), false);
     expect(volver.top, greaterThan(0));
     for (var i = 0; i < 200; i++) {
@@ -606,7 +615,7 @@ void main() {
       await t.tap(find.byKey(const Key('Empezar en+')));
       await t.pump();
     }
-    expect(find.text('Finlandia'), findsOneWidget);
+    expect(find.text(etapas.last.nombre), findsOneWidget);
   });
 
   for (final solo in [false, true]) {
@@ -638,7 +647,12 @@ void main() {
         visto = max(visto, m.sombra);
       }
       expect(find.text('Récord: Yovanny'), findsOneWidget);
-      expect(find.textContaining('5:30.00   '), findsOneWidget);
+      // Se lee entero: ningún botón lo tapa.
+      final donde = t.getRect(find.byKey(const Key('rally_fantasma')));
+      for (final b in ['pedal_Turbo', 'pedal_Frenar', 'pedal_Acelerar', 'rally_salir']) {
+        expect(donde.overlaps(t.getRect(find.byKey(Key(b)))), false, reason: b);
+      }
+      expect(find.textContaining('5:30.00'), findsOneWidget);
       expect(visto, solo ? 0 : greaterThan(.2));
       expect(m.autos, solo ? 1 : 4);
       await foto(t, 'fantasma_${solo ? 'ultra' : 'normal'}');

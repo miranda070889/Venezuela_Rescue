@@ -15,12 +15,15 @@ class EnSalaRally {
 }
 
 class PartidaRally {
-  const PartidaRally({required this.corredores, required this.yo, required this.etapas, required this.semilla, required this.canal, required this.hora, this.pista, this.soloBotones = false});
+  const PartidaRally({required this.corredores, required this.yo, required this.etapas, required this.semilla, required this.canal, required this.hora, this.pista, this.orden, this.soloBotones = false});
   final List<Corredor> corredores;
   final int yo, etapas, semilla;
 
   /// La que se escogió, si es una sola etapa (null: al azar).
   final int? pista;
+
+  /// Las pistas que tocan, en orden: las sacó de la bolsa quien dio la salida, contando lo que ha corrido cada uno.
+  final List<int>? orden;
 
   /// Todos giran con los botones, sin importar lo que cada uno tenga escogido.
   final bool soloBotones;
@@ -66,6 +69,8 @@ abstract class SalaRally {
 typedef FichaRally = ({String apodo, Color4 color});
 
 abstract class ConexionRally {
+  /// Lo que ha corrido este jugador ([BolsaPistas.texto]), para que las pistas se repartan parejo.
+  String historia = '';
   bool get disponible;
   Future<SalaRally> cualquiera(FichaRally yo);
   Future<SalaRally> crear(FichaRally yo, {required int cupo, required int etapas, int? pista, bool soloBotones});

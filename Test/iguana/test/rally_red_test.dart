@@ -218,7 +218,8 @@ void main() {
         ..z = a.z;
       ms += 17;
       c.paso();
-      expect(Auto.separacion(a, b) != null, solo);
+      // Lo que quede por el redondeo no cuenta.
+      expect((Auto.separacion(a, b)?.$3 ?? 0) > 1e-9, solo);
     }
   });
 

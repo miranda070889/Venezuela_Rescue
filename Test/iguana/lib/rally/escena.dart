@@ -75,7 +75,13 @@ class Escena {
   final _puestos = List.filled(trozosALaVez, -1);
   final _rayos = <int, List<P3>>{};
   // Las que se guardan son para las luces, el fuego y los rayos.
-  final _polvo = List.generate(maxParticulas - 80 - 150, (_) => _Particula());
+  final _polvo = List.generate(maxParticulas - 80 - 150 - _nubesMax, (_) => _Particula());
+
+  /// La nube que cada auto deja en los caminos de tierra: poca cantidad, pero grandes, espesas y de varios segundos. Van aparte para
+  /// que las gotas y las piedritas no las saquen antes de tiempo.
+  static const _nubesMax = 260;
+  late final _nubes = List.generate(light ? 0 : _nubesMax, (_) => _Particula());
+  int _turnoNube = 0;
   final _huellas = List.generate(150, (_) => _Huella());
   int _turno = 0, _pisada = 0;
   final _anduvo = [0.0, 0.0, 0.0, 0.0];
@@ -84,8 +90,10 @@ class Escena {
   late final _antes = [for (final _ in autos) _Vista()], _vista = [for (final _ in autos) _Vista()];
   double _giroCam = 0, _rapCam = 0, _tiembla = 0, _altoCam = 0, _moja = 0, _abre = 0, _bajada = 0, _frena = 0, _asoma = 0;
   bool _nueva = true;
+  double _cabe = 9;
 
-  double get distancia => light ? 200 : const [260.0, 340.0, 430.0][calidad];
+  /// En la ciudad se ve lejos desde el puente, el parque y los miradores, pero las casas tapan casi todo.
+  double get distancia => light ? 200 : pista.ciudad != null ? 260 : const [260.0, 340.0, 430.0][calidad];
 
   /// Arma los trozos que faltan cerca de [s]: hasta [cuantos] por cuadro, el más cercano primero.
   /// En la repetición van de primero los [rangos] de la toma que se ve y de la que sigue, y no lo que rodea a [s].
@@ -96,8 +104,8 @@ class Escena {
     final quiere = rangos.isNotEmpty ? {for (final r in rangos) ..._trozosDe(pista, r)}.take(trozosALaVez).toList() : [
       for (var t = desde; t <= hasta; t++) t,
       for (final (k, c) in pista.cruces.indexed)
-        if (s > c.i * paso - 230 && s < c.i * paso + 100 || k == autos[yo].calle)
-          for (var q = 0; q < pista.trozosCalle; q++) pista.trozos + pista.trozosCalle * k + q,
+        if (_ve(pista, c, s, s) || k == autos[yo].calle)
+          for (var q = 0; q < _trozosCalle(pista, c); q++) pista.trozos + pista.trozosCalle * k + q,
     ];
     final o = _obrero;
     o?.listos.removeWhere((t, _) => !quiere.contains(t) || _puestos.contains(t));
@@ -133,7 +141,7 @@ class Escena {
   void corta(List<Auto> quienes, Camara? desde) {
     autos = quienes;
     camara = desde;
-    for (final q in _polvo) {
+    for (final q in _nubes.followedBy(_polvo)) {
       q.vida = 0;
     }
     for (final h in _huellas) {
@@ -145,14 +153,23 @@ class Escena {
     recordar();
   }
 
+  /// Si desde [a] hasta [b] metros se alcanza a ver esa calle. Las de la ciudad son cortas y se ven poco antes; los callejones,
+  /// también por la otra punta.
+  static bool _ve(Pista p, Cruce c, double a, double b) {
+    if (p.ciudad == null) return b > c.i * paso - 230 && a < c.i * paso + 100;
+    return b > c.i * paso - 170 && a < (c.atajo ? c.vuelve * paso + 40 : c.i * paso + 60);
+  }
+
+  static int _trozosCalle(Pista p, Cruce c) => p.ciudad == null ? p.trozosCalle : min(p.trozosCalle, c.ultima ~/ pasosTrozo + 1);
+
   static Iterable<int> _trozosDe(Pista p, (double, double) r) sync* {
     const m = pasosTrozo * paso;
     for (var t = max(0, r.$1 ~/ m); t <= min(p.trozos - 1, r.$2 ~/ m); t++) {
       yield t;
     }
     for (final (k, c) in p.cruces.indexed) {
-      if (r.$2 < c.i * paso - 30 || r.$1 > c.i * paso + 90) continue;
-      for (var q = 0; q < p.trozosCalle; q++) {
+      if (p.ciudad == null ? r.$2 < c.i * paso - 30 || r.$1 > c.i * paso + 90 : !_ve(p, c, r.$1, r.$2)) continue;
+      for (var q = 0; q < _trozosCalle(p, c); q++) {
         yield p.trozos + p.trozosCalle * k + q;
       }
     }
@@ -275,7 +292,40 @@ class Escena {
 
   static Cosa _figura(TipoObstaculo t) => switch (t) { TipoObstaculo.roca => Cosa.roca, TipoObstaculo.tronco => Cosa.tronco, TipoObstaculo.cono => Cosa.cono, TipoObstaculo.paca => Cosa.paca, _ => Cosa.llantas };
 
-  static int _colorPolvo(Auto a) => a.sup == Superficie.asfalto ? 0xd2d2d6 : a.pista.etapa.arboles ? 0xc2a47c : switch (Bioma.values[a.pista.bioma[a.pista.muestra(a.s)]]) { Bioma.desierto || Bioma.playa => 0xd9ad72, Bioma.montana => 0xaaa093, Bioma.sabana => 0xb8743f, Bioma.nieve => 0xe9eff7, _ => 0x9a7a5a };
+  final _debeNube = [0.0, 0.0, 0.0, 0.0];
+
+  /// El polvo que queda flotando detrás de cada auto y le tapa el camino al que viene atrás. Solo en tierra, grava y arena, y menos
+  /// si está mojado. Es puro dibujo: la física no lo sabe.
+  void _nube(Auto a, _Vista v, double dt) {
+    if (light || !const {Superficie.tierra, Superficie.grava, Superficie.arena}.contains(a.sup)) return;
+    final rap = a.rapidez, seco = 1 - min(1.0, pista.en(pista.lluvia, a.s) * 1.3), fuerza = min(1.0, (rap - 6) / 16) * seco;
+    if (fuerza < .08) return;
+    // Con menos calidad son menos y un poco más grandes: tapan casi lo mismo.
+    _debeNube[a.id] += dt * const [3.6, 5.0, 6.6][calidad] * (.30 + .20 * fuerza + rap / 45 + a.derrape * .5);
+    if (_debeNube[a.id] < 1) return;
+    _debeNube[a.id] -= 1;
+    final sr = sin(v.rumbo), cr = cos(v.rumbo), l = _r(.9), color = _colorPolvo(a), vida = 4.6 + _azar.nextDouble() * 2.6, claro = .92 + _azar.nextDouble() * .14;
+    _nubes[_turnoNube = (_turnoNube + 1) % _nubesMax]
+      ..x = v.x - sr * 2.2 + cr * l
+      ..y = v.y + .10
+      ..z = v.z + cr * 2.2 + sr * l
+      ..vx = a.vx * .22 + _r(1.1)
+      ..vy = .22 + _azar.nextDouble() * .30
+      ..vz = a.vz * .22 + _r(1.1)
+      ..tam = 1.0
+      ..crece = (2.7 + _azar.nextDouble() * 1.1 + a.derrape) * const [1.2, 1.1, 1.0][calidad]
+      ..vida = vida
+      ..total = vida
+      ..r = min(1, (color >> 16 & 255) / 255 * claro)
+      ..g = min(1, (color >> 8 & 255) / 255 * claro)
+      ..b = min(1, (color & 255) / 255 * claro)
+      ..a = .30 + .36 * fuerza
+      ..clase = .1
+      ..cae = 0
+      ..giro = _azar.nextDouble() * 6.28;
+  }
+
+  static int _colorPolvo(Auto a) => a.sup == Superficie.asfalto ? 0xd2d2d6 : a.pista.etapa.arboles ? 0xc2a47c : switch (Bioma.values[a.pista.bioma[a.pista.muestra(a.s)]]) { Bioma.desierto || Bioma.playa => 0xd9ad72, Bioma.montana => 0xaaa093, Bioma.sabana => 0xb98a5e, Bioma.nieve => 0xe9eff7, _ => 0x9a7a5a };
 
   final _debe = [0.0, 0.0, 0.0, 0.0];
 
@@ -297,6 +347,7 @@ class Escena {
   void _polvareda(Auto a, _Vista v, double dt) {
     final rap = a.rapidez;
     if (a.enAire || rap < 5) return;
+    _nube(a, v, dt);
     final mojado = pista.en(pista.lluvia, a.s), agua = a.sup == Superficie.vado || a.sup == Superficie.charco;
     final seco = a.sup == Superficie.asfalto ? (a.derrape > .35 ? a.derrape : 0) : (.42 + a.derrape * 1.7 + (a.frenando ? .4 : 0)) * (1 - mojado * .75) * (pista.etapa.arboles ? 1.5 : 1);
     _debe[a.id] += dt * (agua ? 34 : 24 * seco * min(1, rap / 22)) * (calidad + 1) / 3 * (a.id == yo ? 1 : .8);
@@ -457,15 +508,24 @@ class Escena {
     final baja = desdeAdelante ? 0.0 : ((pista.altura(yoA.ds, yoA.dd) - pista.altura(_sigue(yoA, 14), yoA.dd)) / 14).clamp(0.0, .4);
     _bajada += (baja - _bajada) * min(1, dt * 4);
     _abre += ((yoA.turbo > 0 ? 1 : 0) - _abre) * min(1, dt * 3);
-    final tr = _tiembla * _tiembla * .5 + rap * rap * (yoA.sup == Superficie.asfalto ? .004 : yoA.sup == Superficie.fuera ? .035 : .016) * (yoA.enAire ? 0 : 1);
+    final tr = _tiembla * _tiembla * .5 + rap * rap * (yoA.rugoso ? .011 : yoA.sup == Superficie.asfalto ? .004 : yoA.sup == Superficie.fuera ? .035 : .016) * (yoA.enAire ? 0 : 1);
     // Con la velocidad el campo de visión se abre y la cámara se acerca: el auto no se achica y el suelo pasa más
     // rápido. Con el turbo se queda un pelo atrás, como si el auto saliera disparado.
-    final gc = _giroCam + giroVista + (desdeAdelante ? pi : 0), atras = 5.45 - _rapCam * .80 + _abre * .25 - _frena * .20;
+    final gc = _giroCam + giroVista + (desdeAdelante ? pi : 0);
+    var atras = 5.45 - _rapCam * .80 + _abre * .25 - _frena * .20;
+    if (pista.ciudad case final c?) {
+      // Con una casa detrás se acerca enseguida, y vuelve a su sitio poco a poco.
+      final cabe = max(1.6, c.hasta(v.x, v.z, -sin(gc), cos(gc), atras + .6) - .6);
+      _cabe = cabe < _cabe ? cabe : min(cabe, _cabe + dt * 5);
+      atras = min(atras, _cabe);
+    }
     var cx = v.x - sin(gc) * atras + _r(tr), cz = v.z + cos(gc) * atras + _r(tr);
     // Que no se meta en la pared ni bajo el suelo.
     double cs, cd;
     var junta = 0;
-    if (yoA.calle < 0) {
+    if (pista.ciudad != null) {
+      (cs, cd) = (yoA.ds, yoA.dd);
+    } else if (yoA.calle < 0) {
       (cs, cd) = pista.ubicar(cx, cz, yoA.s);
     } else {
       final (t, u) = pista.enCalle(yoA.calle, cx, cz);
@@ -475,12 +535,12 @@ class Escena {
       if (t < q.cierre * paso) junta = q.lado;
     }
     final dd = cd.clamp(junta > 0 ? -99.0 : .5 - pista.en(pista.bordeI, cs), junta < 0 ? 99.0 : pista.en(pista.bordeD, cs) - .5);
-    if (dd != cd) {
+    if (dd != cd && pista.ciudad == null) {
       final r = pista.en(pista.rumbo, cs);
       cx += cos(r) * (dd - cd);
       cz += sin(r) * (dd - cd);
     }
-    final cy = max(_altoCam + 2.04 - _rapCam * .10 + _bajada * 7.5, pista.altura(cs, dd) + 1.25) + _r(tr);
+    final cy = max(_altoCam + 2.04 - _rapCam * .10 + _bajada * 7.5, (pista.ciudad == null ? pista.altura(cs, dd) : pista.ciudad!.suelo(cx, cz)) + 1.25) + _r(tr);
     final f = c.f, am = Ambiente.en(pista, yoA.s), ll = pista.en(pista.lluvia, yoA.s).clamp(0.0, 1.0);
     final cab = [cx, cy, cz, v.x + sin(gc) * 6, _altoCam + .84 - _bajada * 5, v.z - cos(gc) * 6, (51 + 23 * _rapCam + 8 * _abre - 3.5 * _frena) * pi / 180, -yoA.volante * .022 * _rapCam, hora % 600];
     if (camara case final m?) {
@@ -491,7 +551,7 @@ class Escena {
     f.setAll(0, cab);
     // Al amanecer el sol sale despacio detrás del bosque; en lo demás está siempre a la misma altura.
     final noche = pista.noche(yoA.s), parte = (yoA.s - Pista.salida) / (pista.meta - Pista.salida);
-    final sol = Taller.unidad((.62, pista.etapa.amanece ? .10 + .40 * ((parte - .36) / .40).clamp(0.0, 1.0) : pista.bioma[pista.muestra(yoA.s)] == Bioma.desierto.index ? .42 : .50, -.60));
+    final sol = Taller.unidad((.62, pista.etapa.atardece ? .11 : pista.etapa.amanece ? .10 + .40 * ((parte - .36) / .40).clamp(0.0, 1.0) : pista.bioma[pista.muestra(yoA.s)] == Bioma.desierto.index ? .42 : .50, -.60));
     f
       ..[9] = sol.$1
       ..[10] = sol.$2
@@ -503,7 +563,8 @@ class Escena {
     f[25] = am[13];
     f[26] = am[14];
     f[27] = am[15];
-    f[28] = ll;
+    // En la ciudad el piso brilla mojado en todas partes, y con lluvia el sol del atardecer no se apaga del todo.
+    f[28] = pista.etapa.atardece ? .22 + ll * .36 : ll;
     // En la repetición la cámara no va corriendo: ni rayas ni borrones de velocidad.
     f[29] = camara == null ? rap : 0;
     // Bajo techo ni llueve ni nieva.
@@ -586,10 +647,10 @@ class Escena {
         c.particula(nx + sin(hora * .11 + n) * 1.5, ny - .6, nz, 3.4 + g * 3.2, am[9], am[10], am[11], .30 * bruma * da, .40, n * 1.7);
       }
     }
-    for (final q in _polvo) {
+    for (final q in _nubes.followedBy(_polvo)) {
       if (q.vida <= 0) continue;
       q.vida -= dt;
-      final humo = q.clase < .5, fr = max(0.0, 1 - dt * (humo ? 1.6 : .3));
+      final humo = q.clase < .5, nube = q.clase == .1, fr = max(0.0, 1 - dt * (humo ? 1.6 : .3));
       // Al principio se abre de golpe y después casi nada, y el viento se lo va llevando.
       if (humo) {
         q.crece *= max(0.0, 1 - dt * .9);
@@ -605,7 +666,7 @@ class Escena {
         ..tam += q.crece * dt;
       final k = (q.vida / q.total).clamp(0.0, 1.0);
       final o = q.clase < 2 ? os : 1.0;
-      c.particula(q.x, q.y, q.z, max(.01, q.tam), q.r * o, q.g * o, q.b * o, q.a * (humo ? min(1, (1 - k) * 8) * k : min(1, k * 3)), q.clase, q.giro);
+      c.particula(q.x, q.y, q.z, max(.01, q.tam), q.r * o, q.g * o, q.b * o, q.a * (nube ? min(1, (1 - k) * 32) * min(1, k * 1.9) : humo ? min(1, (1 - k) * 8) * k : min(1, k * 3)), q.clase, q.giro);
     }
     if (pista.etapa.amanece && !light && noche < .5) {
       // Con el sol bajo se ve lo que flota en el aire: polen y hojitas que brillan. Van en una caja alrededor de la cámara.
