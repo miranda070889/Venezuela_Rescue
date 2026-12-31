@@ -87,7 +87,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
                 gestos(false)
                 sonidos = Sonidos(actividad)
                 voz = Voz(actividad) { sonidos?.baja(it) }
-                val p = Pantalla(flutter.renderer.createSurfaceProducer(), c.argument<Int>("an")!!, c.argument<Int>("al")!!, c.argument<Boolean>("liviano") == true, c.argument<Boolean>("light") == true)
+                val p = Pantalla(flutter.renderer.createSurfaceProducer(), c.argument<Int>("an")!!, c.argument<Int>("al")!!, c.argument<Boolean>("liviano") == true, c.argument<Boolean>("light") == true, c.argument<Boolean>("ultra") == true)
                 pantalla = p
                 p.abrir { error ->
                     principal.post { if (error == null) r.success(p.id) else r.error("rally", error, null) }
@@ -102,13 +102,17 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
                 pantalla?.alivia()
                 r.success(null)
             }
+            // Donde quedan guardados los récords con su fantasma.
+            "carpeta" -> r.success(actividad.filesDir.absolutePath)
             "medir" -> r.success(pantalla?.medir() ?: listOf(0.0, 0.0))
             "suena" -> {
                 sonidos?.suena(c.argument<String>("cual")!!, c.argument<Double>("fuerza")!!.toFloat())
                 r.success(null)
             }
-            "sigue" -> {
-                sonidos?.sigue(c.argument<String>("cual")!!, c.argument<Double>("fuerza")!!.toFloat(), c.argument<Double>("ritmo")!!.toFloat())
+            "siguen" -> {
+                // Todos los que no paran, en un solo envío: nombre, fuerza y ritmo de cada uno.
+                val l = c.arguments<List<Any>>()!!
+                for (i in 0 until l.size - 2 step 3) sonidos?.sigue(l[i] as String, (l[i + 1] as Number).toFloat(), (l[i + 2] as Number).toFloat())
                 r.success(null)
             }
             "dice" -> {
@@ -184,7 +188,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
         override fun onAccuracyChanged(s: Sensor?, precision: Int) {}
     }
 
-    private class Pantalla(private val productor: TextureRegistry.SurfaceProducer, private var an: Int, private var al: Int, private val pedido: Boolean, private val light: Boolean) {
+    private class Pantalla(private val productor: TextureRegistry.SurfaceProducer, private var an: Int, private var al: Int, private val pedido: Boolean, private val light: Boolean, private val ultra: Boolean) {
         val id = productor.id()
         private val hilo = HandlerThread("rally", Thread.MAX_PRIORITY - 2).apply { start() }
         private val mano = Handler(hilo.looper)
@@ -226,7 +230,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
             mano.post {
                 try {
                     contexto()
-                    if (light) motor.minimizar() else if (basico) motor.aliviar()
+                    if (light) motor.minimizar(ultra) else if (basico) motor.aliviar()
                     superficie()
                     check(sup != EGL14.EGL_NO_SURFACE) { "Sin superficie" }
                     motor.iniciar()
@@ -382,7 +386,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
         fun medir(): List<Double> = synchronized(candado) {
             val t = System.nanoTime()
             val r = listOf(cuantos * 1e9 / (t - desde), if (cuantos == 0) 0.0 else gasto / 1e6 / cuantos)
-            Log.i("Rally", "%.0f cuadros, %.1f ms, %d x %d, liviano %b, light %b".format(r[0], r[1], an, al, basico, light))
+            Log.i("Rally", "%.0f cuadros, %.1f ms, %d x %d, liviano %b, light %b, ultra %b".format(r[0], r[1], an, al, basico, light, ultra))
             cuantos = 0
             gasto = 0
             desde = t
@@ -464,6 +468,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
         private val ids = HashMap<String, Int>()
         private val listos = HashSet<Int>()
         private val sonando = HashMap<String, Int>()
+        private val callados = HashSet<String>()
 
         init {
             pool.setOnLoadCompleteListener { _, id, e -> if (e == 0) synchronized(listos) { listos.add(id) } }
@@ -491,6 +496,8 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
                 if (v > .01f) pool.play(id, v, v, 3, -1, ritmo).let { if (it != 0) sonando[n] = it }
                 return
             }
+            // El que ya estaba en silencio y sigue así no se toca.
+            if (v > .001f) callados.remove(n) else if (!callados.add(n)) return
             pool.setVolume(s, v, v)
             pool.setRate(s, ritmo)
         }

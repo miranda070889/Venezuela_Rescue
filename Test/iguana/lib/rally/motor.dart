@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Directory;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -13,7 +14,7 @@ import 'mundo.dart';
 
 /// Los tamaños de lo que se manda en cada cuadro: los mismos de MotorRally.kt.
 const cabCuadro = 44, porAuto = 32, porParticula = 10, porSuelta = 8, maxParticulas = 640, maxSueltas = 48, trozosALaVez = 18;
-const _enParticulas = cabCuadro + 4 * porAuto, _enSueltas = _enParticulas + maxParticulas * porParticula;
+const _enParticulas = cabCuadro + 5 * porAuto, _enSueltas = _enParticulas + maxParticulas * porParticula;
 
 class Cuadro {
   final f = Float32List(_enSueltas + maxSueltas * porSuelta);
@@ -110,11 +111,12 @@ Future<Uint8List> mensajeDePlaca(int auto, String apodo, int color, {String? let
   final im = await g.endRecording().toImage(an.toInt(), al.toInt());
   final d = (await im.toByteData(format: ui.ImageByteFormat.rawRgba))!;
   im.dispose();
-  return mensajeDeImagen(2 + auto, an.toInt(), al.toInt(), d.buffer.asUint8List());
+  // El quinto auto es el fantasma: su placa y su pintura van de últimas (ver MotorRally.kt).
+  return mensajeDeImagen(auto > 3 ? 10 : 2 + auto, an.toInt(), al.toInt(), d.buffer.asUint8List());
 }
 
 /// La pintura del auto [auto], si es uno de los que tienen nombre.
-Future<Uint8List> mensajeDePintura(int auto, Modelo m) => mensajeDeRecurso(6 + auto, m.pintura);
+Future<Uint8List> mensajeDePintura(int auto, Modelo m) => mensajeDeRecurso(auto > 3 ? 11 : 6 + auto, m.pintura);
 
 /// Las texturas, abiertas a su tamaño.
 Future<Uint8List> mensajeDeRecurso(int cual, String ruta) async {
@@ -129,8 +131,8 @@ Future<Uint8List> mensajeDeRecurso(int cual, String ruta) async {
 
 /// Donde se dibuja y suena: el teléfono, o nada (en las pruebas).
 abstract class Motor {
-  /// [light]: lo mínimo, si así se escogió en el menú.
-  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false});
+  /// [light]: lo mínimo, si así se escogió en el menú. [ultra]: además, el auto con una pintura más simple.
+  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false, bool ultra = false});
 
   /// Si es un teléfono sencillo, que ya está dibujando con el modo liviano; y para pasarse a él en plena carrera.
   Future<bool> basico() async => false;
@@ -143,7 +145,8 @@ abstract class Motor {
 
   /// Un sonido suelto, y los que no paran ([ritmo]: qué tan agudo).
   void suena(String cual, double fuerza);
-  void sigue(String cual, double fuerza, double ritmo);
+  /// Van todos juntos, en un solo envío: [sonidos] trae el nombre, la fuerza y el ritmo de cada uno.
+  void siguen(List<(String, double, double)> sonidos);
 
   /// La voz del copiloto (la del teléfono): calla lo que estuviera diciendo.
   void dice(String frase) {}
@@ -159,7 +162,7 @@ class MotorNativo implements Motor {
   static const _cuadros = BasicMessageChannel<ByteData?>('rally/cuadros', BinaryCodec());
 
   @override
-  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false}) => _ordenes.invokeMethod<int>('abrir', {'an': an, 'al': al, 'liviano': liviano, 'light': light});
+  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false, bool ultra = false}) => _ordenes.invokeMethod<int>('abrir', {'an': an, 'al': al, 'liviano': liviano, 'light': light, 'ultra': ultra});
   @override
   Future<bool> basico() async => await _ordenes.invokeMethod<bool>('basico') ?? false;
   @override
@@ -173,7 +176,7 @@ class MotorNativo implements Motor {
   @override
   void suena(String cual, double fuerza) => unawaited(_ordenes.invokeMethod<void>('suena', {'cual': cual, 'fuerza': fuerza.clamp(0.0, 1.0)}));
   @override
-  void sigue(String cual, double fuerza, double ritmo) => unawaited(_ordenes.invokeMethod<void>('sigue', {'cual': cual, 'fuerza': fuerza.clamp(0.0, 1.0), 'ritmo': ritmo.clamp(.5, 2.0)}));
+  void siguen(List<(String, double, double)> sonidos) => unawaited(_ordenes.invokeMethod<void>('siguen', [for (final (cual, fuerza, ritmo) in sonidos) ...[cual, fuerza.clamp(0.0, 1.0), ritmo.clamp(.5, 2.0)]]));
   @override
   void dice(String frase) => unawaited(_ordenes.invokeMethod<void>('dice', {'frase': frase}));
   @override
@@ -184,4 +187,10 @@ class MotorNativo implements Motor {
 
   @override
   Future<void> cerrar() => _ordenes.invokeMethod<void>('cerrar');
+}
+
+/// La carpeta de este juego en el teléfono, donde quedan los récords. Null: no hay.
+Future<Directory?> carpetaDelJuego() async {
+  final d = await const MethodChannel('rally/ordenes').invokeMethod<String>('carpeta');
+  return d == null ? null : Directory(d);
 }

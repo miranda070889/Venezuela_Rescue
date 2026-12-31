@@ -21,7 +21,12 @@ class Aire {
   void pasar() {
     for (final m in cola.where((m) => m.$1 <= ahora).toList()) {
       cola.remove(m);
-      if (!m.$2.cortado) m.$2.salida.add(m.$3..de = m.$4);
+      final c = m.$2;
+      if (c.lento && m.$3 is PoseRival) {
+        if (ahora - (c.ultima[m.$4] ?? -9) < 1) continue;
+        c.ultima[m.$4] = ahora;
+      }
+      if (!c.cortado) c.salida.add(m.$3..de = m.$4);
     }
   }
 }
@@ -51,6 +56,12 @@ class CanalAire implements Partida {
   void enviarTiro(List<int> d) => _manda(() => TiroRival([...d]));
   @override
   void enviarBala(List<int> d) => _manda(() => BalaRival([...d]));
+
+  /// Una pose de cada quien por segundo.
+  @override
+  void despacio() => lento = true;
+  bool lento = false;
+  final ultima = <String, double>{};
   @override
   Future<void> salir() async => _manda(RivalSeFue.new);
 }
@@ -158,6 +169,38 @@ void main() {
     final tabla = [for (final c in m.cs) '${[for (var i = 0; i < 3; i++) c.campeonato.total(i)]}'];
     expect(tabla.toSet().length, 1);
     expect(m.cs.every((c) => c.campeonato.etapas[0]!.every((x) => x != null)), true);
+  });
+
+  test('el informe de cada etapa es el mismo en todos los teléfonos, y en Ultra light la tabla de la carrera va al día', () {
+    final m = Mesa(3, .1, etapas: 2, ultra: 2);
+    var peorAtraso = 0.0, medidos = 0;
+    for (var t = 0; t < 60 * 1000 && m.cs.any((c) => c.momento != Momento.podio); t++) {
+      m.paso();
+      // En el de Ultra light, por dónde van los otros según él y según ellos.
+      final u = m.cs[2];
+      if (t % 60 == 0 && m.cs.every((c) => c.momento == Momento.corre && c.etapa == u.etapa && !c.llegue && c.reloj > 5000)) {
+        for (final i in [0, 1]) {
+          peorAtraso = max(peorAtraso, (u.autos[i].avance - m.cs[i].mio.avance).abs());
+          medidos++;
+        }
+      }
+    }
+    // ignore: avoid_print
+    print('ultra: los rivales, a lo sumo a ${peorAtraso.toStringAsFixed(1)} m de donde van');
+    expect(medidos, greaterThan(100));
+    expect(peorAtraso, lessThan(30));
+    for (var e = 0; e < 2; e++) {
+      for (var i = 0; i < 3; i++) {
+        final x = [for (final c in m.cs) '${c.informes[e]![i]?.datos}'];
+        expect(x.toSet().length, 1, reason: 'etapa $e, corredor $i: $x');
+        final y = m.cs.first.informes[e]![i]!, tiempo = m.cs.first.campeonato.etapas[e]![i]!;
+        expect(y.tramos.every((t) => t > 10000), true);
+        expect(y.tramos.reduce((a, b) => a + b), tiempo);
+        expect(y.frenadas, greaterThan(5));
+        expect(y.curvas.length, inInclusiveRange(3, 6));
+        expect(y.salidas.every((v) => v > 5 && v < 210), true);
+      }
+    }
   });
 
   test('Ultra light: en su teléfono tampoco lo mueve un auto que tenga encima', () {

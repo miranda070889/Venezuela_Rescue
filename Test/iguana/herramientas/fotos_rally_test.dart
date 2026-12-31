@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iguana/rally/autos.dart';
 import 'package:iguana/rally/escena.dart';
 import 'package:iguana/rally/fisica.dart';
 import 'package:iguana/rally/mallas.dart';
@@ -13,6 +14,7 @@ import 'package:iguana/rally/motor.dart';
 import 'package:iguana/rally/mundo.dart';
 import 'package:iguana/rally/pista.dart';
 import 'package:iguana/rally/reglas.dart';
+import 'package:iguana/rally/repeticion.dart';
 
 class MotorArchivo implements Motor {
   MotorArchivo(this.s);
@@ -29,11 +31,12 @@ class MotorArchivo implements Motor {
   @override
   void alivia() {}
   @override
-  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false}) async => 0;
+  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false, bool ultra = false}) async => 0;
   @override
   void poner(Uint8List m) => _uno(0, m);
   @override
   void cuadro(Cuadro c) {
+    if (Platform.environment['RELIEVE'] == '0') c.f[42] = 0;
     if (guarda) _uno(1, c.f.buffer.asUint8List());
   }
 
@@ -42,7 +45,7 @@ class MotorArchivo implements Motor {
   @override
   void suena(String cual, double fuerza) {}
   @override
-  void sigue(String cual, double fuerza, double ritmo) {}
+  void siguen(List<(String, double, double)> sonidos) {}
   @override
   void dice(String frase) {}
   @override
@@ -138,8 +141,18 @@ void main() => testWidgets('escenas', (t) async {
       }
       // Con GIRO se mira desde otro lado (radianes).
       final giro = double.tryParse(Platform.environment['GIRO'] ?? '');
-      final e = Escena(p, m, autos, [for (var i = 0; i < 4; i++) quien(i)], light: Platform.environment['LIGHT'] == '1')..olvidar();
+      final e = Escena(p, m, autos, [for (var i = 0; i < 4; i++) quien(i)], light: Platform.environment['LIGHT'] == '1', solo: Platform.environment['ULTRA'] == '1')..olvidar();
       e.prepararPista(s0, cuantos: 20);
+      // SOMBRA=metros: el fantasma del récord, a esos metros por delante.
+      final delante = double.tryParse(Platform.environment['SOMBRA'] ?? '');
+      if (delante != null) {
+        m
+          ..poner(await mensajeDePlaca(maxAutos, 'Récord', Color4.bmw.placa, letra: 'x'))
+          ..poner(await mensajeDePintura(maxAutos, Modelo.ford));
+        e
+          ..sombraModelo = Modelo.ford
+          ..sombra = Auto(maxAutos, p);
+      }
       // SOLO=1: sin los demás delante. CALLE=k: metido en esa calle que no es, a CALLE_M metros.
       if (Platform.environment['SOLO'] != null) {
         for (final a in autos.skip(1)) {
@@ -170,7 +183,39 @@ void main() => testWidgets('escenas', (t) async {
         }
         continue;
       }
-      for (var q = 0; q < (parrilla ? 20 : 70); q++) {
+      // REPITE=segundos: corre ese rato y se ve la repetición, con una foto de cada toma. PASOS: cuánto se corre antes de la foto.
+      if (double.tryParse(Platform.environment['REPITE'] ?? '') case final seg?) {
+        final peli = Pelicula(4);
+        for (var q = 0; q < seg * 60; q++) {
+          for (final (i, a) in autos.indexed) {
+            ch[i].pensar(autos);
+            final antes = a.sucesos.length;
+            a.paso(ch[i].mandos);
+            if (i == 3) peli.paso(autos, 0, antes);
+            a.sucesos.clear();
+          }
+        }
+        final r = Repeticion(p, peli, 0, autos, meta: true, semilla: int.parse(Platform.environment['SEMILLA'] ?? '1'));
+        for (var n = 0; n < 6; n++) {
+          e.corta(r.autos, r.camara);
+          final rango = r.rango(r.toma);
+          for (var q = 0; q < 12 && e.faltan(rango) > 0; q++) {
+            e.prepararPista(0, cuantos: 20, rangos: [rango]);
+          }
+          // ignore: avoid_print
+          print('toma ${n + 1}: ${r.toma.jugada.que.name} ${r.toma.tipo.name} metro ${r.mio.s.round()} faltan ${e.faltan(rango)}');
+          final cuadros = (r.toma.hasta - r.toma.desde) / r.toma.velocidad;
+          for (var q = 0; r.avanzar(pasoFisica); q++) {
+            e.recordar();
+            m.guarda = q == cuadros * .55 ~/ 1;
+            e.pintar(1, pasoFisica * r.toma.velocidad);
+          }
+          r.siguiente();
+        }
+        continue;
+      }
+      final pasos = int.parse(Platform.environment['PASOS'] ?? '70');
+      for (var q = 0; q < (parrilla ? 20 : pasos); q++) {
         e.recordar();
         for (final (i, a) in autos.indexed) {
           ch[i].pensar(autos);
@@ -186,9 +231,10 @@ void main() => testWidgets('escenas', (t) async {
             if (i != j) autos[i].chocar(autos[j]);
           }
         }
+        if (delante != null) e.sombra!.ponerEn(autos[0].s + delante, 1.6);
         e.prepararPista(autos[0].s, cuantos: 3);
         autos[0].dano.fillRange(0, 4, toma.$3);
-        m.guarda = q == (parrilla ? 19 : 69);
+        m.guarda = q == (parrilla ? 19 : pasos - 1);
         e.pintar(1, pasoFisica, giroVista: giro ?? toma.$4);
       }
     }

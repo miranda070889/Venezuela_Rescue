@@ -5,7 +5,8 @@
 ///
 /// En línea cada teléfono manda en su auto. Lo que se dice:
 ///   estado (12 por segundo): dónde va, a qué velocidad y qué daño lleva;
-///   avisos: listo, largada (la hora de salir, la pone quien manda), llegué (con el tiempo) y resultados (quien manda).
+///   avisos: listo, largada (la hora de salir, la pone quien manda), llegué (con el tiempo), resultados (quien manda) y el
+///   informe de lo que hizo (uno por etapa, al llegar).
 /// Manda el puesto más bajo de los que siguen conectados.
 library;
 
@@ -13,9 +14,13 @@ import 'dart:async';
 import 'dart:math';
 
 import '../duelo.dart' show BalaRival, Evento, Partida, PoseRival, RivalSeFue, TiroRival;
+import 'fantasma.dart';
 import 'fisica.dart';
+import 'informe.dart';
 import 'pista.dart';
+import 'records.dart';
 import 'reglas.dart';
+import 'repeticion.dart';
 import 'trazado.dart' show Azar;
 
 enum Momento { espera, cuenta, corre, tabla, podio }
@@ -38,12 +43,13 @@ class _Lejano {
 }
 
 abstract final class _Aviso {
-  static const listo = 1, largada = 2, llegue = 3, resultados = 4;
+  static const listo = 1, largada = 2, llegue = 3, resultados = 4, informe = 5;
 }
 
 class Carrera {
-  Carrera({required this.corredores, required this.yo, required this.etapasTotal, required this.semilla, required this.hora, this.canal, this.primera, this.solo = false}) : campeonato = Campeonato(corredores.length) {
+  Carrera({required this.corredores, required this.yo, required this.etapasTotal, required this.semilla, required this.hora, this.canal, this.primera, this.solo = false, this.records}) : campeonato = Campeonato(corredores.length) {
     _sub = canal?.eventos.listen(_llega);
+    if (solo) canal?.despacio();
     _preparar(0);
   }
   final List<Corredor> corredores;
@@ -52,6 +58,73 @@ class Carrera {
   /// El Ultra light: en este teléfono no se ven los rivales, así que con él no choca nadie, ni en este ni en los otros. Todo
   /// lo demás (tiempos, puestos, y los choques entre los otros) sigue igual.
   final bool solo;
+
+  /// Los récords de cada pista (null: no se guardan). En las prácticas, además, se corre contra el fantasma del mejor.
+  final Records? records;
+
+  /// Con qué gira quien juega: queda escrito en su récord.
+  String control = '';
+  Grabador _graba = Grabador();
+  Fantasma? _hecho;
+
+  /// Lo de todos en esta etapa, para la repetición de la meta. Null en Ultra light: ahí no hay.
+  Pelicula? pelicula;
+  int _desdeMeta = 0;
+
+  /// Ya se puede ver la repetición: hace un momento que pasó la meta (o la etapa ya cerró).
+  bool get hayRepeticion => pelicula != null && pelicula!.pasos > 300 && (momento == Momento.tabla || momento == Momento.corre && _desdeMeta >= 90);
+
+  /// Hizo el récord de la etapa que acaba de terminar.
+  bool esRecord = false;
+
+  /// Contra quién se corre, y su auto. No está en [autos]: no choca, no estorba y no cuenta para nada.
+  Fantasma? fantasma;
+  Auto? sombra;
+  int _pasosCorridos = 0;
+  final _pasoSombra = <int>[], _pasoMio = <int>[];
+
+  /// Busca el fantasma de esta etapa. Dice si llegó a tiempo: en plena carrera ya no aparece.
+  Future<bool> buscarFantasma() async {
+    final r = records, k = etapa;
+    if (canal != null || r == null) return false;
+    final f = await r.mejor(pistaDe(k));
+    if (f == null || _cerrada || etapa != k || momento != Momento.espera && momento != Momento.cuenta) return false;
+    fantasma = f;
+    f.pon(sombra = Auto(maxAutos, pista)..ponerEn(Pista.salida, 0), 0);
+    return true;
+  }
+
+  /// A cuántos segundos va el fantasma: positivo, adelante de mí. Null: no hay, o no ha salido.
+  double? get leLlevaSombra {
+    final a = sombra;
+    if (a == null || _pasosCorridos == 0) return null;
+    if (llegadas[yo] case final t?) return (t - fantasma!.ms) / 1000;
+    final suyo = a.avance ~/ _tramo, este = mio.avance ~/ _tramo;
+    if (este == suyo) return 0;
+    final cuando = este < suyo ? _pasoSombra[este] : _pasoMio[suyo];
+    return (este < suyo ? 1 : -1) * (_pasosCorridos - cuando) * pasoFisica;
+  }
+
+  void _seguirSombra() {
+    final a = sombra;
+    if (a == null) return;
+    if (!fantasma!.pon(a, _pasosCorridos * pasoFisica)) a.vx = a.vz = 0;
+    for (final (auto, l) in [(a, _pasoSombra), (mio, _pasoMio)]) {
+      while (l.length <= auto.avance ~/ _tramo) {
+        l.add(_pasosCorridos);
+      }
+    }
+  }
+
+  /// Ya corrió y se ve la tabla (o se va): ahí se guarda, si es récord.
+  void _guardarRecord() {
+    final f = _hecho, r = records, k = etapa;
+    _hecho = null;
+    if (f == null || r == null) return;
+    unawaited(r.anotar(pistaDe(k), f, linea: canal != null).then((si) {
+      if (etapa == k) esRecord = si;
+    }));
+  }
 
   /// Con cuál se empieza, si alguien la escogió (null: también al azar).
   final int? primera;
@@ -89,6 +162,34 @@ class Carrera {
   late final _lejanos = [for (final _ in corredores) _Lejano()];
   final _listos = <int, Set<int>>{}, _largadas = <int, int>{}, _llegadas = <int, Map<int, int>>{}, _resultados = <int, List<int?>>{};
   double _tEstado = 0;
+
+  /// Lo que hizo cada quien en cada etapa: el mío y los de las máquinas se llevan aquí, y los demás mandan el suyo.
+  final informes = <int, Map<int, Informe>>{};
+  bool _informado = false;
+  Informe get _miInforme => informes[etapa]![yo]!;
+
+  /// Cuadros por segundo de este teléfono, para el informe.
+  void midio(double fps) {
+    if (momento == Momento.corre && !llegue) _miInforme.midio(fps);
+  }
+
+  /// La pista de la etapa [k] de esta carrera.
+  Etapa pistaDe(int k) => etapas[_orden[k % etapas.length]];
+
+  /// Los que llegaron de una etapa que aquí todavía no empieza.
+  final _informesAntes = <int, List<(int, List<int>)>>{};
+  void _informe(int i, int k, List<int> d) {
+    final suyos = informes[k];
+    if (suyos == null) return (_informesAntes[k] ??= []).add((i, d));
+    if (Informe.leer(d, suyos[yo]!.curvas) case final x?) suyos[i] = x;
+  }
+
+  /// Una sola vez por etapa, cuando ya terminó de correr.
+  void _informar() {
+    if (_informado) return;
+    _informado = true;
+    if (canal != null) _avisa([_Aviso.informe, etapa, ..._miInforme.datos]);
+  }
   bool _cerrada = false;
 
   Auto get mio => autos[yo];
@@ -140,7 +241,17 @@ class Carrera {
   void _preparar(int k) {
     etapa = k;
     _pasadas.clear();
-    pista = Pista(etapas[_orden[k % etapas.length]]);
+    _pasoSombra.clear();
+    _pasoMio.clear();
+    _pasosCorridos = 0;
+    _graba = Grabador();
+    pelicula = solo ? null : Pelicula(jugadores);
+    _desdeMeta = 0;
+    _hecho = null;
+    fantasma = null;
+    sombra = null;
+    esRecord = false;
+    pista = Pista(pistaDe(k));
     autos = [for (var i = 0; i < jugadores; i++) Auto(i, pista)];
     final lugar = campeonato.parrilla(semilla);
     for (final (i, a) in autos.indexed) {
@@ -150,6 +261,12 @@ class Carrera {
         ..ex = 0
         ..ez = 0
         ..er = 0;
+    }
+    final curvas = Informe.curvasDe(pista);
+    informes[k] = {for (var i = 0; i < jugadores; i++) if (_lleva(i)) i: Informe(curvas)};
+    _informado = false;
+    for (final (i, d) in _informesAntes.remove(k) ?? const <(int, List<int>)>[]) {
+      _informe(i, k, d);
     }
     var m = 0;
     _choferes = [for (var i = 0; i < jugadores; i++) corredores[i].maquina ? Chofer(autos[i], const [1.55, 1.2, .85][m++ % 3], semilla + i + k * 7) : null];
@@ -194,6 +311,8 @@ class Carrera {
           case _Aviso.resultados when datos.length >= 2 + jugadores:
             _resultados[k] = [for (var j = 0; j < jugadores; j++) datos[2 + j] < tiempoImposible ? null : datos[2 + j]];
             revisa();
+          case _Aviso.informe when k >= 0 && k < etapasTotal:
+            _informe(i, k, datos.sublist(2));
         }
       case BalaRival():
         break;
@@ -206,6 +325,17 @@ class Carrera {
   void _estado(int i, List<int> d) {
     final l = _lejanos[i], a = autos[i], t = d[1];
     if (l.hay && t <= l.t) return;
+    if (solo) {
+      // No se ve: basta con por dónde va y a qué velocidad.
+      l
+        ..vx = d[6] / 100
+        ..vz = d[7] / 100
+        ..avance = d[11] / 10
+        ..t = t
+        ..hay = true;
+      a.fantasma = .3;
+      return;
+    }
     final x = d[2] / 100, z = d[4] / 100, r = d[5] / 1000, antes = _donde(l);
     final dt = (t - l.t) / 1000;
     l.gira = l.hay && dt > .02 && dt < .6 ? (((r - l.rumbo + pi) % (2 * pi) - pi) / dt).clamp(-2.5, 2.5) : 0;
@@ -273,6 +403,11 @@ class Carrera {
     const dt = pasoFisica;
     final l = _lejanos[i], a = autos[i];
     if (!l.hay) return;
+    if (solo) {
+      // Para la tabla y los segundos de atraso: entre un aviso y otro sigue con la velocidad que traía.
+      a.avance = min(pista.largo, l.avance + sqrt(l.vx * l.vx + l.vz * l.vz) * ((hora() - l.t) / 1000).clamp(0.0, _alcance));
+      return;
+    }
     final (x, z, r) = _donde(l);
     final k = max(0.0, 1 - dt * 5);
     l
@@ -332,8 +467,12 @@ class Carrera {
         _meta();
         if (_acabo) {
           momento = Momento.tabla;
-          _finTabla = ahora + 9000;
+          _finTabla = ahora + 15000;
+          _informar();
           _anotar(etapa);
+          _guardarRecord();
+          // El de la que sigue se va buscando de una vez.
+          if (canal == null && etapa + 1 < etapasTotal) unawaited(records?.mejor(pistaDe(etapa + 1)));
         }
       case Momento.tabla:
         if (ahora >= _finTabla) {
@@ -379,7 +518,14 @@ class Carrera {
       final t = max(1, (reloj - (a.s - pista.meta) / max(1, a.rapidez) * 1000).round()), q = quedan;
       if (q != null && q < 0) continue;
       llegadas[i] = t;
-      if (i == yo) _avisa([_Aviso.llegue, etapa, yo, t]);
+      informes[etapa]?[i]?.llego(t);
+      if (i == yo) {
+        if (records != null && t >= tiempoImposible) {
+          _hecho = _graba.cierra(t, a, nombre: corredores[yo].apodo, color: corredores[yo].color, mas: {'version': versionRally, 'fecha': canal == null ? DateTime.now().millisecondsSinceEpoch : hora(), 'control': control, 'solo': solo, 'uid': corredores[yo].uid, 'informe': _miInforme.datos});
+        }
+        _avisa([_Aviso.llegue, etapa, yo, t]);
+        _informar();
+      }
     }
   }
 
@@ -388,6 +534,9 @@ class Carrera {
 
   void _correr() {
     final suelto = momento == Momento.corre || momento == Momento.tabla || momento == Momento.podio;
+    for (final (i, a) in autos.indexed) {
+      _sucesosAntes[i] = a.sucesos.length;
+    }
     for (final (i, a) in autos.indexed) {
       if (i != yo && !corredores[i].maquina) {
         _moverLejano(i);
@@ -411,8 +560,20 @@ class Carrera {
       }
       a.paso(m, suelto: suelto);
     }
-    if (momento == Momento.corre) _marcar();
+    if (momento == Momento.corre) {
+      _marcar();
+      if (records != null && !llegadas.containsKey(yo)) _graba.paso(mio, mandos);
+      _pasosCorridos++;
+      _seguirSombra();
+      if (llegue) _desdeMeta++;
+    }
     _choques();
+    if (momento == Momento.corre && _desdeMeta <= 72) pelicula?.paso(autos, yo, _sucesosAntes[yo]);
+    if (momento == Momento.corre) {
+      for (final MapEntry(key: i, value: x) in informes[etapa]!.entries) {
+        if (_lleva(i) && !llegadas.containsKey(i)) x.paso(autos[i], reloj, _sucesosAntes[i]);
+      }
+    }
     if (canal != null) {
       _tEstado += pasoFisica;
       if (_tEstado >= 1 / 12) {
@@ -428,7 +589,11 @@ class Carrera {
 
   bool _lleva(int i) => i == yo || corredores[i].maquina;
 
+  final _sucesosAntes = List.filled(maxAutos, 0);
+
   void _choques() {
+    // En línea y sin ver a los demás no hay con quién chocar.
+    if (solo && canal != null) return;
     for (var vuelta = 0; vuelta < 3; vuelta++) {
       for (var i = 0; i < jugadores; i++) {
         for (var j = i + 1; j < jugadores; j++) {
@@ -478,6 +643,7 @@ class Carrera {
   Future<void> salir() async {
     if (_cerrada) return;
     _cerrada = true;
+    _guardarRecord();
     await _sub?.cancel();
     await canal?.salir();
   }

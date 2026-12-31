@@ -34,6 +34,7 @@ fun main(a: Array<String>) {
     val m = MotorRally()
     if (a.getOrNull(3) == "liviano") m.aliviar()
     if (a.getOrNull(3) == "light") m.minimizar()
+    if (a.getOrNull(3) == "ultra") m.minimizar(true)
     m.iniciar()
     val b = File(a[1]).readBytes()
     val t = BufferUtils.createByteBuffer(b.size).put(b).flip().order(ByteOrder.LITTLE_ENDIAN)
@@ -51,9 +52,10 @@ fun main(a: Array<String>) {
             m.dibujar(p.asFloatBuffer(), an, al)
             GLES30.glFinish()
             val t0 = System.nanoTime()
-            repeat(20) { m.dibujar(p.asFloatBuffer(), an, al) }
+            val veces = System.getenv("VECES")?.toInt() ?: 20
+            repeat(veces) { m.dibujar(p.asFloatBuffer(), an, al) }
             GLES30.glFinish()
-            val ms = (System.nanoTime() - t0) / 2e7
+            val ms = (System.nanoTime() - t0) / 1e6 / veces
             val px = BufferUtils.createByteBuffer(an * al * 4)
             GLES30.glReadPixels(0, 0, an, al, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, px)
             val im = BufferedImage(an, al, BufferedImage.TYPE_INT_RGB)

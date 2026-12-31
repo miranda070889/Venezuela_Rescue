@@ -91,8 +91,11 @@ class Trozo {
 }
 
 class Mundo {
-  Mundo(this.p);
+  Mundo(this.p, {this.limpio = false});
   final Pista p;
+
+  /// El Ultra light: sin hierba en las orillas ni público. Lo demás queda en el mismo sitio.
+  final bool limpio;
 
   static double _azarEn(int x, int z) {
     var h = x * 374761393 + z * 668265263;
@@ -314,6 +317,16 @@ class Mundo {
     double lado() => azar.nextBool() ? 1 : -1;
     double orilla(int fila, double l) => l > 0 ? p.bordeD[min(fin, i0 + fila)] : p.bordeI[min(fin, i0 + fila)];
     double altura(int fila, double l) => l > 0 ? p.altoD[min(fin, i0 + fila)] : p.altoI[min(fin, i0 + fila)];
+    // Las copas de los árboles sólidos van de primeras: en los modos livianos solo se dibujan las primeras de la lista.
+    final solidos = [if (suya < 0 && p.etapa.arboles) for (final o in p.obstaculos(t)) if (o.tipo == TipoObstaculo.arbol) o];
+    void copa(double x, double y, double z, double escala, double tono) {
+      final abedul = escala >= 1.4, e = abedul ? escala - 1 : escala;
+      abedul ? matas.addAll([x, y + 2.9 * e, z, 6.0 * e, 7.6 * e, 2, tono + .12, 1]) : matas.addAll([x, y + 4.4 * e, z, 5.2 * e, 9.4 * e, 1, tono, 1]);
+    }
+
+    for (final o in solidos) {
+      copa(o.x, o.y, o.z, o.escala, .80 + (o.id * 37 % 23) / 23 * .35);
+    }
     for (var k = 0; k < 64; k++) {
       final f = cualquiera(), l = lado(), b = Bioma.values[p.bioma[min(fin, i0 + f)]], u = azar.nextDouble(), alto = altura(f, l);
       // Uno de cada tres, pegado al camino: el bosque se cierra sobre la pista. Entre viñedos, solo a lo lejos.
@@ -336,6 +349,7 @@ class Mundo {
           if (r < .42) r < .13 ? mata(f, d, 5, 2.7 * e, 4.0 * e) : (r < .17 ? mata(f, d, 7, 4 * e, 4.5 * e) : mata(f, d, 6, 1.9 * e, 1.7 * e));
       }
     }
+    final arboles = matas.length;
     // Hierba en las orillas: pasa muy cerca, y es lo que más hace sentir la velocidad.
     for (var k = 0; k < 64; k++) {
       final f = cualquiera(), l = lado(), i = min(fin, i0 + f), b = Bioma.values[p.bioma[i]], e = .7 + azar.nextDouble() * .7;
@@ -348,12 +362,22 @@ class Mundo {
       }
     }
 
+    if (limpio) {
+      // Los árboles que ya dibujaba el modo light (la primera mitad de la lista), sin la hierba que venía detrás.
+      matas.length = min(arboles, (matas.length ~/ 8 + 1) ~/ 2 * 8);
+    }
+
     void pon(Cosa c, double x, double y, double z, double giro, double sx, double sy, double cabeceo, double tono) {
+      if (limpio && c == Cosa.publico) return;
       if (aqui.isNotEmpty && c != Cosa.desvio && c != Cosa.mojon && pisa(x, z, c == Cosa.casa || c == Cosa.molino ? 7 : c == Cosa.roca ? 1 + sx : .9)) return;
       if (cosas.fold(0, (a, l) => a + l.length) < maxCosas * 8) cosas[c.index].addAll([x, y, z, giro, sx, sy, cabeceo, tono]);
     }
 
     // --- Lo del rally: portones, piedras de la orilla, telas y gente. Va primero, para que siempre haya lugar. ---
+    void tronco(double x, double y, double z, double giro, double escala, double tono) => pon(escala >= 1.4 ? Cosa.abedul : Cosa.pino, x, y - .05, z, giro, escala >= 1.4 ? escala - 1 : escala, escala >= 1.4 ? escala - 1 : escala, 0, tono);
+    for (final o in solidos) {
+      tronco(o.x, o.y, o.z, o.giro, o.escala, .85 + (o.id * 53 % 19) / 19 * .3);
+    }
     for (final o in suya < 0 ? p.obstaculos(t) : const <Obstaculo>[]) {
       if (o.tipo == TipoObstaculo.mojon) pon(Cosa.mojon, o.x, o.y - .04, o.z, o.giro, 1, 1, 0, 1);
       // Cada lado del portón tiene dos postes: se dibuja con el de adentro.
@@ -501,7 +525,7 @@ class Mundo {
     }
     // Estacas cada seis metros en las orillas sin valla: pasan pegadas y parejas, y dicen a qué velocidad vas. Son solo
     // adorno: van justo donde el auto ya no llega. De últimas, para que nunca le quiten el lugar a otra cosa.
-    for (var f = 0; f < pasosTrozo; f += 3) {
+    for (var f = 0; f < pasosTrozo && !p.etapa.arboles; f += 3) {
       final i = min(fin, i0 + f);
       if (p.techo[i] > 0 || p.rio[i] > 0) continue;
       for (final l in const [-1.0, 1.0]) {
@@ -520,11 +544,13 @@ class Mundo {
     ];
 
     // --- El mensaje. ---
+    // En Finlandia el camino es de tierra clara, de la que levanta polvo.
+    final piso0 = p.etapa.arboles ? Bioma.desierto : b0, piso1 = p.etapa.arboles ? Bioma.desierto : b1;
     final cab = 12 + cosas.length;
     final total = cosas.fold(0, (a, l) => a + l.length) + matas.length;
     final b = ByteData(cab * 4 + filasTrozo * columnasTrozo * 32 + total * 4);
     final centro = pts[1 + pasosTrozo ~/ 2][_lados - 1];
-    for (final (k, v) in [1, lugar, t, matas.length ~/ 8, for (final l in cosas) l.length ~/ 8, _camino(p.sup[i0], b0), _terreno(b0), _camino(p.sup[ultimo], b1), _terreno(b1)].indexed) {
+    for (final (k, v) in [1, lugar, t, matas.length ~/ 8, for (final l in cosas) l.length ~/ 8, _camino(p.sup[i0], piso0), _terreno(b0), _camino(p.sup[ultimo], piso1), _terreno(b1)].indexed) {
       b.setInt32(k * 4, v, Endian.little);
     }
     for (final (k, v) in [centro.$1, centro.$2, centro.$3, 110.0].indexed) {

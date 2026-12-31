@@ -18,7 +18,7 @@ class MotorRally {
     companion object {
         const val TROZOS = 18
         // Tantas como el enum Cosa de mallas.dart; el auto va después.
-        const val COSAS = 26
+        const val COSAS = 28
         const val CARROCERIA = COSAS
         const val RUEDA = COSAS + 1
         const val ESPECIAL = COSAS + 2
@@ -31,7 +31,9 @@ class MotorRally {
         const val SUELTA = 8
         const val MAX_PARTICULAS = 640
         const val MAX_SUELTAS = 48
-        const val FLOTANTES = CAB + 4 * AUTO + MAX_PARTICULAS * PARTICULA + MAX_SUELTAS * SUELTA
+        // Los cuatro que corren, y el fantasma del récord (solo en las prácticas).
+        const val AUTOS = 5
+        const val FLOTANTES = CAB + AUTOS * AUTO + MAX_PARTICULAS * PARTICULA + MAX_SUELTAS * SUELTA
         private const val MAX_INST = 260
         private const val VERTICES = 25 * 21
 
@@ -632,6 +634,78 @@ void main() {
   c += luz * (1.0 - su * 0.7);
   o = vec4(tono(aire(c, vV * (1.0 - 0.7 * te))), 1.0);
 }"""
+        // El auto del Ultra light: los mismos colores, dibujos, golpes, barro y luces, sin las cuentas de brillos y reflejos finos.
+        private const val F_AUTO_MIN = COMUN + """
+uniform sampler2DArray uSuelo; uniform sampler2D uPlaca; uniform sampler2D uPintura;
+uniform vec4 uA[8]; uniform vec4 uRueda;
+in vec3 vV; in vec3 vN; in vec2 vU; in vec3 vL; in vec3 vNL; flat in ivec2 vQ; in float vD; out vec4 o;
+void main() {
+  vec3 n = normalize(vN), v = normalize(vV); if (dot(n, v) > 0.0) n = -n;
+  float gr = vQ.y == 0 ? uA[4].z : vQ.y == 1 ? uA[4].w : vQ.y == 2 ? uA[5].x : uA[5].y;
+  float nv = clamp(dot(-v, n), 0.0, 1.0), fr = (1.0 - nv) * (1.0 - nv); fr *= fr;
+  // La mancha solo hace falta si va sucio o golpeado.
+  float mu = uA[6].x > 0.02 || gr > 0.5 ? textureLod(uSuelo, vec3(vL.zy * 0.6 + vL.x * 0.4, 5.0), 1.0).a : 0.5;
+  float re = 0.02; vec3 c = vec3(0.02), luz = vec3(0.0);
+  vec4 hoja = texture(uPintura, vU);
+  if (vQ.x == 14) {
+    float vid = smoothstep(0.66, 0.58, hoja.a), liso = smoothstep(0.80, 0.94, hoja.a);
+    c = lin(hoja.rgb) * mix(1.0, 0.84 + 0.36 * nv * nv, liso);
+    if (gr > 0.5) {
+      float ra = textureLod(uSuelo, vec3(vL.zy * vec2(0.45, 1.3) + vL.x * 0.3, 5.0), 1.0).r;
+      c = mix(c, vec3(0.20, 0.20, 0.21) * (0.5 + mu), smoothstep(0.80 - gr * 0.11, 0.90 - gr * 0.11, ra) * step(vL.y, 1.12) * (1.0 - vid) * 0.85);
+      c *= 1.0 - vD * 0.30 * (1.0 - vid);
+      if (gr > 1.5 && vid > 0.0) {
+        vec2 u = vQ.y < 2 ? vec2(vL.x * 0.55 + 0.42, (vL.y - 0.95) * 1.1 + 0.36) : vec2(vL.z * 0.62 + 0.55, (vL.y - 0.95) * 1.5 + 0.25);
+        c = mix(c, vec3(0.50, 0.56, 0.58), (min(1.0, textureLod(uSuelo, vec3(u, 8.0), 0.0).r * 1.2) + (gr > 2.5 ? 0.30 : 0.0)) * vid);
+      }
+    }
+    re = mix(mix(0.03 + 0.25 * fr, 0.12 + 0.66 * fr, liso), 0.10 + 0.85 * fr, vid);
+  } else if (vQ.x == 1) c = vec3(0.017);
+  else if (vQ.x == 2) { c = vec3(0.010, 0.013, 0.016); re = 0.10 + 0.85 * fr; if (gr > 1.5) c = mix(c, vec3(0.50, 0.56, 0.58), gr > 2.5 ? 0.45 : 0.20); }
+  else if (vQ.x == 3 || vQ.x == 4) {
+    // Con grado 2 se apaga el foco de un lado; con grado 3, los dos.
+    if (gr > 2.5 || (gr > 1.5 && vL.x > 0.0)) c = vQ.x == 3 ? vec3(0.030, 0.003, 0.003) : vec3(0.035);
+    else if (vQ.x == 3) { c = vec3(0.35, 0.01, 0.01); luz = vec3(1.0, 0.035, 0.02) * (0.55 + 2.6 * uA[4].y); }
+    else { c = vec3(0.7); luz = vec3(1.0, 0.93, 0.78) * (0.35 + 1.6 * uA[6].w); }
+  }
+  else if (vQ.x == 5) { c = vec3(0.16); re = 0.45; }
+  else if (vQ.x == 6) { c = lin(texture(uPlaca, vU).rgb); luz = c * 0.22; }
+  else if (vQ.x == 7) c = vec3(0.013) * (0.7 + 0.6 * step(0.5, fract(vU.x * 9.0)));
+  else if (vQ.x == 8) {
+    float d = length(vU), n6 = uA[7].z * 0.159155, w = abs(fract(atan(vU.y, vU.x) * n6 + 0.5) - 0.5) / n6 * d;
+    float m = max(smoothstep(0.075, 0.055, w - 0.035 * (1.0 - d)) * step(d, 0.90), max(smoothstep(0.84, 0.87, d), smoothstep(0.27, 0.24, d)));
+    c = mix(vec3(0.004), lin(uA[3].rgb) * (0.55 + 0.45 * d), m); re = 0.22 * m;
+  }
+  else if (vQ.x == 0 || vQ.x == 10) { c = lin(uA[3].rgb); re = 0.10 + 0.7 * fr; }
+  else if (vQ.x == 11) c = vec3(0.30, 0.006, 0.010);
+  else if (vQ.x == 12) c = vec3(0.008, 0.045, 0.30);
+  else if (vQ.x == 13) c = vec3(0.50, 0.22, 0.12);
+  else if (vQ.x == 15) {
+    c = vec3(0.180, 0.012, 0.012); re = 0.08 + 0.5 * fr;
+    if (!(gr > 2.5 || (gr > 1.5 && vL.x > 0.0))) luz = vec3(1.0, 0.012, 0.010) * (0.075 + 1.9 * uA[4].y);
+  } else if (vQ.x == 16 || vQ.x == 17) {
+    // El mismo compás de F_AUTO y de patrulla() en escena.dart.
+    bool rojo = vQ.x == 16; float t = fract(uOjo.w / 0.72 + (rojo ? 0.0 : 0.5));
+    float late = t < 0.20 || (t > 0.27 && t < 0.47) ? 1.0 : 0.0, foco = smoothstep(0.45, 0.10, length(vec2(fract(vU.x * 3.0) - 0.5, vU.y - 0.5)));
+    c = rojo ? vec3(0.10, 0.002, 0.002) : vec3(0.002, 0.010, 0.12);
+    luz = (rojo ? vec3(1.0, 0.03, 0.02) : vec3(0.03, 0.16, 1.0)) * (1.5 + 1.8 * foco) * late + vec3(0.70) * foco * foco * late;
+  } else if (vQ.x == 18) {
+    vec3 an = abs(vNL);
+    vec2 u = (an.y > an.x && an.y > an.z ? vL.xz : an.x > an.z ? vL.zy : vL.xy) / 0.019, g = floor(u);
+    c = vec3(mix(0.024, mix(0.009, 0.044, step(1.5, mod(g.x + g.y, 4.0))), clamp(1.9 - 1.6 * max(fwidth(u.x), fwidth(u.y)), 0.0, 1.0))); re = 0.06 + 0.45 * fr;
+  } else c = vec3(0.003);
+  if (uA[7].y < -7.5 && uA[7].y > -8.5) re *= 0.36; // El BMW refleja mucho menos.
+  float su = 0.0;
+  if (uA[6].x > 0.02) {
+    su = uRueda.w > 0.5 ? clamp(uA[6].x * 0.9 + (mu - 0.5) * 0.4, 0.0, 0.8) : clamp(uA[6].x * 1.7 * (1.15 - vL.y * 0.75 + (vL.z > 1.6 ? 0.25 : 0.0)) - 0.25 + (mu - 0.5) * 0.7, 0.0, 0.92);
+    if (vQ.x == 3 || vQ.x == 4 || vQ.x == 6 || (vQ.x > 14 && vQ.x < 18)) su *= 0.35; if (vQ.x == 2) su *= 0.5;
+    c = mix(c, vec3(0.17, 0.105, 0.062), su); re *= 1.0 - su * 0.9;
+  }
+  float te = max(0.0, -uA[6].y), som = te > 0.0 ? 1.0 - te : uA[6].y, oc = uRueda.w > 0.5 ? 0.6 : clamp(0.35 + vL.y * 0.9, 0.0, 1.0);
+  c *= (mix(uPiso.rgb, uCielo.rgb, n.y * 0.5 + 0.5) * 1.35 * (1.0 - 0.62 * te) + uLuz.rgb * max(dot(n, uSol.xyz), 0.0) * som * (1.0 - uSol.w * 0.85) + faros(vV) * 0.7) * oc;
+  c += mix(uPiso.rgb, uCielo.rgb, smoothstep(-0.1, 0.4, reflect(v, n).y)) * re * oc * (1.0 - 0.78 * te) + luz * (1.0 - su * 0.7);
+  o = vec4(tono(c), 1.0); // Está pegado a la cámara: la niebla no se le nota.
+}"""
         private const val V_SOMBRA = COMUN + """
 uniform vec4 uA[8]; out vec2 vU; out vec3 vV;
 void main() {
@@ -860,8 +934,8 @@ void main() {
     private var texSuelo = 0
     private val hojas = IntArray(8)
     private var texPlantas = 0
-    private val placas = IntArray(4)
-    private val pinturas = IntArray(4)
+    private val placas = IntArray(AUTOS)
+    private val pinturas = IntArray(AUTOS)
     private val f = FloatArray(FLOTANTES)
     private val bloque = ByteBuffer.allocateDirect(64 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val cuadro: FloatBuffer = ByteBuffer.allocateDirect((MAX_PARTICULAS * PARTICULA + MAX_SUELTAS * SUELTA) * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -875,7 +949,12 @@ void main() {
     var minimo = false
         private set
 
-    fun minimizar() {
+    /** El Ultra light: además, el auto con una pintura más simple, y las matas que manda el juego ya vienen escogidas. */
+    var ultra = false
+        private set
+
+    fun minimizar(ultra: Boolean = false) {
+        this.ultra = ultra
         minimo = true
         liviano = true
     }
@@ -921,7 +1000,7 @@ void main() {
         suelo = if (minimo) programa(V_SUELO_MIN, F_SUELO_MIN, "uCapas") else programa(V_SUELO, F_SUELO, "uCapas")
         cosa = programa(V_COSA, F_COSA)
         mata = programa(V_MATA, F_MATA)
-        auto = programa(V_AUTO, F_AUTO, "uA", "uRueda", "uGira")
+        auto = programa(V_AUTO, if (ultra) F_AUTO_MIN else F_AUTO, "uA", "uRueda", "uGira")
         sombra = programa(V_SOMBRA, F_SOMBRA, "uA")
         particula = programa(V_PART, F_PART)
         lluvia = programa(V_LLUVIA, F_LLUVIA)
@@ -1079,11 +1158,11 @@ void main() {
         if (k == 1) {
             texPlantas = id
         } else {
-            // De la 2 a la 5, las placas; de la 6 a la 9, las pinturas de los autos con nombre.
-            val (de, q) = if (k < 6) placas to k - 2 else pinturas to k - 6
+            // De la 2 a la 5, las placas; de la 6 a la 9, las pinturas de los autos con nombre; 10 y 11, las del fantasma.
+            val (de, q) = if (k == 10) placas to 4 else if (k == 11) pinturas to 4 else if (k < 6) placas to k - 2 else pinturas to k - 6
             if (de[q] != 0) glDeleteTextures(1, intArrayOf(de[q]), 0)
             de[q] = id
-            if (k >= 6 && !minimo) {
+            if (k >= 6 && k != 10 && !minimo) {
                 glTexParameteri(GL_TEXTURE_2D, 0x84FE, 4) // Anisotrópico, donde lo haya: el techo y el capó se ven de canto.
                 glGetError()
             }
@@ -1188,31 +1267,7 @@ void main() {
         val autos = f[31].toInt()
         glUseProgram(auto.id)
         glActiveTexture(GL_TEXTURE2)
-        for (k in 0 until autos) {
-            val i = CAB + k * AUTO
-            glBindTexture(GL_TEXTURE_2D, placas[f[i + 23].toInt().coerceIn(0, 3)])
-            // De -2 a -9: los que tienen nombre, con su carrocería y su pintura.
-            val modelo = if (f[i + 29] < -1.5f) (-2f - f[i + 29]).toInt().coerceIn(0, 7) else -1
-            glActiveTexture(GL_TEXTURE0 + 10)
-            glBindTexture(GL_TEXTURE_2D, pinturas[f[i + 23].toInt().coerceIn(0, 3)])
-            glActiveTexture(GL_TEXTURE2)
-            glUniform4fv(auto["uA"], 8, f, i)
-            glUniform4f(auto["uRueda"], 0f, 0f, 0f, 0f)
-            // La edición especial llega sin franja (-1): otra carrocería y los rines cromados.
-            val especial = modelo < 0 && f[i + 29] < 0f
-            val carroceria = if (modelo >= 0) MODELOS + modelo else if (especial) ESPECIAL else CARROCERIA
-            vertices(mallaV[carroceria])
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mallaI[carroceria])
-            glDrawElements(GL_TRIANGLES, mallaN[carroceria], GL_UNSIGNED_SHORT, 0)
-            vertices(mallaV[RUEDA])
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mallaI[RUEDA])
-            for (r in 0 until 4) {
-                val lado = if (r % 2 == 0) -1f else 1f
-                glUniform4f(auto["uRueda"], lado * .80f, .34f - f[i + 22], if (r < 2) -1.27f else 1.25f, if (modelo >= 0) 3f else if (especial) 2f else 1f)
-                glUniform1f(auto["uGira"], f[i + 16] * -lado)
-                glDrawElements(GL_TRIANGLES, mallaN[RUEDA], GL_UNSIGNED_SHORT, 0)
-            }
-        }
+        for (k in 0 until autos) carro(k)
 
         // --- La pista: de cerca a lejos, y solo lo que está por delante. ---
         val vista = trozos.filter {
@@ -1248,7 +1303,7 @@ void main() {
         val np = f[32].toInt().coerceIn(0, MAX_PARTICULAS)
         val ns = f[33].toInt().coerceIn(0, MAX_SUELTAS)
         cuadro.clear()
-        val i0 = CAB + 4 * AUTO
+        val i0 = CAB + AUTOS * AUTO
         cuadro.put(f, i0 + MAX_PARTICULAS * PARTICULA, ns * SUELTA).put(f, i0, np * PARTICULA)
         cuadro.flip()
         glBindBuffer(GL_ARRAY_BUFFER, bufCuadro)
@@ -1270,11 +1325,26 @@ void main() {
             if (t.matas == 0) continue
             instancias(t.instancias, 0, 32)
             // Primero vienen los árboles y después la hierba: en los básicos se deja la mitad de la hierba.
-            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, if (minimo) (t.matas + 1) / 2 else if (liviano) t.matas * 3 / 4 else t.matas)
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, if (ultra) t.matas else if (minimo) (t.matas + 1) / 2 else if (liviano) t.matas * 3 / 4 else t.matas)
         }
         sinInstancias()
         glUseProgram(cielo.id)
         glDrawArrays(GL_TRIANGLES, 0, 3)
+
+        // --- El fantasma: medio transparente. Primero solo su silueta, para que no se le vean las piezas de adentro. ---
+        if (f[41] > .02f) {
+            glUseProgram(auto.id)
+            glActiveTexture(GL_TEXTURE2)
+            glColorMask(false, false, false, false)
+            carro(AUTOS - 1)
+            glColorMask(true, true, true, true)
+            glEnable(GL_BLEND)
+            glBlendColor(0f, 0f, 0f, f[41])
+            glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA)
+            carro(AUTOS - 1)
+            sinVertices()
+            glActiveTexture(GL_TEXTURE0)
+        }
 
         // --- Lo transparente. ---
         glEnable(GL_BLEND)
@@ -1320,6 +1390,33 @@ void main() {
             glEnable(GL_DEPTH_TEST)
         }
         glDepthMask(true)
+    }
+
+    /** El auto que va en el puesto [k] del cuadro, con sus cuatro ruedas. */
+    private fun carro(k: Int) {
+        val i = CAB + k * AUTO
+        glBindTexture(GL_TEXTURE_2D, placas[f[i + 23].toInt().coerceIn(0, AUTOS - 1)])
+        // De -2 a -9: los que tienen nombre, con su carrocería y su pintura.
+        val modelo = if (f[i + 29] < -1.5f) (-2f - f[i + 29]).toInt().coerceIn(0, 7) else -1
+        glActiveTexture(GL_TEXTURE0 + 10)
+        glBindTexture(GL_TEXTURE_2D, pinturas[f[i + 23].toInt().coerceIn(0, AUTOS - 1)])
+        glActiveTexture(GL_TEXTURE2)
+        glUniform4fv(auto["uA"], 8, f, i)
+        glUniform4f(auto["uRueda"], 0f, 0f, 0f, 0f)
+        // La edición especial llega sin franja (-1): otra carrocería y los rines cromados.
+        val especial = modelo < 0 && f[i + 29] < 0f
+        val carroceria = if (modelo >= 0) MODELOS + modelo else if (especial) ESPECIAL else CARROCERIA
+        vertices(mallaV[carroceria])
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mallaI[carroceria])
+        glDrawElements(GL_TRIANGLES, mallaN[carroceria], GL_UNSIGNED_SHORT, 0)
+        vertices(mallaV[RUEDA])
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mallaI[RUEDA])
+        for (r in 0 until 4) {
+            val lado = if (r % 2 == 0) -1f else 1f
+            glUniform4f(auto["uRueda"], lado * .80f, .34f - f[i + 22], if (r < 2) -1.27f else 1.25f, if (modelo >= 0) 3f else if (especial) 2f else 1f)
+            glUniform1f(auto["uGira"], f[i + 16] * -lado)
+            glDrawElements(GL_TRIANGLES, mallaN[RUEDA], GL_UNSIGNED_SHORT, 0)
+        }
     }
 
     /** El desenfoque desde el centro mientras dura el turbo: se copia lo dibujado y se estira hacia las orillas. */

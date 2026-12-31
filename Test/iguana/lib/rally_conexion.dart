@@ -14,9 +14,13 @@ import 'duelo.dart';
 import 'rally/carrera.dart';
 import 'rally/conexion_rally.dart';
 import 'rally/pista.dart' show etapas;
+import 'rally/records.dart';
 import 'rally/reglas.dart';
 
 const salaRally = 1060;
+
+/// Los récords: salas/m1061/{pista}, uno por pista (ver Fantasma.aMapa). Quien ponga un tiempo mejor reemplaza el que había.
+const salaRecords = 1061;
 const _puestos = ['a', 'b', 'c', 'd'];
 
 /// Sin letras que se confundan al dictarlas.
@@ -71,7 +75,7 @@ bool _libre(Object? v, int ahora) {
   return (cambio: Transaction.success({...n, letra: _pintado(yo, color).aMapa(), 't$letra': ahora}), letra: letra, porque: '');
 }
 
-class ConexionRallyDuelo implements ConexionRally {
+class ConexionRallyDuelo implements ConexionRally, RecordsEnLinea {
   ConexionRallyDuelo(this.red);
   final Red red;
   Salas get _salas => red as Salas;
@@ -80,6 +84,23 @@ class ConexionRallyDuelo implements ConexionRally {
 
   @override
   bool get disponible => red.disponible;
+
+  @override
+  Future<Object?> record(String pista) async {
+    if (!disponible) throw StateError('sin conexión');
+    await red.conectar();
+    return _salas.una(salaRecords, pista);
+  }
+
+  static bool _gana(Map<String, Object?> v, Object? antes) => antes is! Map || antes['t'] is! num || (v['t']! as num) < (antes['t'] as num);
+
+  @override
+  Future<bool> mejorar(String pista, Map<String, Object?> v) async {
+    // Primero se mira: casi nunca es récord, y así no se manda nada de más.
+    if (!_gana(v, await record(pista))) return false;
+    final r = await _salas.cambiar(salaRecords, pista, (antes) => _gana(v, antes) ? Transaction.success(v) : Transaction.abort());
+    return r.hecho;
+  }
 
   Future<Jugador> _yo(FichaRally f) async => _pintado(Jugador(uid: await red.conectar().timeout(_tope), nombre: f.apodo.isEmpty ? 'Piloto' : f.apodo, sexo: 'm', puesto: const []), f.color);
 

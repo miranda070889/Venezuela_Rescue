@@ -24,6 +24,8 @@ public final class GLES30 {
     public static final int GL_LINK_STATUS = org.lwjgl.opengles.GLES30.GL_LINK_STATUS;
     public static final int GL_ONE = org.lwjgl.opengles.GLES30.GL_ONE;
     public static final int GL_ONE_MINUS_SRC_ALPHA = org.lwjgl.opengles.GLES30.GL_ONE_MINUS_SRC_ALPHA;
+    public static final int GL_CONSTANT_ALPHA = org.lwjgl.opengles.GLES30.GL_CONSTANT_ALPHA;
+    public static final int GL_ONE_MINUS_CONSTANT_ALPHA = org.lwjgl.opengles.GLES30.GL_ONE_MINUS_CONSTANT_ALPHA;
     public static final int GL_RGBA = org.lwjgl.opengles.GLES30.GL_RGBA;
     public static final int GL_RGBA8 = org.lwjgl.opengles.GLES30.GL_RGBA8;
     public static final int GL_SRC_ALPHA = org.lwjgl.opengles.GLES30.GL_SRC_ALPHA;
@@ -63,6 +65,8 @@ public final class GLES30 {
     public static void glDeleteTextures(int n, int[] v, int d) { org.lwjgl.opengles.GLES30.glDeleteTextures(v[d]); }
     public static void glDepthFunc(int a) { org.lwjgl.opengles.GLES30.glDepthFunc(a); }
     public static void glDepthMask(boolean a) { org.lwjgl.opengles.GLES30.glDepthMask(a); }
+    public static void glColorMask(boolean r, boolean g, boolean b, boolean a) { org.lwjgl.opengles.GLES30.glColorMask(r, g, b, a); }
+    public static void glBlendColor(float r, float g, float b, float a) { org.lwjgl.opengles.GLES30.glBlendColor(r, g, b, a); }
     public static void glDisable(int a) { org.lwjgl.opengles.GLES30.glDisable(a); }
     public static void glDisableVertexAttribArray(int a) { org.lwjgl.opengles.GLES30.glDisableVertexAttribArray(a); }
     public static void glDrawArrays(int a, int b, int c) { org.lwjgl.opengles.GLES30.glDrawArrays(a, b, c); }

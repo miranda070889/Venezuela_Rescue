@@ -293,8 +293,8 @@ void main() {
         if (k > 1 / 60) cerradas++;
       }
       final nombre = e.nombre;
-      // La de los cruces lleva a propósito más rectas: en ellas están los desvíos a 90°.
-      expect(recto / (b - a), lessThan(identical(e, crucesDeZlin) ? .38 : .33), reason: nombre);
+      // La de los cruces lleva a propósito más rectas: en ellas están los desvíos a 90°. Y Finlandia, para los saltos.
+      expect(recto / (b - a), lessThan(identical(e, finlandia) ? .46 : identical(e, crucesDeZlin) ? .38 : .33), reason: nombre);
       expect(larga * paso, lessThan(270), reason: nombre);
       expect(cerradas / (b - a), greaterThan(.20), reason: nombre);
       expect(b * paso - a * paso, inInclusiveRange(6000, 7200), reason: nombre);
@@ -385,7 +385,8 @@ void main() {
   });
 
   test('los trozos que arma el otro hilo son idénticos a los de siempre, y se corre sin armar casi nada aquí', () async {
-    final p = Pista(etapas.last), m = Mundo(p), o = Obrero(p);
+    for (final etapa in const [crucesDeZlin, finlandia]) {
+    final p = Pista(etapa), m = Mundo(p), o = Obrero(p);
     Future<void> espera(bool Function() ya) async {
       for (var i = 0; i < 500 && !ya(); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -394,7 +395,7 @@ void main() {
     }
 
     await espera(() => o.libre);
-    for (final t in [0, 5, 40, p.trozos + 1]) {
+    for (final t in [0, 5, 40, if (p.cruces.isNotEmpty) p.trozos + 1]) {
       o.pedir(t);
       await espera(() => o.listos.containsKey(t));
       final a = o.listos[t]!, b = m.armar(t, 0);
@@ -403,6 +404,7 @@ void main() {
     }
     expect(o.roto, false);
     o.cerrar();
+    }
   });
 
   test('la dirección responde siempre, también si el carro despega un poco al salir de una curva', () {
@@ -655,8 +657,8 @@ void main() {
         expect(a.sucesos.any((e) => e.$1 == Suceso.repuesto), false, reason: que);
       }
     }
-    // Agarra menos que las demás, y solo ella.
-    expect([for (final e in etapas) if (e.agarre != 1) e.nombre], [crucesDeZlin.nombre]);
+    // Agarra menos que las demás, igual que Finlandia (mojada a propósito).
+    expect([for (final e in etapas) if (e.agarre != 1) e.nombre], [crucesDeZlin.nombre, finlandia.nombre]);
   });
 
   test('la etapa del amanecer: sale de noche, a mitad de camino aclara y termina con sol', () {
@@ -726,6 +728,70 @@ void main() {
     }
     print('por etapa: limpio ${limpio.toStringAsFixed(1)} s, sin frenar ${bruto.toStringAsFixed(1)} s');
     expect(bruto, greaterThan(limpio + 5));
+  });
+
+  test('Finlandia: saltos altos con curva al caer, y árboles donde el auto se queda trabado y sale en reversa', () {
+    final p = Pista(finlandia);
+    // Solo ella tiene árboles, nunca encima del camino, y caben en la cuenta de cada trozo.
+    for (final e in etapas) {
+      final q = Pista(e);
+      final n = [for (var t = 0; t < q.trozos; t++) q.obstaculos(t)];
+      expect(n.expand((l) => l).where((o) => o.tipo == TipoObstaculo.arbol).length, e.arboles ? greaterThan(1200) : 0, reason: e.nombre);
+      if (!e.arboles) continue;
+      for (final l in n) {
+        expect(l.length, lessThan(60));
+        expect({for (final o in l) o.id}.length, l.length);
+        for (final o in l.where((o) => o.tipo == TipoObstaculo.arbol)) {
+          expect(o.d.abs() - o.radio, greaterThan(q.en(q.ancho, o.s) + 1.4));
+          expect(o.d.abs(), lessThan(q.en(o.d > 0 ? q.bordeD : q.bordeI, o.s)));
+        }
+      }
+    }
+    // Una curva empieza a menos de noventa metros de donde acaba cada salto alto.
+    var saltos = 0;
+    for (var i = p.muestra(300); i < p.muestra(p.meta); i++) {
+      if (p.cresta[i] < 4 || p.cresta[i + 1] >= 4) continue;
+      saltos++;
+      expect([for (var k = i; k < i + 45; k++) p.curva[k].abs()].reduce(max), greaterThan(1 / 70), reason: '${i * paso}');
+    }
+    expect(saltos, greaterThanOrEqualTo(6));
+    // Angosta, siempre con lluvia, y con horquillas de sobra: varias al final de una recta larga.
+    final fin = p.muestra(p.meta), horquillas = [for (final q in p.notas) if (q.severidad == 1 && q.s > 200) q];
+    expect([for (var i = 60; i < fin; i++) p.ancho[i] * 2].reduce((a, b) => a + b) / (fin - 60), lessThan(7.2));
+    expect([for (var i = 60; i < fin; i++) p.lluvia[i]].reduce(min), greaterThan(.7));
+    expect(horquillas.length, greaterThanOrEqualTo(12));
+    expect(horquillas.where((q) => [for (var i = p.muestra(q.s) - 65; i < p.muestra(q.s) - 5; i++) p.curva[i].abs()].reduce(max) < 1 / 300).length, greaterThanOrEqualTo(4));
+    expect(p.notas.where((q) => q.extras.contains('angosto')), isEmpty);
+    // De frente contra un árbol, desde muchos sitios: se para, se daña, y con el freno sale para atrás.
+    var choques = 0, parados = 0, salen = 0;
+    for (var s = 400.0; s < p.meta - 200; s += 90) {
+      for (final l in const [-1.0, 1.0]) {
+        final a = Auto(0, p)
+          ..ponerEn(s, 0)
+          ..avance = s;
+        a
+          ..rumbo += l * .45
+          ..vx = sin(a.rumbo) * 25
+          ..vz = -cos(a.rumbo) * 25;
+        final m = Mandos()..acelera = true;
+        for (var t = 0; t < 110; t++) {
+          a.paso(m);
+        }
+        if (a.dano.every((d) => d == 0)) continue;
+        choques++;
+        if (a.rapidez > 3) continue;
+        parados++;
+        final x = a.x, z = a.z;
+        for (var t = 0; t < 70; t++) {
+          a.paso(Mandos()..frena = true);
+        }
+        if (sqrt((a.x - x) * (a.x - x) + (a.z - z) * (a.z - z)) > 1.5) salen++;
+      }
+    }
+    print('Finlandia: $saltos saltos, $choques choques contra árboles, $parados quedan parados, $salen salen en reversa, horquillas en ${[for (final q in horquillas) q.s.round()]}');
+    expect(choques, greaterThan(70));
+    expect(parados / choques, greaterThan(.45));
+    expect(salen / parados, greaterThan(.85));
   });
 
   test('la ayuda al soltar los botones es leve, dura un instante y no maneja sola', () {

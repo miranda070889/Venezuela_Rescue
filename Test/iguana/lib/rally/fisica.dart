@@ -84,6 +84,9 @@ class Auto {
   final dano = [0, 0, 0, 0];
   double fantasma = 0, _quieto = 0;
 
+  /// Si en este paso tocó la valla (solo para el informe).
+  bool enValla = false;
+
   /// Lo que queda del turbo, y lo que falta para poder usarlo otra vez.
   double turbo = 0, recarga = 0;
 
@@ -219,6 +222,7 @@ class Auto {
     }
     x += vx * dt;
     z += vz * dt;
+    enValla = false;
     _orillas();
     _obstaculos();
     _vertical(dt);
@@ -452,6 +456,7 @@ class Auto {
 
   /// Rozar una valla frena. Despacio no, para que siempre se pueda salir de ella.
   void _raspa() {
+    enValla = true;
     final v = rapidez;
     if (v < 8) return;
     final k = 1 - min(v - 8, HandlingConfig.vallaRaspa * pasoFisica) / v;
@@ -530,8 +535,9 @@ class Auto {
         }
         final largo = sqrt(dx * dx + dz * dz), nx = q > .05 ? qx / q : dx / max(largo, .01), nz = q > .05 ? qz / q : dz / max(largo, .01);
         // Las vallas de tela de una calle cerrada paran el auto, pero son blandas: el golpe es la mitad.
-        final tela = o.tipo == TipoObstaculo.cierre;
-        _rebota(nx, nz, o.radio - q, tela ? .15 : .3, .35, blando: tela ? .5 : 1);
+        final tela = o.tipo == TipoObstaculo.cierre, arbol = o.tipo == TipoObstaculo.arbol;
+        // Un árbol no devuelve casi nada: el auto se queda ahí, y hay que salir en reversa.
+        _rebota(nx, nz, o.radio - q, tela ? .15 : arbol ? .08 : .3, arbol ? .55 : .35, blando: tela ? .5 : 1);
       }
     }
   }

@@ -99,6 +99,17 @@ const calleCiegaD = Pieza(58, cresta: 1.9, ancho: 7.8, sigue: [Pieza(30, ancho: 
 const cruceTeI = Pieza(104, ancho: 7.6, sigue: [_teI]), cruceTeBajaD = Pieza(110, sube: -12, ancho: 7.6, sigue: [_teD]);
 const cruceYD = Pieza(70, ancho: 7.6, sigue: [Pieza(38, giro: 44, ancho: 7.6, cruce: true)]), cruceYI = Pieza(70, ancho: 7.6, sigue: [Pieza(38, giro: -44, ancho: 7.6, cruce: true)]);
 const rectaCruzada = Pieza(130, ancho: 7.6, detalle: Detalle.desvio, escuadra: true), rectaCruzadaSube = Pieza(130, sube: 13, ancho: 7.6, detalle: Detalle.desvio, escuadra: true);
+/// Los saltos de Finlandia: una recta larga para llegar a fondo, una loma muy alta, y al caer casi enseguida una curva cerrada.
+const _curvaTrasSalto = Pieza(50, giro: 88, ancho: 7);
+const saltoLargo = Pieza(90, ancho: 6.8, sigue: [Pieza(66, cresta: 4.6, ancho: 7.4, publico: true), Pieza(50, ancho: 7), _curvaTrasSalto]);
+const saltoDoble = Pieza(84, ancho: 6.8, sigue: [Pieza(56, cresta: 3.1, ancho: 7.2), Pieza(62, cresta: 4.2, ancho: 7.4, publico: true), Pieza(46, ancho: 7), _curvaTrasSalto]);
+const saltoTorcido = Pieza(88, sube: -7, ancho: 6.8, sigue: [Pieza(68, giro: 11, cresta: 4.4, ancho: 7.6, publico: true), Pieza(44, ancho: 7), Pieza(48, giro: 78, ancho: 7)]);
+
+/// Y lo que obliga a frenar allí: una recta larga que acaba en una horquilla con barro por dentro, y una chicana que cambia de
+/// lado tres veces seguidas, con agua a la salida.
+const _horquilla = Pieza(46, giro: 162, ancho: 7.8, publico: true, zonas: [Zona(_lodo, .50, .34, .5, .48), Zona(_charco, .90, .18, -.4, .4)]);
+const rectaHorquilla = Pieza(172, ancho: 6.8, sigue: [_horquilla]), bajaHorquilla = Pieza(156, sube: -13, ancho: 6.8, sigue: [_horquilla]);
+const chicana = Pieza(48, ancho: 6.8, sigue: [Pieza(18, giro: 46, ancho: 7), Pieza(30, giro: -80, ancho: 7), Pieza(28, giro: 76, ancho: 7), Pieza(18, giro: -42, ancho: 7, zonas: [Zona(_charco, .6, .6, .35, .5)])]);
 const adoquin = Pieza(120, giro: 48, sup: _asf, valla: true, ancho: 8);
 
 class Seccion {
@@ -117,7 +128,7 @@ class Seccion {
 }
 
 class Etapa {
-  const Etapa(this.nombre, this.secciones, {this.semilla = 1, this.noche = false, this.molinos = false, this.lenos = false, this.amanece = false, this.agarre = 1, this.receta});
+  const Etapa(this.nombre, this.secciones, {this.semilla = 1, this.noche = false, this.molinos = false, this.lenos = false, this.amanece = false, this.agarre = 1, this.arboles = false, this.receta});
 
   /// Un lugar de verdad que se le parece: la pista es inventada.
   final String nombre;
@@ -130,6 +141,9 @@ class Etapa {
 
   /// Qué parte del agarre de siempre queda en todos los pisos, además de lo que quita la lluvia.
   final double agarre;
+
+  /// Sin vallas: al salirse hay varios metros de monte con árboles de verdad, y contra ellos el auto se para.
+  final bool arboles;
 
   /// Pilas de leña a la orilla: hay aserraderos.
   final bool lenos;
@@ -304,8 +318,18 @@ const crucesDeZlin = Etapa('Zlín, Chequia', semilla: 1011, lenos: true, agarre:
   Seccion(Bioma.bosque, [rectaCruzada, calleBajaD, cruceYI, calleI], asfalto: true, vinas: true, casas: true, lluvia: 1),
 ]);
 
+/// La más difícil: tierra mojada y angosta entre pinos y abedules, sin vallas y siempre lloviendo. Saltos muy altos con una
+/// curva cerrada apenas se cae, chicanas, y horquillas al final de las rectas; quien se sale se mete entre los árboles.
+const finlandia = Etapa('Finlandia', semilla: 428, arboles: true, lenos: true, agarre: .94, receta: Receta(severidad: 2.3, largo: 6500, desnivel: 60, ancho: 6.8, rectas: .06, quebradas: true), [
+  Seccion(Bioma.bosque, [saltoLargo, chicana, rectaHorquilla], lluvia: .8),
+  Seccion(Bioma.bosque, [saltoDoble, bajaHorquilla, chicana], lluvia: 1, niebla: .2),
+  Seccion(Bioma.bosque, [rectaHorquilla, saltoTorcido, chicana], casas: true, lluvia: .9),
+  Seccion(Bioma.bosque, [saltoLargo, bajaHorquilla, saltoDoble], lluvia: 1),
+  Seccion(Bioma.bosque, [chicana, saltoTorcido, rectaHorquilla, saltoLargo], lluvia: 1),
+]);
+
 /// Todas. En una carrera salen al azar, sin repetir.
-const etapas = [vueltaCompleta, sierraNevada, altaMontana, dunasRojas, nocheDeMontana, costaDelSol, rioBravo, valleDelMosela, sabana, tierraDeHielo, colinasMojadas, nocheDelDesierto, pasoDelCondor, costaVerde, laTormenta, tierraDeCanales, bosqueDelAlba, crucesDeZlin];
+const etapas = [vueltaCompleta, sierraNevada, altaMontana, dunasRojas, nocheDeMontana, costaDelSol, rioBravo, valleDelMosela, sabana, tierraDeHielo, colinasMojadas, nocheDelDesierto, pasoDelCondor, costaVerde, laTormenta, tierraDeCanales, bosqueDelAlba, crucesDeZlin, finlandia];
 
 const paso = 2.0;
 
@@ -323,7 +347,7 @@ class Obstaculo {
   final int id;
 }
 
-/// [poste], [mojon] y [cierre] (las vallas de una calle cerrada) son del paisaje: los dibuja mundo.dart. Lo que [cede] se lleva por delante.
+/// [poste], [mojon], [cierre] (las vallas de una calle cerrada) y [arbol] son del paisaje: los dibuja mundo.dart. Lo que [cede] se lleva por delante.
 enum TipoObstaculo {
   roca,
   cono,
@@ -332,10 +356,11 @@ enum TipoObstaculo {
   poste,
   mojon,
   cierre,
-  paca;
+  paca,
+  arbol;
 
   bool get cede => this == cono || this == llantas || this == paca;
-  bool get fijo => this == poste || this == mojon || this == cierre;
+  bool get fijo => this == poste || this == mojon || this == cierre || this == arbol;
 }
 
 /// Lo que queda libre entre los dos postes de un portón, a cada lado del centro.
@@ -400,7 +425,7 @@ class Pista {
     cresta = f();
     final mar = Float64List(n);
     var c = f(), pend = f(), an = f(), lo = f(), bi = f(), bd = f(), ai = f(), ad = f(), ll = f(), ni = f();
-    double borde(Lado l, Pieza p) => p.ancho / 2 + (p.rio == 2 ? .6 : p.rio == 3 ? .15 : p.tunel ? 1.25 : l == Lado.caida ? 2.2 : l == Lado.pared ? 2.6 : p.detalle == Detalle.porton || p.detalle == Detalle.portonAngosto ? 1.0 : p.valla ? 2.4 : 3.4);
+    double borde(Lado l, Pieza p) => p.ancho / 2 + (p.rio == 2 ? .6 : p.rio == 3 ? .15 : p.tunel ? 1.25 : l == Lado.caida ? 2.2 : l == Lado.pared ? 2.6 : p.detalle == Detalle.porton || p.detalle == Detalle.portonAngosto ? 1.0 : p.valla ? 2.4 : etapa.arboles ? monte : 3.4);
     double alto(Lado l) => switch (l) { Lado.talud => 2.4, Lado.pared => 17, Lado.caida => -15, Lado.playa => -2 };
     var i = 0;
     for (final (k, (s, p)) in piezas.indexed) {
@@ -449,7 +474,7 @@ class Pista {
         Pieza(zonas: [Zona(sup: _lodo), ...]) => 'lodo',
         Pieza(zonas: [Zona(sup: Superficie.grava), ...]) => 'grava suelta',
         Pieza(zonas: [_, ...]) => 'charcos',
-        Pieza(ancho: < 7) => 'angosto',
+        Pieza(ancho: < 7) when !etapa.arboles => 'angosto',
         _ => null,
       };
       if (aviso != null && s0 > salida + 30) avisos.add((s0 + (p.cresta > 0 ? m : p.rio == 3 ? 0 : p.rio > 0 ? m * .6 : 12), aviso));
@@ -490,6 +515,13 @@ class Pista {
       bordeI[k] = min(bordeI[k], m);
       bordeD[k] = min(bordeD[k], m);
       ancho[k] = min(ancho[k], m - 1.2);
+    }
+    if (etapa.arboles) {
+      // Por dentro de una curva cerrada el monte no puede pasar del centro de la curva.
+      for (var k = 0; k < n; k++) {
+        final o = c[k] > 0 ? bordeD : bordeI;
+        o[k] = min(o[k], max(ancho[k] + 2.4, .62 / max(c[k].abs(), .001)));
+      }
     }
     altoI = _suave(_suave(ai, 8), 8);
     altoD = _suave(_suave(ad, 8), 8);
@@ -737,7 +769,17 @@ class Pista {
     }
     final w = en(ancho, s);
     final dentro = d.clamp(-w, w), fuera = d.abs() - w;
-    return en(y, s) - dentro * en(peralte, s) - (fuera > 0 ? cuneta(fuera) * en(d > 0 ? zanjaD : zanjaI, s) : 0);
+    return en(y, s) - dentro * en(peralte, s) - (fuera > 0 ? (etapa.arboles ? _orilla(s, d, fuera) : cuneta(fuera)) * en(d > 0 ? zanjaD : zanjaI, s) : 0);
+  }
+
+  /// Los metros de monte que hay a cada lado en las pistas con [Etapa.arboles].
+  static const monte = 11.0;
+
+  /// Ahí la zanja es corta, y el monte sube despacio hasta donde se acaba: lo mismo que se dibuja.
+  double _orilla(double s, double d, double f) {
+    if (f < 1) return .3 * f;
+    final hasta = max(1.5, en(d > 0 ? bordeD : bordeI, s) - en(ancho, s));
+    return .3 - .24 * min(1, (f - 1) / (hasta - 1));
   }
 
   /// Lo que baja la orilla a [f] metros del borde del camino: una zanja, y después vuelve a subir.
@@ -858,6 +900,20 @@ class Pista {
         pon(TipoObstaculo.cono, s, lado * w * .97, .3, 1);
       }
     }
+    if (etapa.arboles) _arboles(s0, pon);
     return l;
   }();
+
+  /// Los árboles contra los que se choca, a los dos lados: cada pocos metros uno, más cerca o más lejos del camino. Con su
+  /// propio azar, y el último número dice cómo es (menos de 1, un pino; de ahí en adelante, un abedul).
+  void _arboles(double s0, void Function(TipoObstaculo t, double s, double d, double radio, double escala, {double? giro}) pon) {
+    final azar = Azar(etapa.semilla * 733 + s0.round() * 31);
+    for (final lado in const [-1.0, 1.0]) {
+      for (var s = s0 + azar.da() * 3; s < s0 + pasosTrozo * paso; s += azar.entre(3.6, 6.4)) {
+        final i = muestra(s), w = ancho[i], hay = (lado > 0 ? bordeD : bordeI)[i] - w, q = azar.da(), escala = azar.entre(.8, 1.2), abedul = azar.sale(.42), giro = azar.da() * 6.28;
+        if (hay < 4 || tunel[i] > 0 || rio[i] > 0) continue;
+        pon(TipoObstaculo.arbol, s, lado * (w + 2.1 + q * (.35 + .65 * q) * (hay - 2.5)), .26 * escala, escala + (abedul ? 1 : 0), giro: giro);
+      }
+    }
+  }
 }

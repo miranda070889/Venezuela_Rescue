@@ -430,6 +430,9 @@ abstract class Partida {
   void enviarPose(List<int> datos);
   void enviarTiro(List<int> datos);
   void enviarBala(List<int> datos);
+
+  /// De los demás solo hace falta saber por dónde van, más o menos una vez por segundo: menos trabajo para el teléfono.
+  void despacio();
   Future<void> salir();
 }
 
@@ -545,13 +548,16 @@ class _PartidaFirebase implements Partida {
         corte = null;
       }
 
-      _subs.addAll([
+      _sigue[rival] = sigue;
+      _poses.add(
         _ref.child('pos/$rival').onValue.listen((e) {
           final d = _enteros(e.snapshot.value, 4);
           if (d == null) return;
           sigue();
           sale(PoseRival(d));
         }),
+      );
+      _subs.addAll([
         // Solo los últimos: en una pelea larga son muchos, y el teléfono los guardaba todos. Pero no
         // tan pocos: si la conexión se traba unos segundos, al volver solo llegan los de la ventana, y
         // con 30 se perdían avisos (de cajas y armas sobre todo).
@@ -587,6 +593,40 @@ class _PartidaFirebase implements Partida {
   final List<String> _rivales;
   final _salida = StreamController<Evento>.broadcast();
   final _subs = <StreamSubscription<Object?>>[];
+
+  /// Las poses de los demás; con [despacio] se cortan y se preguntan cada segundo.
+  final _poses = <StreamSubscription<Object?>>[], _sigue = <String, void Function()>{};
+  Timer? _pregunta;
+
+  @override
+  void despacio() {
+    if (_pregunta != null || _cerrada) return;
+    for (final s in _poses) {
+      unawaited(s.cancel());
+    }
+    _poses.clear();
+    final esperando = <String>{}, antes = <String, String>{};
+    _pregunta = Timer.periodic(const Duration(seconds: 1), (_) {
+      for (final rival in _rivales) {
+        // Con la red lenta no se amontonan preguntas.
+        if (!esperando.add(rival)) continue;
+        unawaited(() async {
+          try {
+            final v = (await _ref.child('pos/$rival').get()).value, d = _enteros(v, 4);
+            // La misma de antes no dice que siga ahí: es la última que dejó.
+            if (d == null || _cerrada || antes[rival] == '$d') return;
+            antes[rival] = '$d';
+            _sigue[rival]?.call();
+            _salida.add(PoseRival(d)..de = rival);
+          } catch (e) {
+            debugPrint('Duelo: $e');
+          } finally {
+            esperando.remove(rival);
+          }
+        }());
+      }
+    });
+  }
 
   /// Los rivales a los que se les cayó la red, mientras se les espera.
   final _cortes = <Timer?>{};
@@ -680,7 +720,8 @@ class _PartidaFirebase implements Partida {
     for (final t in _cortes) {
       t?.cancel();
     }
-    for (final s in _subs) {
+    _pregunta?.cancel();
+    for (final s in [..._poses, ..._subs]) {
       await s.cancel();
     }
     await _salida.close();
@@ -865,6 +906,9 @@ class _PartidaLocal implements Partida {
 
   @override
   void enviarBala(List<int> datos) => _mandar(BalaRival(datos));
+
+  @override
+  void despacio() {}
 
   @override
   Future<void> salir() async => _mandar(RivalSeFue());

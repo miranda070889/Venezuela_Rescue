@@ -4,9 +4,13 @@ library;
 import 'autos.dart';
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 18;
+const versionRally = 21;
 
-const maxAutos = 4, maxEtapas = 18, etapasPorDefecto = 5;
+/// Sube cuando un tiempo de antes ya no se puede comparar: cambió una pista, o cómo se maneja el auto. Los récords empiezan de
+/// cero.
+const versionRecords = 1;
+
+const maxAutos = 4, maxEtapas = 19, etapasPorDefecto = 5;
 const pasoFisica = 1 / 60;
 
 /// Desde que llega el primero, lo que tienen los demás para llegar; lo que se le suma además al que no llega; y lo que

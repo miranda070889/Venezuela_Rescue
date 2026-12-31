@@ -15,6 +15,9 @@ import 'package:iguana/rally/controles.dart';
 import 'package:iguana/rally/motor.dart';
 import 'package:iguana/rally/pantalla_rally.dart';
 import 'package:iguana/rally/pista.dart';
+import 'package:iguana/rally/fantasma.dart';
+import 'package:iguana/rally/fisica.dart';
+import 'package:iguana/rally/records.dart';
 import 'package:iguana/rally/reglas.dart';
 import 'package:iguana/rally_conexion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,13 +28,14 @@ class MotorMudo implements Motor {
   double fps = 60;
   bool? light;
   int alto = 0, conPolvo = 0, autos = 0;
+  double sombra = 0;
   final tamanos = <int>[];
   @override
   Future<bool> basico() async => esBasico;
   @override
   void alivia() => aliviado = true;
   @override
-  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false}) async {
+  Future<int?> abrir(int an, int al, {bool liviano = false, bool light = false, bool ultra = false}) async {
     this.light = light;
     alto = al;
     return 1;
@@ -43,6 +47,7 @@ class MotorMudo implements Motor {
   void cuadro(Cuadro c) {
     cuadros++;
     autos = c.f[31].toInt();
+    sombra = c.f[41];
     if (c.particulas > 0) conPolvo++;
   }
 
@@ -51,7 +56,7 @@ class MotorMudo implements Motor {
   @override
   void suena(String cual, double fuerza) {}
   @override
-  void sigue(String cual, double fuerza, double ritmo) {}
+  void siguen(List<(String, double, double)> sonidos) {}
   final dicho = <String>[];
   @override
   void dice(String frase) => dicho.add(frase);
@@ -140,7 +145,7 @@ void main() {
       await foto(t, 'menu_una_$n');
       await t.tap(find.byKey(const Key('Etapas-')));
       await t.pump();
-      expect(find.text('18'), findsOneWidget);
+      expect(find.text('$maxEtapas'), findsOneWidget);
       // Sin conexión lo dice, y no se cae.
       await t.ensureVisible(find.text('BUSCAR'));
       await t.tap(find.text('BUSCAR'));
@@ -601,8 +606,67 @@ void main() {
       await t.tap(find.byKey(const Key('Empezar en+')));
       await t.pump();
     }
-    expect(find.text('Zlín, Chequia'), findsOneWidget);
+    expect(find.text('Finlandia'), findsOneWidget);
   });
+
+  for (final solo in [false, true]) {
+    testWidgets('en la práctica sale el fantasma del récord con su nombre, y al superarlo lo dice${solo ? ' (ultra light: sin dibujarlo)' : ''}', (t) async {
+      await preparar(t, const Size(720, 360));
+      final d = Directory.systemTemp.createTempSync('fantasma'), r = Records(null, () async => d), p = Pista(sabana), a = Auto(0, p)..aLaParrilla(0), g = Grabador();
+      addTearDown(() => d.deleteSync(recursive: true));
+      final ch = Chofer(a, .3, 2);
+      while (a.s < p.meta) {
+        ch.pensar([a]);
+        a.paso(ch.mandos);
+        g.paso(a, ch.mandos);
+      }
+      await t.runAsync(() => r.anotar(sabana, g.cierra(330000, a, nombre: 'Yovanny', color: Color4.ford), linea: false));
+      var ms = 0;
+      final m = MotorMudo(), c = Carrera(corredores: const [Corredor('José', Color4.impreza), Corredor('Turbo', Color4.lancer, maquina: true), Corredor('Ceniza', Color4.bmw, maquina: true), Corredor('Relámpago', Color4.toyota, maquina: true)], yo: 0, etapasTotal: 2, semilla: 3, primera: etapas.indexOf(sabana), hora: () => ms, records: r, solo: solo);
+      await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: m, sonido: false, light: solo)));
+      for (var i = 0; i < 80 && c.momento == Momento.espera; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      expect(c.momento, Momento.cuenta);
+      expect(c.fantasma!.nombre, 'Yovanny');
+      final gas = await t.startGesture(t.getCenter(find.byKey(const Key('pedal_Acelerar'))));
+      var visto = 0.0;
+      for (var i = 0; i < 160; i++) {
+        ms += 50;
+        await t.pump(const Duration(milliseconds: 50));
+        visto = max(visto, m.sombra);
+      }
+      expect(find.text('Récord: Yovanny'), findsOneWidget);
+      expect(find.textContaining('5:30.00   '), findsOneWidget);
+      expect(visto, solo ? 0 : greaterThan(.2));
+      expect(m.autos, solo ? 1 : 4);
+      await foto(t, 'fantasma_${solo ? 'ultra' : 'normal'}');
+      await gas.up();
+      // De un salto a la meta: hizo menos tiempo.
+      c.mio.ponerEn(p.meta - 12, 0);
+      c.mio
+        ..avance = c.mio.s
+        ..vx = sin(c.mio.rumbo) * 30
+        ..vz = -cos(c.mio.rumbo) * 30;
+      ms = c.inicio! + 200000;
+      for (var i = 0; i < 1400 && c.momento != Momento.tabla; i++) {
+        ms += 50;
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      for (var i = 0; i < 40 && !c.esRecord; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      await t.pump(const Duration(milliseconds: 200));
+      expect(c.esRecord, true);
+      expect(find.byKey(const Key('rally_record')), findsOneWidget);
+      expect(t.takeException(), null);
+      await foto(t, 'record_${solo ? 'ultra' : 'normal'}');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
+    });
+  }
 
   testWidgets('las flechas también giran con el pulgar en la orilla de la pantalla', (t) async {
     await preparar(t, const Size(800, 360));
@@ -904,10 +968,76 @@ void main() {
     final primero = c.llegadas[1]!;
     expect([for (var i = 0; i < 4; i++) c.campeonato.total(i)], [primero + 90000, primero, primero + 90000, primero + 90000]);
     await foto(t, 'tabla');
-    await corre(10);
+    // Quince segundos para verla, y sin el botón de los detalles: ese es solo del final.
+    expect(find.byKey(const Key('rally_ver_detalles')), findsNothing);
+    await corre(3);
+    expect(c.momento, Momento.tabla);
+    await corre(13);
     expect(c.etapa, 1);
     expect(m.cuadros, greaterThan(500));
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });
+
+  for (final (n, tam) in [('honor', const Size(806, 360)), ('ancho', const Size(915, 412)), ('chico', const Size(640, 360))]) {
+    testWidgets('el resumen final trae los detalles de cada pista ($n)', (t) async {
+      await preparar(t, tam);
+      var ms = 0;
+      final c = Carrera(
+        corredores: const [Corredor('José Luis', Color4.impreza), Corredor('Yovanny', Color4.citroen, maquina: true), Corredor('Dariana', Color4.lancer, maquina: true), Corredor('Arnaldo', Color4.ford, maquina: true)],
+        yo: 0, etapasTotal: 2, semilla: 3, hora: () => ms, //
+      );
+      final m = MotorMudo()..fps = 41;
+      await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: m)));
+      for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump();
+      }
+      Future<void> corre(double seg) async {
+        for (var i = 0; i < seg * 30; i++) {
+          ms += 33;
+          await t.pump(const Duration(milliseconds: 33));
+        }
+      }
+
+      for (var e = 0; e < 2; e++) {
+        await corre(9);
+        expect(c.momento, Momento.corre);
+        // Todos cerca de la meta, para no correrla entera.
+        for (final a in c.autos) {
+          a
+            ..ponerEn(c.pista.meta - 90, (a.id - 1.5) * 1.5)
+            ..avance = c.pista.meta - 90;
+        }
+        await corre(8);
+        for (var i = 0; i < 70 && c.momento == Momento.corre; i++) {
+          await corre(1);
+        }
+        expect(c.momento, Momento.tabla);
+        await corre(15.5);
+      }
+      expect(c.momento, Momento.podio);
+      final boton = find.byKey(const Key('rally_ver_detalles'));
+      expect(boton, findsOneWidget);
+      await foto(t, 'final_$n');
+      await t.tap(boton);
+      await corre(.2);
+      expect(find.byKey(const Key('rally_detalles')), findsOneWidget);
+      expect(find.text('Frenadas'), findsOneWidget);
+      expect(find.textContaining('peor 41'), findsOneWidget);
+      await foto(t, 'detalles_$n');
+      await t.tap(find.byKey(const Key('rally_detalle_1')));
+      await corre(.2);
+      await foto(t, 'detalles2_$n');
+      // Sin límite de tiempo, y se vuelve a la tabla.
+      await corre(40);
+      expect(find.byKey(const Key('rally_detalles')), findsOneWidget);
+      await t.tap(find.byKey(const Key('rally_detalles_cerrar')));
+      await corre(.2);
+      expect(find.text('Volver al menú'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
+    });
+  }
 }

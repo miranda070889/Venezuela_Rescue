@@ -1,0 +1,268 @@
+--- a/android/app/src/main/kotlin/com/jmiranda707/rescue/MotorRally.kt
++++ b/android/app/src/main/kotlin/com/jmiranda707/rescue/MotorRally.kt
+@@ -29,7 +29,7 @@
+         const val AUTO = 32
+         const val PARTICULA = 10
+         const val SUELTA = 8
+-        const val MAX_PARTICULAS = 640
++        const val MAX_PARTICULAS = 712
+         const val MAX_SUELTAS = 48
+         // Los cuatro que corren, y el fantasma del récord (solo en las prácticas).
+         const val AUTOS = 5
+@@ -179,6 +179,15 @@
+   }
+   return t;
+ }
++#ifndef LIVIANO
++// Los surcos que dejan las ruedas: lo hondo (de 0 a 1) a [x] metros del centro, con la tierra que botan a los lados (negativo).
++// Dos hondos y dos a medias, que serpentean un poco. Las cuentas son las mismas de escena.dart (surco): por ahí se hunden los autos.
++float hondo(float x, float y, float w) {
++  x += 0.12 * sin(y * 0.1308997) + 0.07 * sin(y * 0.3926991);
++  float a = abs(abs(x + 0.04 * w) - 0.36 * w), b = abs(abs(x - 0.10 * w) - 0.20 * w);
++  return max(exp(-cua(a * 5.6)), 0.5 * exp(-cua(b * 6.5))) - 0.30 * exp(-cua((a - 0.36) * 8.0));
++}
++#endif
+ vec4 junta(vec4 t, vec4 s) { return mix(t, s, clamp((vC.a - 0.5) * 2.5 + 0.5 + (t.a - 0.5) * 0.5, 0.0, 1.0)); }
+ // Lee una textura del suelo; a velocidad, estirada a lo largo de la marcha ([p]). Es una sola lectura: el arrastre lo
+ // hace el filtro de la tarjeta, que ya estaba puesto, así que casi no cuesta.
+@@ -201,6 +210,26 @@
+   float w = vC.g * 15.94, q = vU.x / max(w, 1.0);
+   bool asfalto = abs((vC.a < 0.5 ? uCapas.x : uCapas.z) - 7.0) < 0.5;
+   vec2 uc = vec2(vU.x * 0.25, vU.y * (asfalto ? 0.25 : 0.1667)), ut = vW * 0.17;
++#ifndef LIVIANO
++  // El relieve de los surcos: se busca dónde toca de verdad la mirada el fondo, y hacia dónde se inclina ahí el piso.
++  // uVar.y lo apaga en cuanto el teléfono baja la calidad.
++  float hay = uVar.y * smoothstep(42.0, 14.0, dist) * (1.0 - vB) * smoothstep(0.98, 0.84, abs(q)) * smoothstep(0.35, 0.10, vM.w), fondo = 0.0;
++  vec3 ladera = vec3(0.0);
++  float dg = gx.x * gy.y - gx.y * gy.x, du0 = vx.x * vy.y - vx.y * vy.x;
++  if (!asfalto && hay > 0.01 && abs(dg) > 1e-12 && abs(du0) > 1e-12) {
++    float mide = hay * (0.050 + 0.040 * mancha + 0.05 * vM.z), baja = max(0.14, -dot(vV, normalize(vN)) / dist);
++    vec2 s = (vV.xz / dist + normalize(vN).xz * baja) / baja;
++    vec2 m = vx * ((s.x * gy.y - s.y * gy.x) / dg) + vy * ((gx.x * s.y - gx.y * s.x) / dg);
++    float h = hondo(vU.x, vU.y, w) * mide;
++    h = hondo(vU.x + m.x * h, vU.y + m.y * h, w) * mide;
++    vec2 en = vU + m * h;
++    fondo = hondo(en.x, en.y, w) * hay;
++    float cae = (hondo(en.x + 0.03, en.y, w) - hondo(en.x - 0.03, en.y, w)) / 0.06 * mide;
++    vec2 de = (gx * vy.y - gy * vx.y) / du0;
++    ladera = vec3(de.x, 0.0, de.y) * cae;
++    uc += m * h * vec2(0.25, 0.1667);
++  }
++#endif
+   // El desenfoque de la velocidad: nada en el centro (por donde vas mirando) y más hacia las orillas. Solo el suelo,
+   // que es lo que se mueve: los autos quedan nítidos. uVar.w lo apaga en cuanto el teléfono baja la calidad.
+   float corre = uVar.w * smoothstep(0.45, 1.1, uFre.w) * smoothstep(0.03, 0.22, 1.0 - dot(vV / dist, uFre.xyz)) * 0.30;
+@@ -233,6 +262,15 @@
+   vec3 c = lin(b.rgb) * (0.86 + mancha * 0.36);
+   // Oclusión: lo hundido del relieve queda más oscuro.
+   c *= 0.91 + 0.16 * b.a;
++#ifndef LIVIANO
++  if (hay > 0.01) {
++    // La pared que mira al sol, clara; la otra, en sombra; el fondo, oscuro, y con lluvia encharcado.
++    ladera *= 1.0 - t;
++    n = normalize(n + ladera * 0.55);
++    c *= (1.0 - 0.30 * max(fondo, 0.0) * (1.0 - t)) * (1.0 + 0.10 * max(-fondo * 3.0, 0.0) * (1.0 - t)) * (1.0 + clamp(dot(ladera.xz, uSol.xz) * 0.8, -0.22, 0.30));
++    brillo = max(brillo, uSol.w * 0.55 * smoothstep(0.55, 1.0, fondo) * (1.0 - t));
++  }
++#endif
+   // Las vetas de la velocidad: ruido estirado a lo largo del camino, que pasa volando por las orillas. Se ve en cualquier teléfono.
+   float vetas = smoothstep(0.38, 0.98, uFre.w) * smoothstep(0.012, 0.13, 1.0 - dot(vV / dist, uFre.xyz)) * smoothstep(70.0, 30.0, dist);
+   if (vetas > 0.01) c *= 1.0 + vetas * (textureLod(uSuelo, vec3(vU.x * 0.30, vU.y * 0.007, 5.0), max(0.0, log2(max(ancho * 154.0, 1.0)))).b - 0.5) * 0.85;
+@@ -730,7 +768,7 @@
+   vec3 p = iA.xyz - uOjo.xyz; if (iC.x < 0.5) p.y += iA.w * 0.55; // El polvo se apoya en el piso: no se corta.
+   if (iC.x > 5.5) { // Una huella: acostada en el suelo, a lo largo de su rumbo (iB.r es la cuesta).
+     vec3 e = vec3(sin(iC.y), 0.0, -cos(iC.y)), l = vec3(cos(iC.y), 0.0, sin(iC.y));
+-    p += e * q.y * iA.w + l * q.x * 0.13 + vec3(0.0, iB.r * q.y * iA.w, 0.0);
++    p += e * q.y * iA.w + l * q.x * (0.13 + 0.09 * iB.b) + vec3(0.0, iB.r * q.y * iA.w, 0.0);
+     vV = p; gl_Position = uVP * vec4(p, 1.0); gl_Position.z -= 0.0010 * gl_Position.w; return;
+   }
+   if (iC.x > 4.5) { // La llamarada de un escape: un chorro hacia atrás del auto (iC.y es su rumbo).
+@@ -758,6 +796,13 @@
+   float d = length(vU), a; vec3 c = vC.rgb;
+   if (vK.x > 5.5) {
+     a = vC.a * smoothstep(1.0, 0.55, abs(vU.x)) * exp(-length(vV) * uNiebla.w * 1.5);
++#ifndef LIVIANO
++    if (vC.b > 0.5) { // En lo suelto queda hundida: oscura en el medio, y con la tierra levantada en las dos orillas.
++      float e = abs(vU.x), lomo = smoothstep(0.50, 0.72, e) * smoothstep(1.0, 0.80, e), sol = 1.0 - 0.5 * uSol.w;
++      a = vC.a * (smoothstep(0.75, 0.45, e) * 1.25 + lomo * 0.45) * exp(-length(vV) * uNiebla.w * 1.5);
++      o = vec4(tono(mix(vec3(vC.g), vec3(vC.g) * 4.5 + 0.03, lomo) * (uCielo.rgb * 0.8 + uLuz.rgb * 0.5 * sol)) * min(a, 1.0), min(a, 1.0)); return;
++    }
++#endif
+     o = vec4(tono(vec3(vC.g) * (uCielo.rgb * 0.8 + uLuz.rgb * 0.5 * (1.0 - uSol.w))) * a, a); return;
+   }
+   if (vK.x > 4.5) {
+@@ -1249,7 +1294,7 @@
+         e.put(fx).put(fy).put(fz).put(f[29])
+         // El desenfoque del suelo, con la calidad completa y la media (según hasta dónde se dibuja): no en la más baja.
+         // Con el turbo, además, en cualquier teléfono.
+-        e.put(f[35]).put(0f).put(0f).put((if (f[35] > 300f) 1f else 0f) + f[40] * 0.9f)
++        e.put(f[35]).put(f[42]).put(0f).put((if (f[35] > 300f) 1f else 0f) + f[40] * 0.9f)
+         e.put(f[y + 9] - ox).put(f[y + 10] + .6f - oy).put(f[y + 11] - oz).put(0f)
+         e.flip()
+         glBindBuffer(GL_UNIFORM_BUFFER, bufEscena)
+--- a/lib/rally/escena.dart
++++ b/lib/rally/escena.dart
+@@ -21,6 +21,9 @@
+ /// La marca que deja una rueda al derrapar o al frenar.
+ class _Huella {
+   double x = 0, y = 0, z = 0, rumbo = 0, cuesta = 0, tono = 0, fuerza = 0, largo = 0, vida = 0;
++
++  /// En tierra, arena o nieve: queda hundida.
++  bool suelta = false;
+ }
+ 
+ class _Suelta {
+@@ -75,7 +78,32 @@
+   final _puestos = List.filled(trozosALaVez, -1);
+   final _rayos = <int, List<P3>>{};
+   // Las que se guardan son para las luces, el fuego y los rayos.
+-  final _polvo = List.generate(maxParticulas - 80 - 150, (_) => _Particula());
++  final _polvo = List.generate(maxParticulas - 80 - 150 - _cuantasNubes, (_) => _Particula());
++
++  /// El polvo que se queda flotando varios segundos por donde pasó cada auto. Va aparte, para que lo demás no lo borre ni él
++  /// a lo demás.
++  static const _cuantasNubes = 72;
++  final _nubes = List.generate(_cuantasNubes, (_) => _Particula());
++  final _debeNube = [0.0, 0.0, 0.0, 0.0], _hunde = [0.0, 0.0, 0.0, 0.0, 0.0];
++  int _nube = 0;
++
++  /// Los surcos con relieve, con las ruedas hundidas en ellos: solo con toda la calidad. Es puro dibujo: el auto se maneja igual.
++  bool get relieve => !light && calidad > 1;
++
++  /// Lo hondo de los surcos (de 0 a 1) a [x] metros del centro: las mismas cuentas de MotorRally.kt (hondo).
++  static double surco(double x, double y, double w) {
++    double g(double v) => exp(-v * v);
++    final q = x + .12 * sin(y * .1308997) + .07 * sin(y * .3926991), a = ((q + .04 * w).abs() - .36 * w).abs(), b = ((q - .10 * w).abs() - .20 * w).abs();
++    return max(g(a * 5.6), .5 * g(b * 6.5)) - .30 * g((a - .36) * 8);
++  }
++
++  /// Cuánto se ve hundido el auto (m).
++  double _hundido(Auto a) {
++    if (a.enAire || a.calle >= 0 || a.sup == Superficie.asfalto || a.sup == Superficie.vado || a.sup == Superficie.charco) return 0;
++    if (a.sup == Superficie.fuera) return .02;
++    final w = pista.en(pista.ancho, a.s);
++    return .015 + .055 * max(0, (surco(a.d - .78, a.s, w) + surco(a.d + .78, a.s, w)) / 2) + (a.sup == Superficie.lodo ? .02 : 0);
++  }
+   final _huellas = List.generate(150, (_) => _Huella());
+   int _turno = 0, _pisada = 0;
+   final _anduvo = [0.0, 0.0, 0.0, 0.0];
+@@ -133,13 +161,14 @@
+   void corta(List<Auto> quienes, Camara? desde) {
+     autos = quienes;
+     camara = desde;
+-    for (final q in _polvo) {
++    for (final q in _polvo.followedBy(_nubes)) {
+       q.vida = 0;
+     }
+     for (final h in _huellas) {
+       h.vida = 0;
+     }
+     _sueltas.clear();
++    _hunde.fillRange(0, 5, 0);
+     _tiembla = _moja = 0;
+     _nueva = true;
+     recordar();
+@@ -181,9 +210,9 @@
+ 
+   _Particula _otra() => _polvo[_turno = (_turno + 1) % _polvo.length];
+ 
+-  void sopla(double x, double y, double z, double vx, double vy, double vz, double tam, double crece, double vida, int color, double a, {double clase = 0, double cae = 0}) {
++  void sopla(double x, double y, double z, double vx, double vy, double vz, double tam, double crece, double vida, int color, double a, {double clase = 0, double cae = 0, bool nube = false}) {
+     if (light) return;
+-    _otra()
++    (nube ? _nubes[_nube = (_nube + 1) % _cuantasNubes] : _otra())
+       ..x = x
+       ..y = y
+       ..z = z
+@@ -320,6 +349,16 @@
+         if (a.sup != Superficie.asfalto && a.sup != Superficie.nieve && _azar.nextDouble() < .35 + a.derrape * .5) sopla(bx, v.y + .1, bz, a.vx * .25 + _r(2.4), 1.5 + _azar.nextDouble() * 2.4, a.vz * .25 + _r(2.4), .035 + _azar.nextDouble() * .04, 0, .7, mojado > .4 ? 0x3a2a1c : 0x6d543c, 1, clase: 1, cae: 9);
+       }
+     }
++    // Y una parte se queda en el aire de tres a cinco segundos, cada vez más tenue. La del propio queda detrás de la cámara:
++    // solo hace falta en la repetición.
++    if (calidad > 0 && !agua && a.sup != Superficie.asfalto && a.sup != Superficie.lodo && mojado < .5 && (a.id != yo || camara != null)) {
++      _debeNube[a.id] += dt * calidad * 2.7 * min(1, rap / 22) * (1 - mojado * 2);
++      if (_debeNube[a.id] >= 1) {
++        _debeNube[a.id] = 0;
++        final nieve = a.sup == Superficie.nieve;
++        sopla(v.x - sin(v.rumbo) * 1.9 + _r(.8), v.y + .15, v.z + cos(v.rumbo) * 1.9 + _r(.8), a.vx * .16 + _r(.6), .35 + _azar.nextDouble() * .35, a.vz * .16 + _r(.6), .75, 1.5 + _azar.nextDouble() * .7, 3 + _azar.nextDouble() * 2, _colorPolvo(a), nieve ? .13 : .20, nube: true);
++      }
++    }
+     // En el piso mojado cada auto levanta su cortina de agua.
+     if (mojado > .25 && !agua && rap > 9 && a.sup != Superficie.nieve && _azar.nextDouble() < dt * 26 * mojado * min(1, rap / 28) * (calidad + 1) / 3) {
+       final l = _azar.nextBool() ? .78 : -.78;
+@@ -358,6 +397,7 @@
+         ..cuesta = ((pista.altura(s + 1, d) - pista.altura(max(0, s - 1), d)) / 2 * cos(va - pista.en(pista.rumbo, s))).clamp(-.3, .3)
+         ..tono = agua ? .55 : asfalto ? .010 : (a.sup == Superficie.nieve ? .30 : .045)
+         ..fuerza = fuerza * (asfalto ? .62 : .50)
++        ..suelta = !agua && !asfalto
+         ..largo = largo * .56 // Un poco más de lo andado: que no queden huecos.
+         ..vida = agua ? 1.1 : 7;
+     }
+@@ -388,7 +428,7 @@
+     final giroRel = v.rumbo - pista.rumbo[pista.indice(a.ds)], cab = (a.enAire ? atan2(a.vy, max(8, a.rapidez)) * .5 : av / 3.2 * cos(giroRel)) + a.cabeceo, lad = (a.enAire ? 0 : al * cos(giroRel)) + a.ladeo * -1;
+     final fr = Taller.unidad((sr, cab, -cr)), de0 = (cr, lad, sr);
+     final up = Taller.unidad(Taller.cruz(de0, fr)), de = Taller.cruz(fr, up);
+-    final alto = v.y + a.sube, col = modelo.rin, bajo = pista.techo[q], osc = bajo > 0 ? -bajo : (pista.bioma[q] == Bioma.bosque.index ? .72 : 1.0);
++    final alto = v.y + a.sube - _hunde[puesto], col = modelo.rin, bajo = pista.techo[q], osc = bajo > 0 ? -bajo : (pista.bioma[q] == Bioma.bosque.index ? .72 : 1.0);
+     cuadro.auto(puesto, [
+       de.$1, de.$2, de.$3, up.$1, up.$2, up.$3, -fr.$1, -fr.$2, -fr.$3, v.x, alto, v.z, //
+       (col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, a.volante * .42 * (1 - rap * .55), a.ruedas, a.frenando ? 1 : 0,
+@@ -417,6 +457,8 @@
+         ..y = p.y + (a.y - p.y) * f
+         ..z = p.z + (a.z - p.z) * f
+         ..rumbo = p.rumbo + (a.rumbo - p.rumbo) * f;
++      final baja = relieve ? _hundido(a) : 0.0;
++      _hunde[i] += (baja - _hunde[i]) * min(1, dt * 12);
+       if (!light) {
+         _polvareda(a, v, dt);
+         _fuego(a, v, dt);
+@@ -506,6 +548,7 @@
+     f[28] = ll;
+     // En la repetición la cámara no va corriendo: ni rayas ni borrones de velocidad.
+     f[29] = camara == null ? rap : 0;
++    f[42] = relieve ? 1 : 0;
+     // Bajo techo ni llueve ni nieva.
+     final techo = pista.en(pista.techo, cs);
+     var nieva = 0.0;
+@@ -567,7 +610,7 @@
+     for (final h in _huellas) {
+       if (h.vida <= 0) continue;
+       h.vida -= dt;
+-      c.particula(h.x, h.y, h.z, h.largo, h.cuesta, h.tono, 0, h.fuerza * min(1, h.vida / 3), 6, h.rumbo);
++      c.particula(h.x, h.y, h.z, h.largo, h.cuesta, h.tono, h.suelta && relieve ? 1 : 0, h.fuerza * min(1, h.vida / 3), 6, h.rumbo);
+     }
+ 
+     // --- Partículas y rayos de luz. ---
+@@ -586,7 +629,7 @@
+         c.particula(nx + sin(hora * .11 + n) * 1.5, ny - .6, nz, 3.4 + g * 3.2, am[9], am[10], am[11], .30 * bruma * da, .40, n * 1.7);
+       }
+     }
+-    for (final q in _polvo) {
++    for (final q in _polvo.followedBy(_nubes)) {
+       if (q.vida <= 0) continue;
+       q.vida -= dt;
+       final humo = q.clase < .5, fr = max(0.0, 1 - dt * (humo ? 1.6 : .3));
+@@ -605,7 +648,10 @@
+         ..tam += q.crece * dt;
+       final k = (q.vida / q.total).clamp(0.0, 1.0);
+       final o = q.clase < 2 ? os : 1.0;
+-      c.particula(q.x, q.y, q.z, max(.01, q.tam), q.r * o, q.g * o, q.b * o, q.a * (humo ? min(1, (1 - k) * 8) * k : min(1, k * 3)), q.clase, q.giro);
++      var a = q.a * (humo ? min(1, (1 - k) * 8) * k : min(1, k * 3));
++      // Una nube grande encima de la cámara taparía todo, y es lo que más cuesta dibujar: de cerca se deshace.
++      if (humo && q.total > 2.9) a *= ((sqrt((q.x - cx) * (q.x - cx) + (q.z - cz) * (q.z - cz)) - 3.5) / 8).clamp(0.0, 1.0);
++      if (a > .004) c.particula(q.x, q.y, q.z, max(.01, q.tam), q.r * o, q.g * o, q.b * o, a, q.clase, q.giro);
+     }
+     if (pista.etapa.amanece && !light && noche < .5) {
+       // Con el sol bajo se ve lo que flota en el aire: polen y hojitas que brillan. Van en una caja alrededor de la cámara.
+--- a/lib/rally/motor.dart
++++ b/lib/rally/motor.dart
+@@ -13,7 +13,7 @@
+ import 'mundo.dart';
+ 
+ /// Los tamaños de lo que se manda en cada cuadro: los mismos de MotorRally.kt.
+-const cabCuadro = 44, porAuto = 32, porParticula = 10, porSuelta = 8, maxParticulas = 640, maxSueltas = 48, trozosALaVez = 18;
++const cabCuadro = 44, porAuto = 32, porParticula = 10, porSuelta = 8, maxParticulas = 712, maxSueltas = 48, trozosALaVez = 18;
+ const _enParticulas = cabCuadro + 5 * porAuto, _enSueltas = _enParticulas + maxParticulas * porParticula;
+ 
+ class Cuadro {

@@ -427,7 +427,7 @@ MallaRally rueda() {
 /// Media vuelta del túnel, del piso al techo (a lo ancho, a lo alto).
 const _tubo = <(double, double)>[(6.72, -.4), (6.64, 1.2), (6.55, 3.0), (5.9, 4.5), (4.3, 5.7), (2.2, 6.35), (0.0, 6.55)];
 
-enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza, porton, pancarta, pancarta2, desvio, publico, paca, lenos, mojon, vina, pretil, senalGira, senalDerecho }
+enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza, porton, pancarta, pancarta2, desvio, publico, paca, lenos, mojon, vina, pretil, senalGira, senalDerecho, pino, abedul }
 
 const _tierra = 1, _roca = 4, _liso = 0;
 
@@ -738,6 +738,16 @@ MallaRally cosa(Cosa c) {
         final z = -.35 - k * .665, h = .95 + azar.nextDouble() * .30, a = .44 + azar.nextDouble() * .16, c = const [0x4a6630, 0x3f5a2a, 0x567038, 0x384f26][azar.nextInt(4)];
         t.caja(((azar.nextDouble() - .5) * .12, .62 + h / 2, z), (a, h, .72), _liso, color: c, angosta: .74);
         t.caja((0, .30, z), (.06, .66, .06), _tierra, color: 0x6e5641);
+      }
+    case Cosa.pino: // El tronco pelado; la copa es una mata (ver mundo.dart).
+      t.tubo((0, -.5, 0), (0, .35, 0), .36, 7, _tierra, r2: .25, color: 0x5c5148);
+      t.tubo((0, .35, 0), (0, 4.6, 0), .25, 7, _tierra, r2: .20, color: 0x665a50);
+      t.tubo((0, 4.6, 0), (0, 10, 0), .20, 5, _tierra, r2: .09, color: 0x86644a);
+    case Cosa.abedul: // Blanco, con las manchas negras a distintas alturas.
+      t.tubo((0, -.5, 0), (0, .5, 0), .30, 7, _tierra, r2: .22, color: 0x4a443e);
+      for (final (k, alto) in const [.5, 1.15, 1.32, 2.2, 2.32, 3.3, 3.48, 4.6, 4.75].indexed) {
+        final hasta = const [1.15, 1.32, 2.2, 2.32, 3.3, 3.48, 4.6, 4.75, 7.4][k];
+        t.tubo((0, alto, 0), (0, hasta, 0), .22 - alto * .014, 7, _liso, r2: .22 - hasta * .014, color: k.isOdd ? 0x4c4a48 : 0xc9c6bd);
       }
     case Cosa.tronco:
       t.tubo((-1, .42, 0), (1, .42, 0), .46, 11, _tierra, tapa: _tierra, color: 0x8b6f55, colorTapa: 0xd9b98c);
