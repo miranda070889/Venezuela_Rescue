@@ -91,7 +91,7 @@ void main() {
   }
 
   test('el turbo da treinta más por diez segundos, y hay que esperar cuarenta', () {
-    final p = Pista(const Etapa('recta', [Seccion(Bioma.montana, [Pieza(9000, sup: Superficie.asfalto)])])), a = Auto(0, p)..ponerEn(60, 0)..avance = 60, m = Mandos()..acelera = true;
+    final p = Pista(const Etapa('recta', [Seccion(Bioma.montana, [Pieza(9000, sup: Superficie.asfalto)])])), a = Auto(0, p)..neumatico = Neumatico.seco..ponerEn(60, 0)..avance = 60, m = Mandos()..acelera = true;
     void corre(double seg) {
       for (var i = 0; i < seg * 60; i++) {
         a.paso(m);
@@ -161,7 +161,10 @@ void main() {
   });
 
   Pista plano(Superficie s) => Pista(Etapa('plano', [Seccion(Bioma.bosque, [Pieza(9000, ancho: 900, sup: s)])]));
+  // Con los cauchos buenos para ese piso: lo que pasa con los otros se prueba en rally_cauchos_test.
+  Neumatico bueno(Superficie s) => Neumatico.values.reduce((a, b) => b.en(s, 0) > a.en(s, 0) ? b : a);
   Auto lanzado(Superficie s, double kmh) => Auto(0, plano(s))
+    ..neumatico = bueno(s)
     ..ponerEn(2000, 0)
     ..avance = 2000
     ..vz = -kmh / 3.6;

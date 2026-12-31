@@ -1,10 +1,13 @@
 /// Las reglas y los números del Rally, todos juntos para afinarlos. Los cuatro autos corren exactamente igual.
 library;
 
+import 'dart:math';
+
+
 import 'autos.dart';
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 23;
+const versionRally = 24;
 
 /// Sube cuando un tiempo de antes ya no se puede comparar: cambió una pista, o cómo se maneja el auto. Los récords empiezan de
 /// cero.
@@ -94,33 +97,44 @@ double humedadDe(Superficie s, double lluvia) {
 /// Los cauchos. Se escogen antes de cada etapa, y solo cambian cuánto agarra el auto según lo mojado que esté el suelo: ni el
 /// motor, ni el peso, ni la velocidad. El apropiado agarra como antes de que hubiera cauchos (los récords siguen valiendo); el equivocado, menos.
 enum Neumatico {
-  seco('Seco', 'Casi liso. El que más agarra en seco; en los charcos patina.', 0xffffd21c),
-  intermedio('Intermedios', 'Para piso húmedo, o si llueve a ratos. Nunca falla del todo.', 0xff3ecf6a),
-  lluvia('Lluvia', 'Surcos hondos que sacan el agua. En seco se gasta.', 0xff3a9bff);
+  seco('Seco', 'Los mejores en seco. Con lluvia el auto colea y patina.', 0xffffd21c),
+  intermedio('Intermedios', 'Los mejores si llueve a ratos. En seco o con aguacero, resbalan.', 0xff3ecf6a),
+  lluvia('Lluvia', 'Los mejores con lluvia. En seco se gastan y colean.', 0xff3a9bff);
 
   const Neumatico(this.nombre, this.para, this.valor);
   final String nombre, para;
   final int valor;
 
-  /// Por cuánto se multiplica el agarre con esa [humedad] (0 a 1). Se cruzan cerca de .22 y de .64.
+  /// Por cuánto se multiplica el agarre con esa [humedad] (0 a 1). Se cruzan en .22 y .64: cada uno es el mejor en lo suyo, y fuera de
+  /// ahí cae rápido. Ninguno sirve para todo: el de en medio pierde en las dos puntas.
   double agarre(double humedad) => switch (this) {
-    seco => 1 - .165 * humedad,
-    intermedio => humedad < .45 ? .947 + .034 * humedad / .45 : .981 - .054 * (humedad - .45) / .55,
-    lluvia => .893 + .107 * humedad,
+    seco => humedad < .22 ? 1 - .165 * humedad : .9637 - .25 * (humedad - .22),
+    intermedio => humedad < .22 ? .9637 - .27 * (.22 - humedad) : humedad < .45 ? .947 + .034 * humedad / .45 : humedad < .64 ? .981 - .054 * (humedad - .45) / .55 : .9623 - .26 * (humedad - .64),
+    lluvia => humedad > .64 ? .893 + .107 * humedad : .9615 - .20 * (.64 - humedad),
   };
+
+  /// Qué tan equivocado está para ese piso: 0 si es el mejor (o casi), y sube con lo que agarra de menos. Con esto la cola se suelta y
+  /// el auto se mueve ([Auto]).
+  double falla(Superficie s, double llueve, [double gastado = 0]) {
+    var mejor = 0.0;
+    for (final n in values) {
+      mejor = max(mejor, n.en(s, llueve));
+    }
+    return max(0, 1 - en(s, llueve, gastado) / mejor - .025);
+  }
 
   /// Lo que agarra en ese piso, con lo que le llueve encima y lo [gastado] que va (0 a 1). En un charco el liso flota: no tiene por
   /// dónde sacar el agua. Y el de lluvia, gastado, agarra menos en todas partes.
   double en(Superficie s, double llueve, [double gastado = 0]) =>
       agarre(humedadDe(s, llueve)) * (this == seco && (s == Superficie.charco || s == Superficie.vado) ? flotaEnCharco : 1) * (1 - quitaGastado * gastado);
 
-  /// Cuánto se gasta por metro (0 a 1): solo el de lluvia, que es blando, y solo donde no hay agua que lo enfríe.
-  double gasta(Superficie s, double llueve) => this == lluvia ? (1 - humedadDe(s, llueve) / .3).clamp(0.0, 1.0) / metrosParaGastarse : 0;
+  /// Cuánto se gasta por metro (0 a 1), donde no hay agua que lo enfríe: el de lluvia, que es blando, y a media marcha el intermedio.
+  double gasta(Superficie s, double llueve) => this == seco ? 0 : (1 - humedadDe(s, llueve) / .3).clamp(0.0, 1.0) / metrosParaGastarse * (this == lluvia ? 1 : .5);
 }
 
 /// Qué parte del agarre le queda al caucho de seco en un charco (además de lo que pierde por mojado), qué parte pierde el de lluvia
 /// ya gastado, y en cuántos metros de pavimento seco se gasta del todo.
-const flotaEnCharco = .78, quitaGastado = .07, metrosParaGastarse = 3000.0;
+const flotaEnCharco = .78, quitaGastado = .08, metrosParaGastarse = 3000.0;
 
 /// Lo que hay para escoger los cauchos antes de cada etapa (ms).
 const paraEscoger = 15000;

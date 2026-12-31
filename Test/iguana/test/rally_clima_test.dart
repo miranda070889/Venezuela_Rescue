@@ -124,7 +124,7 @@ void main() {
     expect({for (final t in Tiempo.values) Fantasma.clave(e, t)}.length, 4);
   });
 
-  test('los de lluvia se gastan solo en lo seco, y los demás nunca', () {
+  test('los de lluvia se gastan solo en lo seco, los intermedios la mitad, y los de seco nunca', () {
     double gasta(Etapa e, Tiempo t, Neumatico n) {
       final p = Pista(e, tiempo: t), a = Auto(0, p)
         ..aLaParrilla(1)
@@ -145,7 +145,8 @@ void main() {
     expect(gasta(e, Tiempo.seco, Neumatico.lluvia), greaterThan(.35));
     expect(gasta(e, Tiempo.lluvia, Neumatico.lluvia), lessThan(.12));
     expect(gasta(e, Tiempo.seco, Neumatico.seco), 0);
-    expect(gasta(e, Tiempo.seco, Neumatico.intermedio), 0);
+    expect(gasta(e, Tiempo.seco, Neumatico.intermedio), inInclusiveRange(.15, .6));
+    expect(gasta(e, Tiempo.lluvia, Neumatico.intermedio), lessThan(.06));
     expect(Neumatico.lluvia.en(Superficie.asfalto, 0, 1), lessThan(Neumatico.lluvia.en(Superficie.asfalto, 0) * .94));
   });
 

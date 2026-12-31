@@ -302,7 +302,9 @@ class Auto {
     desgaste = min(1, desgaste + neumatico.gasta(sup, mojado) * v0 * (1 + derrape) * dt);
     final abs = m.frena && !m.mano && f > 1;
     final corre = (ax * HandlingConfig.pesoQueCorre).clamp(-HandlingConfig.pesoTope, HandlingConfig.pesoTope) * (abs ? HandlingConfig.absPeso : ax > 0 && !m.mano ? 1 - HandlingConfig.narizConGas * min(1, volante.abs()) : 1);
-    final na = agarre * (.5 - corre), nb = agarre * (.5 + corre) * HandlingConfig.ventajaAtras;
+    // Con los cauchos que no son, la cola se suelta antes, y va buscando de lado a lado según por dónde pisa. Con los buenos, nada.
+    final falla = neumatico.falla(sup, mojado, desgaste);
+    final na = agarre * (.5 - corre), nb = agarre * (.5 + corre) * HandlingConfig.ventajaAtras * (1 - HandlingConfig.fallaCola * falla);
 
     // --- La caja: cada marcha hasta su tope, con un corte cortico al cambiar. ---
     final v = max(0.0, f);
@@ -394,26 +396,31 @@ class Auto {
     l += lado * dt;
     l -= l.sign * min(l.abs(), pisa * deCostado * dt);
     gira += (HandlingConfig.ejeA * ya * cose - HandlingConfig.ejeB * yb) / HandlingConfig.inercia * dt;
+    if (falla > 0 && v0 > 9 && f > 0) {
+      final pisa = sin(ds * .115) * .6 + sin(ds * .047 + 1.3) * .5 + sin(ds * .23 + .4) * .25;
+      gira += HandlingConfig.fallaColea * falla * pisa * min(1, (v0 - 9) / 14) * (m.frena || m.acelera ? 1 : .6) * dt;
+    }
     gira *= 1 - dt * HandlingConfig.calma * (m.mano ? .4 : 1);
     if (!m.mano && volante * gira < 0) gira *= 1 - dt * HandlingConfig.cambiaDeLado * volante.abs();
     // Con el botón apretado la cola se pasaba de ángulo y se devolvía, y por un momento el auto seguía derecho.
     if (!m.mano && v0 > 5 && volante * lado > 0 && f > 0) {
       final camino = lado.abs() / v0, va = gira * lado.sign, parte = min(1.0, volante.abs());
       if (va > camino) {
-        gira -= (va - camino) * lado.sign * min(1, dt * HandlingConfig.sigueCurva * parte);
+        gira -= (va - camino) * lado.sign * min(1, dt * HandlingConfig.sigueCurva * parte * max(.15, 1 - falla * 3));
       } else if (va < camino * HandlingConfig.giroMinimo) {
         gira += (camino * HandlingConfig.giroMinimo - va) * lado.sign * min(1, dt * 14 * parte);
       }
     }
     // Mientras más atravesado, menos se deja atravesar más: derrapa fuerte, pero no da trompos.
     if (f > 0 && gira * beta < 0) {
-      final seguro = m.mano
+      var seguro = m.mano
           ? HandlingConfig.anguloMano
           : !abs
           ? HandlingConfig.anguloSeguro + (HandlingConfig.anguloRapido - HandlingConfig.anguloSeguro) * deprisa
           : sup.agarre < .6
           ? HandlingConfig.absAnguloResbaloso
           : HandlingConfig.absAngulo;
+      seguro = min(HandlingConfig.anguloMano, seguro + falla * 2);
       // Se le quita solo lo que gira de más que el camino que lleva: llevándolo a cero, con el botón apretado el auto se
       // quedaba clavado y seguía derecho.
       final sigue = m.mano || lado * gira <= 0 ? 0.0 : gira.sign * min(gira.abs(), lado.abs() / max(v0, 5));

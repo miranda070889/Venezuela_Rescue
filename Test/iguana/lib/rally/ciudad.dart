@@ -623,6 +623,22 @@ class Ciudad {
     return null;
   }
 
+  /// Cuánto fondo puede tener una casa pegada a [m], de la parte [f0] a la [f1] de la pared, sin salirse a la calle de atrás. En la
+  /// punta entre dos calles casi no hay.
+  double hondo(Muro m, double f0, double f1, double quiere) {
+    var h = quiere;
+    for (var k = 0; k <= 4; k++) {
+      final f = f0 + (f1 - f0) * (.02 + .24 * k), x = m.ax + (m.bx - m.ax) * f, z = m.az + (m.bz - m.az) * f;
+      for (var e = .4; e < h + .3; e += .3) {
+        if (calleEn(x - m.nx * e, z - m.nz * e) != null) {
+          h = max(.3, e - .5);
+          break;
+        }
+      }
+    }
+    return h;
+  }
+
   bool enElCamino(double x, double z) => _camino.en(x, z).any((p) => p.tiene(x, z));
 
   /// La rotonda en que se está (o a menos de [margen] metros de entrar), y a cuántos metros de camino queda su mitad (positivo: adelante).

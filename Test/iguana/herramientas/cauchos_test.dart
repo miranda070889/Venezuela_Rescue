@@ -7,18 +7,22 @@ import 'package:iguana/rally/fisica.dart';
 import 'package:iguana/rally/pista.dart';
 import 'package:iguana/rally/reglas.dart';
 
-double corre(Pista p, Neumatico n) {
+/// Segundos, qué parte del tiempo fue derrapando, y golpes.
+(double, double, int) corre(Pista p, Neumatico n) {
   final a = Auto(0, p)
     ..aLaParrilla(1)
     ..neumatico = n;
   final c = Chofer(a, 1.2, 5);
+  var lado = 0, golpes = 0;
   for (var k = 1; k < 60 * 700; k++) {
     c.pensar([a]);
     a.paso(c.mandos);
+    if (a.derrape > .3) lado++;
+    golpes += a.sucesos.where((s) => s.$1 == Suceso.golpe || s.$1 == Suceso.repuesto).length;
     a.sucesos.clear();
-    if (a.s >= p.meta) return k / 60;
+    if (a.s >= p.meta) return (k / 60, lado / k * 100, golpes);
   }
-  return 999;
+  return (999, 0, golpes);
 }
 
 void main() => test('cauchos', () {
@@ -28,6 +32,6 @@ void main() => test('cauchos', () {
     if (i % q[1] != q[0]) continue;
     final p = Pista(e, tiempo: hace), t = [for (final n in Neumatico.values) corre(p, n)];
     // ignore: avoid_print
-    print('${e.nombre.padRight(24)} lluvia ${(p.estado.lluvia * 100).round()} humedad ${(p.estado.humedad * 100).round()}  ${t.map((x) => x.toStringAsFixed(1)).join('  ')}  mejor ${p.mejorNeumatico.name}');
+    print('${e.nombre.padRight(24)} lluvia ${(p.estado.lluvia * 100).round()} humedad ${(p.estado.humedad * 100).round()}  ${t.map((x) => x.$1.toStringAsFixed(1)).join('  ')}  derrapa ${t.map((x) => '${x.$2.round()}%').join(' ')}  golpes ${t.map((x) => x.$3).join(' ')}  mejor ${p.mejorNeumatico.name}');
   }
 }, timeout: const Timeout(Duration(minutes: 5)));

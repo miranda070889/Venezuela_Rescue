@@ -25,11 +25,51 @@ void main() {
     for (var h = 0.0; h <= 1.001; h += .05) {
       final l = [for (final n in Neumatico.values) n.agarre(h)];
       expect(l.reduce(max), inInclusiveRange(.96, 1.0), reason: '$h');
-      expect(l.reduce(min), greaterThan(.82), reason: '$h');
+      expect(l.reduce(min), greaterThan(.7), reason: '$h');
     }
     // El de en medio nunca es el peor en las puntas.
     expect(Neumatico.intermedio.agarre(0), greaterThan(Neumatico.lluvia.agarre(0)));
     expect(Neumatico.intermedio.agarre(1), greaterThan(Neumatico.seco.agarre(1)));
+    // Pero ninguno sirve para todo: cada uno tiene dónde es el mejor y dónde pierde de verdad, también el de en medio.
+    double pierde(Neumatico n, double h) => 1 - n.agarre(h) / mejor(h).agarre(h);
+    expect(pierde(Neumatico.intermedio, 0), greaterThan(.07));
+    expect(pierde(Neumatico.intermedio, 1), greaterThan(.1));
+    expect(pierde(Neumatico.seco, 1), greaterThan(.18));
+    expect(pierde(Neumatico.lluvia, 0), greaterThan(.15));
+  });
+
+  test('con los cauchos que no son el auto colea y frena más lejos; con los buenos, igual que siempre', () {
+    // Lo más que se cruza doblando a fondo de un lado al otro, donde el camino va más derecho.
+    double cruza(Tiempo t, Neumatico n) {
+      final p = Pista(etapas[2], tiempo: t), sitios = [for (var i = 100; i < p.n - 200; i += 10) i];
+      double dobla(int i) => [for (var j = i; j < i + 60; j++) p.curva[j].abs() + (t == Tiempo.seco ? 0 : 1 - p.lluvia[j]) * .01].reduce(max);
+      sitios.sort((a, b) => dobla(a).compareTo(dobla(b)));
+      var suma = 0.0;
+      for (final i in sitios.take(6)) {
+        final a = Auto(0, p)
+          ..ponerEn(i * 2.0, 0)
+          ..neumatico = n;
+        a
+          ..avance = a.s
+          ..vx = sin(a.rumbo) * 30
+          ..vz = -cos(a.rumbo) * 30;
+        final m = Mandos()..acelera = true;
+        var mas = 0.0;
+        for (var k = 0; k < 90; k++) {
+          m.giro = k < 30 ? 1 : k < 60 ? -1 : 0;
+          a.paso(m);
+          if (a.rapidez > 4) mas = max(mas, atan2(a.deLado.abs(), a.haciaAdelante.abs()));
+        }
+        suma += mas;
+      }
+      return suma;
+    }
+
+    expect(Neumatico.seco.falla(Superficie.asfalto, 0), 0);
+    expect(Neumatico.lluvia.falla(Superficie.asfalto, 1), 0);
+    for (final (t, bueno, malo) in [(Tiempo.lluvia, Neumatico.lluvia, Neumatico.seco), (Tiempo.seco, Neumatico.seco, Neumatico.lluvia)]) {
+      expect(cruza(t, malo), greaterThan(cruza(t, bueno) * 1.4), reason: '$t');
+    }
   });
 
   test('en cada pista los porcentajes tienen sentido, y hay para los tres cauchos', () {

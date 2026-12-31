@@ -175,6 +175,25 @@ void main() {
     }
   });
 
+  test('ninguna casa se mete en otra calle ni tapa la boca de un callejón', () {
+    final muros = {for (var i = 0; i < p.x.length; i += 3) ...c.cerca(p.x[i], p.z[i])}.where((m) => m.que == Orilla.casas).toList();
+    expect(muros.length, greaterThan(300));
+    var cortas = 0;
+    for (final m in muros) {
+      for (var w = 0; w < 4; w++) {
+        final h = c.hondo(m, w / 4, (w + 1) / 4, Mundo.fondoCasa);
+        if (h < Mundo.fondoCasa) cortas++;
+        for (final f in [.1, .37, .63, .9]) {
+          final g = (w + f) / 4, x = m.ax + (m.bx - m.ax) * g, z = m.az + (m.bz - m.az) * g;
+          for (var e = .5; e < h; e += .2) {
+            expect(c.calleEn(x - m.nx * e, z - m.nz * e), isNull, reason: 'a $e m detrás de la pared en ($x, $z)');
+          }
+        }
+      }
+    }
+    expect(cortas, greaterThan(0));
+  });
+
   test('todos los trozos caben en el motor', () {
     final m = Mundo(p);
     for (var t = 0; t < p.trozos + p.cruces.length * p.trozosCalle; t++) {

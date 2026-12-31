@@ -333,6 +333,9 @@ class Mundo {
     return o;
   }
 
+  /// Lo que mide hacia atrás una casa de la ciudad (mallas.dart).
+  static const fondoCasa = 4.6;
+
   P3 _paradaCiudad(double x, double z) {
     const e = 1.5;
     final c = p.ciudad!;
@@ -477,7 +480,9 @@ class Mundo {
         final y = c.suelo(mx, mz);
         for (var w = 0; w < van; w++) {
           final (ax, az) = en((q + w) / n);
-          pon(tipos[cual + ((w + (van > 2 ? 1 : 0)) % 2)], ax, y, az, giro, sx, m.largo / n / 4, 0, tono);
+          // El fondo va en el tono, por miles: décimas de lo que mide la casa entera.
+          final hondo = (c.hondo(m, (q + w) / n, (q + w + 1) / n, Mundo.fondoCasa * sx) / (Mundo.fondoCasa * sx) * 10).floor().clamp(1, 10);
+          pon(tipos[cual + ((w + (van > 2 ? 1 : 0)) % 2)], ax, y, az, giro, sx, m.largo / n / 4, 0, tono + (hondo < 10 ? hondo * 1000 : 0));
         }
         q += van;
       }

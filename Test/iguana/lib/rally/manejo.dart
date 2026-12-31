@@ -21,6 +21,9 @@ abstract final class HandlingConfig {
   /// Cuánto agarre de lado se pierde al acelerar o frenar a fondo (0 nada, 1 todo): con esto se sostiene el derrape.
   static const sueltaConGas = .84;
 
+  /// Con los cauchos que no son (Neumatico.falla): cuánto menos agarran las de atrás, y con qué fuerza se mueve la cola (rad/s²).
+  static const fallaCola = 1.1, fallaColea = 18.0;
+
   // --- La dirección. ---
   /// Ángulo máximo de las ruedas (rad), y a qué velocidad (m/s) ya gira la mitad.
   static const volanteTope = .68, volanteMitad = 23.0;

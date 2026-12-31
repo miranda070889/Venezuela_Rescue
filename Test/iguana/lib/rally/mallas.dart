@@ -441,8 +441,8 @@ const _tierra = 1, _roca = 4, _liso = 0;
 /// Lo pintado en la hoja de las fachadas (assets/rally/fachadas.webp): ocho frentes de 4 m de ancho por 16 de alto.
 const _pintado = 40;
 
-/// La piedra cortada y el revoque de la ciudad: el dibujante los saca de la medida en metros, así que no se estiran.
-const _piedra = 41, _revoque = 42;
+/// La piedra cortada de la ciudad: el dibujante la saca de la medida en metros, así que no se estira.
+const _piedra = 41;
 
 /// Letras de cinco por siete, para las telas.
 const _letras = {
@@ -495,9 +495,16 @@ void _fachada(Taller t, int cual, double h, int piedra, {List<double> balcones =
   frente(.05, 0, -4, -3, .32, _mezcla(piedra, 0x000000, .34), _piedra);
   // Los costados, que se ven donde la casa de al lado es más baja. Un pelo hacia adentro: en las esquinas quedan detrás del
   // frente de la otra calle, y no se pelean.
-  t.cuadro((-4.6, -9, -.05), (-.02, -9, -.05), (-.02, h, -.05), (-4.6, h, -.05), cual < 4 ? _piedra : _revoque, color: sombra);
-  t.cuadro((-.02, -9, -3.95), (-4.6, -9, -3.95), (-4.6, h, -3.95), (-.02, h, -3.95), cual < 4 ? _piedra : _revoque, color: sombra);
-  t.cuadro((-4.6, -9, -4), (-4.6, -9, 0), (-4.6, h, 0), (-4.6, h, -4), cual < 4 ? _piedra : _revoque, color: sombra);
+  // Con ventanas, como el frente (el de la puerta, sin tienda): en las esquinas y en las puntas entre dos calles se ven enteros.
+  final liso = cual | 1, v0 = (liso + .004) / 8, v1 = (liso + .996) / 8, alto = 1 - h / 16;
+  void costado(P3 a, P3 b) {
+    t.cuadro((a.$1, 0, a.$3), (b.$1, 0, b.$3), (b.$1, h, b.$3), (a.$1, h, a.$3), _pintado, uv: [(v0, 1), (v1, 1), (v1, alto), (v0, alto)], color: 0xe6e6e6);
+    t.cuadro((a.$1, -9, a.$3), (b.$1, -9, b.$3), (b.$1, 0, b.$3), (a.$1, 0, a.$3), _piedra, color: sombra);
+  }
+
+  costado((-4.6, 0, -.05), (-.02, 0, -.05));
+  costado((-.02, 0, -3.95), (-4.6, 0, -3.95));
+  costado((-4.6, 0, -4), (-4.6, 0, 0));
   // La cornisa: dos cantos, uno más salido.
   t.caja((.10, h - .22, -2), (.22, .22, 4), _liso, color: _mezcla(piedra, 0x000000, .10));
   t.caja((.17, h - .02, -2), (.40, .18, 4), _liso, color: _mezcla(piedra, 0xffffff, .22));

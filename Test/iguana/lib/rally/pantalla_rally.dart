@@ -1290,11 +1290,11 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
             ],
           ),
         ),
-        // El turbo va a la izquierda, para no soltar el acelerador: encima de la flecha de la derecha y separado de ella, que
+        // El turbo va a la izquierda, para no soltar el acelerador: centrado encima de las dos flechas y separado de ellas, que
         // no se toque sin querer. Va por encima de la zona de girar: ahí manda él. En el mismo sitio con los tres controles.
         Positioned(
-          left: BotonesGiro.lado + BotonesGiro.hueco,
-          bottom: BotonesGiro.lado + 18,
+          left: BotonesGiro.lado + BotonesGiro.hueco / 2 - _BotonTurbo.zona.width / 2,
+          bottom: BotonesGiro.lado + 7,
           child: _BotonTurbo(c, _tablero, (si) {
             _turbo.pon(si);
             if (si) _pideTurbo = _esperaTurbo;

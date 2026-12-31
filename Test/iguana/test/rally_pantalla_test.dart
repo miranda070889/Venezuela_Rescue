@@ -391,11 +391,11 @@ void main() {
     expect(freno.top - volver.bottom, greaterThanOrEqualTo(18));
     expect(volver.center.dx, closeTo(freno.center.dx, 1));
     expect(acelera.left - freno.right, greaterThanOrEqualTo(30));
-    // El turbo se alcanza con el pulgar izquierdo: sobre la flecha de la derecha, con un espacio de por medio.
+    // El turbo se alcanza con el pulgar izquierdo: centrado sobre las dos flechas, con un espacio de por medio.
     final der = t.getRect(find.byKey(const Key('pedal_Derecha'))), izq = t.getRect(find.byKey(const Key('pedal_Izquierda')));
     expect(turbo.right, lessThan(t.view.physicalSize.width * .5));
-    expect(turbo.center.dx, closeTo(der.center.dx, 1));
-    expect(der.top - turbo.bottom, inInclusiveRange(12, 30));
+    expect(turbo.center.dx, closeTo((izq.center.dx + der.center.dx) / 2, 1));
+    expect(der.top - turbo.bottom, inInclusiveRange(4, 30));
     expect(turbo.overlaps(izq), false);
     // Tocar el turbo no gira, y la flecha no enciende el turbo.
     final toque = await t.startGesture(turbo.center);

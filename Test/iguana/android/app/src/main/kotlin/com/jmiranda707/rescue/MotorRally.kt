@@ -402,6 +402,7 @@ void main() {
   to = to > 4.9 ? to - 5.0 : to > 2.5 ? 1.0 : to;
   float c = cos(iA.w), s = sin(iA.w);
   vec3 p = aP * vec3(iB.x, abs(iB.x), iB.y);
+  if (iB.w > 999.0 && aP.x < 0.0) p.x *= floor(iB.w * 0.001) * 0.1; // Una casa de la ciudad con menos fondo.
   p.y += -p.z * iB.z;
   vec3 n = aN * vec3(sign(iB.x), 1.0, 1.0);
   p = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
