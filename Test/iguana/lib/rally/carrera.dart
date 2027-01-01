@@ -287,7 +287,7 @@ class Carrera {
   }
 
   /// El clima que toca en la etapa [k]. Sin escoger cauchos es siempre el habitual: no habría cómo prepararse.
-  Tiempo tiempoDe(int k) => escogen ? Tiempo.sorteado(pistaDe(k), semilla, k) : Tiempo.propio;
+  Tiempo tiempoDe(int k) => escogen ? Tiempo.sorteado(pistaDe(k), semilla, k, etapasTotal) : Tiempo.propio;
 
   void _preparar(int k) {
     etapa = k;

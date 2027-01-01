@@ -1,5 +1,6 @@
 // El clima de cada carrera, los récords por clima, y lo que se gastan o patinan los cauchos.
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iguana/rally/carrera.dart';
@@ -33,7 +34,7 @@ void main() {
         if (t == Tiempo.seco) expect(b.estado.lluvia, 0, reason: que);
         final nieve = a.estado.pisos[Superficie.nieve] ?? 0;
         if (t == Tiempo.lluvia && nieve < .1) expect(b.estado.lluvia, greaterThan(.7), reason: que);
-        if (t == Tiempo.ratos && nieve < .1) expect(b.estado.lluvia, inInclusiveRange(.2, .8), reason: que);
+        if (t == Tiempo.ratos && nieve < .1) expect(b.estado.lluvia, inInclusiveRange(.35, .92), reason: que);
         for (var i = 0; i < b.lluvia.length; i++) {
           expect(b.lluvia[i], inInclusiveRange(-1e-9, 1.0000001), reason: que);
         }
@@ -47,20 +48,39 @@ void main() {
     }
   });
 
-  test('el sorteo del clima: el mismo para todos, y los tres salen por igual en todas las pistas', () {
-    for (final e in etapas) {
-      final n = {for (final t in Tiempo.values) t: 0};
-      for (var s = 1; s <= 2000; s++) {
-        final t = Tiempo.sorteado(e, s * 7919, s % 5);
-        expect(Tiempo.sorteado(e, s * 7919, s % 5), t);
-        n[t] = n[t]! + 1;
+  test('el sorteo del clima: el mismo para todos, parejo dentro de cada carrera, y en desorden', () {
+    Tiempo toca(Etapa e, int semilla, int k, int total) {
+      final t = Tiempo.sorteado(e, semilla, k, total);
+      expect(Tiempo.sorteado(e, semilla, k, total), t);
+      if (t != Tiempo.propio) return t;
+      expect(Tiempo.habitual(e), isNot(Tiempo.ratos));
+      return Tiempo.habitual(e);
+    }
+
+    const tres = [Tiempo.seco, Tiempo.ratos, Tiempo.lluvia];
+    for (final total in [1, 2, 3, 5, 10, 20]) {
+      final porEtapa = [for (var k = 0; k < total; k++) {for (final t in tres) t: 0}];
+      for (var s = 1; s <= 1500; s++) {
+        final n = {for (final t in tres) t: 0};
+        for (var k = 0; k < total; k++) {
+          final t = toca(etapas[(k + s) % etapas.length], s * 7919 % 1000003, k, total);
+          n[t] = n[t]! + 1;
+          porEtapa[k][t] = porEtapa[k][t]! + 1;
+        }
+        expect(n.values.reduce(max) - n.values.reduce(min), lessThanOrEqualTo(1), reason: '$total $s');
       }
-      expect(n[Tiempo.habitual(e)], 0, reason: 'el habitual se llama propio');
-      for (final t in Tiempo.values) {
-        if (t != Tiempo.habitual(e)) expect(n[t], inInclusiveRange(580, 760), reason: '${e.nombre} ${t.name}');
+      for (final (k, n) in porEtapa.indexed) {
+        for (final t in tres) {
+          expect(n[t], inInclusiveRange(420, 580), reason: 'etapa $k de $total, ${t.name}');
+        }
       }
     }
-    expect({for (final e in etapas) Tiempo.habitual(e)}, {Tiempo.seco, Tiempo.ratos, Tiempo.lluvia});
+    expect({for (final e in etapas) Tiempo.habitual(e)}, tres.toSet());
+  });
+
+  test('a ratos llueve en más de la mitad: los dos cauchos sirven', () {
+    final l = [for (final e in etapas) if ((Pista(e).estado.pisos[Superficie.nieve] ?? 0) < .1) Pista(e, tiempo: Tiempo.ratos).estado.lluvia];
+    expect(l.reduce((a, b) => a + b) / l.length, inInclusiveRange(.6, .85));
   });
 
   test('en la carrera toca el mismo clima en los teléfonos, cambia entre carreras, y sin cauchos es el de siempre', () {

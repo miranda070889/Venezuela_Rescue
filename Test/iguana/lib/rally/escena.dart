@@ -51,7 +51,8 @@ class Escena {
   final List<Color4> colores;
   final int yo;
 
-  /// El modo light: sin polvo, agua, fuego, huellas ni rayos, y se dibuja menos lejos. Solo cambia lo que se ve.
+  /// El modo light: sin agua, fuego, huellas ni rayos, y se dibuja menos lejos. Solo cambia lo que se ve. Del polvo queda la nube espesa
+  /// del camino, que les tapa la vista a todos por igual.
   final bool light;
 
   /// El Ultra light: de los autos solo se dibuja el propio, y no hay hierba ni público.
@@ -80,7 +81,7 @@ class Escena {
   /// La nube que cada auto deja en los caminos de tierra: poca cantidad, pero grandes, espesas y de varios segundos. Van aparte para
   /// que las gotas y las piedritas no las saquen antes de tiempo.
   static const _nubesMax = 260;
-  late final _nubes = List.generate(light ? 0 : _nubesMax, (_) => _Particula());
+  late final _nubes = List.generate(solo ? 0 : _nubesMax, (_) => _Particula());
   int _turnoNube = 0;
   final _huellas = List.generate(150, (_) => _Huella());
   int _turno = 0, _pisada = 0;
@@ -354,7 +355,7 @@ class Escena {
   /// El polvo que queda flotando detrás de cada auto y le tapa el camino al que viene atrás. Solo en tierra, grava y arena, y menos
   /// si está mojado. Es puro dibujo: la física no lo sabe.
   void _nube(Auto a, _Vista v, double dt) {
-    if (light || !const {Superficie.tierra, Superficie.grava, Superficie.arena}.contains(a.sup)) return;
+    if (solo || a.enAire || a.rapidez < 5 || !const {Superficie.tierra, Superficie.grava, Superficie.arena}.contains(a.sup)) return;
     final rap = a.rapidez, seco = 1 - min(1.0, pista.en(pista.lluvia, a.s) * 1.3), fuerza = min(1.0, (rap - 6) / 16) * seco;
     if (fuerza < .08) return;
     // Con menos calidad son menos y un poco más grandes: tapan casi lo mismo.
@@ -405,7 +406,6 @@ class Escena {
   void _polvareda(Auto a, _Vista v, double dt) {
     final rap = a.rapidez;
     if (a.enAire || rap < 5) return;
-    _nube(a, v, dt);
     final mojado = pista.en(pista.lluvia, a.s), agua = a.sup == Superficie.vado || a.sup == Superficie.charco;
     final seco = a.sup == Superficie.asfalto ? (a.derrape > .35 ? a.derrape : 0) : (.42 + a.derrape * 1.7 + (a.frenando ? .4 : 0)) * (1 - mojado * .75) * (pista.etapa.arboles ? 1.5 : 1);
     _debe[a.id] += dt * (agua ? 34 : 24 * seco * min(1, rap / 22)) * (calidad + 1) / 3 * (a.id == yo ? 1 : .8);
@@ -527,6 +527,7 @@ class Escena {
         ..y = p.y + (a.y - p.y) * f
         ..z = p.z + (a.z - p.z) * f
         ..rumbo = p.rumbo + (a.rumbo - p.rumbo) * f;
+      _nube(a, v, dt);
       if (!light) {
         _polvareda(a, v, dt);
         _averia(a, v, dt);

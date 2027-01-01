@@ -535,7 +535,9 @@ void main() {
     final normal = await corre(false), light = await corre(true);
     expect((normal.light, normal.alto), (false, 720));
     expect(normal.conPolvo, greaterThan(0));
-    expect((light.light, light.alto, light.conPolvo), (true, 480, 0));
+    // Del polvo queda la nube espesa del camino.
+    expect((light.light, light.alto), (true, 480));
+    expect(light.conPolvo, greaterThan(0));
     // Apagarlo después lo deja todo como estaba: no se guarda nada más.
     expect((await SharedPreferences.getInstance()).getBool('rally_liviano'), null);
   });
@@ -555,11 +557,34 @@ void main() {
       await imagenes(t);
       expect((va('rally_ultra'), va('rally_light')), (false, false));
       await toca('rally_light');
-      await toca('rally_ultra');
+      // Sin el código secreto no se prende.
+      Future<void> codigo(String? c) async {
+        await toca('rally_ultra');
+        expect(find.byKey(const Key('rally_codigo_ultra')), findsOneWidget);
+        if (c == null) {
+          await t.tap(find.text('Cancelar'));
+        } else {
+          await t.enterText(find.byKey(const Key('rally_codigo_ultra')), c);
+          if (c == 'Arnaldo') await foto(t, 'codigo_ultra_$n');
+          await t.tap(find.byKey(const Key('rally_codigo_ok')));
+        }
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.byKey(const Key('rally_codigo_ultra')), findsNothing);
+      }
+
+      for (final malo in [null, '', 'otro', 'arnald']) {
+        await codigo(malo);
+        expect((va('rally_ultra'), va('rally_light')), (false, true), reason: '$malo');
+      }
+      await codigo('Arnaldo');
       expect((va('rally_ultra'), va('rally_light')), (true, false));
       await toca('rally_light');
       expect((va('rally_ultra'), va('rally_light')), (false, true));
-      await toca('rally_ultra');
+      await codigo(' ARNALDO ');
+      // Espera a que se quite el aviso de abajo.
+      await t.pump(const Duration(seconds: 4));
+      await t.pump(const Duration(seconds: 1));
       final r = t.getRect(find.byKey(const Key('rally_ultra')));
       expect(r.overlaps(t.getRect(find.text('¡A CORRER!'))), false);
       await t.pump(const Duration(milliseconds: 400));

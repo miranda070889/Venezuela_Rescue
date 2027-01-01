@@ -7,7 +7,7 @@ import 'dart:math';
 import 'autos.dart';
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 26;
+const versionRally = 27;
 
 /// Sube cuando un tiempo de antes ya no se puede comparar: cambió una pista, o cómo se maneja el auto. Los récords empiezan de
 /// cero.
@@ -41,7 +41,7 @@ const golpeLeve = 20 / 3.6, golpeMediano = 40 / 3.6, golpeFuerte = 80 / 3.6, gol
 // Los números salen de medir los récords de verdad: a quien va siempre a fondo le explota cerca de una de cada tres o cuatro carreras; a
 // quien va un poco más suave, casi nunca; y quien afloja cuando se lo avisan, se salva.
 /// Con cuánto sale, desde cuánto va en rojo, y qué parte del calor de más le queda para la etapa que sigue.
-const calorSale = .30, calorRojo = .85, calorQueda = .5;
+const calorSale = .30, calorRojo = .85, calorQueda = .85;
 
 /// Lo que se calienta por segundo acelerando: [calorSube] por cada 50 km/h que pase de [calorDesde], y con el turbo más.
 const calorSube = .013, calorDesde = 85 / 3.6, calorTurbo = .006;
@@ -58,7 +58,7 @@ const motorMuere = 14.0;
 // --- El caucho de lluvia en seco. ---
 /// Cuántos segundos de piso seco aguanta; y ya gastado: desde qué velocidad avisa el copiloto, desde cuál se va a reventar, y
 /// cuántos segundos aguanta así.
-const segundosParaGastarse = 40.0, avisaGastado = 105 / 3.6, revientaDesde = 125 / 3.6, revientaEn = 4.0;
+const segundosParaGastarse = 40.0, avisaGastado = 95 / 3.6, revientaDesde = 110 / 3.6, revientaEn = 2.0;
 
 /// Lo más que corre con un caucho reventado, y lo más que lo frena llegar a eso (m/s²): que no sea contra una pared.
 const topeReventado = 45 / 3.6, frenaReventado = 8.0;
@@ -137,8 +137,8 @@ enum Neumatico {
   /// Por cuánto se multiplica el agarre con esa [humedad] (0 a 1). Se cruzan cerca de .40: cada uno es el mejor en lo suyo, y fuera de
   /// ahí cae rápido.
   double agarre(double humedad) => switch (this) {
-    seco => humedad < .22 ? 1 - .165 * humedad : .9637 - .28 * (humedad - .22),
-    lluvia => humedad > .64 ? .893 + .107 * humedad : .9615 - .20 * (.64 - humedad),
+    seco => humedad < .22 ? 1 - .165 * humedad : .9637 - .22 * (humedad - .22),
+    lluvia => humedad > .64 ? .893 + .107 * humedad : .9615 - .15 * (.64 - humedad),
   };
 
   /// Qué tan equivocado está para ese piso: 0 si es el mejor (o casi), y sube con lo que agarra de menos. Con esto la cola se suelta y
@@ -162,7 +162,7 @@ enum Neumatico {
 
 /// Qué parte del agarre le queda al caucho de seco en un charco (además de lo que pierde por mojado), qué parte pierde el de lluvia
 /// ya gastado, y cuánto se descontrola como mucho el auto con los cauchos que no son ([Neumatico.falla]).
-const flotaEnCharco = .76, quitaGastado = .135, fallaTope = .24;
+const flotaEnCharco = .76, quitaGastado = .10, fallaTope = .24;
 
 /// Lo que hay para escoger los cauchos antes de cada etapa (ms).
 const paraEscoger = 15000;

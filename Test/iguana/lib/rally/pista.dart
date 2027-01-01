@@ -394,11 +394,24 @@ enum Tiempo {
     return moja == 0 ? seco : moja > .75 ? lluvia : ratos;
   }
 
-  /// El de la etapa [k] de una carrera: sale de su [semilla], igual en todos los teléfonos. Los tres salen por
-  /// igual: saberse la pista no dice nada del clima.
-  static Tiempo sorteado(Etapa e, int semilla, int k) {
-    final t = const [seco, ratos, lluvia][Azar.deEtapa(semilla * 5 + 29, k).hasta(3)];
-    return t == habitual(e) ? propio : t;
+  /// El de la etapa [k] de una carrera de [total]: sale de su [semilla], igual en todos los teléfonos. Los tres se reparten por igual en
+  /// la carrera (se llevan una etapa como mucho) y en desorden: ni la pista ni las etapas de antes dicen cuál toca.
+  static Tiempo sorteado(Etapa e, int semilla, int k, int total) {
+    final azar = Azar(semilla * 5 + 29), tres = [seco, ratos, lluvia];
+    void revuelve(List<Tiempo> l) {
+      for (var i = l.length - 1; i > 0; i--) {
+        final j = azar.hasta(i + 1), t = l[i];
+        l[i] = l[j];
+        l[j] = t;
+      }
+    }
+
+    // Cuál sale una vez de más también es al azar.
+    revuelve(tres);
+    final todos = [for (var i = 0; i < max(total, k + 1); i++) tres[i % 3]];
+    revuelve(todos);
+    // Los ratos van siempre medidos, también donde son lo habitual: así ninguno de los dos cauchos es lo seguro.
+    return todos[k] == habitual(e) && todos[k] != ratos ? propio : todos[k];
   }
 }
 
@@ -416,7 +429,8 @@ class Pista {
     final azar = Azar(etapa.semilla * 17 + 5);
     var cae = azar.sale(.5);
     for (var i = 0; i < ll.length;) {
-      final hasta = i + azar.entre(250, 600) ~/ paso, cuanto = azar.entre(.8, 1);
+      // A ratos llueve más de lo que escampa: mitad y mitad, el caucho seco salía ganando casi siempre.
+      final hasta = i + azar.entre(250, 600) * (tiempo == Tiempo.ratos ? (cae ? 1.25 : .70) : 1) ~/ paso, cuanto = azar.entre(.8, 1);
       for (; i < ll.length && i < hasta; i++) {
         // Donde nieva no llueve.
         ll[i] = tiempo == Tiempo.seco || bioma[i] == Bioma.nieve.index || tiempo == Tiempo.ratos && !cae ? 0 : cuanto;

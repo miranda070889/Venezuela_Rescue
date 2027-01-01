@@ -101,7 +101,8 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
         _control = Control.values.where((c) => c.name == p.getString('rally_control')).firstOrNull ?? _control;
         _silencio = p.getBool('rally_silencio') ?? false;
         _light = p.getBool('rally_light') ?? false;
-        _ultra = p.getBool('rally_ultra') ?? false;
+        // Quien lo tenía prendido de antes del código también tiene que ponerlo.
+        _ultra = (p.getBool('rally_ultra') ?? false) && (p.getBool('rally_ultra_codigo') ?? false);
         _sinAsistente = p.getBool('rally_sin_asistente') ?? false;
       });
     } catch (e) {
@@ -186,6 +187,15 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
     setState(() => _ultra = si);
     unawaited(_recuerda('rally_ultra', si));
     if (si && _light) _cambiaLight(false);
+  }
+
+  /// El Ultra light no es para cualquiera: cada vez que se prende pide el código secreto.
+  Future<void> _pideUltra() async {
+    final c = await showDialog<String>(context: context, builder: (_) => const _CodigoSecreto());
+    if (c == null || !mounted) return;
+    if (c.trim().toLowerCase() != _codigoUltra) return _dice('Código incorrecto');
+    unawaited(_recuerda('rally_ultra_codigo', true));
+    _cambiaUltra(true);
   }
 
   void _cambiaAsistente(bool sin) {
@@ -313,7 +323,7 @@ class _PantallaRallyState extends State<PantallaRally> with WidgetsBindingObserv
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _interruptor('rally_ultra', 'Ultra light (sin rivales)', _ultra, _cambiaUltra),
+                      _interruptor('rally_ultra', 'Ultra light (sin rivales)', _ultra, (si) => si ? unawaited(_pideUltra()) : _cambiaUltra(false)),
                       const SizedBox(height: 6),
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1993,4 +2003,33 @@ class _Danos extends CustomPainter {
 
   @override
   bool shouldRepaint(_Danos o) => '${o.d}' != '$d';
+}
+
+/// El que pide el Ultra light, en minúsculas.
+const _codigoUltra = 'arnaldo';
+
+class _CodigoSecreto extends StatefulWidget {
+  const _CodigoSecreto();
+  @override
+  State<_CodigoSecreto> createState() => _CodigoSecretoState();
+}
+
+class _CodigoSecretoState extends State<_CodigoSecreto> {
+  final _t = TextEditingController();
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Código secreto'),
+    content: TextField(key: const Key('rally_codigo_ultra'), controller: _t, autofocus: true, obscureText: true, maxLength: 20, decoration: const InputDecoration(counterText: ''), onSubmitted: (v) => Navigator.pop(context, v)),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+      FilledButton(key: const Key('rally_codigo_ok'), onPressed: () => Navigator.pop(context, _t.text), child: const Text('Aceptar')),
+    ],
+  );
 }

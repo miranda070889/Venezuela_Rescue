@@ -92,7 +92,11 @@ void main() {
     }
 
     expect(corre(135).reventado, inInclusiveRange(0, 3));
-    expect(corre(110).reventado, -1);
+    // A más de 110 basta con dos segundos; a menos, o si afloja antes, no.
+    expect(corre(118, segundos: 2.3).reventado, inInclusiveRange(0, 3));
+    expect(corre(118, segundos: 1.7).reventado, -1);
+    expect(corre(104).reventado, -1);
+    expect(avisaGastado, lessThan(revientaDesde));
     expect(corre(135, desgaste: .5).reventado, -1);
     expect(corre(135, t: Tiempo.lluvia).reventado, -1);
     for (var cual = 0; cual < 4; cual++) {
@@ -131,7 +135,7 @@ void main() {
     }
   });
 
-  test('el calor pasa a medias a la etapa que sigue, y el motor que explotó se cambia', () {
+  test('el calor pasa casi todo a la etapa que sigue, y el motor que explotó se cambia', () {
     var ms = 0;
     final c = Carrera(corredores: const [Corredor('A', Color4.chucho), Corredor('B', Color4.lancer, maquina: true)], yo: 0, etapasTotal: 3, semilla: 5, hora: () => ms)..estoyListo();
     void hasta(Momento m) {
@@ -160,6 +164,8 @@ void main() {
     c.mio.calor = .80;
     hasta(Momento.tabla);
     final quedo = c.mio.calor;
+    // Quien acaba en rojo sale casi en rojo.
+    expect(calorSale + (.95 - calorSale) * calorQueda, greaterThanOrEqualTo(.84));
     hasta(Momento.espera);
     expect(c.mio.calor, closeTo(calorSale + (quedo - calorSale) * calorQueda, .03));
     c.estoyListo();
