@@ -1005,7 +1005,9 @@ void main() {
     await corre(61);
     expect(c.momento, Momento.tabla);
     final primero = c.llegadas[1]!;
-    expect([for (var i = 0; i < 4; i++) c.campeonato.total(i)], [primero + 90000, primero, primero + 90000, primero + 90000]);
+    expect(primero, greaterThan(0));
+    expect([for (var i = 0; i < 4; i++) c.campeonato.puntos(i)], [0, 10, 0, 0]);
+    expect(find.text('10 pts'), findsOneWidget);
     await foto(t, 'tabla');
     // Quince segundos para verla, y sin el botón de los detalles: ese es solo del final.
     expect(find.byKey(const Key('rally_ver_detalles')), findsNothing);

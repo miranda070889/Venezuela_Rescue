@@ -472,7 +472,7 @@ class PuenteRally(private val actividad: Activity, private val flutter: FlutterE
 
         init {
             pool.setOnLoadCompleteListener { _, id, e -> if (e == 0) synchronized(listos) { listos.add(id) } }
-            for (n in listOf("motor", "motor_alto", "caja", "silbido", "valvula", "cambio", "petardo1", "petardo2", "petardo3", "derrape", "grava", "viento", "lluvia", "choque", "toque", "caida", "vidrio", "agua", "pito", "salida")) {
+            for (n in listOf("motor", "motor_alto", "caja", "silbido", "valvula", "cambio", "petardo1", "petardo2", "petardo3", "derrape", "grava", "viento", "lluvia", "choque", "explosion", "reventon", "toque", "caida", "vidrio", "agua", "pito", "salida")) {
                 try {
                     val llave = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/rally/$n.wav")
                     actividad.assets.openFd(llave).use { ids[n] = pool.load(it, 1) }

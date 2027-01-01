@@ -18,7 +18,7 @@ class MotorRally {
     companion object {
         const val TROZOS = 18
         // Tantas como el enum Cosa de mallas.dart; el auto va después.
-        const val COSAS = 46
+        const val COSAS = 47
         const val CARROCERIA = COSAS
         const val RUEDA = COSAS + 1
         const val ESPECIAL = COSAS + 2
@@ -509,12 +509,13 @@ void main() {
 }"""
         private const val V_AUTO = COMUN + """
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aU; layout(location=3) in vec4 aM;
-uniform vec4 uA[8]; uniform vec4 uRueda; uniform float uGira;
+uniform vec4 uA[8]; uniform vec4 uRueda; uniform float uGira; uniform float uRota;
 out vec3 vV; out vec3 vN; out vec2 vU; out vec3 vL; out vec3 vNL; flat out ivec2 vQ; out float vD;
 void main() {
   int zona = int(aM.z * 255.0 + 0.5);
   vec3 p = aP, n = aN; vD = 0.0;
   if (uRueda.w > 0.5) {
+    if (uRota > 0.5) { float r = length(p.yz); p.yz *= min(r, 0.235) / max(r, 0.001); } // Reventada: queda el rin.
     float c = cos(uGira), s = sin(uGira);
     p.yz = vec2(c * p.y - s * p.z, s * p.y + c * p.z); n.yz = vec2(c * n.y - s * n.z, s * n.y + c * n.z);
     if (uRueda.x < 0.0) { p.xz = -p.xz; n.xz = -n.xz; }
@@ -868,7 +869,7 @@ void main() {
     n = mix(n, fino, agua ? 0.60 : 0.40);
 #endif
     a = smoothstep(1.0, bruma ? -0.25 : nube ? 0.30 : 0.12, d + (n - 0.5) * (agua ? 1.7 : bruma ? 0.7 : 1.35)) * smoothstep(1.0, 0.72, d);
-    a *= vC.a * (bruma ? smoothstep(4.0, 15.0, lejos) : nube ? smoothstep(1.2, 7.0, lejos) : smoothstep(1.6, 5.0, lejos));
+    a *= vC.a * (bruma ? smoothstep(4.0, 15.0, lejos) : nube ? smoothstep(0.8, 3.6, lejos) : smoothstep(1.6, 5.0, lejos));
     // La luz le da volumen: el lado del sol claro, el de abajo en sombra, y el borde encendido si el sol está detrás.
     vec3 h = normalize(uDer.xyz * vG.x + uArr.xyz * (vG.y + (n - 0.5) * 0.9) - uFre.xyz * sqrt(max(0.05, 1.0 - d * d)));
     float s = dot(h, uSol.xyz) * 0.5 + 0.5, tras = max(dot(vV / lejos, uSol.xyz), 0.0); tras *= tras; tras *= tras;
@@ -1074,7 +1075,7 @@ void main() {
         suelo = if (minimo) programa(V_SUELO_MIN, F_SUELO_MIN, "uCapas") else programa(V_SUELO, F_SUELO, "uCapas")
         cosa = programa(V_COSA, F_COSA)
         mata = programa(V_MATA, F_MATA)
-        auto = programa(V_AUTO, if (ultra) F_AUTO_MIN else F_AUTO, "uA", "uRueda", "uGira")
+        auto = programa(V_AUTO, if (ultra) F_AUTO_MIN else F_AUTO, "uA", "uRueda", "uGira", "uRota")
         sombra = programa(V_SOMBRA, F_SOMBRA, "uA")
         particula = programa(V_PART, F_PART)
         lluvia = programa(V_LLUVIA, F_LLUVIA)
@@ -1478,11 +1479,11 @@ void main() {
     /** El auto que va en el puesto [k] del cuadro, con sus cuatro ruedas. */
     private fun carro(k: Int) {
         val i = CAB + k * AUTO
-        glBindTexture(GL_TEXTURE_2D, placas[f[i + 23].toInt().coerceIn(0, AUTOS - 1)])
+        glBindTexture(GL_TEXTURE_2D, placas[(f[i + 23].toInt() % 10).coerceIn(0, AUTOS - 1)])
         // De -2 a -9: los que tienen nombre, con su carrocería y su pintura.
         val modelo = if (f[i + 29] < -1.5f) (-2f - f[i + 29]).toInt().coerceIn(0, 7) else -1
         glActiveTexture(GL_TEXTURE0 + 10)
-        glBindTexture(GL_TEXTURE_2D, pinturas[f[i + 23].toInt().coerceIn(0, AUTOS - 1)])
+        glBindTexture(GL_TEXTURE_2D, pinturas[(f[i + 23].toInt() % 10).coerceIn(0, AUTOS - 1)])
         glActiveTexture(GL_TEXTURE2)
         glUniform4fv(auto["uA"], 8, f, i)
         glUniform4f(auto["uRueda"], 0f, 0f, 0f, 0f)
@@ -1498,6 +1499,8 @@ void main() {
             val lado = if (r % 2 == 0) -1f else 1f
             glUniform4f(auto["uRueda"], lado * .80f, .34f - f[i + 22], if (r < 2) -1.27f else 1.25f, if (modelo >= 0) 3f else if (especial) 2f else 1f)
             glUniform1f(auto["uGira"], f[i + 16] * -lado)
+            // La placa trae en las decenas cuál está reventada (más uno).
+            glUniform1f(auto["uRota"], if (f[i + 23].toInt() / 10 == r + 1) 1f else 0f)
             glDrawElements(GL_TRIANGLES, mallaN[RUEDA], GL_UNSIGNED_SHORT, 0)
         }
     }

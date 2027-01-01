@@ -56,7 +56,7 @@ void main() {
 
   for (final etapa in etapas) {
   test('cuatro máquinas corren ${etapa.nombre} entera, sin atravesarse', () {
-    final p = Pista(etapa), autos = [for (var i = 0; i < 4; i++) Auto(i, p)..aLaParrilla(i)];
+    final p = Pista(etapa), autos = [for (var i = 0; i < 4; i++) Auto(i, p)..aLaParrilla(i)..neumatico = p.mejorNeumatico];
     final choferes = [for (final (i, a) in autos.indexed) Chofer(a, 1 - i * .25, i)];
     final llega = <int, double>{}, repuestos = List.filled(4, 0);
     var t = 0.0, golpes = 0, tope = 0.0, aire = 0;
@@ -94,7 +94,7 @@ void main() {
     final p = Pista(const Etapa('recta', [Seccion(Bioma.montana, [Pieza(9000, sup: Superficie.asfalto)])])), a = Auto(0, p)..neumatico = Neumatico.seco..ponerEn(60, 0)..avance = 60, m = Mandos()..acelera = true;
     void corre(double seg) {
       for (var i = 0; i < seg * 60; i++) {
-        a.paso(m);
+        (a..calor = calorSale).paso(m);
       }
     }
 
@@ -578,7 +578,7 @@ void main() {
   test('donde se acaba la calle abierta hay vallas, y de ahí también se sale', () {
     final p = Pista(bosqueDelAlba);
     for (final (k, c) in p.cruces.indexed) {
-      final a = Auto(0, p)..ponerEn(c.i * paso - 6, 0), m = Mandos();
+      final a = Auto(0, p)..neumatico = Neumatico.lluvia..ponerEn(c.i * paso - 6, 0), m = Mandos();
       a.avance = a.s;
       var lejos = 0.0;
       for (var t = 0; t < 60 * 20 && !a.sucesos.any((e) => e.$1 == Suceso.repuesto); t++) {
@@ -772,6 +772,7 @@ void main() {
     for (var s = 400.0; s < p.meta - 200; s += 90) {
       for (final l in const [-1.0, 1.0]) {
         final a = Auto(0, p)
+          ..neumatico = Neumatico.lluvia
           ..ponerEn(s, 0)
           ..avance = s;
         a
@@ -914,7 +915,10 @@ void main() {
         final b = lanzado(Superficie.asfalto, 1), m = Mandos()..acelera = true;
         b.dano.setAll(0, dano);
         for (var i = 0; i < pasos; i++) {
-          b.paso(m);
+          // El motor fresco: aquí se mide solo el daño.
+          b
+            ..calor = calorSale
+            ..paso(m);
         }
         return b.rapidez;
       }
@@ -927,24 +931,32 @@ void main() {
     expect(a.topeVelocidad, velocidadMaxima);
   });
 
-  test('gana el menor tiempo acumulado; un minuto para llegar, y quien no llega: el del primero más minuto y medio', () {
-    // Llegar a los 60 s justos vale; después, o no llegar, es el del primero más 90 s.
-    expect(tiemposDeEtapa([300000, 310000, 360000, 360001]), [300000, 310000, 360000, 390000]);
-    expect(tiemposDeEtapa([null, 200000, null, 200000]), [290000, 200000, 290000, 200000]);
-    expect(tiemposDeEtapa([null, null]), [750000, 750000]);
+  test('gana quien suma más puntos: 10, 8, 6, 4, y nada a quien no llega en el minuto', () {
+    expect(puntosDeEtapa([300000, 310000, 360000, 360001]), [10, 8, 6, 0]);
+    expect(puntosDeEtapa([4, 3, 2, 1].map((i) => 200000 + i).toList()), [4, 6, 8, 10]);
+    expect(puntosDeEtapa([null, null]), [0, 0]);
     expect(puestosDeEtapa([300000, 310000, null, 300000]), [0, 2, null, 0]);
+    expect(tiemposDeEtapa([null, 200000, null, 200000]), [290000, 200000, 290000, 200000]);
     final c = Campeonato(3)
-      ..anotar(0, [100000, 101000, null])
-      ..anotar(1, [130000, 100000, 101000]);
-    expect([for (var i = 0; i < 3; i++) c.total(i)], [230000, 201000, 291000]);
-    // Ganar más etapas no basta: cuenta el tiempo.
+      ..anotar(0, [100000, 140000, null])
+      ..anotar(1, [101000, 100000, 102000])
+      ..anotar(2, [101000, 100000, 102000]);
+    expect([for (var i = 0; i < 3; i++) c.puntos(i)], [26, 28, 12]);
+    // Cuentan los puntos, no el tiempo.
+    expect(c.total(1), greaterThan(c.total(0)));
     expect(c.orden, [1, 0, 2]);
-    // Empate en tiempo: gana quien tiene más victorias.
+    // Empate en puntos y en victorias: el menor tiempo de todo.
     final e = Campeonato(2)
       ..anotar(0, [100000, 101000])
-      ..anotar(1, [101000, 100500])
-      ..anotar(2, [100000, 100500]);
-    expect(e.total(0), lessThan(e.total(1)));
+      ..anotar(1, [101000, 100500]);
+    expect((e.puntos(0), e.puntos(1)), (18, 18));
+    expect(e.orden, [0, 1]);
+    // Empate en puntos: primero las victorias.
+    final v = Campeonato(3)
+      ..anotar(0, [100000, 101000, 102000])
+      ..anotar(1, [102000, 101000, 100000]);
+    expect((v.puntos(0), v.puntos(1)), (16, 16));
+    expect(v.orden.last, 1);
     expect({...Campeonato(4).parrilla(9)}, {0, 1, 2, 3});
   });
 

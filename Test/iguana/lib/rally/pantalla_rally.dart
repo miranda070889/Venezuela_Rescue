@@ -822,6 +822,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     e.prepararPista(c.mio.s, cuantos: 20);
     _pitos = -1;
     _copiloto = Copiloto();
+    _faltaMotor = _faltaCauchos = _hablando = 0;
     if (c.canal != null || c.records == null) return c.estoyListo();
     unawaited(_conFantasma(e));
   }
@@ -922,6 +923,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
         ..pintar(_debe / pasoFisica, dt);
     }
     _pitar();
+    _advertir(dt);
     _cantar();
     _motorSuena(dt);
     _tTablero += dt;
@@ -1041,6 +1043,12 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
               _petardos.add((_tJuego + espera, a, oye * (.26 + _azar.nextDouble() * .24)));
               espera += .07 + _azar.nextDouble() * .13;
             }
+          case Suceso.revienta:
+            _suena('reventon', oye * .95);
+            if (mio) vibrar(260, 1);
+          case Suceso.explota:
+            _suena('explosion', oye * .95);
+            if (mio) vibrar(420, 1);
           case Suceso.repuesto:
             break;
         }
@@ -1054,8 +1062,32 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   /// Ya se le dijo que va por donde no es.
   bool _avisado = false;
 
+  /// Lo que falta para poder repetir cada advertencia, y cuánto espera la próxima curva para no taparla (s).
+  double _faltaMotor = 0, _faltaCauchos = 0, _hablando = 0;
+
+  /// El motor en rojo y los cauchos gastados se advierten siempre, también sin el copiloto y en el Ultra light.
+  void _advertir(double dt) {
+    _faltaMotor -= dt;
+    _faltaCauchos -= dt;
+    _hablando -= dt;
+    final a = c.mio;
+    if (!widget.sonido || c.momento != Momento.corre || c.llegue || a.fundido || _hablando > 0) return;
+    String? dice;
+    if (a.enRojo && a.rapidez > calorFresco && _faltaMotor <= 0) {
+      dice = 'Motor recalentado, reduce la velocidad';
+      _faltaMotor = 9;
+    } else if (a.desgaste >= 1 && a.reventado < 0 && a.rapidez > avisaGastado && _faltaCauchos <= 0) {
+      dice = 'Neumáticos degradados, reduce la velocidad';
+      _faltaCauchos = 9;
+    }
+    if (dice == null) return;
+    _hablando = 2.4;
+    motor.dice(dice);
+  }
+
   /// Canta las curvas en voz alta. La primera, desde la cuenta.
   void _cantar() {
+    if (_hablando > 0) return;
     if (c.mio.calle < 0) _avisado = false;
     if (c.mio.perdido && !_avisado) {
       _avisado = true;
@@ -1102,7 +1134,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     _tMotor = 0;
     final a = _repite?.mio ?? c.mio, v = min(1.15, a.rapidez / velocidadMaxima);
     // Cinco marchas de verdad: el tono sube con las vueltas y cae al cambiar. De abajo a arriba un bucle le da paso al otro.
-    final rpm = max(1450 + (a.acelerando ? 500 : 0), 7300 * a.vueltas), alto = ((rpm - 3000) / 1900).clamp(0.0, 1.0), fuerza = c.momento == Momento.podio ? 0.0 : (a.acelerando ? .58 : .34);
+    final rpm = max(1450 + (a.acelerando ? 500 : 0), 7300 * a.vueltas), alto = ((rpm - 3000) / 1900).clamp(0.0, 1.0), fuerza = c.momento == Momento.podio ? 0.0 : (a.acelerando ? .58 : .34) * sqrt(a.vive);
     final asfalto = a.sup == Superficie.asfalto, piso = a.enAire || a.sup == Superficie.nieve ? .35 : 1.0;
     motor.siguen([
       ('motor', fuerza * sqrt(1 - alto), rpm / 2760),
@@ -1113,6 +1145,8 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
       ('derrape', a.enAire ? 0 : max(0, a.derrape - .15) * (asfalto ? .75 : .45), asfalto ? 1.3 : .75),
       // Las piedritas contra el piso del auto: más mientras más rápido y más de lado.
       ('grava', asfalto || a.sup == Superficie.vado || a.enAire ? 0 : min(.75, (v * .55 + a.derrape * .4) * piso), .8 + v * .45),
+      // El rin pelado contra el piso.
+      if (a.reventado >= 0) ('grava', a.enAire ? 0 : min(.8, a.rapidez / 9), .55),
       ('viento', v * v * .5 + (a.turbo > 0 ? .3 : 0), .8 + v * .6),
       ('lluvia', c.tapada ? 0 : c.pista.en(c.pista.lluvia, a.s) * .5 * (1 - c.pista.en(c.pista.techo, a.s)), 1),
     ]);
@@ -1279,7 +1313,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                 children: [
                   // Encima del freno, a mano para cuando se choca, y separado para no tocarlo sin querer.
                   _BotonReponer(() {
-                    if (c.momento == Momento.corre && !c.llegue && c.mio.fantasma <= 0) c.mio.reponer();
+                    if (c.momento == Momento.corre && !c.llegue && c.mio.fantasma <= 0 && !c.mio.fundido) c.mio.reponer();
                   }),
                   const SizedBox(height: 20),
                   _Pedal('Frenar', 112, 84, _freno.pon, _Dibujo.freno),
@@ -1352,7 +1386,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   Widget _tabla() {
     if (_detalles) return DetallesRally(c, cerrar: () => _verDetalles(false));
     final fin = c.momento == Momento.podio, tiempos = c.campeonato.etapas[c.etapa] ?? const <int?>[];
-    final puestos = puestosDeEtapa(tiempos), suma = tiemposDeEtapa(tiempos), orden = c.campeonato.orden, record = c.esRecord;
+    final puestos = puestosDeEtapa(tiempos), gana = puntosDeEtapa(tiempos), orden = c.campeonato.orden, record = c.esRecord;
     const cifras = [FontFeature.tabularFigures()];
     return ColoredBox(
       color: const Color(0x99080b12),
@@ -1371,10 +1405,10 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                 child: Row(
                   children: [
-                    Expanded(child: record ? Text(key: Key('rally_record'), '¡NUEVO RÉCORD!', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xffffcf3a))) : Text('Gana el menor tiempo', style: TextStyle(fontSize: 11, color: Colors.white70))),
+                    Expanded(child: record ? Text(key: Key('rally_record'), '¡NUEVO RÉCORD!', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xffffcf3a))) : Text('Gana el mayor puntaje', style: TextStyle(fontSize: 11, color: Colors.white70))),
                     SizedBox(width: 130, child: Text('ESTA ETAPA', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: Colors.white70))),
-                    SizedBox(width: 110, child: Text('TOTAL', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: Colors.white70))),
-                    SizedBox(width: 76, child: Text('DIFERENCIA', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: Colors.white70))),
+                    SizedBox(width: 62, child: Text('PUNTOS', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: Colors.white70))),
+                    SizedBox(width: 84, child: Text('TOTAL', textAlign: TextAlign.right, style: TextStyle(fontSize: 11, color: Colors.white70))),
                   ],
                 ),
               ),
@@ -1390,19 +1424,10 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                       Expanded(child: Text(c.corredores[i].apodo, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
                       SizedBox(
                         width: 130,
-                        child: i >= suma.length
-                            ? null
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(_tiempo(suma[i]), style: TextStyle(fontSize: 13, fontFeatures: cifras, color: puestos[i] == null ? const Color(0xffff9a80) : Colors.white)),
-                                  if (puestos[i] == null) const Text('No llegó: +1:30', style: TextStyle(fontSize: 10, color: Color(0xffff9a80))),
-                                ],
-                              ),
+                        child: i >= puestos.length ? null : Text(puestos[i] == null ? 'No llegó' : _tiempo(tiempos[i]!), textAlign: TextAlign.right, style: TextStyle(fontSize: 13, fontFeatures: cifras, color: puestos[i] == null ? const Color(0xffff9a80) : Colors.white)),
                       ),
-                      SizedBox(width: 110, child: Text(_tiempo(c.campeonato.total(i)), textAlign: TextAlign.right, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, fontFeatures: cifras))),
-                      SizedBox(width: 76, child: Text(k == 0 ? '' : '+${((c.campeonato.total(i) - c.campeonato.total(orden.first)) / 1000).toStringAsFixed(2)}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, fontFeatures: cifras, color: Color(0xffffd27a)))),
+                      SizedBox(width: 62, child: Text(i >= gana.length ? '' : '+${gana[i]}', key: Key('rally_gana_$i'), textAlign: TextAlign.right, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, fontFeatures: cifras, color: Color(0xffffd27a)))),
+                      SizedBox(width: 84, child: Text('${c.campeonato.puntos(i)} pts', key: Key('rally_puntos_$i'), textAlign: TextAlign.right, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, fontFeatures: cifras))),
                     ],
                   ),
                 ),
@@ -1420,7 +1445,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                     ],
                   ),
                 )
-              else const Text('Autos nuevos para todos en la próxima salida', style: TextStyle(fontSize: 12, color: Colors.white70)),
+              else const Text('Autos reparados para todos en la próxima salida', style: TextStyle(fontSize: 12, color: Colors.white70)),
             ],
           ),
         ),
@@ -1776,16 +1801,29 @@ class _Tablero extends StatelessWidget {
               )
             else Align(
               alignment: Alignment.bottomCenter,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text('${(c.mio.rapidez * 3.6).round()}', style: const TextStyle(fontSize: 46, height: 1, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, shadows: _sombra, fontFeatures: [FontFeature.tabularFigures()])),
-                  const Text(' km/h', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, shadows: _sombra)),
-                  const SizedBox(width: 12),
-                  CustomPaint(size: const Size(24, 42), painter: _Danos([...c.mio.dano])),
-                  if (c.escogen) ...[const SizedBox(width: 8), CustomPaint(key: const Key('rally_caucho'), size: const Size(20, 30), painter: PintaCaucho(c.mio.neumatico, gastado: (c.mio.desgaste * 10).round() / 10))],
-                ],
+              child: LayoutBuilder(
+                builder: (_, q) {
+                  final rapidez = Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text('${(c.mio.rapidez * 3.6).round()}', style: const TextStyle(fontSize: 46, height: 1, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, shadows: _sombra, fontFeatures: [FontFeature.tabularFigures()])),
+                      const Text(' km/h', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, shadows: _sombra)),
+                    ],
+                  );
+                  final auto = Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      CustomPaint(size: const Size(24, 42), painter: _Danos([...c.mio.dano])),
+                      const SizedBox(width: 8),
+                      CustomPaint(key: const Key('rally_calor'), size: const Size(50, 40), painter: PintaCalor((c.mio.calor * 100).round() / 100)),
+                      if (c.escogen) ...[const SizedBox(width: 8), CustomPaint(key: const Key('rally_caucho'), size: const Size(20, 30), painter: PintaCaucho(c.mio.neumatico, gastado: (c.mio.desgaste * 10).round() / 10))],
+                    ],
+                  );
+                  // En una pantalla angosta todo seguido se metía debajo del freno y de las flechas.
+                  return q.maxWidth < 730 ? Column(mainAxisSize: MainAxisSize.min, children: [auto, const SizedBox(height: 4), rapidez]) : Row(key: const Key('rally_rapidez'), mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [rapidez, const SizedBox(width: 12), auto]);
+                },
               ),
             ),
             if (perdido)
@@ -1897,6 +1935,44 @@ class NotaCopiloto extends StatelessWidget {
       ),
     );
   }
+}
+
+/// El medidor de la temperatura del motor: un arco de azul a rojo con su aguja, y el termómetro. [calor]: de 0 a 1.
+class PintaCalor extends CustomPainter {
+  const PintaCalor(this.calor);
+  final double calor;
+  static const _colores = [Color(0xff4aa8ff), Color(0xff3ecf6a), Color(0xffffd23a), Color(0xffff8a1e), Color(0xffe8261e)];
+
+  @override
+  void paint(Canvas k, Size s) {
+    final c = Offset(s.width / 2, s.height * .62), r = s.width * .44, rojo = calor >= calorRojo;
+    // De abajo a la izquierda a abajo a la derecha, por arriba.
+    const desde = pi * .90, todo = pi * 1.20;
+    final arco = Rect.fromCircle(center: c, radius: r), p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s.width * .13;
+    k.drawCircle(c, r + s.width * .09, Paint()..color = rojo ? const Color(0xb37a0c06) : const Color(0x99101620));
+    for (final (i, x) in _colores.indexed) {
+      // El último pedazo es el rojo de verdad.
+      final a = i == 4 ? calorRojo : calorRojo * i / 4, b = i == 4 ? 1.0 : calorRojo * (i + 1) / 4;
+      k.drawArc(arco, desde + todo * a + .03, todo * (b - a) - .06, false, p..color = x.withValues(alpha: calor >= a ? 1 : .38));
+    }
+    final g = desde + todo * calor.clamp(0.0, 1.0), punta = c + Offset(cos(g), sin(g)) * r * .86;
+    k
+      ..drawLine(c, punta, Paint()
+        ..color = Colors.white
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round)
+      ..drawCircle(c, 3.4, Paint()..color = Colors.white);
+    // El termómetro, abajo.
+    final t = Offset(c.dx, s.height * .93), q = Paint()..color = rojo ? const Color(0xffff6a50) : Colors.white;
+    k
+      ..drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: t - const Offset(0, 5), width: 3.4, height: 10), const Radius.circular(2)), q)
+      ..drawCircle(t, 3.4, q);
+  }
+
+  @override
+  bool shouldRepaint(PintaCalor o) => o.calor != calor;
 }
 
 /// El autito que dice dónde está dañado.

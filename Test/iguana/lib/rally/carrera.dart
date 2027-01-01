@@ -1,4 +1,4 @@
-/// Una carrera completa: las etapas, la salida, el minuto para llegar, los tiempos acumulados y los autos de los demás.
+/// Una carrera completa: las etapas, la salida, el minuto para llegar, los puntos y los autos de los demás.
 ///
 /// Nadie gana ni pierde por su teléfono o su red: cada uno maneja en el suyo, su tiempo corre desde SU salida y es el que
 /// él mismo avisa, y un auto del que no se sabe hace rato no choca.
@@ -303,10 +303,16 @@ class Carrera {
     sombra = null;
     esRecord = false;
     pista = Pista(pistaDe(k), tiempo: tiempoDe(k));
+    // El auto sale nuevo, pero al motor le queda parte del calor de antes. El que explotó lo cambiaron.
+    final calores = k == 0 ? List.filled(jugadores, calorSale) : [for (final a in autos) a.fundido ? calorSale : calorSale + max(0.0, a.calor - calorSale) * calorQueda];
+    final hoy = Azar.deEtapa(semilla * 13 + 41, k).entre(calorMenos, calorMas);
     autos = [for (var i = 0; i < jugadores; i++) Auto(i, pista)];
     final lugar = campeonato.parrilla(semilla);
     for (final (i, a) in autos.indexed) {
-      a.aLaParrilla(lugar[i]);
+      a
+        ..aLaParrilla(lugar[i])
+        ..calor = calores[i]
+        ..calienta = hoy;
       _lejanos[i]
         ..hay = false
         ..ex = 0
@@ -321,10 +327,9 @@ class Carrera {
     }
     _escogio = false;
     if (escogen) {
-      // Las máquinas también escogen: casi siempre bien, y a veces se van por lo seguro.
-      final mejor = pista.mejorNeumatico;
+      // Las máquinas también escogen a ciegas.
       for (final (i, a) in autos.indexed) {
-        if (corredores[i].maquina) a.neumatico = Azar(semilla + k * 31 + i * 977).sale(.75) ? mejor : Neumatico.intermedio;
+        if (corredores[i].maquina) a.neumatico = Azar(semilla + k * 31 + i * 977).sale(.5) ? Neumatico.seco : Neumatico.lluvia;
       }
     }
     var m = 0;
@@ -403,6 +408,7 @@ class Carrera {
       a
         ..neumatico = _cual(d[13]) ?? a.neumatico
         ..fantasma = .3;
+      _averias(a, d[9]);
       return;
     }
     final x = d[2] / 100, z = d[4] / 100, r = d[5] / 1000, antes = _donde(l);
@@ -439,11 +445,43 @@ class Carrera {
       ..avance = d[11] / 10
       ..neumatico = _cual(d[13]) ?? a.neumatico
       ..y = d[3] / 100;
+    _averias(a, d[9]);
     for (var k = 0; k < 4; k++) {
       final g = d[10] >> (k * 2) & 3;
       if (g > a.dano[k] && g >= 2) a.sucesos.add((Suceso.vidrio, 12));
       if (g > a.dano[k]) a.sucesos.add((Suceso.golpe, 10));
       a.dano[k] = g;
+    }
+  }
+
+  /// El motor y los cauchos de otro, según sus señales: en rojo 32, explotó 64, se quedó 128, y el caucho que reventó (más uno) en
+  /// las que siguen.
+  void _averias(Auto a, int n) {
+    final exploto = n & 64 != 0, cual = (n >> 8 & 7) - 1;
+    if (exploto && !a.fundido) a.sucesos.add((Suceso.explota, 1));
+    if (cual >= 0 && a.reventado < 0) a.sucesos.add((Suceso.revienta, 1));
+    a
+      ..calor = exploto ? 1 : n & 32 != 0 ? calorRojo : calorSale
+      ..vive = exploto ? 0 : 1
+      ..retirado = n & 128 != 0
+      ..reventado = min(cual, 3);
+  }
+
+  /// Cuánto lo jala el auto que lleva adelante: derecho detrás de él, cerca y a buena velocidad. Entra y sale poco a poco.
+  void _rebufos() {
+    for (final (i, a) in autos.indexed) {
+      if (!_lleva(i)) continue;
+      var jala = 0.0;
+      // En el Ultra light no se sabe dónde van los demás.
+      if (!(solo && (i == yo || canal != null)) && a.rapidez > 18 && a.calle < 0) {
+        for (final (j, o) in autos.indexed) {
+          if (j == i || !presente(j) || solo && j == yo || _lejanos[j].solo || o.fantasma > 0 || o.calle >= 0 || o.rapidez < 14) continue;
+          final lejos = o.s - a.s;
+          if (lejos < rebufoCerca || lejos > rebufoLejos || (o.d - a.d).abs() > 3.2) continue;
+          jala = max(jala, min(1, (rebufoLejos - lejos) / 15) * min(1, (3.2 - (o.d - a.d).abs()) / 1.4));
+        }
+      }
+      a.rebufo += (jala - a.rebufo) * min(1, pasoFisica * 2.5);
     }
   }
 
@@ -576,7 +614,7 @@ class Carrera {
 
   bool get _acabo {
     if (_resultados.containsKey(etapa)) return true;
-    final faltan = [for (var i = 0; i < jugadores; i++) if (presente(i) && !llegadas.containsKey(i)) i];
+    final faltan = [for (var i = 0; i < jugadores; i++) if (presente(i) && !llegadas.containsKey(i) && !autos[i].retirado) i];
     final q = quedan;
     // A quien manda se le da un poco más, por los avisos que vienen en camino; a los demás, por si quien manda se fue.
     final gracia = canal == null ? 0.0 : (_mando ? 1.5 : 5.0);
@@ -619,6 +657,7 @@ class Carrera {
     for (final (i, a) in autos.indexed) {
       _sucesosAntes[i] = a.sucesos.length;
     }
+    if (momento == Momento.corre) _rebufos();
     for (final (i, a) in autos.indexed) {
       if (i != yo && !corredores[i].maquina) {
         _moverLejano(i);
@@ -640,7 +679,10 @@ class Carrera {
           ..frena = a.rapidez > 1.5
           ..mano = false;
       }
+      final calor = a.calor, corre = momento == Momento.corre && !llegadas.containsKey(i);
       a.paso(m, suelto: suelto);
+      // Con la etapa terminada el motor se queda como llegó: ni se enfría esperando la tabla, ni explota después de la meta.
+      if (!corre && !a.fundido) a.calor = calor;
     }
     if (momento == Momento.corre) {
       _marcar();
@@ -663,7 +705,7 @@ class Carrera {
         final a = mio;
         canal!.enviarPose([
           etapa, hora(), (a.x * 100).round(), (a.y * 100).round(), (a.z * 100).round(), (a.rumbo * 1000).round(), (a.vx * 100).round(), (a.vz * 100).round(), (a.volante * 100).round(), //
-          (a.frenando ? 1 : 0) | (a.enAire ? 2 : 0) | (a.fantasma > 0 || solo ? 4 : 0) | (a.turbo > 0 ? 8 : 0) | (solo ? 16 : 0), a.dano[0] | a.dano[1] << 2 | a.dano[2] << 4 | a.dano[3] << 6, (a.avance * 10).round(), (a.suciedad * 100).round(), a.neumatico.index + 1,
+          (a.frenando ? 1 : 0) | (a.enAire ? 2 : 0) | (a.fantasma > 0 || solo ? 4 : 0) | (a.turbo > 0 ? 8 : 0) | (solo ? 16 : 0) | (a.enRojo ? 32 : 0) | (a.fundido ? 64 : 0) | (a.retirado ? 128 : 0) | (a.reventado + 1) << 8, a.dano[0] | a.dano[1] << 2 | a.dano[2] << 4 | a.dano[3] << 6, (a.avance * 10).round(), (a.suciedad * 100).round(), a.neumatico.index + 1,
         ]);
       }
     }

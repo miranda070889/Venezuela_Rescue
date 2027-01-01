@@ -1,4 +1,4 @@
-/// Los cauchos, antes de cada etapa: el pronóstico del clima, que a veces falla, y los tres para escoger.
+/// Los cauchos, antes de cada etapa: se escogen a ciegas, sin decir qué pista toca ni qué tiempo hace.
 library;
 
 import 'dart:math';
@@ -6,69 +6,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import 'carrera.dart';
-import 'pista.dart';
 import 'reglas.dart';
-import 'trazado.dart';
-
-/// Lo que se dice del clima.
-enum Clima {
-  soleado('Soleado', Icons.wb_sunny, Color(0xffffc62e)),
-  despejado('Noche despejada', Icons.nightlight_round, Color(0xffc9d6ff)),
-  seco('Seco', Icons.grain, Color(0xffe0b070)),
-  nublado('Nublado', Icons.cloud, Color(0xffb8c2cf)),
-  humedo('Húmedo', Icons.water_drop, Color(0xff5ab4ff)),
-  aRatos('Lluvia por ratos', Icons.umbrella, Color(0xff7cc4ff)),
-  lluvioso('Lluvioso', Icons.thunderstorm, Color(0xff4a9dff)),
-  nevada('Nevada', Icons.ac_unit, Color(0xffe4f2ff));
-
-  const Clima(this.nombre, this.icono, this.color);
-  final String nombre;
-  final IconData icono;
-  final Color color;
-
-  /// El clima que de verdad hay en la pista.
-  static List<Clima> de(Pista p) {
-    final e = p.estado, nieve = e.pisos[Superficie.nieve] ?? 0, sol = p.etapa.noche ? despejado : soleado;
-    return [
-      if (nieve > .12) nevada,
-      if (e.lluvia > .5) lluvioso else if (e.lluvia > .1) aRatos else if (nieve <= .12) sol,
-      if (e.humedad > .3) humedo else if (e.lluvia <= .1) seco,
-    ];
-  }
-
-  /// Lo que se anuncia antes de la etapa [etapa]: tres de cada cuatro veces, lo cierto; si no, otra cosa. Sale de la [semilla] de la
-  /// carrera, así que a todos los de la sala les dice lo mismo: nadie sabe más que los demás.
-  static List<Clima> pronostico(Pista p, int semilla, int etapa) {
-    final cierto = de(p), azar = Azar.deEtapa(semilla * 7 + 13, etapa);
-    if (azar.sale(1 - fallaPronostico)) return cierto;
-    final sol = p.etapa.noche ? despejado : soleado;
-    // Uno que lleve a otros cauchos: si no, no sería equivocarse.
-    final otros = [
-      if (p.mejorNeumatico != Neumatico.seco) [sol, seco],
-      if (p.mejorNeumatico != Neumatico.lluvia) [lluvioso, humedo],
-      if (p.mejorNeumatico != Neumatico.intermedio) [nublado, aRatos],
-    ];
-    return otros[azar.sale(.5) ? 0 : 1];
-  }
-
-  /// Los números que acompañan al pronóstico [l]: van con lo anunciado, no con lo que de verdad hay en la pista. Los mismos para
-  /// toda la sala.
-  static ({String que, int cae, int humedad}) estimado(List<Clima> l, int semilla, int etapa) {
-    final azar = Azar.deEtapa(semilla * 11 + 5, etapa);
-    int entre(int a, int b) => a + azar.hasta(b - a + 1);
-    final (cae, humedad) = l.contains(lluvioso)
-        ? (entre(71, 94), entre(78, 95))
-        : l.contains(nevada)
-        ? (entre(68, 93), entre(66, 88))
-        : l.contains(aRatos)
-        ? (entre(41, 66), entre(58, 77))
-        : (entre(4, 27), l.contains(humedo) ? entre(55, 72) : entre(22, 48));
-    return (que: l.contains(nevada) && !l.contains(lluvioso) ? 'nieve' : 'lluvia', cae: cae, humedad: humedad);
-  }
-}
-
-/// Qué parte de los pronósticos sale equivocada.
-const fallaPronostico = .28;
 
 class EscogeNeumaticos extends StatelessWidget {
   const EscogeNeumaticos(this.c, {super.key, required this.cambia});
@@ -78,33 +16,6 @@ class EscogeNeumaticos extends StatelessWidget {
   final VoidCallback cambia;
 
   static const _naranja = Color(0xffff8a1e);
-  static const _pisos = {
-    Superficie.asfalto: 'pavimento',
-    Superficie.tierra: 'tierra',
-    Superficie.grava: 'grava',
-    Superficie.arena: 'arena',
-  };
-
-  /// De qué es el camino, del que más al que menos: «tierra, grava». El lodo, los charcos y la nieve no se dicen: delatarían el
-  /// clima.
-  static String pisosDe(Pista p) {
-    final l = p.estado.pisos.entries.where((e) => e.value >= .05 && _pisos.containsKey(e.key)).toList()..sort((a, b) => b.value.compareTo(a.value));
-    return [for (final e in l.take(3)) '${p.ciudad != null && e.key == Superficie.asfalto ? 'adoquín y pavimento' : _pisos[e.key]}'].join(', ');
-  }
-
-  Widget _clima(Clima k) => Container(
-    margin: const EdgeInsets.symmetric(horizontal: 5),
-    padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
-    decoration: BoxDecoration(color: k.color.withValues(alpha: .16), borderRadius: BorderRadius.circular(24), border: Border.all(color: k.color.withValues(alpha: .7))),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(k.icono, color: k.color, size: 26),
-        const SizedBox(width: 8),
-        Text(k.nombre, style: const TextStyle(fontSize: 18, height: 1.1, fontWeight: FontWeight.w900)),
-      ],
-    ),
-  );
 
   Widget _caucho(Neumatico n) {
     final va = c.mio.neumatico == n;
@@ -150,7 +61,7 @@ class EscogeNeumaticos extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = c.pista, faltan = c.quedaEscoger, clima = Clima.pronostico(p, c.semilla, c.etapa), n = Clima.estimado(clima, c.semilla, c.etapa);
+    final faltan = c.quedaEscoger;
     if (!c.escogiendo) return _Esperando(c);
     return Stack(
       key: const Key('rally_neumaticos'),
@@ -177,7 +88,7 @@ class EscogeNeumaticos extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text('ESCOGE TUS CAUCHOS', style: TextStyle(fontSize: 21, height: 1.1, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic)),
-                              Text('Etapa ${c.etapa + 1} de ${c.etapasTotal}: ${p.etapa.nombre}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white70)),
+                              Text('Etapa ${c.etapa + 1} de ${c.etapasTotal}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white70)),
                             ],
                           ),
                         ),
@@ -194,17 +105,6 @@ class EscogeNeumaticos extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    const Text('PRONÓSTICO DEL CLIMA', style: TextStyle(fontSize: 12, letterSpacing: 1.2, fontWeight: FontWeight.w800, color: _naranja)),
-                    const SizedBox(height: 6),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(key: const Key('rally_pronostico'), mainAxisSize: MainAxisSize.min, children: [for (final k in clima) _clima(k)]),
-                    ),
-                    const SizedBox(height: 6),
-                    Text('Probabilidad de ${n.que}: ${n.cae} %   ·   Humedad: ${n.humedad} %', key: const Key('rally_estimado'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    Text('Piso: ${pisosDe(p)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.white70)),
-                    const SizedBox(height: 8),
                     Row(children: [for (final n in Neumatico.values) _caucho(n)]),
                     const SizedBox(height: 10),
                     SizedBox(
@@ -309,7 +209,6 @@ class _Esperando extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('ETAPA ${c.etapa + 1} DE ${c.etapasTotal}', style: const TextStyle(fontSize: 14, letterSpacing: 1.4, fontWeight: FontWeight.w800, color: EscogeNeumaticos._naranja)),
-                Text(c.pista.etapa.nombre, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic)),
                 const SizedBox(height: 14),
                 if (c.momento == Momento.cuenta) ...[
                   CustomPaint(size: const Size(50, 70), painter: PintaCaucho(c.mio.neumatico)),
@@ -339,7 +238,7 @@ class _Esperando extends StatelessWidget {
   );
 }
 
-/// Un caucho de frente: liso, con pocos surcos, o con muchos y hondos.
+/// Un caucho de frente: liso, o con muchos surcos y hondos.
 class PintaCaucho extends CustomPainter {
   const PintaCaucho(this.n, {this.gastado = 0});
   final Neumatico n;
@@ -373,9 +272,6 @@ class PintaCaucho extends CustomPainter {
       case Neumatico.seco:
         derecho(.36, .035);
         derecho(.64, .035);
-      case Neumatico.intermedio:
-        derecho(.5, .05);
-        sesgados(6, .045, .12);
       case Neumatico.lluvia:
         derecho(.38, .09);
         derecho(.62, .09);

@@ -216,8 +216,19 @@ void main() => testWidgets('escenas', (t) async {
         continue;
       }
       final pasos = int.parse(Platform.environment['PASOS'] ?? '70');
+      // AVERIA=rojo|explota|revienta, a EN pasos del final, para los autos de CUALES (0 es el que se ve de cerca).
+      final averia = Platform.environment['AVERIA'], en = int.parse(Platform.environment['EN'] ?? '30'), cuales = (Platform.environment['CUALES'] ?? '0').split(',').map(int.parse);
       for (var q = 0; q < (parrilla ? 20 : pasos); q++) {
         e.recordar();
+        for (final i in cuales) {
+          if (averia == 'rojo') autos[i].calor = .94;
+          if (averia == null || q != pasos - en) continue;
+          if (averia == 'explota') autos[i].calor = 2;
+          if (averia == 'revienta') {
+            autos[i].reventado = int.parse(Platform.environment['CUAL'] ?? '2');
+            autos[i].sucesos.add((Suceso.revienta, 1));
+          }
+        }
         for (final (i, a) in autos.indexed) {
           ch[i].pensar(autos);
           if (i == 0 && toma.$5) ch[i].mandos.turbo = true;

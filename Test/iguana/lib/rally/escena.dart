@@ -269,8 +269,65 @@ class Escena {
         if (mio) _tiembla = max(_tiembla, .34);
       case Suceso.cambio:
         if (fuerza > .8) fogonazo(a);
+      case Suceso.revienta:
+        // El estallido: aire y polvo, migas, y la goma que sale en pedazos y queda rodando.
+        final (x, z) = _rueda(a.x, a.z, a.rumbo, max(0, a.reventado));
+        for (var k = 0; k < 7 * n; k++) {
+          sopla(x + _r(.3), a.y + .25, z + _r(.3), a.vx * .45 + _r(4), .6 + _azar.nextDouble() * 2.2, a.vz * .45 + _r(4), .35, 3.0, 1.5, k.isEven ? 0x8e8a86 : 0x55524f, .62);
+          sopla(x, a.y + .3, z, a.vx * .6 + _r(6), 1 + _azar.nextDouble() * 5, a.vz * .6 + _r(6), .03 + _azar.nextDouble() * .05, 0, 1.1, 0x0c0c0d, 1, clase: 1, cae: 10);
+        }
+        for (var k = 0; k < 5; k++) {
+          _sueltas.add(_Suelta(Cosa.goma, x, a.y + .4, z, a.vx * (.45 + _azar.nextDouble() * .4) + _r(3.5), 2 + _azar.nextDouble() * 4, a.vz * (.45 + _azar.nextDouble() * .4) + _r(3.5), _r(3))..vida = 6);
+        }
+        if (mio) _tiembla = max(_tiembla, .85);
+      case Suceso.explota:
+        final sr = sin(a.rumbo), cr = cos(a.rumbo), x = a.x + sr * 1.3, z = a.z - cr * 1.3;
+        for (var k = 0; k < 12 * n; k++) {
+          sopla(x + _r(.5), a.y + .9, z + _r(.5), a.vx * .8 + _r(4), 1 + _azar.nextDouble() * 4, a.vz * .8 + _r(4), .5, 3.4, 1.5 + _azar.nextDouble(), 0x0b0b0c, .85);
+          sopla(x + _r(.4), a.y + .9, z + _r(.4), a.vx * .9 + _r(4), 1 + _azar.nextDouble() * 4, a.vz * .9 + _r(4), .5 + _azar.nextDouble() * .5, -.4, .25 + _azar.nextDouble() * .3, const [0xffc23a, 0xff7a14, 0xff3c08][k % 3], .9, clase: 4);
+        }
+        lanza(8 * n, 0xffc060, .10, 8, 2, alto: .9, adelante: 1.3);
+        lanza(7 * n, 0x1c1c1e, .06, 7, 1, alto: .9, adelante: 1.3, vida: 1.2);
+        if (mio) _tiembla = 1;
       case Suceso.suelto || Suceso.repuesto || Suceso.escape:
         break;
+    }
+  }
+
+  /// Dónde está la rueda [k] (0 y 1 adelante, 2 y 3 atrás; pares a la izquierda).
+  static (double, double) _rueda(double x, double z, double rumbo, int k) {
+    final f = k < 2 ? 1.27 : -1.25, l = k.isEven ? -.82 : .82;
+    return (x + sin(rumbo) * f + cos(rumbo) * l, z - cos(rumbo) * f + sin(rumbo) * l);
+  }
+
+  final _debeHumo = [0.0, 0.0, 0.0, 0.0];
+
+  /// El motor en rojo echa humo negro y espeso; después de explotar, más, y con fuego al principio. Y el rin pelado saca chispas.
+  void _averia(Auto a, _Vista v, double dt) {
+    if (a.reventado >= 0 && a.rapidez > 5 && a.sup == Superficie.asfalto && _azar.nextDouble() < dt * 30) {
+      final (x, z) = _rueda(v.x, v.z, v.rumbo, a.reventado);
+      sopla(x, v.y + .06, z, a.vx * .5 + _r(2), .5 + _azar.nextDouble() * 2, a.vz * .5 + _r(2), .07, 0, .4, 0xffc060, 1, clase: 2, cae: 8);
+    }
+    if (!a.enRojo) return;
+    final sr = sin(v.rumbo), cr = cos(v.rumbo), fuego = a.fundido && a.vive > .45;
+    _debeHumo[a.id] += dt * (a.fundido ? 34 : 15 + 90 * (a.calor - calorRojo)) * (calidad + 2) / 4;
+    while (_debeHumo[a.id] >= 1) {
+      _debeHumo[a.id]--;
+      final l = _r(.5), x = v.x + sr * 1.35 + cr * l, z = v.z - cr * 1.35 + sr * l;
+      sopla(x, v.y + .95, z, a.vx * .62 + _r(.5), 1.3 + _azar.nextDouble() * .9, a.vz * .62 + _r(.5), .26, 2.5, 1.5 + _azar.nextDouble() * .9, 0x0a0a0b, a.fundido ? .88 : .74);
+      if (fuego && _azar.nextBool()) sopla(x, v.y + .95, z, a.vx * .95 + _r(.6), 1.4 + _azar.nextDouble() * 1.4, a.vz * .95 + _r(.6), .26 + _azar.nextDouble() * .22, -.7, .2 + _azar.nextDouble() * .18, const [0xffc23a, 0xff7a14, 0xff3c08][_azar.nextInt(3)], .85, clase: 4);
+    }
+  }
+
+  /// La tira de goma que quedó prendida: da vueltas con la rueda y azota.
+  void _azota(Auto a, _Vista v) {
+    if (a.reventado < 0) return;
+    final (x, z) = _rueda(v.x, v.z, v.rumbo, a.reventado);
+    final sr = sin(v.rumbo), cr = cos(v.rumbo), rap = min(1.0, a.rapidez / 9);
+    for (var k = 0; k < 4; k++) {
+      // Despacio cuelga; rápido se estira hacia afuera.
+      final g = a.ruedas - k * (.46 - .10 * rap), r = .25 + k * (.03 + .065 * rap), f = sin(g) * r, y = max(.03, .30 + cos(g) * r);
+      cuadro.suelta(Cosa.goma, x + sr * f, v.y + y, z - cr * f, v.rumbo, .95 - k * .12, (sin(g) / max(.35, cos(g).abs()) * (cos(g) < 0 ? -1 : 1)).clamp(-1.6, 1.6), 1);
     }
   }
 
@@ -304,22 +361,23 @@ class Escena {
     _debeNube[a.id] += dt * const [3.6, 5.0, 6.6][calidad] * (.30 + .20 * fuerza + rap / 45 + a.derrape * .5);
     if (_debeNube[a.id] < 1) return;
     _debeNube[a.id] -= 1;
-    final sr = sin(v.rumbo), cr = cos(v.rumbo), l = _r(.9), color = _colorPolvo(a), vida = 4.6 + _azar.nextDouble() * 2.6, claro = .92 + _azar.nextDouble() * .14;
+    // A todo lo ancho por donde se pasa, y más en el centro: que no quede un hueco limpio para seguir por ahí.
+    final sr = sin(v.rumbo), cr = cos(v.rumbo), l = _azar.nextBool() ? _r(.7) : _r(2.4), color = _colorPolvo(a), vida = 4.8 + _azar.nextDouble() * 2.6, claro = .66 + _azar.nextDouble() * .16;
     _nubes[_turnoNube = (_turnoNube + 1) % _nubesMax]
       ..x = v.x - sr * 2.2 + cr * l
       ..y = v.y + .10
       ..z = v.z + cr * 2.2 + sr * l
-      ..vx = a.vx * .22 + _r(1.1)
+      ..vx = a.vx * .22 + _r(.8)
       ..vy = .22 + _azar.nextDouble() * .30
-      ..vz = a.vz * .22 + _r(1.1)
-      ..tam = 1.0
+      ..vz = a.vz * .22 + _r(.8)
+      ..tam = 1.25
       ..crece = (2.7 + _azar.nextDouble() * 1.1 + a.derrape) * const [1.2, 1.1, 1.0][calidad]
       ..vida = vida
       ..total = vida
       ..r = min(1, (color >> 16 & 255) / 255 * claro)
       ..g = min(1, (color >> 8 & 255) / 255 * claro)
       ..b = min(1, (color & 255) / 255 * claro)
-      ..a = .30 + .36 * fuerza
+      ..a = .44 + .42 * fuerza
       ..clase = .1
       ..cae = 0
       ..giro = _azar.nextDouble() * 6.28;
@@ -377,7 +435,7 @@ class Escena {
       sopla(v.x - sin(v.rumbo) * 1.6 + cos(v.rumbo) * l, v.y + .15, v.z + cos(v.rumbo) * 1.6 + sin(v.rumbo) * l, a.vx * .5 + _r(1), .9 + _azar.nextDouble() * rap * .04, a.vz * .5 + _r(1), .28, 2.6, .9, 0xc4ced4, .30, clase: .25, cae: 2.5);
     }
     // Con el frente destruido sale humo del capó.
-    if (a.dano[0] >= 3 && _azar.nextDouble() < dt * 16) sopla(v.x + sin(v.rumbo) * 1.3 + _r(.3), v.y + .95, v.z - cos(v.rumbo) * 1.3 + _r(.3), a.vx * .72, 1.3, a.vz * .72, .20, 1.7, 1.3, 0x77777c, .42);
+    if (a.dano[0] >= 3 && !a.enRojo && _azar.nextDouble() < dt * 16) sopla(v.x + sin(v.rumbo) * 1.3 + _r(.3), v.y + .95, v.z - cos(v.rumbo) * 1.3 + _r(.3), a.vx * .72, 1.3, a.vz * .72, .20, 1.7, 1.3, 0x77777c, .42);
   }
 
   /// Las huellas de las ruedas de atrás, mientras el auto va de lado o frenando duro.
@@ -436,14 +494,15 @@ class Escena {
     final sr = sin(v.rumbo), cr = cos(v.rumbo);
     // El suelo de adelante, de atrás y de los lados inclina el auto.
     final q = pista.muestra(a.s), av = pista.altura(_sigue(a, 1.6), a.dd) - pista.altura(max(0, _sigue(a, -1.6)), a.dd), al = -pista.peralte[pista.indice(a.ds)];
-    final giroRel = v.rumbo - pista.rumbo[pista.indice(a.ds)], cab = (a.enAire ? atan2(a.vy, max(8, a.rapidez)) * .5 : av / 3.2 * cos(giroRel)) + a.cabeceo, lad = (a.enAire ? 0 : al * cos(giroRel)) + a.ladeo * -1;
+    // Sin una goma se ladea hacia esa esquina.
+    final cojo = a.reventado < 0 ? 0.0 : 1.0, giroRel = v.rumbo - pista.rumbo[pista.indice(a.ds)], cab = cojo * (a.reventado < 2 ? -.022 : .022) + (a.enAire ? atan2(a.vy, max(8, a.rapidez)) * .5 : av / 3.2 * cos(giroRel)) + a.cabeceo, lad = cojo * (a.reventado.isEven ? .045 : -.045) + (a.enAire ? 0 : al * cos(giroRel)) + a.ladeo * -1;
     final fr = Taller.unidad((sr, cab, -cr)), de0 = (cr, lad, sr);
     final up = Taller.unidad(Taller.cruz(de0, fr)), de = Taller.cruz(fr, up);
     final alto = v.y + a.sube, col = modelo.rin, bajo = pista.techo[q], osc = bajo > 0 ? -bajo : (pista.bioma[q] == Bioma.bosque.index ? .72 : 1.0);
     cuadro.auto(puesto, [
       de.$1, de.$2, de.$3, up.$1, up.$2, up.$3, -fr.$1, -fr.$2, -fr.$3, v.x, alto, v.z, //
       (col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, a.volante * .42 * (1 - rap * .55), a.ruedas, a.frenando ? 1 : 0,
-      a.dano[0].toDouble(), a.dano[1].toDouble(), a.dano[2].toDouble(), a.dano[3].toDouble(), a.sube.clamp(-.08, .08), placa.toDouble(), a.suciedad, osc, a.enAire ? 0 : 1, noche > .15 || ll > .3 || bajo > 0 || f[36] > .2 || pista.bioma[q] == Bioma.montana.index || pista.bioma[q] == Bioma.nieve.index ? 1 : .35, //
+      a.dano[0].toDouble(), a.dano[1].toDouble(), a.dano[2].toDouble(), a.dano[3].toDouble(), a.sube.clamp(-.08, .08), placa + 10.0 * (a.reventado + 1), a.suciedad, osc, a.enAire ? 0 : 1, noche > .15 || ll > .3 || bajo > 0 || f[36] > .2 || pista.bioma[q] == Bioma.montana.index || pista.bioma[q] == Bioma.nieve.index ? 1 : .35, //
       // De -2 a -9: así sabe el dibujante cuál es. El color es el de los rines, y después van sus rayos.
       a.enAire ? pista.altura(a.ds, a.dd) : v.y, -2.0 - modelo.index, modelo.rayos.toDouble(), .04,
     ]);
@@ -470,6 +529,7 @@ class Escena {
         ..rumbo = p.rumbo + (a.rumbo - p.rumbo) * f;
       if (!light) {
         _polvareda(a, v, dt);
+        _averia(a, v, dt);
         _fuego(a, v, dt);
         _marca(a, v, dt);
       }
@@ -588,6 +648,7 @@ class Escena {
     for (final (i, a) in autos.indexed) {
       if (solo && i != yo) continue;
       _carro(solo ? 0 : i, i, a, _vista[i], colores[i].modelo, rap, noche, ll);
+      _azota(a, _vista[i]);
     }
     // El fantasma del récord: de cerca se desvanece, para no tapar la pista.
     f[41] = 0;
@@ -614,9 +675,23 @@ class Escena {
         ..giro += 7 * dt
         ..cabeceo += dt * 3
         ..vida -= dt;
+      if (s.cosa == Cosa.goma) {
+        // Rebota y rueda por el suelo hasta quedarse quieta.
+        final (sg, dg) = pista.ubicar(s.x, s.z, yoA.s);
+        final piso = pista.altura(sg, dg) + .04;
+        if (s.y < piso) {
+          s
+            ..y = piso
+            ..vy = s.vy < -1.5 ? -s.vy * .42 : 0
+            ..vx *= .80
+            ..vz *= .80
+            ..giro -= 7 * dt * (1 - min(1, (s.vx.abs() + s.vz.abs()) / 6))
+            ..cabeceo -= dt * 3 * (1 - min(1, (s.vx.abs() + s.vz.abs()) / 6));
+        }
+      }
       c.suelta(s.cosa, s.x, s.y, s.z, s.giro, 1, sin(s.cabeceo * 3), 1);
     }
-    _sueltas.removeWhere((s) => s.vida < 0 || _sueltas.length > 8);
+    _sueltas.removeWhere((s) => s.vida < 0 || _sueltas.length > 14);
     for (var k = max(0, t - 1); k <= t + 6; k++) {
       for (final o in pista.obstaculos(k)) {
         if (o.tipo.fijo || yoA.tumbados.contains(o.id)) continue;

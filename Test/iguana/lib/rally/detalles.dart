@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import 'carrera.dart';
 import 'informe.dart';
+import 'reglas.dart';
 import 'trazado.dart' show Nota;
 
 class DetallesRally extends StatefulWidget {
@@ -123,7 +124,20 @@ class _DetallesRallyState extends State<DetallesRally> {
                         for (final i in orden) Expanded(flex: 4, child: _texto(tiempo(i) == null ? 'no llegó' : _tiempo(tiempo(i)!), color: tiempo(i) != null && tiempo(i) == primero ? _mejor : Colors.white, fuerte: true, centro: true)),
                       ],
                     ),
-                    fila('Cauchos', (x) => x.neumatico?.nombre ?? '–'),
+                    Row(
+                      children: [
+                        Expanded(flex: 5, child: _texto('Puntos', color: Colors.white70)),
+                        for (final i in orden) Expanded(flex: 4, child: _texto('${i < tiempos.length ? puntosDeEtapa(tiempos)[i] : 0} de ${c.campeonato.puntos(i)}', centro: true)),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Expanded(flex: 5, child: _texto('Tiempo de todas las pistas', color: Colors.white70)),
+                        for (final i in orden) Expanded(flex: 4, child: _texto(_tiempo(c.campeonato.total(i)), centro: true)),
+                      ],
+                    ),
+                    fila('Cauchos', (x) => '${x.neumatico?.nombre ?? '–'}${x.revento ? ' (reventó)' : ''}'),
+                    fila('Motor', (x) => x.exploto ? 'explotó' : 'máximo ${x.calor} %'),
                     fila('Frenadas', (x) => '${x.frenadas} (${x.frenando.toStringAsFixed(1)} s)', (x) => x.frenando),
                     fila('Golpes', (x) => '${x.golpes}', (x) => x.golpes),
                     fila('Contra la valla', (x) => '${x.enValla.toStringAsFixed(1)} s', (x) => x.enValla),

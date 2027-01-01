@@ -57,8 +57,8 @@ void main() {
       expect(l.ultima, lessThan(p.muestrasCalle));
     }
     expect(p.estado.lluvia, closeTo(.60, .04));
-    // Los de lluvia y los intermedios salen casi iguales; los de seco, no.
-    expect(p.mejorNeumatico, isNot(Neumatico.seco));
+    // Con lluvia a ratos ninguno es regalado: los de lluvia agarran más mojado, pero se gastan en lo seco.
+    expect(p.mejorNeumatico, Neumatico.seco);
   });
 
   test('de los atajos no se dice nada: ni el copiloto, ni un letrero', () {

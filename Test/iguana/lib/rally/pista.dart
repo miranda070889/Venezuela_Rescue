@@ -394,12 +394,11 @@ enum Tiempo {
     return moja == 0 ? seco : moja > .75 ? lluvia : ratos;
   }
 
-  /// El de la etapa [k] de una carrera: sale de su [semilla], igual en todos los teléfonos. La mitad de las veces, el habitual; si
-  /// no, uno de los otros dos.
+  /// El de la etapa [k] de una carrera: sale de su [semilla], igual en todos los teléfonos. Los tres salen por
+  /// igual: saberse la pista no dice nada del clima.
   static Tiempo sorteado(Etapa e, int semilla, int k) {
-    final azar = Azar.deEtapa(semilla * 5 + 29, k), suyo = habitual(e);
-    if (azar.sale(.5)) return propio;
-    return [for (final t in values) if (t != propio && t != suyo) t][azar.hasta(2)];
+    final t = const [seco, ratos, lluvia][Azar.deEtapa(semilla * 5 + 29, k).hasta(3)];
+    return t == habitual(e) ? propio : t;
   }
 }
 
@@ -1040,7 +1039,7 @@ class Pista {
       for (var i = muestra(salida); i <= muestra(meta); i += 2) {
         final sup = superficie(i * paso, 0), ll = lluvia[i] * (1 - techo[i]);
         o += n.en(sup, ll, gasto);
-        gasto = min(1, gasto + n.gasta(sup, ll) * 2 * paso);
+        gasto = min(1, gasto + n.gasta(sup, ll) * 2 * paso / 26);
       }
       return o;
     }

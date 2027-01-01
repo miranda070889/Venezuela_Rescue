@@ -24,6 +24,9 @@ abstract final class HandlingConfig {
   /// Con los cauchos que no son (Neumatico.falla): cuánto menos agarran las de atrás, y con qué fuerza se mueve la cola (rad/s²).
   static const fallaCola = 1.1, fallaColea = 18.0;
 
+  /// Con un caucho reventado, con qué fuerza se va hacia ese lado (rad/s²).
+  static const jalaReventado = 1.1;
+
   // --- La dirección. ---
   /// Ángulo máximo de las ruedas (rad), y a qué velocidad (m/s) ya gira la mitad.
   static const volanteTope = .68, volanteMitad = 23.0;

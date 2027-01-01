@@ -58,6 +58,7 @@ class Pelicula {
     }
     for (var k = min(antes, a.sucesos.length); k < a.sucesos.length; k++) {
       final (que, f) = a.sucesos[k];
+      if (que == Suceso.revienta || que == Suceso.explota) jugadas.add(Jugada(Que.golpe, pasos, 9));
       if (que == Suceso.golpe && f > 5) jugadas.add(Jugada(Que.golpe, pasos, 1.6 + min(f, 24) / 8));
     }
     // Pasó a otro, o lo pasaron.

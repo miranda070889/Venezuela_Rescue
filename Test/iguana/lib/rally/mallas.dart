@@ -434,7 +434,7 @@ MallaRally rueda() {
 /// Media vuelta del túnel, del piso al techo (a lo ancho, a lo alto).
 const _tubo = <(double, double)>[(6.72, -.4), (6.64, 1.2), (6.55, 3.0), (5.9, 4.5), (4.3, 5.7), (2.2, 6.35), (0.0, 6.55)];
 
-enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza, porton, pancarta, pancarta2, desvio, publico, paca, lenos, mojon, vina, pretil, senalGira, senalDerecho, pino, abedul, fachadaA, fachadaB, fachadaC, fachadaD, fachadaE, fachadaF, fachadaG, fachadaH, baranda, arcoTriunfo, obelisco, fuente, iglesia, puerta, tajamar, farola, farolPie, lamina }
+enum Cosa { riel, cerca, roca, flecha, cono, llantas, arco, tronco, tunel, boca, palmera, casa, molino, baliza, porton, pancarta, pancarta2, desvio, publico, paca, lenos, mojon, vina, pretil, senalGira, senalDerecho, pino, abedul, fachadaA, fachadaB, fachadaC, fachadaD, fachadaE, fachadaF, fachadaG, fachadaH, baranda, arcoTriunfo, obelisco, fuente, iglesia, puerta, tajamar, farola, farolPie, lamina, goma }
 
 const _tierra = 1, _roca = 4, _liso = 0;
 
@@ -1000,6 +1000,10 @@ MallaRally cosa(Cosa c) {
         final y = z == 0 ? 4.25 : 3.95;
         t.caja((0, y, z), (.22, .38, .22), _liso, color: 0xffdf9a, parte: 1, angosta: 1.3);
         t.caja((0, y + .24, z), (.34, .08, .34), _liso, color: 0x15201c);
+      }
+    case Cosa.goma: // Un pedazo de banda de rodamiento, curvo.
+      for (var k = -1; k <= 1; k++) {
+        t.caja((0, -.022 * k * k, k * .085), (.19, .035, .10), _liso, color: k == 0 ? 0x1a1a1c : 0x131315);
       }
     case Cosa.lamina:
       t.cuadro((-80, 0, 80), (80, 0, 80), (80, 0, -80), (-80, 0, -80), 43);

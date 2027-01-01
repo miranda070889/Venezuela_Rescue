@@ -15,7 +15,7 @@ import 'reglas.dart';
 const _cada = 6, _ancho = 14;
 
 /// Lo que va anotando mientras se corre. Lo de cada vez: lo que avanzó en x, y, z (cm), el rumbo (milésimas), el volante,
-/// las señales (freno 1, aire 2, turbo 4), el daño, lo sucio; y en cuántos de los seis pasos apretó gas, freno, izquierda y
+/// las señales (freno 1, aire 2, turbo 4, motor en rojo 8, explotado 16, y de 32 en adelante el caucho reventado más uno), el daño, lo sucio; y en cuántos de los seis pasos apretó gas, freno, izquierda y
 /// derecha: con eso se puede estudiar cómo maneja.
 class Grabador {
   final _d = ByteData(((topeEtapa + 5) * 60).ceil() ~/ _cada * _ancho);
@@ -44,7 +44,7 @@ class Grabador {
       ..setInt16(o + 4, dz)
       ..setInt16(o + 6, (((a.rumbo + pi) % (2 * pi) - pi) * 1000).round())
       ..setInt8(o + 8, (a.volante * 100).round().clamp(-127, 127))
-      ..setUint8(o + 9, (a.frenando ? 1 : 0) | (a.enAire ? 2 : 0) | (a.turbo > 0 ? 4 : 0))
+      ..setUint8(o + 9, (a.frenando ? 1 : 0) | (a.enAire ? 2 : 0) | (a.turbo > 0 ? 4 : 0) | (a.enRojo ? 8 : 0) | (a.fundido ? 16 : 0) | (a.reventado + 1) << 5)
       ..setUint8(o + 10, a.dano[0] | a.dano[1] << 2 | a.dano[2] << 4 | a.dano[3] << 6)
       ..setUint8(o + 11, (a.suciedad * 100).round().clamp(0, 255))
       ..setUint8(o + 12, _gas | _freno << 4)
@@ -135,6 +135,9 @@ class Fantasma {
       ..frenando = senas & 1 != 0
       ..enAire = senas & 2 != 0
       ..turbo = senas & 4 != 0 ? 1 : 0
+      ..calor = senas & 16 != 0 ? 1 : senas & 8 != 0 ? calorRojo : calorSale
+      ..vive = senas & 16 != 0 ? 0 : 1
+      ..reventado = (senas >> 5) - 1
       ..suciedad = b.getUint8(o + 11) / 100;
     for (var k = 0; k < 4; k++) {
       a.dano[k] = dano >> (k * 2) & 3;

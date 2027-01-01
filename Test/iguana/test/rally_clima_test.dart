@@ -6,7 +6,6 @@ import 'package:iguana/rally/carrera.dart';
 import 'package:iguana/rally/fantasma.dart';
 import 'package:iguana/rally/fisica.dart';
 import 'package:iguana/rally/mundo.dart';
-import 'package:iguana/rally/neumaticos.dart';
 import 'package:iguana/rally/obrero.dart';
 import 'package:iguana/rally/pista.dart';
 import 'package:iguana/rally/records.dart';
@@ -48,7 +47,7 @@ void main() {
     }
   });
 
-  test('el sorteo del clima: el mismo para todos, la mitad de las veces el habitual, y los tres salen en todas', () {
+  test('el sorteo del clima: el mismo para todos, y los tres salen por igual en todas las pistas', () {
     for (final e in etapas) {
       final n = {for (final t in Tiempo.values) t: 0};
       for (var s = 1; s <= 2000; s++) {
@@ -57,9 +56,8 @@ void main() {
         n[t] = n[t]! + 1;
       }
       expect(n[Tiempo.habitual(e)], 0, reason: 'el habitual se llama propio');
-      expect(n[Tiempo.propio], inInclusiveRange(900, 1100), reason: e.nombre);
       for (final t in Tiempo.values) {
-        if (t != Tiempo.propio && t != Tiempo.habitual(e)) expect(n[t], inInclusiveRange(400, 600), reason: '${e.nombre} ${t.name}');
+        if (t != Tiempo.habitual(e)) expect(n[t], inInclusiveRange(580, 760), reason: '${e.nombre} ${t.name}');
       }
     }
     expect({for (final e in etapas) Tiempo.habitual(e)}, {Tiempo.seco, Tiempo.ratos, Tiempo.lluvia});
@@ -72,7 +70,6 @@ void main() {
       final a = c(s, 0, true), b = c(s, 1, true);
       expect(a.pista.tiempo, b.pista.tiempo);
       expect(a.pista.lluvia, b.pista.lluvia);
-      expect(Clima.pronostico(a.pista, s, 0), Clima.pronostico(b.pista, s, 0));
       vistos.add(a.pista.tiempo);
       expect(c(s, 0, false).pista.tiempo, Tiempo.propio);
     }
@@ -124,13 +121,13 @@ void main() {
     expect({for (final t in Tiempo.values) Fantasma.clave(e, t)}.length, 4);
   });
 
-  test('los de lluvia se gastan solo en lo seco, los intermedios la mitad, y los de seco nunca', () {
-    double gasta(Etapa e, Tiempo t, Neumatico n) {
-      final p = Pista(e, tiempo: t), a = Auto(0, p)
+  test('los de lluvia se gastan del todo a los cuarenta segundos de piso seco; con agua casi nada, y los de seco nunca', () {
+    double gasta(Tiempo t, Neumatico n, int segundos) {
+      final p = Pista(etapas[2], tiempo: t), a = Auto(0, p)
         ..aLaParrilla(1)
         ..neumatico = n;
       final c = Chofer(a, 1.2, 5);
-      for (var k = 0; k < 60 * 90; k++) {
+      for (var k = 0; k < 60 * segundos; k++) {
         c.pensar([a]);
         a.paso(c.mandos);
         a.sucesos.clear();
@@ -141,19 +138,15 @@ void main() {
       return q;
     }
 
-    final e = etapas.firstWhere((e) => e.nombre.contains('Mónaco') || e.noche);
-    expect(gasta(e, Tiempo.seco, Neumatico.lluvia), greaterThan(.35));
-    expect(gasta(e, Tiempo.lluvia, Neumatico.lluvia), lessThan(.12));
-    expect(gasta(e, Tiempo.seco, Neumatico.seco), 0);
-    expect(gasta(e, Tiempo.seco, Neumatico.intermedio), inInclusiveRange(.15, .6));
-    expect(gasta(e, Tiempo.lluvia, Neumatico.intermedio), lessThan(.06));
-    expect(Neumatico.lluvia.en(Superficie.asfalto, 0, 1), lessThan(Neumatico.lluvia.en(Superficie.asfalto, 0) * .94));
+    expect(gasta(Tiempo.seco, Neumatico.lluvia, 36), inInclusiveRange(.7, .99));
+    expect(gasta(Tiempo.seco, Neumatico.lluvia, 45), 1);
+    expect(gasta(Tiempo.lluvia, Neumatico.lluvia, 60), lessThan(.25));
+    expect(gasta(Tiempo.seco, Neumatico.seco, 60), 0);
   });
 
   test('en los charcos los de seco son los que más patinan, y fuera de ellos siguen igual', () {
     for (final s in [Superficie.charco, Superficie.vado]) {
-      expect(Neumatico.seco.en(s, 0), lessThan(Neumatico.intermedio.en(s, 0) * .75));
-      expect(Neumatico.intermedio.en(s, 0), lessThan(Neumatico.lluvia.en(s, 0)));
+      expect(Neumatico.seco.en(s, 0), lessThan(Neumatico.lluvia.en(s, 0) * .65));
     }
     expect(Neumatico.seco.en(Superficie.asfalto, 0), 1);
   });

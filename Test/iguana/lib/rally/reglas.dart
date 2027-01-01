@@ -7,11 +7,11 @@ import 'dart:math';
 import 'autos.dart';
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 25;
+const versionRally = 26;
 
 /// Sube cuando un tiempo de antes ya no se puede comparar: cambió una pista, o cómo se maneja el auto. Los récords empiezan de
 /// cero.
-const versionRecords = 1;
+const versionRecords = 2;
 
 const maxAutos = 4, maxEtapas = 20, etapasPorDefecto = 5;
 const pasoFisica = 1 / 60;
@@ -36,6 +36,36 @@ const turboSuma = 30 / 3.6, turboDura = 10.0, turboEspera = 40.0;
 /// grado cada vez, así que el rojo llega al tercero; el fuerte deja en naranja, y el siguiente ya es rojo; y el brutal,
 /// de frente a más de cien, rompe de una vez.
 const golpeLeve = 20 / 3.6, golpeMediano = 40 / 3.6, golpeFuerte = 80 / 3.6, golpeBrutal = 100 / 3.6;
+
+// --- El motor se calienta. De 0 (frío) a 1 (explota). Igual para todos: depende solo de cómo se maneja. ---
+// Los números salen de medir los récords de verdad: a quien va siempre a fondo le explota cerca de una de cada tres o cuatro carreras; a
+// quien va un poco más suave, casi nunca; y quien afloja cuando se lo avisan, se salva.
+/// Con cuánto sale, desde cuánto va en rojo, y qué parte del calor de más le queda para la etapa que sigue.
+const calorSale = .30, calorRojo = .85, calorQueda = .5;
+
+/// Lo que se calienta por segundo acelerando: [calorSube] por cada 50 km/h que pase de [calorDesde], y con el turbo más.
+const calorSube = .013, calorDesde = 85 / 3.6, calorTurbo = .006;
+
+/// Lo que se enfría por segundo: acelerando, al soltar el gas, y además si va a menos de [calorFresco].
+const calorBaja = .001, calorSuelto = .012, calorLento = .010, calorFresco = 80 / 3.6;
+
+/// Cada etapa calienta distinto (entre tanto y tanto, igual para todos): nadie sabe cuánto aguanta hoy.
+const calorMenos = .8, calorMas = 1.2;
+
+/// Lo que tarda el motor en morirse después de explotar (s).
+const motorMuere = 14.0;
+
+// --- El caucho de lluvia en seco. ---
+/// Cuántos segundos de piso seco aguanta; y ya gastado: desde qué velocidad avisa el copiloto, desde cuál se va a reventar, y
+/// cuántos segundos aguanta así.
+const segundosParaGastarse = 40.0, avisaGastado = 105 / 3.6, revientaDesde = 125 / 3.6, revientaEn = 4.0;
+
+/// Lo más que corre con un caucho reventado, y lo más que lo frena llegar a eso (m/s²): que no sea contra una pared.
+const topeReventado = 45 / 3.6, frenaReventado = 8.0;
+
+// --- El rebufo: detrás de otro auto el aire pesa menos. ---
+/// Entre cuántos metros y cuántos, cuánto empuja (m/s²) y cuánto sube la velocidad máxima.
+const rebufoCerca = 5.0, rebufoLejos = 40.0, rebufoEmpuja = .9, rebufoSuma = 8 / 3.6;
 
 enum Color4 {
   /// Los ocho de rally, cada uno con su carrocería y su pintura. Todos se manejan igual.
@@ -98,18 +128,16 @@ double humedadDe(Superficie s, double lluvia) {
 /// motor, ni el peso, ni la velocidad. El apropiado agarra como antes de que hubiera cauchos (los récords siguen valiendo); el equivocado, menos.
 enum Neumatico {
   seco('Seco', 'Los mejores en piso seco.', 0xffffd21c),
-  intermedio('Intermedios', 'Los mejores cuando llueve a ratos.', 0xff3ecf6a),
   lluvia('Lluvia', 'Los mejores con lluvia.', 0xff3a9bff);
 
   const Neumatico(this.nombre, this.para, this.valor);
   final String nombre, para;
   final int valor;
 
-  /// Por cuánto se multiplica el agarre con esa [humedad] (0 a 1). Se cruzan en .22 y .64: cada uno es el mejor en lo suyo, y fuera de
-  /// ahí cae rápido. Ninguno sirve para todo: el de en medio pierde en las dos puntas.
+  /// Por cuánto se multiplica el agarre con esa [humedad] (0 a 1). Se cruzan cerca de .40: cada uno es el mejor en lo suyo, y fuera de
+  /// ahí cae rápido.
   double agarre(double humedad) => switch (this) {
-    seco => humedad < .22 ? 1 - .165 * humedad : .9637 - .25 * (humedad - .22),
-    intermedio => humedad < .22 ? .9637 - .27 * (.22 - humedad) : humedad < .45 ? .947 + .034 * humedad / .45 : humedad < .64 ? .981 - .054 * (humedad - .45) / .55 : .9623 - .26 * (humedad - .64),
+    seco => humedad < .22 ? 1 - .165 * humedad : .9637 - .28 * (humedad - .22),
     lluvia => humedad > .64 ? .893 + .107 * humedad : .9615 - .20 * (.64 - humedad),
   };
 
@@ -120,7 +148,7 @@ enum Neumatico {
     for (final n in values) {
       mejor = max(mejor, n.en(s, llueve));
     }
-    return max(0, 1 - en(s, llueve, gastado) / mejor - .025);
+    return (1 - en(s, llueve, gastado) / mejor - .025).clamp(0.0, fallaTope);
   }
 
   /// Lo que agarra en ese piso, con lo que le llueve encima y lo [gastado] que va (0 a 1). En un charco el liso flota: no tiene por
@@ -128,13 +156,13 @@ enum Neumatico {
   double en(Superficie s, double llueve, [double gastado = 0]) =>
       agarre(humedadDe(s, llueve)) * (this == seco && (s == Superficie.charco || s == Superficie.vado) ? flotaEnCharco : 1) * (1 - quitaGastado * gastado);
 
-  /// Cuánto se gasta por metro (0 a 1), donde no hay agua que lo enfríe: el de lluvia, que es blando, y a media marcha el intermedio.
-  double gasta(Superficie s, double llueve) => this == seco ? 0 : (1 - humedadDe(s, llueve) / .3).clamp(0.0, 1.0) / metrosParaGastarse * (this == lluvia ? 1 : .5);
+  /// Cuánto se gasta por segundo (0 a 1), donde no hay agua que lo enfríe: solo el de lluvia, que es blando.
+  double gasta(Superficie s, double llueve) => this == seco ? 0 : ((.55 - humedadDe(s, llueve)) / .25).clamp(0.0, 1.0) / segundosParaGastarse;
 }
 
 /// Qué parte del agarre le queda al caucho de seco en un charco (además de lo que pierde por mojado), qué parte pierde el de lluvia
-/// ya gastado, y en cuántos metros de pavimento seco se gasta del todo.
-const flotaEnCharco = .78, quitaGastado = .08, metrosParaGastarse = 3000.0;
+/// ya gastado, y cuánto se descontrola como mucho el auto con los cauchos que no son ([Neumatico.falla]).
+const flotaEnCharco = .76, quitaGastado = .135, fallaTope = .24;
 
 /// Lo que hay para escoger los cauchos antes de cada etapa (ms).
 const paraEscoger = 15000;
@@ -148,6 +176,10 @@ List<int?> puestosDeEtapa(List<int?> tiempos) {
   return [for (final t in tiempos) t == null || t > cierre ? null : llegaron.indexOf(t)];
 }
 
+/// Los puntos de cada uno en una etapa, por su puesto; quien no llegó a tiempo no suma.
+const puntosPorPuesto = [10, 8, 6, 4];
+List<int> puntosDeEtapa(List<int?> tiempos) => [for (final p in puestosDeEtapa(tiempos)) p == null ? 0 : puntosPorPuesto[p]];
+
 /// Lo que se le suma a cada uno por una etapa (ms): su tiempo, si llegó; si no, el del primero más el plazo y el castigo.
 List<int> tiemposDeEtapa(List<int?> tiempos) {
   final puestos = puestosDeEtapa(tiempos), llegaron = [for (final t in tiempos) ?t]..sort();
@@ -156,7 +188,7 @@ List<int> tiemposDeEtapa(List<int?> tiempos) {
   return [for (final (i, t) in tiempos.indexed) puestos[i] == null ? castigado : t!];
 }
 
-/// Lo acumulado en todas las etapas: gana el que menos tiempo suma.
+/// Lo acumulado en todas las etapas: gana el que más puntos suma.
 class Campeonato {
   Campeonato(this.autos);
   final int autos;
@@ -166,6 +198,9 @@ class Campeonato {
 
   void anotar(int etapa, List<int?> tiempos) => etapas[etapa] = [...tiempos];
 
+  int puntos(int auto) => etapas.values.fold(0, (a, t) => a + puntosDeEtapa(t)[auto]);
+
+  /// El tiempo de todas las etapas (ms): solo desempata, y se ve en los detalles del final.
   int total(int auto) => etapas.values.fold(0, (a, t) => a + tiemposDeEtapa(t)[auto]);
 
   /// Cuántas veces quedó en cada puesto.
@@ -178,20 +213,20 @@ class Campeonato {
     return m;
   }
 
-  /// Los autos del primero al último: menos tiempo; si empatan, más victorias, luego más segundos lugares, y así.
+  /// Los autos del primero al último: más puntos; si empatan, más victorias, luego más segundos lugares, y así; y de último, menos tiempo.
   List<int> get orden => [for (var i = 0; i < autos; i++) i]..sort((a, b) {
     final c = comparar(a, b);
     return c != 0 ? c : a - b;
   });
 
   int comparar(int a, int b) {
-    final p = total(a) - total(b);
+    final p = puntos(b) - puntos(a);
     if (p != 0) return p;
     final ma = medallas(a), mb = medallas(b);
     for (var k = 0; k < maxAutos; k++) {
       if (ma[k] != mb[k]) return mb[k] - ma[k];
     }
-    return 0;
+    return total(a) - total(b);
   }
 
   /// El carril de cada auto en la salida (0 a la izquierda). Todos salen de la misma raya: nadie tiene ventaja. La

@@ -23,26 +23,27 @@ String informeEnTexto(Carrera c) {
     ..writeln()
     ..writeln('*Campeonato*');
   for (final (k, i) in orden.indexed) {
-    final x = c.corredores[i], dif = c.campeonato.total(i) - c.campeonato.total(orden.first);
-    o.writeln('${k + 1}. ${nombre[i]}, ${x.color.nombre}${x.maquina ? ', máquina' : ''}${c.enUltra(i) ? ', Ultra light' : ''}: ${_tiempo(c.campeonato.total(i))}${k == 0 ? '' : ' (+${(dif / 1000).toStringAsFixed(2)} s)'}');
+    final x = c.corredores[i];
+    o.writeln('${k + 1}. ${nombre[i]}, ${x.color.nombre}${x.maquina ? ', máquina' : ''}${c.enUltra(i) ? ', Ultra light' : ''}: ${c.campeonato.puntos(i)} puntos (tiempo total ${_tiempo(c.campeonato.total(i))})');
   }
   for (var e = 0; e < c.etapasTotal; e++) {
     final tiempos = c.campeonato.etapas[e], suyos = c.informes[e] ?? const <int, Informe>{};
     if (tiempos == null) continue;
-    final puestos = puestosDeEtapa(tiempos);
+    final puestos = puestosDeEtapa(tiempos), gana = puntosDeEtapa(tiempos);
     o
       ..writeln()
       ..writeln('*Pista ${e + 1}: ${c.pistaDe(e).nombre}*');
     for (final i in orden) {
       final t = i < tiempos.length ? tiempos[i] : null, x = suyos[i];
-      o.writeln('${nombre[i]}: ${t == null ? 'no llegó' : '${_tiempo(t)}, ${puestos[i] == null ? 'fuera de tiempo' : 'puesto ${puestos[i]! + 1}'}'}');
+      o.writeln('${nombre[i]}: ${t == null ? 'no llegó' : '${_tiempo(t)}, ${puestos[i] == null ? 'fuera de tiempo' : 'puesto ${puestos[i]! + 1}'}'}, +${i < gana.length ? gana[i] : 0}');
       if (x == null) {
         o.writeln('- sin datos');
         continue;
       }
       o
         ..writeln('- Frenadas ${x.frenadas} (${x.frenando.toStringAsFixed(1)} s), golpes ${x.golpes}, valla ${x.enValla.toStringAsFixed(1)} s, turbos ${x.turbos}')
-        ..writeln('- Cauchos: ${x.neumatico?.nombre ?? '–'}')
+        ..writeln('- Cauchos: ${x.neumatico?.nombre ?? '–'}${x.revento ? ', reventó uno' : ''}')
+        ..writeln('- Motor: ${x.exploto ? 'explotó' : 'máximo ${x.calor} %'}')
         ..writeln('- Cuadros por segundo ${x.cuadros < 0 ? '–' : '${x.cuadros} (peor ${x.peorCuadros})'}')
         ..writeln('- Tramos (s): ${[for (final m in x.tramos) m < 0 ? '–' : (m / 1000).toStringAsFixed(1)].join(' / ')}');
     }

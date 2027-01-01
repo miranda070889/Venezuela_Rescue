@@ -19,23 +19,16 @@ import 'rally_pantalla_test.dart' show MotorMudo, app, foto, preparar;
 import 'rally_red_test.dart' show Aire, CanalAire;
 
 void main() {
-  test('cada caucho sirve para lo suyo, el apropiado agarra como antes de que hubiera, y ninguno da ventaja', () {
+  test('cada caucho sirve para lo suyo, el apropiado agarra como antes de que hubiera, y ninguno es lo seguro', () {
     Neumatico mejor(double h) => Neumatico.values.reduce((a, b) => b.agarre(h) > a.agarre(h) ? b : a);
-    expect([mejor(0), mejor(.45), mejor(1)], [Neumatico.seco, Neumatico.intermedio, Neumatico.lluvia]);
-    for (var h = 0.0; h <= 1.001; h += .05) {
-      final l = [for (final n in Neumatico.values) n.agarre(h)];
-      expect(l.reduce(max), inInclusiveRange(.96, 1.0), reason: '$h');
-      expect(l.reduce(min), greaterThan(.7), reason: '$h');
-    }
-    // El de en medio nunca es el peor en las puntas.
-    expect(Neumatico.intermedio.agarre(0), greaterThan(Neumatico.lluvia.agarre(0)));
-    expect(Neumatico.intermedio.agarre(1), greaterThan(Neumatico.seco.agarre(1)));
-    // Pero ninguno sirve para todo: cada uno tiene dónde es el mejor y dónde pierde de verdad, también el de en medio.
+    expect(Neumatico.values, [Neumatico.seco, Neumatico.lluvia]);
+    expect([mejor(0), mejor(.3), mejor(.5), mejor(1)], [Neumatico.seco, Neumatico.seco, Neumatico.lluvia, Neumatico.lluvia]);
+    expect([Neumatico.seco.agarre(0), Neumatico.lluvia.agarre(1)], [1, closeTo(1, 1e-9)]);
     double pierde(Neumatico n, double h) => 1 - n.agarre(h) / mejor(h).agarre(h);
-    expect(pierde(Neumatico.intermedio, 0), greaterThan(.07));
-    expect(pierde(Neumatico.intermedio, 1), greaterThan(.1));
-    expect(pierde(Neumatico.seco, 1), greaterThan(.18));
+    expect(pierde(Neumatico.seco, 1), inInclusiveRange(.22, .28));
     expect(pierde(Neumatico.lluvia, 0), greaterThan(.15));
+    // Gastado pierde más, pero todavía se puede manejar.
+    expect(Neumatico.lluvia.en(Superficie.asfalto, 0, 1), inInclusiveRange(.68, .78));
   });
 
   test('con los cauchos que no son el auto colea y frena más lejos; con los buenos, igual que siempre', () {
@@ -72,16 +65,13 @@ void main() {
     }
   });
 
-  test('en cada pista los porcentajes tienen sentido, y hay para los tres cauchos', () {
-    final mejores = <Neumatico>{};
+  test('en cada pista los porcentajes tienen sentido', () {
     for (final e in etapas) {
-      final p = Pista(e), q = p.estado;
+      final q = Pista(e).estado;
       expect(q.lluvia, inInclusiveRange(0, 1));
       expect(q.humedad, greaterThanOrEqualTo(q.lluvia * .2));
       expect(q.pisos.values.reduce((a, b) => a + b), closeTo(1, 1e-6));
-      mejores.add(p.mejorNeumatico);
     }
-    expect(mejores, Neumatico.values.toSet());
   });
 
   test('en la práctica: quince segundos para escoger, LISTO sale de una vez, y las máquinas también escogen', () {
@@ -94,10 +84,10 @@ void main() {
       }
     }
 
-    // Sin tocar nada: quince segundos, después la cuenta de siempre, y sale con los intermedios.
+    // Sin tocar nada: quince segundos, después la cuenta de siempre, y sale con los de seco.
     var c = nueva();
     corre(c, 40);
-    expect((c.escogiendo, c.quedaEscoger, c.mio.neumatico), (true, 15, Neumatico.intermedio));
+    expect((c.escogiendo, c.quedaEscoger, c.mio.neumatico), (true, 15, Neumatico.seco));
     corre(c, 14900);
     expect(c.escogiendo, true);
     corre(c, 200);
@@ -106,16 +96,17 @@ void main() {
     expect(c.momento, Momento.corre);
     // Ya corriendo no se cambian.
     c.escogeNeumatico(Neumatico.lluvia);
-    expect(c.mio.neumatico, Neumatico.intermedio);
+    expect(c.mio.neumatico, Neumatico.seco);
     c = nueva();
     corre(c, 1000);
     c
-      ..escogeNeumatico(Neumatico.seco)
+      ..escogeNeumatico(Neumatico.lluvia)
       ..neumaticoListo();
     expect(c.escogiendo, false);
     corre(c, 3700);
-    expect((c.momento, c.mio.neumatico), (Momento.corre, Neumatico.seco));
-    expect({c.pista.mejorNeumatico, Neumatico.intermedio}, contains(c.autos[1].neumatico));
+    expect((c.momento, c.mio.neumatico), (Momento.corre, Neumatico.lluvia));
+    // Las máquinas también a ciegas: unas veces uno, otras el otro.
+    expect({for (var s = 1; s < 30; s++) Carrera(corredores: const [Corredor('Jo', Color4.chucho), Corredor('M', Color4.lancer, maquina: true)], yo: 0, etapasTotal: 1, semilla: s * 7919, primera: 0, escogen: true, hora: () => 0).autos[1].neumatico}, Neumatico.values.toSet());
   });
 
   test('en línea: salen todos a la vez aunque uno esté listo antes, y cada quien ve los cauchos de los demás', () {
@@ -154,7 +145,7 @@ void main() {
     expect(cs.every((c) => c.momento == Momento.corre && !c.escogiendo), true);
     expect(salieron.values.reduce(max) - salieron.values.reduce(min), lessThan(.05));
     for (final c in cs) {
-      expect([for (final a in c.autos) a.neumatico], [Neumatico.intermedio, Neumatico.lluvia, Neumatico.seco]);
+      expect([for (final a in c.autos) a.neumatico], [Neumatico.seco, Neumatico.lluvia, Neumatico.seco]);
     }
   });
 
@@ -186,15 +177,6 @@ void main() {
     expect(salieron.values.reduce(max) - salieron.values.reduce(min), lessThan(.05));
   });
 
-  test('los números del pronóstico van con lo anunciado, cambian, y son los mismos para todos', () {
-    for (final (l, desde, hasta) in [([Clima.lluvioso, Clima.humedo], 70, 95), ([Clima.nublado, Clima.aRatos], 40, 67), ([Clima.soleado, Clima.seco], 3, 28)]) {
-      final van = {for (var s = 1; s < 60; s++) Clima.estimado(l, s * 7919, 1)};
-      expect(van.length, greaterThan(20));
-      expect([for (final v in van) v.cae], everyElement(inInclusiveRange(desde, hasta)));
-      expect(Clima.estimado(l, 5, 2), Clima.estimado(l, 5, 2));
-    }
-  });
-
   test('a quien el aviso le llega tarde también le queda para escoger', () {
     var ms = 100000;
     final aire = Aire(0, Random(1)), otro = CanalAire(aire, 'a');
@@ -216,27 +198,6 @@ void main() {
     a.aLaParrilla(0);
     x.paso(a, 0, 0);
     expect(Informe.leer(x.datos, x.curvas)!.neumatico, Neumatico.lluvia);
-  });
-
-  test('el pronóstico: casi siempre acierta, a veces no, y a todos les dice lo mismo', () {
-    var fallas = 0, van = 0;
-    for (final e in etapas) {
-      final p = Pista(e), otro = Pista(e), cierto = Clima.de(p);
-      expect(cierto, isNotEmpty);
-      for (var s = 0; s < 100; s++) {
-        final a = Clima.pronostico(p, s * 9973, s % 5);
-        expect(Clima.pronostico(otro, s * 9973, s % 5), a);
-        van++;
-        if (a.join() == cierto.join()) continue;
-        fallas++;
-        // Cuando falla, lleva a otros cauchos.
-        final lleva = a.contains(Clima.lluvioso) ? Neumatico.lluvia : a.contains(Clima.aRatos) ? Neumatico.intermedio : Neumatico.seco;
-        expect(lleva, isNot(p.mejorNeumatico), reason: '${e.nombre}: $a');
-      }
-    }
-    expect(fallas / van, closeTo(fallaPronostico, .05));
-    expect(Clima.de(Pista(lyon)), [Clima.lluvioso, Clima.humedo]);
-    expect(Clima.de(Pista(costaDelSol)).last, Clima.seco);
   });
 
   test('la bolsa: ninguna pista repite hasta que salen todas, sin importar cuántas etapas, y todas salen lo mismo', () async {
@@ -347,12 +308,8 @@ void main() {
       expect(find.byType(EscogeNeumaticos), findsOneWidget);
       // Lo de atrás no se ve: diría el clima antes de tiempo.
       expect(find.byKey(const Key('rally_fondo')), findsOneWidget);
-      for (final k in Clima.pronostico(c.pista, c.semilla, c.etapa)) {
-        expect(find.descendant(of: find.byKey(const Key('rally_pronostico')), matching: find.text(k.nombre)), findsOneWidget);
-      }
-      final van = Clima.estimado(Clima.pronostico(c.pista, c.semilla, c.etapa), c.semilla, c.etapa);
-      expect(find.textContaining('Probabilidad de ${van.que}: ${van.cae} %'), findsOneWidget);
-      for (final no in ['equivoca', 'estimad', 'falso']) {
+      // Ni el clima, ni la pista, ni el piso: se escoge a ciegas.
+      for (final no in ['PRON', 'lluvia:', 'Humedad', 'Piso', 'Intermedios', c.pista.etapa.nombre, c.pista.etapa.nombre.split(',').first]) {
         expect(find.textContaining(no), findsNothing);
       }
       // Detrás de la ventana los controles no se tocan.
