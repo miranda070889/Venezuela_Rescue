@@ -12,7 +12,7 @@ import 'package:iguana/rally/reglas.dart';
 import 'package:iguana/rally/trazado.dart';
 
 void main() {
-  final p = Pista(guanajuato), c = p.ciudad!;
+  final p = Pista(lyon), c = p.ciudad!;
 
   /// Un auto metido en la calle [k], a [t] metros de su entrada, mirando hacia adentro.
   Auto en(int k, double t) {
@@ -171,6 +171,15 @@ void main() {
     for (final f in c.rotondas) {
       for (final d in [-f.vuelta, f.vuelta]) {
         expect(c.calleEn(p.lugar(f.i * 2.0, d).$1, p.lugar(f.i * 2.0, d).$3), -1);
+      }
+    }
+  });
+
+  test('los callejones están limpios: sin barro ni charcos', () {
+    for (final (k, q) in p.cruces.indexed) {
+      if (!q.atajo) continue;
+      for (var j = 0; j < p.trozosCalle * pasosTrozo; j++) {
+        expect(Superficie.values[p.sup[p.inicioCalle(k) + j]], Superficie.asfalto, reason: 'callejón $k, muestra $j');
       }
     }
   });

@@ -7,7 +7,7 @@ import 'dart:math';
 import 'autos.dart';
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 24;
+const versionRally = 25;
 
 /// Sube cuando un tiempo de antes ya no se puede comparar: cambió una pista, o cómo se maneja el auto. Los récords empiezan de
 /// cero.
@@ -97,9 +97,9 @@ double humedadDe(Superficie s, double lluvia) {
 /// Los cauchos. Se escogen antes de cada etapa, y solo cambian cuánto agarra el auto según lo mojado que esté el suelo: ni el
 /// motor, ni el peso, ni la velocidad. El apropiado agarra como antes de que hubiera cauchos (los récords siguen valiendo); el equivocado, menos.
 enum Neumatico {
-  seco('Seco', 'Los mejores en seco. Con lluvia el auto colea y patina.', 0xffffd21c),
-  intermedio('Intermedios', 'Los mejores si llueve a ratos. En seco o con aguacero, resbalan.', 0xff3ecf6a),
-  lluvia('Lluvia', 'Los mejores con lluvia. En seco se gastan y colean.', 0xff3a9bff);
+  seco('Seco', 'Los mejores en piso seco.', 0xffffd21c),
+  intermedio('Intermedios', 'Los mejores cuando llueve a ratos.', 0xff3ecf6a),
+  lluvia('Lluvia', 'Los mejores con lluvia.', 0xff3a9bff);
 
   const Neumatico(this.nombre, this.para, this.valor);
   final String nombre, para;

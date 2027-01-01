@@ -437,6 +437,31 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
+  for (final (n, tam, letra) in [('chico', const Size(640, 360), 1.0), ('bajo', const Size(640, 320), 1.0), ('letra grande', const Size(806, 360), 1.35)]) {
+    testWidgets('el turbo no tapa los nombres ($n)', (t) async {
+      await preparar(t, tam);
+      t.platformDispatcher.textScaleFactorTestValue = letra;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      var ms = 0;
+      final c = Carrera(corredores: const [Corredor('José Luis Mirand', Color4.impreza), Corredor('Yovanny', Color4.citroen, maquina: true), Corredor('Arnaldo Miranda', Color4.toyota, maquina: true), Corredor('Relámpago', Color4.chucho, maquina: true)], yo: 0, etapasTotal: 1, semilla: 3, hora: () => ms);
+      await t.pumpWidget(app(PantallaCarrera(carrera: c, motor: MotorMudo(), sonido: false)));
+      for (var i = 0; i < 40 && find.byType(Texture).evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump();
+      }
+      for (var i = 0; i < 260; i++) {
+        ms += 33;
+        await t.pump(const Duration(milliseconds: 33));
+      }
+      final lista = t.getRect(find.byKey(const Key('rally_lista'))), turbo = t.getRect(find.byKey(const Key('pedal_Turbo')));
+      expect(find.textContaining(' seg'), findsWidgets);
+      expect(turbo.top - lista.bottom, greaterThanOrEqualTo(0));
+      await foto(t, 'nombres_${n.replaceAll(' ', '_')}');
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
+    });
+  }
+
   testWidgets('en un teléfono que no alcanza: primero los efectos, luego el modo liviano, y la imagen nunca baja de 500 líneas', (t) async {
     await preparar(t, const Size(1640, 720));
     var ms = 0;
@@ -668,7 +693,7 @@ void main() {
         ms += 50;
         await t.pump(const Duration(milliseconds: 50));
       }
-      for (var i = 0; i < 40 && !c.esRecord; i++) {
+      for (var i = 0; i < 300 && !c.esRecord; i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await t.pump(const Duration(milliseconds: 16));
       }

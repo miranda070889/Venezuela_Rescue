@@ -663,7 +663,7 @@ void main() {
       }
     }
     // Agarra menos que las demás, igual que Finlandia (mojada a propósito).
-    expect([for (final e in etapas) if (e.agarre != 1) e.nombre], [crucesDeZlin.nombre, finlandia.nombre, guanajuato.nombre]);
+    expect([for (final e in etapas) if (e.agarre != 1) e.nombre], [crucesDeZlin.nombre, finlandia.nombre, lyon.nombre]);
   });
 
   test('la etapa del amanecer: sale de noche, a mitad de camino aclara y termina con sol', () {

@@ -338,10 +338,10 @@ const finlandia = Etapa('Finlandia', semilla: 428, arboles: true, lenos: true, a
 /// La ciudad, a las seis de la tarde: bulevares donde se corre, una colina con su rotonda enorme y una bajada larga al río, el puente,
 /// el barrio viejo de calles angostas, un parque, un mirador, un viaducto y una bajada final con descansos donde se vuela. Con
 /// rotondas que se toman por cualquier lado, callejones que son atajos (con menos curvas) y calles que no son.
-const guanajuato = Etapa('Guanajuato, México', semilla: 1811, agarre: .93, atardece: true, plano: planoCentro, [Seccion(Bioma.ciudad, [], asfalto: true, casas: true)]);
+const lyon = Etapa('Lyon, Francia', semilla: 1811, agarre: .93, atardece: true, plano: planoCentro, [Seccion(Bioma.ciudad, [], asfalto: true, casas: true)]);
 
 /// Todas. En una carrera salen al azar, sin repetir.
-const etapas = [vueltaCompleta, sierraNevada, altaMontana, dunasRojas, nocheDeMontana, costaDelSol, rioBravo, valleDelMosela, sabana, tierraDeHielo, colinasMojadas, nocheDelDesierto, pasoDelCondor, costaVerde, laTormenta, tierraDeCanales, bosqueDelAlba, crucesDeZlin, finlandia, guanajuato];
+const etapas = [vueltaCompleta, sierraNevada, altaMontana, dunasRojas, nocheDeMontana, costaDelSol, rioBravo, valleDelMosela, sabana, tierraDeHielo, colinasMojadas, nocheDelDesierto, pasoDelCondor, costaVerde, laTormenta, tierraDeCanales, bosqueDelAlba, crucesDeZlin, finlandia, lyon];
 
 const paso = 2.0;
 
@@ -845,7 +845,7 @@ class Pista {
       ancho[i] = min(9.0, min(calleI[i], calleD[i]));
       sup[i] = Superficie.asfalto.index;
     }
-    // Por pedazos, adoquines o pavimento; los callejones, siempre de adoquines, con barro y agua empozada.
+    // Por pedazos, adoquines o pavimento; los callejones, siempre de adoquines, y limpios: sin barro ni charcos.
     for (var i = 0; i < n; i++) {
       if (!c.plano[c.cuadraDe[i]].liso) adoquin[i] = 1;
     }
@@ -869,10 +869,6 @@ class Pista {
       final a = inicioCalle(k);
       for (var j = 0; j < Ciudad.muestrasLateral; j++) {
         adoquin[a + j] = l.atajo ? 1 : adoquin[l.i];
-        if (!l.atajo || j < 5 || j > l.ultima - 4) continue;
-        final q = j % 15;
-        if (q < 4) sup[a + j] = Superficie.lodo.index;
-        if (q == 9 || q == 10) sup[a + j] = Superficie.charco.index;
       }
       if (l.recta) avisos.add((l.i * paso, cruceDerecho));
     }
@@ -883,7 +879,7 @@ class Pista {
       if (q.lomo > 2.5) avisos.add((c.rectas[k].$1 * paso, 'puente'));
       if (q.puerta) avisos.add((c.rectas[k].$1 * paso + 6, 'pasa el arco'));
     }
-    // Con el día seco los charcos se secaron; el barro de los callejones queda.
+    // Con el día seco los charcos se secaron.
     if (tiempo == Tiempo.seco) zonas.removeWhere((q) => q.sup == Superficie.charco);
   }
 

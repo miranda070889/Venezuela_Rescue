@@ -9,7 +9,7 @@ import 'package:iguana/rally/trazado.dart';
 
 void main() {
   atajos();
-  final p = Pista(guanajuato), c = p.ciudad!;
+  final p = Pista(lyon), c = p.ciudad!;
   test('medidas', () {
     print('n ${p.n} meta ${p.meta} trozos ${p.trozos} calles ${p.cruces.length} muros ${c.muros.length} lluvia ${p.estado} ${p.mejorNeumatico}');
     var peor = 99.0;
@@ -97,7 +97,7 @@ void main() {
 }
 
 void atajos() => test('atajos', () {
-  final p = Pista(guanajuato);
+  final p = Pista(lyon);
   for (final (k, q) in p.cruces.indexed) {
     if (!q.atajo) continue;
     for (final n in [.6, 1.2, 2.0]) {

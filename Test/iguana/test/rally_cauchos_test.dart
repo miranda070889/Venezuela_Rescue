@@ -235,7 +235,7 @@ void main() {
       }
     }
     expect(fallas / van, closeTo(fallaPronostico, .05));
-    expect(Clima.de(Pista(guanajuato)), [Clima.lluvioso, Clima.humedo]);
+    expect(Clima.de(Pista(lyon)), [Clima.lluvioso, Clima.humedo]);
     expect(Clima.de(Pista(costaDelSol)).last, Clima.seco);
   });
 

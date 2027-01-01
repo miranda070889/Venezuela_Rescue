@@ -1294,7 +1294,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
         // no se toque sin querer. Va por encima de la zona de girar: ahí manda él. En el mismo sitio con los tres controles.
         Positioned(
           left: BotonesGiro.lado + BotonesGiro.hueco / 2 - _BotonTurbo.zona.width / 2,
-          bottom: BotonesGiro.lado + 7,
+          bottom: BotonesGiro.lado + _BotonTurbo.sobre,
           child: _BotonTurbo(c, _tablero, (si) {
             _turbo.pon(si);
             if (si) _pideTurbo = _esperaTurbo;
@@ -1595,8 +1595,11 @@ class _BotonTurbo extends StatefulWidget {
   final ValueNotifier<int> late;
   final ValueChanged<bool> pisa;
 
-  /// La zona del dedo: el dibujo mide 76.
-  static const zona = Size(104, 102);
+  /// La zona del dedo: el dibujo mide 68.
+  static const zona = Size(104, 86);
+
+  /// Lo que lo separa de las flechas.
+  static const sobre = 5.0;
   @override
   State<_BotonTurbo> createState() => _BotonTurboState();
 }
@@ -1629,7 +1632,7 @@ class _BotonTurboState extends State<_BotonTurbo> {
           child: Container(
             width: _BotonTurbo.zona.width,
             height: _BotonTurbo.zona.height,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -1638,7 +1641,7 @@ class _BotonTurboState extends State<_BotonTurbo> {
                 Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    if (va || espera) Text('${(va ? a.turbo : a.recarga).ceil()}', style: const TextStyle(fontSize: 24, height: 1.1, fontWeight: FontWeight.w900, color: Colors.white)) else const Icon(Icons.local_fire_department, size: 32, color: Color(0xffffb020)),
+                    if (va || espera) Text('${(va ? a.turbo : a.recarga).ceil()}', style: const TextStyle(fontSize: 23, height: 1.1, fontWeight: FontWeight.w900, color: Colors.white)) else const Icon(Icons.local_fire_department, size: 29, color: Color(0xffffb020)),
                     Text('TURBO', style: TextStyle(fontSize: 9.5, height: 1.1, fontWeight: FontWeight.w900, color: espera ? Colors.white60 : Colors.white)),
                   ],
                 ),
@@ -1652,6 +1655,19 @@ class _BotonTurboState extends State<_BotonTurbo> {
 }
 
 /// Lo que se ve encima de la carrera.
+/// Le deja a lo de arriba a la izquierda solo el alto que queda libre encima del botón del turbo.
+class _SobreElTurbo extends StatelessWidget {
+  const _SobreElTurbo({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, q) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: q.maxWidth, maxHeight: max(60, q.maxHeight - BotonesGiro.lado - _BotonTurbo.sobre - _BotonTurbo.zona.height)),
+      child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.topLeft, child: child),
+    ),
+  );
+}
+
 class _Tablero extends StatelessWidget {
   const _Tablero(this.c, {this.repite = false});
   final Carrera c;
@@ -1687,7 +1703,9 @@ class _Tablero extends StatelessWidget {
         minimum: const EdgeInsets.all(12),
         child: Stack(
           children: [
-            Column(
+            // Los nombres llegan hasta encima del turbo: si no caben (pantalla baja, letra grande), se achican.
+            _SobreElTurbo(child: Column(
+              key: const Key('rally_lista'),
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1711,7 +1729,7 @@ class _Tablero extends StatelessWidget {
                     ),
                   ),
               ],
-            ),
+            )),
             // El récord, arriba a la derecha y debajo de la equis: a la izquierda quedaba detrás del botón del turbo.
             if (c.fantasma case final f?)
               Positioned(
