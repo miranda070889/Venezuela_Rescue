@@ -51,6 +51,9 @@ class Escena {
   final List<Color4> colores;
   final int yo;
 
+  /// A quién sigue la cámara: el propio o, de espectador, otro.
+  late int mira = yo;
+
   /// El modo light: sin agua, fuego, huellas ni rayos, y se dibuja menos lejos. Solo cambia lo que se ve. Del polvo queda la nube espesa
   /// del camino, que les tapa la vista a todos por igual.
   final bool light;
@@ -105,7 +108,7 @@ class Escena {
     final quiere = rangos.isNotEmpty ? {for (final r in rangos) ..._trozosDe(pista, r)}.take(trozosALaVez).toList() : [
       for (var t = desde; t <= hasta; t++) t,
       for (final (k, c) in pista.cruces.indexed)
-        if (_ve(pista, c, s, s) || k == autos[yo].calle)
+        if (_ve(pista, c, s, s) || k == autos[mira].calle)
           for (var q = 0; q < _trozosCalle(pista, c); q++) pista.trozos + pista.trozosCalle * k + q,
     ];
     final o = _obrero;
@@ -225,7 +228,7 @@ class Escena {
 
   /// Lo que pasó con un auto en este paso: chispas, agua, vidrios y el temblor de la cámara.
   void suceso(Auto a, Suceso que, double fuerza) {
-    final mio = a.id == yo, n = calidad + 1;
+    final mio = a.id == mira, n = calidad + 1;
     void lanza(int cuantas, int color, double tam, double vel, double clase, {double cae = 9, double vida = .7, double alto = .5, double adelante = 0}) {
       for (var k = 0; k < cuantas; k++) {
         sopla(a.x + sin(a.rumbo) * adelante + _r(.8), a.y + alto + _r(.3), a.z - cos(a.rumbo) * adelante + _r(.8), a.vx * .55 + _r(vel), _azar.nextDouble() * vel, a.vz * .55 + _r(vel), tam * (.6 + _azar.nextDouble() * .8), 0, vida * (.6 + _azar.nextDouble() * .7), color, 1, clase: clase, cae: cae);
@@ -320,15 +323,26 @@ class Escena {
     }
   }
 
+  /// Con un caucho reventado el auto va cojeando: cuánto se le va la cola para los lados (rad) y cuánto brinca atrás (m). Es solo
+  /// dibujo: ni la física ni la cámara lo saben. Si lo que falta es uno de atrás, se nota más.
+  ({double mueve, double brinca}) _cojera(Auto a) {
+    if (a.reventado < 0 || a.enAire) return (mueve: 0, brinca: 0);
+    final k = min(1.0, a.rapidez / 14) * (a.reventado < 2 ? .75 : 1), t = hora + a.id * 1.7;
+    final salta = sin(t * 11.5).abs();
+    return (mueve: k * (.052 * sin(t * 5.8) + .022 * sin(t * 9.7 + 1)), brinca: k * .115 * salta * (.75 + .25 * sin(t * 3.1)));
+  }
+
   /// La tira de goma que quedó prendida: da vueltas con la rueda y azota.
   void _azota(Auto a, _Vista v) {
     if (a.reventado < 0) return;
-    final (x, z) = _rueda(v.x, v.z, v.rumbo, a.reventado);
-    final sr = sin(v.rumbo), cr = cos(v.rumbo), rap = min(1.0, a.rapidez / 9);
+    final (:mueve, :brinca) = _cojera(a);
+    final rumbo = v.rumbo + mueve;
+    final (x, z) = _rueda(v.x + 1.27 * (sin(v.rumbo) - sin(rumbo)), v.z - 1.27 * (cos(v.rumbo) - cos(rumbo)), rumbo, a.reventado);
+    final sr = sin(rumbo), cr = cos(rumbo), rap = min(1.0, a.rapidez / 9), alza = a.reventado < 2 ? 0 : brinca;
     for (var k = 0; k < 4; k++) {
       // Despacio cuelga; rápido se estira hacia afuera.
       final g = a.ruedas - k * (.46 - .10 * rap), r = .25 + k * (.03 + .065 * rap), f = sin(g) * r, y = max(.03, .30 + cos(g) * r);
-      cuadro.suelta(Cosa.goma, x + sr * f, v.y + y, z - cr * f, v.rumbo, .95 - k * .12, (sin(g) / max(.35, cos(g).abs()) * (cos(g) < 0 ? -1 : 1)).clamp(-1.6, 1.6), 1);
+      cuadro.suelta(Cosa.goma, x + sr * f, v.y + y + alza, z - cr * f, rumbo, .95 - k * .12, (sin(g) / max(.35, cos(g).abs()) * (cos(g) < 0 ? -1 : 1)).clamp(-1.6, 1.6), 1);
     }
   }
 
@@ -352,12 +366,32 @@ class Escena {
 
   final _debeNube = [0.0, 0.0, 0.0, 0.0];
 
+  /// Qué tan espesa es la nube de tierra, la de agua o la de nieve que va dejando [a] (0: ninguna).
+  double _espesorTierra(Auto a) {
+    if (solo || a.enAire || a.rapidez < 5 || !const {Superficie.tierra, Superficie.grava, Superficie.arena}.contains(a.sup)) return 0;
+    final fuerza = min(1.0, (a.rapidez - 6) / 16) * (1 - min(1.0, pista.en(pista.lluvia, a.s) * 1.3));
+    return fuerza < .08 ? 0 : fuerza;
+  }
+
+  double _espesorAgua(Auto a) {
+    if (solo || a.enAire || a.rapidez < 9 || a.sup == Superficie.nieve) return 0;
+    final charco = a.sup == Superficie.charco || a.sup == Superficie.vado;
+    final mojado = charco ? 1.0 : min(1.0, pista.en(pista.lluvia, a.s) * (1 - pista.en(pista.techo, a.s)) * 1.15), fuerza = mojado * min(1.0, (a.rapidez - 7) / 24);
+    return fuerza < .12 ? 0 : fuerza;
+  }
+
+  double _espesorNieve(Auto a) => solo || a.enAire || a.rapidez < 7 || a.sup != Superficie.nieve ? 0 : min(1.0, (a.rapidez - 5) / 22);
+
+  /// Si la nube espesa ya tapa lo que soltaría la polvareda. Entre más espesa, más seguro: así el cambio de una a otra no se nota, y
+  /// no se pinta dos veces lo mismo (es lo que más le cuesta al teléfono). La de nieve es más suave y sola no alcanza: ahí
+  /// se quita solo la mitad.
+  bool _yaTapa(Auto a) => _azar.nextDouble() < max(3 * max(_espesorTierra(a), _espesorAgua(a)), .5 * _espesorNieve(a));
+
   /// El polvo que queda flotando detrás de cada auto y le tapa el camino al que viene atrás. Solo en tierra, grava y arena, y menos
   /// si está mojado. Es puro dibujo: la física no lo sabe.
   void _nube(Auto a, _Vista v, double dt) {
-    if (solo || a.enAire || a.rapidez < 5 || !const {Superficie.tierra, Superficie.grava, Superficie.arena}.contains(a.sup)) return;
-    final rap = a.rapidez, seco = 1 - min(1.0, pista.en(pista.lluvia, a.s) * 1.3), fuerza = min(1.0, (rap - 6) / 16) * seco;
-    if (fuerza < .08) return;
+    final rap = a.rapidez, fuerza = _espesorTierra(a);
+    if (fuerza <= 0) return;
     // Con menos calidad son menos y un poco más grandes: tapan casi lo mismo.
     _debeNube[a.id] += dt * const [3.6, 5.0, 6.6][calidad] * (.30 + .20 * fuerza + rap / 45 + a.derrape * .5);
     if (_debeNube[a.id] < 1) return;
@@ -381,6 +415,71 @@ class Escena {
       ..a = .44 + .42 * fuerza
       ..clase = .1
       ..cae = 0
+      ..giro = _azar.nextDouble() * 6.28;
+  }
+
+  final _debeCola = [0.0, 0.0, 0.0, 0.0];
+
+  /// La cola de gallo: en el piso mojado cada auto levanta atrás un penacho de agua, alto y espeso, que le tapa el camino al que viene
+  /// pegado. Como la nube de polvo: en el modo light también, en el Ultra light no, y la física no lo sabe.
+  void _cola(Auto a, _Vista v, double dt) {
+    final fuerza = _espesorAgua(a);
+    if (fuerza <= 0) return;
+    final mio = a.id == mira;
+    _debeCola[a.id] += dt * const [9.0, 12.0, 15.0][calidad] * (.35 + .65 * fuerza);
+    while (_debeCola[a.id] >= 1) {
+      _debeCola[a.id]--;
+      final sr = sin(v.rumbo), cr = cos(v.rumbo), l = (_azar.nextBool() ? .72 : -.72) + _r(.35), vida = 1.1 + _azar.nextDouble() * .8, claro = .92 + _azar.nextDouble() * .14;
+      // El propio se ve salir, pero más bajo y claro: la cámara va detrás, y el que debe quedar ciego es el otro.
+      _nubes[_turnoNube = (_turnoNube + 1) % _nubesMax]
+        ..x = v.x - sr * 2.1 + cr * l
+        ..y = v.y + .12
+        ..z = v.z + cr * 2.1 + sr * l
+        ..vx = a.vx * .46 + cr * l * .9 + _r(.9)
+        ..vy = (2.3 + _azar.nextDouble() * 2.3) * (.45 + .55 * fuerza) * (mio ? .62 : 1)
+        ..vz = a.vz * .46 + sr * l * .9 + _r(.9)
+        ..tam = .42
+        ..crece = (1.75 + _azar.nextDouble() * .9) * const [1.25, 1.12, 1.0][calidad]
+        ..vida = vida
+        ..total = vida
+        ..r = .74 * claro
+        ..g = .80 * claro
+        ..b = .85 * claro
+        ..a = (.34 + .42 * fuerza) * (mio ? .5 : 1)
+        ..clase = .1
+        ..cae = 3.4
+        ..giro = _azar.nextDouble() * 6.28;
+    }
+  }
+
+  final _debeNieve = [0.0, 0.0, 0.0, 0.0];
+
+  /// En la nieve cada auto levanta atrás una nube blanca: menos y más baja que la de polvo o la de agua, y en light más suave. Solo
+  /// dibujo; en el Ultra light no hay.
+  void _nevisca(Auto a, _Vista v, double dt) {
+    final fuerza = _espesorNieve(a);
+    if (fuerza <= 0) return;
+    _debeNieve[a.id] += dt * (light ? 4.0 : const [5.0, 6.5, 8.0][calidad]) * (.4 + .6 * fuerza + a.derrape * .5);
+    if (_debeNieve[a.id] < 1) return;
+    _debeNieve[a.id] -= 1;
+    final sr = sin(v.rumbo), cr = cos(v.rumbo), l = _r(1.1), vida = 1.5 + _azar.nextDouble() * .9, mio = a.id == mira;
+    _nubes[_turnoNube = (_turnoNube + 1) % _nubesMax]
+      ..x = v.x - sr * 2.1 + cr * l
+      ..y = v.y + .10
+      ..z = v.z + cr * 2.1 + sr * l
+      ..vx = a.vx * .34 + _r(.8)
+      ..vy = .7 + _azar.nextDouble() * .9
+      ..vz = a.vz * .34 + _r(.8)
+      ..tam = .55
+      ..crece = 1.5 + _azar.nextDouble() * .8 + a.derrape * .5
+      ..vida = vida
+      ..total = vida
+      ..r = .90
+      ..g = .94
+      ..b = 1
+      ..a = (.24 + .30 * fuerza) * (light ? .62 : 1) * (mio ? .7 : 1)
+      ..clase = .1
+      ..cae = .7
       ..giro = _azar.nextDouble() * 6.28;
   }
 
@@ -408,14 +507,14 @@ class Escena {
     if (a.enAire || rap < 5) return;
     final mojado = pista.en(pista.lluvia, a.s), agua = a.sup == Superficie.vado || a.sup == Superficie.charco;
     final seco = a.sup == Superficie.asfalto ? (a.derrape > .35 ? a.derrape : 0) : (.42 + a.derrape * 1.7 + (a.frenando ? .4 : 0)) * (1 - mojado * .75) * (pista.etapa.arboles ? 1.5 : 1);
-    _debe[a.id] += dt * (agua ? 34 : 24 * seco * min(1, rap / 22)) * (calidad + 1) / 3 * (a.id == yo ? 1 : .8);
+    _debe[a.id] += dt * (agua ? 34 : 24 * seco * min(1, rap / 22)) * (calidad + 1) / 3 * (a.id == mira ? 1 : .8);
     while (_debe[a.id] > 1) {
       _debe[a.id]--;
       final l = _azar.nextBool() ? .78 : -.78, bx = v.x - sin(v.rumbo) * 1.4 + cos(v.rumbo) * l, bz = v.z + cos(v.rumbo) * 1.4 + sin(v.rumbo) * l;
       if (agua) {
         final sube = 1.2 + _azar.nextDouble() * rap * .10;
         if (_azar.nextDouble() < .55) _salpica(a, v.x, v.y, v.z, v.rumbo, rap, 1);
-        sopla(bx, v.y + .15, bz, a.vx * .55 + _r(2), sube, a.vz * .55 + _r(2), .26, 2.3, .7, 0xe6f0f3, .46, clase: .25, cae: 5);
+        if (!_yaTapa(a)) sopla(bx, v.y + .15, bz, a.vx * .55 + _r(2), sube, a.vz * .55 + _r(2), .26, 2.3, .7, 0xe6f0f3, .46, clase: .25, cae: 5);
         for (var k = 0; k <= calidad; k++) {
           sopla(bx, v.y + .15, bz, a.vx * .6 + _r(3), sube * 1.3, a.vz * .6 + _r(3), .016 + _azar.nextDouble() * .022, 0, .6, 0xdfeaec, 1, clase: 1.3, cae: 9);
         }
@@ -425,12 +524,12 @@ class Escena {
           sopla(bx + _r(.2), v.y + .12, bz + _r(.2), a.vx * .35 + _r(2.2), 1.6 + _azar.nextDouble() * (1.2 + rap * .10), a.vz * .35 + _r(2.2), .035 + _azar.nextDouble() * .06, 0, .8, 0x3a2817, 1, clase: 1, cae: 9);
         }
       } else {
-        sopla(bx, v.y + .18, bz, a.vx * .30 + _r(.8), .5 + _azar.nextDouble() * .9, a.vz * .30 + _r(.8), .30, 2.9 + a.derrape * 2.2, 1.3 + _azar.nextDouble() * 1.2 + a.derrape * .6, _colorPolvo(a), (.25 + .22 * min(1, seco)).toDouble());
+        if (!_yaTapa(a)) sopla(bx, v.y + .18, bz, a.vx * .30 + _r(.8), .5 + _azar.nextDouble() * .9, a.vz * .30 + _r(.8), .30, 2.9 + a.derrape * 2.2, 1.3 + _azar.nextDouble() * 1.2 + a.derrape * .6, _colorPolvo(a), (.25 + .22 * min(1, seco)).toDouble());
         if (a.sup != Superficie.asfalto && a.sup != Superficie.nieve && _azar.nextDouble() < .35 + a.derrape * .5) sopla(bx, v.y + .1, bz, a.vx * .25 + _r(2.4), 1.5 + _azar.nextDouble() * 2.4, a.vz * .25 + _r(2.4), .035 + _azar.nextDouble() * .04, 0, .7, mojado > .4 ? 0x3a2a1c : 0x6d543c, 1, clase: 1, cae: 9);
       }
     }
     // En el piso mojado cada auto levanta su cortina de agua.
-    if (mojado > .25 && !agua && rap > 9 && a.sup != Superficie.nieve && _azar.nextDouble() < dt * 26 * mojado * min(1, rap / 28) * (calidad + 1) / 3) {
+    if (mojado > .25 && !agua && rap > 9 && a.sup != Superficie.nieve && _azar.nextDouble() < dt * 26 * mojado * min(1, rap / 28) * (calidad + 1) / 3 && !_yaTapa(a)) {
       final l = _azar.nextBool() ? .78 : -.78;
       sopla(v.x - sin(v.rumbo) * 1.6 + cos(v.rumbo) * l, v.y + .15, v.z + cos(v.rumbo) * 1.6 + sin(v.rumbo) * l, a.vx * .5 + _r(1), .9 + _azar.nextDouble() * rap * .04, a.vz * .5 + _r(1), .28, 2.6, .9, 0xc4ced4, .30, clase: .25, cae: 2.5);
     }
@@ -478,7 +577,7 @@ class Escena {
   void _fuego(Auto a, _Vista v, double dt) {
     if (a.turbo <= 0) return;
     final sr = sin(v.rumbo), cr = cos(v.rumbo);
-    _llama[a.id] += dt * (a.id == yo ? 120 : 55) * (calidad + 2) / 4;
+    _llama[a.id] += dt * (a.id == mira ? 120 : 55) * (calidad + 2) / 4;
     while (_llama[a.id] >= 1) {
       _llama[a.id]--;
       final l = _azar.nextBool() ? -.44 : .44, x = v.x - sr * 2.4 + cr * l, z = v.z + cr * 2.4 + sr * l;
@@ -491,16 +590,19 @@ class Escena {
   /// El auto [a], como se ve en [v], en el puesto [puesto] del cuadro y con la placa y la pintura [placa].
   void _carro(int puesto, int placa, Auto a, _Vista v, Modelo modelo, double rap, double noche, double ll) {
     final f = cuadro.f;
-    final sr = sin(v.rumbo), cr = cos(v.rumbo);
+    // Gira sobre el eje de adelante: lo que se mueve y brinca es la cola.
+    final (:mueve, :brinca) = _cojera(a);
+    final rumbo = v.rumbo + mueve, sr = sin(rumbo), cr = cos(rumbo);
+    final vx = v.x + 1.27 * (sin(v.rumbo) - sr), vz = v.z - 1.27 * (cos(v.rumbo) - cr);
     // El suelo de adelante, de atrás y de los lados inclina el auto.
     final q = pista.muestra(a.s), av = pista.altura(_sigue(a, 1.6), a.dd) - pista.altura(max(0, _sigue(a, -1.6)), a.dd), al = -pista.peralte[pista.indice(a.ds)];
     // Sin una goma se ladea hacia esa esquina.
-    final cojo = a.reventado < 0 ? 0.0 : 1.0, giroRel = v.rumbo - pista.rumbo[pista.indice(a.ds)], cab = cojo * (a.reventado < 2 ? -.022 : .022) + (a.enAire ? atan2(a.vy, max(8, a.rapidez)) * .5 : av / 3.2 * cos(giroRel)) + a.cabeceo, lad = cojo * (a.reventado.isEven ? .045 : -.045) + (a.enAire ? 0 : al * cos(giroRel)) + a.ladeo * -1;
+    final cojo = a.reventado < 0 ? 0.0 : 1.0, giroRel = rumbo - pista.rumbo[pista.indice(a.ds)], cab = cojo * (a.reventado < 2 ? -.022 : .022) - brinca / 2.52 + (a.enAire ? atan2(a.vy, max(8, a.rapidez)) * .5 : av / 3.2 * cos(giroRel)) + a.cabeceo, lad = cojo * (a.reventado.isEven ? .045 : -.045) + (a.enAire ? 0 : al * cos(giroRel)) + a.ladeo * -1;
     final fr = Taller.unidad((sr, cab, -cr)), de0 = (cr, lad, sr);
     final up = Taller.unidad(Taller.cruz(de0, fr)), de = Taller.cruz(fr, up);
-    final alto = v.y + a.sube, col = modelo.rin, bajo = pista.techo[q], osc = bajo > 0 ? -bajo : (pista.bioma[q] == Bioma.bosque.index ? .72 : 1.0);
+    final alto = v.y + a.sube + brinca / 2, col = modelo.rin, bajo = pista.techo[q], osc = bajo > 0 ? -bajo : (pista.bioma[q] == Bioma.bosque.index ? .72 : 1.0);
     cuadro.auto(puesto, [
-      de.$1, de.$2, de.$3, up.$1, up.$2, up.$3, -fr.$1, -fr.$2, -fr.$3, v.x, alto, v.z, //
+      de.$1, de.$2, de.$3, up.$1, up.$2, up.$3, -fr.$1, -fr.$2, -fr.$3, vx, alto, vz, //
       (col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, a.volante * .42 * (1 - rap * .55), a.ruedas, a.frenando ? 1 : 0,
       a.dano[0].toDouble(), a.dano[1].toDouble(), a.dano[2].toDouble(), a.dano[3].toDouble(), a.sube.clamp(-.08, .08), placa + 10.0 * (a.reventado + 1), a.suciedad, osc, a.enAire ? 0 : 1, noche > .15 || ll > .3 || bajo > 0 || f[36] > .2 || pista.bioma[q] == Bioma.montana.index || pista.bioma[q] == Bioma.nieve.index ? 1 : .35, //
       // De -2 a -9: así sabe el dibujante cuál es. El color es el de los rines, y después van sus rayos.
@@ -528,6 +630,8 @@ class Escena {
         ..z = p.z + (a.z - p.z) * f
         ..rumbo = p.rumbo + (a.rumbo - p.rumbo) * f;
       _nube(a, v, dt);
+      _cola(a, v, dt);
+      _nevisca(a, v, dt);
       if (!light) {
         _polvareda(a, v, dt);
         _averia(a, v, dt);
@@ -545,7 +649,7 @@ class Escena {
         }
       }
     }
-    final yoA = autos[yo], v = _vista[yo], rap = min(1.12, yoA.rapidez / velocidadMaxima);
+    final yoA = autos[mira], v = _vista[mira], rap = min(1.12, yoA.rapidez / velocidadMaxima);
     if (_nueva) {
       _giroCam = v.rumbo;
       _altoCam = v.y;
@@ -642,7 +746,7 @@ class Escena {
     f[40] = camara == null ? _abre : 0;
     f[38] += (max(max(f[37], nieva * .3), _moja * .7) - f[38]) * min(1, dt * 1.5);
     f[31] = solo ? 1 : autos.length.toDouble();
-    f[34] = solo ? 0 : yo.toDouble();
+    f[34] = solo ? 0 : mira.toDouble();
     f[39] = noche;
     f[35] = camara == null ? distancia : min(distancia, 230);
 

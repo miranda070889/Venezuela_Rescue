@@ -78,9 +78,14 @@ void main() {
     expect({for (final e in etapas) Tiempo.habitual(e)}, tres.toSet());
   });
 
-  test('a ratos llueve en más de la mitad: los dos cauchos sirven', () {
-    final l = [for (final e in etapas) if ((Pista(e).estado.pisos[Superficie.nieve] ?? 0) < .1) Pista(e, tiempo: Tiempo.ratos).estado.lluvia];
-    expect(l.reduce((a, b) => a + b) / l.length, inInclusiveRange(.6, .85));
+  test('a ratos llueve más o menos en la mitad de la pista: ningún caucho es lo seguro', () {
+    // Qué parte del camino está mojado, de la salida a la meta.
+    double moja(Etapa e) {
+      final p = Pista(e, tiempo: Tiempo.ratos), a = p.muestra(Pista.salida), b = p.muestra(p.meta);
+      return [for (var i = a; i < b; i++) if (p.lluvia[i] > .3) i].length / (b - a);
+    }
+
+    expect([for (final e in etapas) moja(e)].reduce((a, b) => a + b) / etapas.length, inInclusiveRange(.46, .56));
   });
 
   test('en la carrera toca el mismo clima en los teléfonos, cambia entre carreras, y sin cauchos es el de siempre', () {
@@ -141,7 +146,7 @@ void main() {
     expect({for (final t in Tiempo.values) Fantasma.clave(e, t)}.length, 4);
   });
 
-  test('los de lluvia se gastan del todo a los cuarenta segundos de piso seco; con agua casi nada, y los de seco nunca', () {
+  test('los de lluvia se gastan del todo a los cincuenta segundos de piso seco, y los intermedios a los treinta; con agua casi nada, y los de seco nunca', () {
     double gasta(Tiempo t, Neumatico n, int segundos) {
       final p = Pista(etapas[2], tiempo: t), a = Auto(0, p)
         ..aLaParrilla(1)
@@ -158,8 +163,11 @@ void main() {
       return q;
     }
 
-    expect(gasta(Tiempo.seco, Neumatico.lluvia, 36), inInclusiveRange(.7, .99));
-    expect(gasta(Tiempo.seco, Neumatico.lluvia, 45), 1);
+    expect(gasta(Tiempo.seco, Neumatico.lluvia, 45), inInclusiveRange(.7, .99));
+    expect(gasta(Tiempo.seco, Neumatico.lluvia, 56), 1);
+    expect(gasta(Tiempo.seco, Neumatico.intermedio, 26), inInclusiveRange(.7, .99));
+    expect(gasta(Tiempo.seco, Neumatico.intermedio, 35), 1);
+    expect(gasta(Tiempo.lluvia, Neumatico.intermedio, 60), lessThan(.35));
     expect(gasta(Tiempo.lluvia, Neumatico.lluvia, 60), lessThan(.25));
     expect(gasta(Tiempo.seco, Neumatico.seco, 60), 0);
   });

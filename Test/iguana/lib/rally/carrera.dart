@@ -18,6 +18,7 @@ import 'fantasma.dart';
 import 'fisica.dart';
 import 'informe.dart';
 import 'pista.dart';
+import 'pronostico.dart';
 import 'records.dart';
 import 'reglas.dart';
 import 'repeticion.dart';
@@ -289,6 +290,19 @@ class Carrera {
   /// El clima que toca en la etapa [k]. Sin escoger cauchos es siempre el habitual: no habría cómo prepararse.
   Tiempo tiempoDe(int k) => escogen ? Tiempo.sorteado(pistaDe(k), semilla, k, etapasTotal) : Tiempo.propio;
 
+  /// El pronóstico que ve el corredor [i] antes de esta etapa: cada uno tiene el suyo.
+  Pronostico pronostico(int i) {
+    final hoy = tiempoDe(etapa);
+    return Pronostico.para(hoy == Tiempo.propio ? Tiempo.habitual(pistaDe(etapa)) : hoy, semilla: semilla, etapa: etapa, piloto: i);
+  }
+
+  /// A quiénes se puede ir a ver cuando ya no se corre (pasó la meta, o el motor lo dejó parado): los que siguen en carrera, del primero
+  /// al último. En Ultra light no se sabe dónde van.
+  List<int> get paraVer => solo || momento != Momento.corre || !llegue && !mio.retirado ? const [] : [
+    for (final i in enOrden)
+      if (i != yo && presente(i) && !llegadas.containsKey(i) && !autos[i].retirado && (corredores[i].maquina || _lejanos[i].hay)) i,
+  ];
+
   void _preparar(int k) {
     etapa = k;
     _pasadas.clear();
@@ -327,9 +341,11 @@ class Carrera {
     }
     _escogio = false;
     if (escogen) {
-      // Las máquinas también escogen a ciegas.
+      // Las máquinas también tienen su pronóstico, y casi siempre le hacen caso.
       for (final (i, a) in autos.indexed) {
-        if (corredores[i].maquina) a.neumatico = Azar(semilla + k * 31 + i * 977).sale(.5) ? Neumatico.seco : Neumatico.lluvia;
+        if (!corredores[i].maquina) continue;
+        final azar = Azar(semilla + k * 31 + i * 977);
+        a.neumatico = azar.sale(.8) ? pronostico(i).sugiere : Neumatico.values[azar.hasta(Neumatico.values.length)];
       }
     }
     var m = 0;

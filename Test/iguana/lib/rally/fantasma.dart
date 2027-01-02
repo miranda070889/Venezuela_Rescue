@@ -155,6 +155,6 @@ class Fantasma {
 
   /// Con qué nombre se guarda el de cada pista: cambia si la pista ya no es la misma, o si el auto se maneja distinto.
   /// Con cada clima hay uno aparte (el habitual conserva el nombre de siempre): no se compara lloviendo con seco. Los de a
-  /// ratos empiezan de cero en la 1.14: ahora llueve en otros sitios.
-  static String clave(Etapa e, [Tiempo t = Tiempo.propio]) => 'v${versionRecords}_${e.semilla}${t == Tiempo.propio ? '' : '_${t.name}${t == Tiempo.ratos ? '2' : ''}'}';
+  /// ratos empiezan de cero en la 1.15: ahora llueve en otros sitios.
+  static String clave(Etapa e, [Tiempo t = Tiempo.propio]) => 'v${versionRecords}_${e.semilla}${t == Tiempo.propio ? '' : '_${t.name}${t == Tiempo.ratos ? '3' : ''}'}';
 }

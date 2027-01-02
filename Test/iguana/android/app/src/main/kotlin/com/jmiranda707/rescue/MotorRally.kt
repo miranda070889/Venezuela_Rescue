@@ -1470,7 +1470,7 @@ void main() {
             glDisable(GL_DEPTH_TEST)
             glUseProgram(gota.id)
             // Al cuadrado: con lluvia cerrada se llena de gotas; con nieve o salpicones siguen siendo pocas.
-            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (f[38] * f[38] * if (liviano) 300 else 430).toInt())
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (f[38] * f[38] * if (liviano) 420 else 600).toInt())
             glEnable(GL_DEPTH_TEST)
         }
         glDepthMask(true)

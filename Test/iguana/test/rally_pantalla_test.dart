@@ -1010,6 +1010,12 @@ void main() {
     expect(c.mio.rumbo, isNot(antes));
     await foto(t, 'carrera');
     await der.up();
+    // Apenas salió: el turbo todavía no se puede, y tocarlo no lo gasta.
+    await t.tapAt(t.getCenter(find.byKey(const Key('pedal_Turbo'))));
+    await corre(2);
+    expect(c.mio.turbo, 0);
+    expect(c.mio.recarga, inInclusiveRange(5, 15));
+    c.mio.recarga = 0;
     final tu = await t.startGesture(t.getCenter(find.byKey(const Key('pedal_Turbo'))), pointer: 98);
     await corre(.5);
     await tu.up();

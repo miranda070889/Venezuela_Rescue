@@ -127,7 +127,7 @@ void main() => testWidgets('escenas', (t) async {
     final filtro = Platform.environment['TOMAS']?.split(',').map(int.parse).toSet();
     for (final (k, toma) in tomas.indexed) {
       if (filtro != null && !filtro.contains(k)) continue;
-      final p = Pista(toma.$1), s0 = toma.$2, parrilla = s0 == 40;
+      final p = Pista(toma.$1, tiempo: Tiempo.values.byName(Platform.environment['TIEMPO'] ?? 'propio')), s0 = toma.$2, parrilla = s0 == 40;
       final autos = [for (var i = 0; i < 4; i++) Auto(i, p)], ch = [for (final a in autos) Chofer(a, 1, a.id)];
       for (final (i, a) in autos.indexed) {
         if (parrilla) {

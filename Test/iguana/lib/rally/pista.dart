@@ -429,8 +429,8 @@ class Pista {
     final azar = Azar(etapa.semilla * 17 + 5);
     var cae = azar.sale(.5);
     for (var i = 0; i < ll.length;) {
-      // A ratos llueve más de lo que escampa: mitad y mitad, el caucho seco salía ganando casi siempre.
-      final hasta = i + azar.entre(250, 600) * (tiempo == Tiempo.ratos ? (cae ? 1.25 : .70) : 1) ~/ paso, cuanto = azar.entre(.8, 1);
+      // A ratos: más o menos la mitad de la pista con lluvia y la mitad sin.
+      final hasta = i + azar.entre(250, 600) ~/ paso, cuanto = azar.entre(.8, 1);
       for (; i < ll.length && i < hasta; i++) {
         // Donde nieva no llueve.
         ll[i] = tiempo == Tiempo.seco || bioma[i] == Bioma.nieve.index || tiempo == Tiempo.ratos && !cae ? 0 : cuanto;

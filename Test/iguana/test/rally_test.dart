@@ -115,6 +115,30 @@ void main() {
     expect(a.turbo, greaterThan(9));
   });
 
+  test('nadie tiene turbo hasta los veinte segundos de la salida, y la cuenta no corre antes', () {
+    final p = Pista(const Etapa('recta', [Seccion(Bioma.montana, [Pieza(9000, sup: Superficie.asfalto)])])), a = Auto(0, p)..aLaParrilla(1), m = Mandos()
+      ..acelera = true
+      ..turbo = true;
+    for (var i = 0; i < 60 * 15; i++) {
+      a.paso(m, suelto: false);
+    }
+    expect((a.turbo, a.recarga), (0, turboAlSalir));
+    var k = 0;
+    while (a.turbo <= 0 && k < 60 * 60) {
+      a.paso(m);
+      k++;
+    }
+    expect(k / 60, closeTo(20, .05));
+    // Después, lo de siempre: diez de turbo y cuarenta de espera.
+    k = 0;
+    while (a.turbo > 0 && k < 60 * 60) {
+      a.paso(m);
+      k++;
+    }
+    expect(k / 60, closeTo(10, .05));
+    expect(a.recarga, closeTo(40, .1));
+  });
+
   test('con el gas a fondo la dirección responde: al salir y a media velocidad', () {
     final p = Pista(etapas.first);
     // Cuánto dobla (grados) en [seg] segundos de botón, después de [antes] segundos acelerando desde la salida.

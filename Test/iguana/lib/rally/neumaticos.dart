@@ -1,4 +1,4 @@
-/// Los cauchos, antes de cada etapa: se escogen a ciegas, sin decir qué pista toca ni qué tiempo hace.
+/// Los cauchos, antes de cada etapa: se escogen con el pronóstico de cada quien, sin decir qué pista toca ni qué tiempo hace de verdad.
 library;
 
 import 'dart:math';
@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import 'carrera.dart';
+import 'pronostico.dart';
 import 'reglas.dart';
 
 class EscogeNeumaticos extends StatelessWidget {
@@ -16,6 +17,20 @@ class EscogeNeumaticos extends StatelessWidget {
   final VoidCallback cambia;
 
   static const _naranja = Color(0xffff8a1e);
+
+  Widget _clima(Clima k) => Container(
+    margin: const EdgeInsets.symmetric(horizontal: 5),
+    padding: const EdgeInsets.fromLTRB(10, 5, 14, 5),
+    decoration: BoxDecoration(color: k.color.withValues(alpha: .16), borderRadius: BorderRadius.circular(24), border: Border.all(color: k.color.withValues(alpha: .7))),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(k.icono, color: k.color, size: 24),
+        const SizedBox(width: 8),
+        Text(k.nombre, style: const TextStyle(fontSize: 17, height: 1.1, fontWeight: FontWeight.w900)),
+      ],
+    ),
+  );
 
   Widget _caucho(Neumatico n) {
     final va = c.mio.neumatico == n;
@@ -63,6 +78,7 @@ class EscogeNeumaticos extends StatelessWidget {
   Widget build(BuildContext context) {
     final faltan = c.quedaEscoger;
     if (!c.escogiendo) return _Esperando(c);
+    final dice = c.pronostico(c.yo);
     return Stack(
       key: const Key('rally_neumaticos'),
       fit: StackFit.expand,
@@ -105,7 +121,19 @@ class EscogeNeumaticos extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Row(children: [for (final n in Neumatico.values) _caucho(n)]),
+                    Row(
+                      key: const Key('rally_pronostico'),
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text('PRONÓSTICO', style: TextStyle(fontSize: 12, letterSpacing: 1.2, fontWeight: FontWeight.w800, color: Colors.white70)),
+                        const SizedBox(width: 6),
+                        for (final k in dice.clima) _clima(k),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text('Probabilidad de lluvia: ${dice.cae} %   ·   Humedad: ${dice.humedad} %', key: const Key('rally_estimado'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 10),
+                    Row(children: [for (final n in Neumatico.enFila) _caucho(n)]),
                     const SizedBox(height: 10),
                     SizedBox(
                       width: 220,
@@ -272,6 +300,9 @@ class PintaCaucho extends CustomPainter {
       case Neumatico.seco:
         derecho(.36, .035);
         derecho(.64, .035);
+      case Neumatico.intermedio:
+        derecho(.5, .05);
+        sesgados(6, .045, .12);
       case Neumatico.lluvia:
         derecho(.38, .09);
         derecho(.62, .09);

@@ -76,10 +76,10 @@ void main() {
     expect((a.fundido, a.retirado, a.calor), (false, false, calorSale));
   });
 
-  test('el caucho de lluvia gastado revienta a fondo por lo seco; despacio o mojado, no; y después no pasa de 45', () {
-    Auto corre(double v, {double desgaste = 1, Tiempo t = Tiempo.seco, double segundos = 5}) {
+  test('el caucho de lluvia gastado revienta a fondo por lo seco; despacio o mojado, no; y después rueda a 80, y el intermedio a 70', () {
+    Auto corre(double v, {double desgaste = 1, Tiempo t = Tiempo.seco, double segundos = 5, Neumatico n = Neumatico.lluvia}) {
       final a = lanzado(v, t: t)
-        ..neumatico = Neumatico.lluvia
+        ..neumatico = n
         ..desgaste = desgaste;
       final m = Mandos();
       for (var k = 0; k < segundos * 60; k++) {
@@ -96,11 +96,19 @@ void main() {
     expect(corre(118, segundos: 2.3).reventado, inInclusiveRange(0, 3));
     expect(corre(118, segundos: 1.7).reventado, -1);
     expect(corre(104).reventado, -1);
-    expect(avisaGastado, lessThan(revientaDesde));
+    // El intermedio aguanta menos: revienta a más de 100.
+    expect(corre(106, n: Neumatico.intermedio).reventado, inInclusiveRange(0, 3));
+    expect(corre(95, n: Neumatico.intermedio).reventado, -1);
+    expect(corre(106, n: Neumatico.intermedio, t: Tiempo.lluvia).reventado, -1);
+    expect(corre(135, n: Neumatico.seco).reventado, -1);
+    for (final n in Neumatico.values) {
+      expect(n.avisaDesde, lessThan(n.revientaDesde));
+      expect(n.topeReventado, lessThan(n.revientaDesde));
+    }
     expect(corre(135, desgaste: .5).reventado, -1);
     expect(corre(135, t: Tiempo.lluvia).reventado, -1);
-    for (var cual = 0; cual < 4; cual++) {
-      final a = lanzado(130)..reventado = cual, m = Mandos()..acelera = true;
+    for (final (n, rueda) in [(Neumatico.lluvia, 80), (Neumatico.intermedio, 70)]) for (var cual = 0; cual < 4; cual++) {
+      final a = lanzado(130)..neumatico = n..reventado = cual, m = Mandos()..acelera = true;
       var peor = 0.0;
       for (var k = 0; k < 60 * 12; k++) {
         m.giro = (-(a.d) * .25 - a.gira * 1.5).clamp(-1.0, 1.0);
@@ -110,12 +118,12 @@ void main() {
       }
       // Baja rápido, pero no como contra una pared; y se queda en lo suyo, todavía manejable.
       expect(peor, lessThan(.5), reason: '$cual');
-      expect(a.rapidez * 3.6, inInclusiveRange(38, 46.5), reason: '$cual');
+      expect(a.rapidez * 3.6, inInclusiveRange(rueda - 9, rueda + 2), reason: '${n.name} $cual');
       expect(a.d.abs(), lessThan(5), reason: '$cual');
     }
   });
 
-  test('las máquinas terminan todas las pistas con los dos cauchos y ninguna se queda parada', () {
+  test('las máquinas terminan todas las pistas con los tres cauchos y ninguna se queda parada', () {
     for (final e in [etapas[2], etapas[7], etapas[13]]) {
       for (final n in Neumatico.values) {
         final p = Pista(e, tiempo: Tiempo.seco), a = Auto(0, p)

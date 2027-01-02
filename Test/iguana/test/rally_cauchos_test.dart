@@ -11,6 +11,7 @@ import 'package:iguana/rally/informe.dart';
 import 'package:iguana/rally/neumaticos.dart';
 import 'package:iguana/rally/pantalla_rally.dart';
 import 'package:iguana/rally/pista.dart';
+import 'package:iguana/rally/pronostico.dart';
 import 'package:iguana/rally/reglas.dart';
 import 'package:iguana/rally_conexion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,8 +22,15 @@ import 'rally_red_test.dart' show Aire, CanalAire;
 void main() {
   test('cada caucho sirve para lo suyo, el apropiado agarra como antes de que hubiera, y ninguno es lo seguro', () {
     Neumatico mejor(double h) => Neumatico.values.reduce((a, b) => b.agarre(h) > a.agarre(h) ? b : a);
-    expect(Neumatico.values, [Neumatico.seco, Neumatico.lluvia]);
-    expect([mejor(0), mejor(.3), mejor(.5), mejor(1)], [Neumatico.seco, Neumatico.seco, Neumatico.lluvia, Neumatico.lluvia]);
+    // El orden viaja por la red y está en los récords: los nuevos van al final.
+    expect(Neumatico.values, [Neumatico.seco, Neumatico.lluvia, Neumatico.intermedio]);
+    expect([mejor(0), mejor(.3), mejor(.5), mejor(1)], [Neumatico.seco, Neumatico.intermedio, Neumatico.intermedio, Neumatico.lluvia]);
+    // El intermedio: mejor que el equivocado en las dos puntas, y peor que el apropiado.
+    for (final (h, bueno, malo) in [(0.0, Neumatico.seco, Neumatico.lluvia), (1.0, Neumatico.lluvia, Neumatico.seco)]) {
+      expect(Neumatico.intermedio.agarre(h), allOf(lessThan(bueno.agarre(h)), greaterThan(malo.agarre(h))));
+    }
+    // Que exista no hace colear a los otros dos.
+    expect([Neumatico.seco.falla(Superficie.tierra, 0), Neumatico.lluvia.falla(Superficie.asfalto, .9)], [0, 0]);
     expect([Neumatico.seco.agarre(0), Neumatico.lluvia.agarre(1)], [1, closeTo(1, 1e-9)]);
     double pierde(Neumatico n, double h) => 1 - n.agarre(h) / mejor(h).agarre(h);
     expect(pierde(Neumatico.seco, 1), inInclusiveRange(.18, .22));
@@ -105,7 +113,7 @@ void main() {
     expect(c.escogiendo, false);
     corre(c, 3700);
     expect((c.momento, c.mio.neumatico), (Momento.corre, Neumatico.lluvia));
-    // Las máquinas también a ciegas: unas veces uno, otras el otro.
+    // Las máquinas, según su pronóstico: salen de los tres.
     expect({for (var s = 1; s < 30; s++) Carrera(corredores: const [Corredor('Jo', Color4.chucho), Corredor('M', Color4.lancer, maquina: true)], yo: 0, etapasTotal: 1, semilla: s * 7919, primera: 0, escogen: true, hora: () => 0).autos[1].neumatico}, Neumatico.values.toSet());
   });
 
@@ -191,6 +199,44 @@ void main() {
     ms += 12000;
     c.paso();
     expect(c.momento, Momento.corre);
+  });
+
+  test('el pronóstico: 60 % de acierto para cada piloto, con cuatro nunca aciertan todos, y no llevan siempre los mismos cauchos', () {
+    var iguales = 0, etapasVistas = 0;
+    final cuantos = {for (final a in Acierto.values) a: 0};
+    for (var semilla = 1; semilla <= 400; semilla++) {
+      final suyos = List.filled(4, 0);
+      for (var k = 0; k < 10; k++) {
+        final hoy = Tiempo.sorteado(etapas[(semilla + k) % etapas.length], semilla, k, 10), real = hoy == Tiempo.propio ? Tiempo.habitual(etapas[(semilla + k) % etapas.length]) : hoy;
+        final l = [for (var i = 0; i < 4; i++) Pronostico.para(real, semilla: semilla, etapa: k, piloto: i)];
+        final bien = l.where((p) => p.acierto == Acierto.cierto).length;
+        expect(bien, inInclusiveRange(2, 3));
+        for (final (i, p) in l.indexed) {
+          cuantos[p.acierto] = cuantos[p.acierto]! + 1;
+          if (p.acierto == Acierto.cierto) suyos[i]++;
+          final bueno = switch (real) { Tiempo.seco => Neumatico.seco, Tiempo.ratos => Neumatico.intermedio, _ => Neumatico.lluvia };
+          if (p.acierto == Acierto.cierto) expect(p.sugiere, bueno);
+          if (p.acierto == Acierto.falso) expect(p.sugiere, isNot(bueno));
+          expect([p.cae, p.humedad], everyElement(inInclusiveRange(1, 99)));
+        }
+        etapasVistas++;
+        if ({for (final p in l) p.sugiere}.length == 1) iguales++;
+      }
+      // A todos les toca lo mismo de bueno.
+      expect(suyos, [6, 6, 6, 6]);
+    }
+    print('pronósticos: $cuantos, todos con el mismo caucho ${(iguales / etapasVistas * 100).toStringAsFixed(1)} %');
+    expect(iguales / etapasVistas, lessThan(.25));
+    expect(cuantos[Acierto.confuso]! / (etapasVistas * 4), closeTo(.25, .03));
+  });
+
+  test('todos los teléfonos sacan el mismo pronóstico para cada piloto', () {
+    final q = [for (var i = 0; i < 3; i++) Corredor('J$i', Color4.values[i], uid: 'u$i')];
+    final cs = [for (var i = 0; i < 3; i++) Carrera(corredores: q, yo: i, etapasTotal: 3, semilla: 77, escogen: true, hora: () => 0)];
+    for (var i = 0; i < 3; i++) {
+      expect({for (final c in cs) '${c.pronostico(i).clima}${c.pronostico(i).cae}/${c.pronostico(i).humedad}'}.length, 1);
+    }
+    expect({for (var i = 0; i < 3; i++) '${cs[0].pronostico(i).cae}/${cs[0].pronostico(i).humedad}'}.length, greaterThan(1));
   });
 
   test('el informe lleva los cauchos, y se lee igual', () {
@@ -308,8 +354,12 @@ void main() {
       expect(find.byType(EscogeNeumaticos), findsOneWidget);
       // Lo de atrás no se ve: diría el clima antes de tiempo.
       expect(find.byKey(const Key('rally_fondo')), findsOneWidget);
-      // Ni el clima, ni la pista, ni el piso: se escoge a ciegas.
-      for (final no in ['PRON', 'lluvia:', 'Humedad', 'Piso', 'Intermedios', c.pista.etapa.nombre, c.pista.etapa.nombre.split(',').first]) {
+      // Su pronóstico y los tres cauchos, pero ni la pista ni el piso, ni que pueda fallar.
+      for (final si in ['rally_pronostico', 'rally_estimado', 'caucho_seco', 'caucho_intermedio', 'caucho_lluvia']) {
+        expect(find.byKey(Key(si)), findsOneWidget);
+      }
+      expect(find.textContaining('Humedad: ${c.pronostico(0).humedad} %'), findsOneWidget);
+      for (final no in ['Piso', 'aciert', 'equivoc', c.pista.etapa.nombre, c.pista.etapa.nombre.split(',').first]) {
         expect(find.textContaining(no), findsNothing);
       }
       // Detrás de la ventana los controles no se tocan.
@@ -325,10 +375,15 @@ void main() {
       await t.tap(find.byKey(const Key('rally_cauchos_listo')));
       await corre(.3);
       expect(find.byType(EscogeNeumaticos), findsNothing);
+      // En la cuenta ya se dice qué pista es.
+      expect((t.widget(find.byKey(const Key('rally_pista'))) as Text).data, c.pista.etapa.nombre);
+      expect(t.getRect(find.byKey(const Key('rally_pista'))).bottom, lessThan(t.getRect(find.byKey(const Key('rally_reponer'))).top));
+      expect(find.byKey(const Key('rally_goma_0')), findsNothing);
       await foto(t, 'cauchos_cuenta_$n');
       await corre(3.8);
       expect((c.momento, c.mio.neumatico), (Momento.corre, Neumatico.lluvia));
       expect(find.byKey(const Key('rally_caucho')), findsOneWidget);
+      expect(find.byKey(const Key('rally_goma_1')), findsOneWidget);
       expect(t.takeException(), null);
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 1));

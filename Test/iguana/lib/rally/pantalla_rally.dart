@@ -822,6 +822,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
 
   void _otraPista() {
     unawaited(_mandaFachadas());
+    _mira = null;
     _acabaRepeticion(null);
     _repetida = false;
     _sinTabla = false;
@@ -924,8 +925,13 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
       e = _escena!;
       _sucesos(e);
     }
-    if (rodando == null && c.hayRepeticion && !_repetida) _empiezaRepeticion(e);
-    if (_repite case final r?) {
+    if (_mira != null) _sigueMirando(e, dt);
+    if (rodando == null && _mira == null && c.hayRepeticion && !_repetida) _empiezaRepeticion(e);
+    if (_mira case final i?) {
+      e
+        ..prepararPista(c.autos[i].s, cuantos: _negro.value ? 3 : 1)
+        ..pintar(_debe / pasoFisica, dt);
+    } else if (_repite case final r?) {
       _rueda(e, r, dt);
     } else {
       e
@@ -974,6 +980,113 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     _viendo.value = _negro.value = false;
   }
 
+  /// De espectador: a quién se está viendo (null: a nadie). Solo mueve la cámara de este teléfono; la carrera sigue igual.
+  int? _mira;
+  double _tNegro = 0, _tSolo = 0;
+
+  void _mirar(int i) {
+    final e = _escena;
+    if (e == null || c.solo) return;
+    _acabaRepeticion(null);
+    _mira = i;
+    e
+      ..mira = i
+      ..corta(c.autos, null);
+    _tNegro = _tSolo = 0;
+    _viendo.value = true;
+    _negro.value = e.faltan(_cerca(i)) > 0;
+    _tablero.value++;
+  }
+
+  /// El pedazo de pista que tiene que estar armado para ver a ese.
+  (double, double) _cerca(int i) => (c.autos[i].s - 15, c.autos[i].s + 150);
+
+  /// Al de al lado en la fila: [d] es 1 o -1.
+  void _mirarOtro(int d) {
+    final l = c.paraVer;
+    if (l.isEmpty) return;
+    final k = l.indexOf(_mira ?? -1);
+    _mirar(l[k < 0 ? 0 : (k + d) % l.length]);
+  }
+
+  void _dejaDeMirar(Escena e) {
+    _mira = null;
+    e
+      ..mira = c.yo
+      ..corta(c.autos, null)
+      ..prepararPista(c.mio.s, cuantos: 20);
+    _viendo.value = _negro.value = false;
+    // La repetición, que quedó a medias o no había salido, empieza otra vez.
+    _repetida = false;
+    _tablero.value++;
+  }
+
+  void _sigueMirando(Escena e, double dt) {
+    if (c.momento != Momento.corre) return _dejaDeMirar(e);
+    // Nunca se queda en negro: si la pista tarda, se ve como vaya saliendo.
+    if (_negro.value) {
+      _tNegro += dt;
+      _negro.value = _tNegro < 2 && e.faltan(_cerca(_mira!)) > 0;
+    }
+    // El que se veía llegó, se quedó o perdió la conexión: un momento más, y se pasa a otro.
+    if (c.paraVer.contains(_mira)) {
+      _tSolo = 0;
+    } else if ((_tSolo += dt) > 3) {
+      c.paraVer.isEmpty ? _dejaDeMirar(e) : _mirar(c.paraVer.first);
+    }
+  }
+
+  Widget _espectador() {
+    final i = _mira, l = c.paraVer;
+    Widget boton(String llave, IconData icono, String dice, VoidCallback f) => IconButton(key: Key(llave), tooltip: dice, onPressed: f, iconSize: 30, color: Colors.white, icon: Icon(icono));
+    if (i == null) {
+      if (l.isEmpty) return const SizedBox.shrink();
+      return SafeArea(
+        minimum: const EdgeInsets.all(12),
+        child: Align(
+          // Con el motor roto todavía están los controles y la velocidad: más arriba.
+          alignment: _repite != null ? Alignment.bottomCenter : const Alignment(0, .05),
+          child: FilledButton.icon(
+            key: const Key('rally_espectador'),
+            onPressed: () => _mirar(l.first),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xdd101620), foregroundColor: Colors.white, side: const BorderSide(color: _naranja, width: 2)),
+            icon: const Icon(Icons.visibility, size: 20),
+            label: const Text('Espectador', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ),
+      );
+    }
+    final q = c.corredores[i];
+    return SafeArea(
+      minimum: const EdgeInsets.all(12),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: Container(
+          key: const Key('rally_mirando'),
+          decoration: BoxDecoration(color: const Color(0xcc101620), borderRadius: BorderRadius.circular(30), border: Border.all(color: Color(q.color.valor), width: 2)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              boton('rally_mira_antes', Icons.chevron_left, 'Piloto anterior', () => _mirarOtro(-1)),
+              SizedBox(
+                width: 170,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(q.apodo, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, height: 1.15, fontWeight: FontWeight.w900)),
+                    Text('${(c.autos[i].rapidez * 3.6).round()} km/h', style: const TextStyle(fontSize: 13, height: 1.15, fontWeight: FontWeight.w700, color: Colors.white70, fontFeatures: [FontFeature.tabularFigures()])),
+                  ],
+                ),
+              ),
+              boton('rally_mira_luego', Icons.chevron_right, 'Piloto siguiente', () => _mirarOtro(1)),
+              boton('rally_mira_fuera', Icons.visibility_off, 'Dejar de ver', () => _dejaDeMirar(_escena!)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _rueda(Escena e, Repeticion r, double dt) {
     if (!c.hayRepeticion) {
       _acabaRepeticion(e);
@@ -1018,7 +1131,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
         a.sucesos.clear();
         continue;
       }
-      final lejos = (a.x - c.mio.x).abs() + (a.z - c.mio.z).abs(), mio = a.id == c.yo, oye = mio ? 1.0 : max(0, 1 - lejos / 60) * .6;
+      final de = c.autos[_mira ?? c.yo], lejos = (a.x - de.x).abs() + (a.z - de.z).abs(), mio = a.id == c.yo && _mira == null, oye = mio ? 1.0 : max(0, 1 - lejos / 60) * .6;
       for (final (que, f) in a.sucesos) {
         if (lejos < 200 && _repite == null) e.suceso(a, que, f);
         if (oye <= 0) continue;
@@ -1086,7 +1199,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     if (a.enRojo && a.rapidez > calorFresco && _faltaMotor <= 0) {
       dice = 'Motor recalentado, reduce la velocidad';
       _faltaMotor = 9;
-    } else if (a.desgaste >= 1 && a.reventado < 0 && a.rapidez > avisaGastado && _faltaCauchos <= 0) {
+    } else if (a.desgaste >= 1 && a.reventado < 0 && a.rapidez > a.neumatico.avisaDesde && _faltaCauchos <= 0) {
       dice = 'Neumáticos degradados, reduce la velocidad';
       _faltaCauchos = 9;
     }
@@ -1097,7 +1210,7 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
 
   /// Canta las curvas en voz alta. La primera, desde la cuenta.
   void _cantar() {
-    if (_hablando > 0) return;
+    if (_hablando > 0 || _mira != null) return;
     if (c.mio.calle < 0) _avisado = false;
     if (c.mio.perdido && !_avisado) {
       _avisado = true;
@@ -1136,13 +1249,24 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     });
   }
 
+  /// El motor de otro no llega por la red: se saca de su velocidad.
+  void _comoSuena(Auto a) {
+    if (!c.corredores[a.id].maquina) {
+      final v = a.rapidez, m = HandlingConfig.marchas.indexWhere((t) => v < t * .97), k = m < 0 ? HandlingConfig.marchas.length - 1 : m;
+      a
+        ..acelerando = !a.frenando && v > 2
+        ..vueltas = (v / HandlingConfig.marchas[k]).clamp(0.0, 1.0);
+    }
+  }
+
   double _tMotor = 0;
   void _motorSuena(double dt) {
     _petardear(dt);
     _tMotor += dt;
     if (!widget.sonido || _tMotor < .05) return;
     _tMotor = 0;
-    final a = _repite?.mio ?? c.mio, v = min(1.15, a.rapidez / velocidadMaxima);
+    final a = _repite?.mio ?? c.autos[_mira ?? c.yo], v = min(1.15, a.rapidez / velocidadMaxima);
+    if (_mira != null) _comoSuena(a);
     // Cinco marchas de verdad: el tono sube con las vueltas y cae al cambiar. De abajo a arriba un bucle le da paso al otro.
     final rpm = max(1450 + (a.acelerando ? 500 : 0), 7300 * a.vueltas), alto = ((rpm - 3000) / 1900).clamp(0.0, 1.0), fuerza = c.momento == Momento.podio ? 0.0 : (a.acelerando ? .58 : .34) * sqrt(a.vive);
     final asfalto = a.sup == Superficie.asfalto, piso = a.enAire || a.sup == Superficie.nieve ? .35 : 1.0;
@@ -1237,9 +1361,10 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
                 if (_textura != null) RepaintBoundary(child: Texture(textureId: _textura!)) else const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(color: _naranja), SizedBox(height: 10), Text('Preparando la pista…')])),
                 ValueListenableBuilder(valueListenable: _negro, builder: (_, si, _) => si ? const ColoredBox(color: Colors.black) : const SizedBox.shrink()),
                 if (_textura != null) ...[
-                  RepaintBoundary(child: ValueListenableBuilder(valueListenable: _tablero, builder: (_, _, _) => c.momento == Momento.tabla || c.momento == Momento.podio ? const SizedBox.shrink() : _Tablero(c, repite: _repite != null))),
+                  RepaintBoundary(child: ValueListenableBuilder(valueListenable: _tablero, builder: (_, _, _) => c.momento == Momento.tabla || c.momento == Momento.podio ? const SizedBox.shrink() : _Tablero(c, repite: _repite != null, mira: _mira))),
                   // En la repetición los pedales no hacen falta.
                   ValueListenableBuilder(valueListenable: _viendo, builder: (_, si, hijo) => Offstage(offstage: si, child: hijo), child: _controles()),
+                  RepaintBoundary(child: ValueListenableBuilder(valueListenable: _tablero, builder: (_, _, _) => _espectador())),
                   RepaintBoundary(child: ValueListenableBuilder(valueListenable: _tablero, builder: (_, _, _) => c.momento == Momento.tabla || c.momento == Momento.podio ? _conRepeticion() : const SizedBox.shrink())),
                   // La cuenta y el texto se rehacen diez veces por segundo; se quita sola al acabarse el tiempo.
                   RepaintBoundary(child: ValueListenableBuilder(valueListenable: _tablero, builder: (_, _, _) => c.tapada ? EscogeNeumaticos(c, cambia: () => _tablero.value++) : const SizedBox.shrink())),
@@ -1653,7 +1778,7 @@ class _BotonTurboState extends State<_BotonTurbo> {
     valueListenable: widget.late,
     builder: (_, _, _) {
       final a = c.mio, va = a.turbo > 0, espera = !va && a.recarga > 0;
-      final lleno = va ? a.turbo / turboDura : (espera ? 1 - a.recarga / turboEspera : 1.0);
+      final lleno = va ? a.turbo / turboDura : (espera ? 1 - a.recarga / a.esperaTurbo : 1.0);
       final color = va ? const Color(0xffff5a1e) : espera ? const Color(0xff8a93a3) : const Color(0xffffb020);
       return Semantics(
         button: true,
@@ -1704,11 +1829,14 @@ class _SobreElTurbo extends StatelessWidget {
 }
 
 class _Tablero extends StatelessWidget {
-  const _Tablero(this.c, {this.repite = false});
+  const _Tablero(this.c, {this.repite = false, this.mira});
   final Carrera c;
 
   /// Se está viendo la repetición: la velocidad y los daños de ahora no van.
   final bool repite;
+
+  /// De espectador: a quién se ve.
+  final int? mira;
 
   @override
   Widget build(BuildContext context) {
@@ -1731,8 +1859,8 @@ class _Tablero extends StatelessWidget {
       queda = 'Quedan ${max(0, q.ceil())} s para llegar a la meta';
     }
     // Mientras dice «¡YA!» no: en una pantalla chica se encimarían.
-    final perdido = c.momento == Momento.corre && !c.llegue && c.mio.perdido;
-    final nota = !c.solo && c.momento == Momento.corre && !c.llegue && grande == null && c.mio.calle < 0 ? NotaCopiloto.para(c.pista, c.mio.s, c.mio.rapidez) : null;
+    final perdido = mira == null && c.momento == Momento.corre && !c.llegue && c.mio.perdido;
+    final nota = mira == null && !c.solo && c.momento == Momento.corre && !c.llegue && grande == null && c.mio.calle < 0 ? NotaCopiloto.para(c.pista, c.mio.s, c.mio.rapidez) : null;
     return IgnorePointer(
       child: SafeArea(
         minimum: const EdgeInsets.all(12),
@@ -1752,7 +1880,16 @@ class _Tablero extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(width: 10, height: 10, decoration: BoxDecoration(color: Color(c.corredores[i].color.valor), shape: BoxShape.circle, border: Border.all(color: Colors.white))),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 4),
+                        // Con qué cauchos va, y qué se le dañó. Desde la salida: antes se copiarían.
+                        if (c.escogen && c.reloj >= 0 && c.momento != Momento.cuenta) ...[
+                          CustomPaint(key: Key('rally_goma_$i'), size: const Size.square(14), painter: PintaGoma(c.autos[i].neumatico, rota: c.autos[i].reventado >= 0, fuente: DefaultTextStyle.of(context).style.fontFamily)),
+                          const SizedBox(width: 4),
+                        ],
+                        if (c.autos[i].fundido) ...[
+                          CustomPaint(key: Key('rally_motor_$i'), size: const Size(16, 13), painter: const PintaMotorRoto()),
+                          const SizedBox(width: 4),
+                        ],
                         Text('${k + 1}. ${c.corredores[i].apodo}${c.presente(i) ? '' : ' (sin conexión)'}', style: TextStyle(fontSize: 13, fontWeight: i == c.yo ? FontWeight.w900 : FontWeight.w600, shadows: _sombra)),
                         // A cuánto va del primero.
                         if (c.atraso(i, primero: orden.first) case final s?)
@@ -1809,7 +1946,7 @@ class _Tablero extends StatelessWidget {
                 alignment: Alignment.bottomLeft,
                 child: Row(key: Key('rally_repeticion'), mainAxisSize: MainAxisSize.min, children: [Icon(Icons.fiber_manual_record, size: 16, color: Color(0xffff3a2a)), SizedBox(width: 6), Text('REPETICIÓN', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, shadows: _sombra))]),
               )
-            else Align(
+            else if (mira == null) Align(
               alignment: Alignment.bottomCenter,
               child: LayoutBuilder(
                 builder: (_, q) {
@@ -1825,7 +1962,7 @@ class _Tablero extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      CustomPaint(size: const Size(24, 42), painter: _Danos([...c.mio.dano])),
+                      CustomPaint(key: const Key('rally_danos'), size: const Size(36, 42), painter: PintaDanos([...c.mio.dano], c.mio.reventado)),
                       const SizedBox(width: 8),
                       CustomPaint(key: const Key('rally_calor'), size: const Size(50, 40), painter: PintaCalor((c.mio.calor * 100).round() / 100)),
                       if (c.escogen) ...[const SizedBox(width: 8), CustomPaint(key: const Key('rally_caucho'), size: const Size(20, 30), painter: PintaCaucho(c.mio.neumatico, gastado: (c.mio.desgaste * 10).round() / 10))],
@@ -1867,8 +2004,9 @@ class _Tablero extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // El nombre de la pista va arriba: abajo, uno largo llegaba hasta el botón de volver.
+                    if (chico != null) Text(chico, key: const Key('rally_pista'), textAlign: TextAlign.center, style: TextStyle(fontSize: c.momento == Momento.cuenta ? 30 : 17, height: 1.15, fontWeight: FontWeight.w900, shadows: _sombra)),
                     if (grande != null) Text(grande, style: TextStyle(fontSize: 74, height: 1, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, color: Colors.white.withValues(alpha: .8), shadows: _sombra)),
-                    if (chico != null) Text(chico, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, shadows: _sombra)),
                   ],
                 ),
               ),
@@ -1985,24 +2123,105 @@ class PintaCalor extends CustomPainter {
   bool shouldRepaint(PintaCalor o) => o.calor != calor;
 }
 
-/// El autito que dice dónde está dañado.
-class _Danos extends CustomPainter {
-  _Danos(this.d);
+/// El autito que dice dónde está dañado, con sus cuatro cauchos: el que reventó, en rojo y con una equis.
+class PintaDanos extends CustomPainter {
+  const PintaDanos(this.d, this.reventado);
   final List<int> d;
+  final int reventado;
   static const _c = [Color(0xffd8dee8), Color(0xffffd23a), Color(0xffff8a1e), Color(0xffe8261e)];
 
   @override
   void paint(Canvas k, Size s) {
-    final p = Paint();
-    void r(double x, double y, double w, double h, int g) => k.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x * s.width, y * s.height, w * s.width, h * s.height), const Radius.circular(4)), p..color = _c[g]);
+    final p = Paint(), an = s.width * .58, x0 = s.width * .21;
+    void r(double x, double y, double w, double h, int g) => k.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x0 + x * an, y * s.height, w * an, h * s.height), const Radius.circular(4)), p..color = _c[g]);
     r(.1, 0, .8, .24, d[0]);
     r(.1, .76, .8, .24, d[1]);
     r(0, .27, .28, .46, d[2]);
     r(.72, .27, .28, .46, d[3]);
+    for (var q = 0; q < 4; q++) {
+      final roto = q == reventado, goma = Rect.fromCenter(center: Offset(s.width * (q.isEven ? .11 : .89), s.height * (q < 2 ? .20 : .80)), width: s.width * (roto ? .27 : .18), height: s.height * (roto ? .34 : .28)), caja = RRect.fromRectAndRadius(goma, const Radius.circular(2));
+      k
+        ..drawRRect(caja, Paint()..color = roto ? const Color(0xffe8261e) : const Color(0xff15181d))
+        ..drawRRect(
+          caja,
+          Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1,
+        );
+      if (!roto) continue;
+      final equis = Rect.fromCenter(center: goma.center, width: goma.width * .56, height: goma.width * .56), l = Paint()
+        ..color = Colors.white
+        ..strokeWidth = 1.8;
+      k
+        ..drawLine(equis.topLeft, equis.bottomRight, l)
+        ..drawLine(equis.topRight, equis.bottomLeft, l);
+    }
   }
 
   @override
-  bool shouldRepaint(_Danos o) => '${o.d}' != '$d';
+  bool shouldRepaint(PintaDanos o) => '${o.d}' != '$d' || o.reventado != reventado;
+}
+
+/// El caucho de cada piloto en la lista: un aro del color de su compuesto con la letra; si reventó, rojo y tachado.
+class PintaGoma extends CustomPainter {
+  const PintaGoma(this.n, {this.rota = false, this.fuente});
+  final Neumatico n;
+  final bool rota;
+  final String? fuente;
+
+  @override
+  void paint(Canvas k, Size s) {
+    final c = s.center(Offset.zero), r = s.width / 2;
+    k
+      ..drawCircle(c, r, Paint()..color = rota ? const Color(0xffe0201a) : const Color(0xff0d0f13))
+      ..drawCircle(
+        c,
+        r - 1,
+        Paint()
+          ..color = rota ? Colors.white : Color(n.valor)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = rota ? 1 : 2,
+      );
+    if (rota) {
+      final l = Paint()
+        ..color = Colors.white
+        ..strokeWidth = 1.8, q = r * .48;
+      k
+        ..drawLine(c - Offset(q, q), c + Offset(q, q), l)
+        ..drawLine(c + Offset(q, -q), c + Offset(-q, q), l);
+      return;
+    }
+    final t = TextPainter(text: TextSpan(text: n.letra, style: TextStyle(fontFamily: fuente, fontSize: s.width * .62, height: 1, fontWeight: FontWeight.w900, color: Color(n.valor))), textDirection: TextDirection.ltr)..layout();
+    t.paint(k, c - Offset(t.width / 2, t.height / 2));
+    t.dispose();
+  }
+
+  @override
+  bool shouldRepaint(PintaGoma o) => o.n != n || o.rota != rota;
+}
+
+/// El motor que explotó: la figura del testigo de un tablero, en rojo.
+class PintaMotorRoto extends CustomPainter {
+  const PintaMotorRoto();
+
+  @override
+  void paint(Canvas k, Size s) {
+    Offset q(double x, double y) => Offset(x * s.width, y * s.height);
+    final f = Path()..addPolygon([q(.16, .30), q(.34, .30), q(.34, .16), q(.24, .16), q(.24, .02), q(.68, .02), q(.68, .16), q(.56, .16), q(.56, .30), q(.70, .30), q(.80, .44), q(.88, .44), q(.88, .32), q(1, .32), q(1, .88), q(.88, .88), q(.88, .76), q(.80, .76), q(.68, .98), q(.32, .98), q(.16, .80), q(.16, .62), q(.10, .62), q(.10, .84), q(0, .84), q(0, .30), q(.10, .30), q(.10, .48), q(.16, .48)], true);
+    k
+      ..drawPath(
+        f,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      )
+      ..drawPath(f, Paint()..color = const Color(0xffe0201a));
+  }
+
+  @override
+  bool shouldRepaint(PintaMotorRoto o) => false;
 }
 
 /// El que pide el Ultra light, en minúsculas.

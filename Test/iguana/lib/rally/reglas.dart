@@ -7,7 +7,7 @@ import 'dart:math';
 import 'autos.dart';
 
 /// Sube cuando dos teléfonos con versiones distintas no harían lo mismo (pista, física que se ve, mensajes).
-const versionRally = 27;
+const versionRally = 28;
 
 /// Sube cuando un tiempo de antes ya no se puede comparar: cambió una pista, o cómo se maneja el auto. Los récords empiezan de
 /// cero.
@@ -32,6 +32,9 @@ const castigoDano = [0.0, .02, .08, .15], castigoTope = .45;
 /// El turbo: cuánto suma, cuánto dura y cuánto hay que esperar después (segundos).
 const turboSuma = 30 / 3.6, turboDura = 10.0, turboEspera = 40.0;
 
+/// Al salir nadie tiene turbo: los segundos que faltan, desde la salida.
+const turboAlSalir = 20.0;
+
 /// Los golpes, por la velocidad contra lo golpeado: iguales para todos. El leve solo raya (amarillo); el mediano sube un
 /// grado cada vez, así que el rojo llega al tercero; el fuerte deja en naranja, y el siguiente ya es rojo; y el brutal,
 /// de frente a más de cien, rompe de una vez.
@@ -55,13 +58,10 @@ const calorMenos = .8, calorMas = 1.2;
 /// Lo que tarda el motor en morirse después de explotar (s).
 const motorMuere = 14.0;
 
-// --- El caucho de lluvia en seco. ---
-/// Cuántos segundos de piso seco aguanta; y ya gastado: desde qué velocidad avisa el copiloto, desde cuál se va a reventar, y
-/// cuántos segundos aguanta así.
-const segundosParaGastarse = 40.0, avisaGastado = 95 / 3.6, revientaDesde = 110 / 3.6, revientaEn = 2.0;
-
-/// Lo más que corre con un caucho reventado, y lo más que lo frena llegar a eso (m/s²): que no sea contra una pared.
-const topeReventado = 45 / 3.6, frenaReventado = 8.0;
+// --- Los cauchos blandos en seco (los números de cada uno están en [Neumatico]). ---
+/// Cuántos segundos aguanta uno ya gastado yendo más rápido de lo que puede, y lo más que frena el auto al reventar (m/s²): que no sea
+/// contra una pared.
+const revientaEn = 2.0, frenaReventado = 8.0;
 
 // --- El rebufo: detrás de otro auto el aire pesa menos. ---
 /// Entre cuántos metros y cuántos, cuánto empuja (m/s²) y cuánto sube la velocidad máxima.
@@ -127,42 +127,50 @@ double humedadDe(Superficie s, double lluvia) {
 /// Los cauchos. Se escogen antes de cada etapa, y solo cambian cuánto agarra el auto según lo mojado que esté el suelo: ni el
 /// motor, ni el peso, ni la velocidad. El apropiado agarra como antes de que hubiera cauchos (los récords siguen valiendo); el equivocado, menos.
 enum Neumatico {
-  seco('Seco', 'Los mejores en piso seco.', 0xffffd21c),
-  lluvia('Lluvia', 'Los mejores con lluvia.', 0xff3a9bff);
+  // El orden es el que viaja por la red y el que llevan los récords: los nuevos, al final. Para mostrarlos, [enFila].
+  seco('Seco', 'S', 'Los mejores en piso seco.', 0xffffd21c, aguanta: double.infinity, avisa: 95, revienta: 110, rueda: 80),
+  lluvia('Lluvia', 'L', 'Los mejores con lluvia.', 0xff3a9bff, aguanta: 50, avisa: 95, revienta: 110, rueda: 80),
+  intermedio('Intermedio', 'I', 'Los mejores cuando llueve a ratos.', 0xff3ecf6a, aguanta: 30, avisa: 85, revienta: 100, rueda: 70);
 
-  const Neumatico(this.nombre, this.para, this.valor);
-  final String nombre, para;
+  const Neumatico(this.nombre, this.letra, this.para, this.valor, {required this.aguanta, required double avisa, required double revienta, required double rueda}) : avisaDesde = avisa / 3.6, revientaDesde = revienta / 3.6, topeReventado = rueda / 3.6;
+  final String nombre, letra, para;
   final int valor;
 
-  /// Por cuánto se multiplica el agarre con esa [humedad] (0 a 1). Se cruzan cerca de .40: cada uno es el mejor en lo suyo, y fuera de
-  /// ahí cae rápido.
+  /// Cuántos segundos de piso seco aguanta. Ya gastado: desde qué velocidad (m/s) avisa el copiloto, y desde cuál se va a reventar. Y lo
+  /// más que corre después de reventar.
+  final double aguanta, avisaDesde, revientaDesde, topeReventado;
+
+  static const enFila = [seco, intermedio, lluvia];
+
+  /// Por cuánto se multiplica el agarre con esa [humedad] (0 a 1). El de seco y el de lluvia se cruzan cerca de .40: cada uno es el mejor
+  /// en lo suyo, y fuera de ahí cae rápido. El intermedio agarra bien en medio y en seco mientras está nuevo (dura poco), y con
+  /// lluvia cerrada pierde unos nueve segundos por etapa.
   double agarre(double humedad) => switch (this) {
     seco => humedad < .22 ? 1 - .165 * humedad : .9637 - .22 * (humedad - .22),
+    intermedio => humedad < .22 ? 1.0624 - .286 * (.22 - humedad) : humedad < .45 ? 1.0624 - .0974 * (humedad - .22) : humedad < .64 ? 1.04 - .105 * (humedad - .45) : 1.02 - .347 * (humedad - .64),
     lluvia => humedad > .64 ? .893 + .107 * humedad : .9615 - .15 * (.64 - humedad),
   };
 
   /// Qué tan equivocado está para ese piso: 0 si es el mejor (o casi), y sube con lo que agarra de menos. Con esto la cola se suelta y
-  /// el auto se mueve ([Auto]).
+  /// el auto se mueve ([Auto]). Se compara con el de seco y el de lluvia: que haya intermedios no hace peores a esos dos. El
+  /// intermedio, de dibujo mixto, colea la mitad.
   double falla(Superficie s, double llueve, [double gastado = 0]) {
-    var mejor = 0.0;
-    for (final n in values) {
-      mejor = max(mejor, n.en(s, llueve));
-    }
-    return (1 - en(s, llueve, gastado) / mejor - .025).clamp(0.0, fallaTope);
+    final mejor = max(seco.en(s, llueve), lluvia.en(s, llueve));
+    return ((1 - en(s, llueve, gastado) / mejor - .025) * (this == intermedio ? fallaIntermedio : 1)).clamp(0.0, fallaTope);
   }
 
   /// Lo que agarra en ese piso, con lo que le llueve encima y lo [gastado] que va (0 a 1). En un charco el liso flota: no tiene por
-  /// dónde sacar el agua. Y el de lluvia, gastado, agarra menos en todas partes.
+  /// dónde sacar el agua. Y los blandos, gastados, agarran menos en todas partes.
   double en(Superficie s, double llueve, [double gastado = 0]) =>
       agarre(humedadDe(s, llueve)) * (this == seco && (s == Superficie.charco || s == Superficie.vado) ? flotaEnCharco : 1) * (1 - quitaGastado * gastado);
 
-  /// Cuánto se gasta por segundo (0 a 1), donde no hay agua que lo enfríe: solo el de lluvia, que es blando.
-  double gasta(Superficie s, double llueve) => this == seco ? 0 : ((.55 - humedadDe(s, llueve)) / .25).clamp(0.0, 1.0) / segundosParaGastarse;
+  /// Cuánto se gasta por segundo (0 a 1), donde no hay agua que lo enfríe: el de lluvia y, más rápido, el intermedio.
+  double gasta(Superficie s, double llueve) => this == seco ? 0 : ((.55 - humedadDe(s, llueve)) / .25).clamp(0.0, 1.0) / aguanta;
 }
 
-/// Qué parte del agarre le queda al caucho de seco en un charco (además de lo que pierde por mojado), qué parte pierde el de lluvia
+/// Qué parte del agarre le queda al caucho de seco en un charco (además de lo que pierde por mojado), qué parte pierde uno
 /// ya gastado, y cuánto se descontrola como mucho el auto con los cauchos que no son ([Neumatico.falla]).
-const flotaEnCharco = .76, quitaGastado = .10, fallaTope = .24;
+const flotaEnCharco = .76, quitaGastado = .10, fallaTope = .24, fallaIntermedio = .5;
 
 /// Lo que hay para escoger los cauchos antes de cada etapa (ms).
 const paraEscoger = 15000;
