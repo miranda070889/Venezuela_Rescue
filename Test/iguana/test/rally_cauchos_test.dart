@@ -33,10 +33,10 @@ void main() {
     expect([Neumatico.seco.falla(Superficie.tierra, 0), Neumatico.lluvia.falla(Superficie.asfalto, .9)], [0, 0]);
     expect([Neumatico.seco.agarre(0), Neumatico.lluvia.agarre(1)], [1, closeTo(1, 1e-9)]);
     double pierde(Neumatico n, double h) => 1 - n.agarre(h) / mejor(h).agarre(h);
-    expect(pierde(Neumatico.seco, 1), inInclusiveRange(.18, .22));
-    expect(pierde(Neumatico.lluvia, 0), inInclusiveRange(.12, .15));
+    expect(pierde(Neumatico.seco, 1), inInclusiveRange(.13, .17));
+    expect(pierde(Neumatico.lluvia, 0), inInclusiveRange(.10, .13));
     // Gastado pierde más, pero todavía se puede manejar.
-    expect(Neumatico.lluvia.en(Superficie.asfalto, 0, 1), inInclusiveRange(.75, .80));
+    expect(Neumatico.lluvia.en(Superficie.asfalto, 0, 1), inInclusiveRange(.78, .83));
   });
 
   test('con los cauchos que no son el auto colea y frena más lejos; con los buenos, igual que siempre', () {

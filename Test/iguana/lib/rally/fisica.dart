@@ -116,9 +116,9 @@ class Auto {
   /// Lo gastados que van (0 a 1): los de lluvia y los intermedios, por lo seco.
   double desgaste = 0;
 
-  /// Cuántos segundos lleva forzando un caucho ya gastado, y cuál reventó (-1 ninguno; 0 y 1 los de adelante, 2 y 3 los de atrás; los
-  /// pares, del lado izquierdo).
-  double forzado = 0;
+  /// A qué metro del recorrido le va a reventar un caucho (infinito: esta vez no le toca), y cuál reventó (-1 ninguno; 0 y 1 los de
+  /// adelante, 2 y 3 los de atrás; los pares, del lado izquierdo).
+  double revientaEn = double.infinity;
   int reventado = -1;
 
   /// El motor: su temperatura (1: explota), cuánto calienta esta etapa, y lo que le queda de vida después de explotar (1: entero).
@@ -160,7 +160,7 @@ class Auto {
     return pide * lado < 0 ? 0 : pide * ((.7 - derrape) / .4).clamp(0.0, 1.0) * min(1, 2 - 2 * hace / HandlingConfig.ayudaDura);
   }
 
-  double get topeVelocidad => reventado >= 0 ? min(neumatico.topeReventado, velocidadMaxima * vive) : velocidadMaxima * fuerza * vive;
+  double get topeVelocidad => reventado >= 0 ? min(topeReventado, velocidadMaxima * fuerza * vive) : velocidadMaxima * fuerza * vive;
 
   /// El de otro teléfono avisa que se quedó: no hay que esperarlo.
   set retirado(bool si) => _parado = si ? 9 : 0;
@@ -187,9 +187,10 @@ class Auto {
     dano.fillRange(0, 4, 0);
     _recien = 0;
     suciedad = 0;
-    fantasma = turbo = desgaste = forzado = rebufo = _parado = 0;
+    fantasma = turbo = desgaste = rebufo = _parado = 0;
     recarga = esperaTurbo = turboAlSalir;
     reventado = -1;
+    revientaEn = double.infinity;
     calor = calorSale;
     vive = 1;
     ponerEn(Pista.salida, (carril - 1.5) * 2.8);
@@ -346,11 +347,10 @@ class Auto {
     final p2 = pista.y[pista.vecina(i, 3)] - 2 * pista.y[i] + pista.y[pista.vecina(i, -3)], salta = v0 * v0 * p2 / 36;
     carga += ((1 + salta / 15).clamp(HandlingConfig.pesoCresta, HandlingConfig.pesoHondonada) - carga) * min(1, dt * 14);
     final agarre = HandlingConfig.agarre * pista.etapa.agarre * sup.agarre * neumatico.en(sup, mojado, desgaste) * (1 - (sup == Superficie.asfalto ? .22 : .10) * mojado) * (carga + HandlingConfig.apoyo * v0 * v0 * .35);
-    // Ya gastado y a fondo por lo seco, uno de los cuatro revienta. El agua lo enfría.
     final gasta = v0 > 6 ? neumatico.gasta(sup, mojado) : 0.0;
-    desgaste = min(1, desgaste + gasta * dt);
-    forzado = desgaste >= 1 && gasta > 0 && v0 > neumatico.revientaDesde ? forzado + dt : max(0, forzado - dt);
-    if (forzado >= revientaEn && reventado < 0) {
+    desgaste = (desgaste + gasta * dt).clamp(0.0, 1.0);
+    // Si le tocaba, ahí revienta uno de los cuatro.
+    if (avance >= revientaEn && reventado < 0 && v0 > 6) {
       reventado = (s * 7.3).floor() % 4;
       turbo = 0;
       sucesos.add((Suceso.revienta, 1));
@@ -358,7 +358,7 @@ class Auto {
     final abs = m.frena && !m.mano && f > 1;
     final corre = (ax * HandlingConfig.pesoQueCorre).clamp(-HandlingConfig.pesoTope, HandlingConfig.pesoTope) * (abs ? HandlingConfig.absPeso : ax > 0 && !m.mano ? 1 - HandlingConfig.narizConGas * min(1, volante.abs()) : 1);
     // Con los cauchos que no son, la cola se suelta antes, y va buscando de lado a lado según por dónde pisa. Con los buenos, nada.
-    final falla = neumatico.falla(sup, mojado, desgaste);
+    final falla = neumatico.falla(sup, mojado);
     final na = agarre * (.5 - corre), nb = agarre * (.5 + corre) * HandlingConfig.ventajaAtras * (1 - HandlingConfig.fallaCola * falla);
 
     // --- La caja: cada marcha hasta su tope, con un corte cortico al cambiar. ---
@@ -903,9 +903,9 @@ class Chofer {
       ..mano = false
       ..turbo = mana > .4 && auto.s > 200 && puede > 38 && v > 22;
     if (auto.turbo <= 0 && v > velocidadMaxima * (.86 + .12 * mana)) mandos.acelera = false;
-    // También cuidan el motor y los cauchos gastados; los más arriesgados, menos.
+    // También cuidan el motor; los más arriesgados, menos.
     _refresca = auto.calor > .90 + .03 * mana || _refresca && auto.calor > .78;
-    if (_refresca && v > calorFresco - 1 || auto.desgaste >= 1 && auto.reventado < 0 && v > auto.neumatico.revientaDesde * (.88 + .09 * mana)) mandos.acelera = mandos.turbo = false;
+    if (_refresca && v > calorFresco - 1) mandos.acelera = mandos.turbo = false;
     // Enredado con otro o en una orilla: vuelve al camino, como lo haría una persona con su botón.
     _sinAvanzar = auto.avance > _iba + 6 || auto.avance < _iba ? 0 : _sinAvanzar + pasoFisica;
     if (_sinAvanzar == 0) _iba = auto.avance;

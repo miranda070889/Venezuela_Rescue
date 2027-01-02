@@ -429,15 +429,16 @@ class Escena {
     _debeCola[a.id] += dt * const [9.0, 12.0, 15.0][calidad] * (.35 + .65 * fuerza);
     while (_debeCola[a.id] >= 1) {
       _debeCola[a.id]--;
-      final sr = sin(v.rumbo), cr = cos(v.rumbo), l = (_azar.nextBool() ? .72 : -.72) + _r(.35), vida = 1.1 + _azar.nextDouble() * .8, claro = .92 + _azar.nextDouble() * .14;
+      final sr = sin(v.rumbo), cr = cos(v.rumbo), l = (_azar.nextBool() ? .72 : -.72) + _r(.35), vida = 1.1 + _azar.nextDouble() * .8, claro = .92 + _azar.nextDouble() * .14, abre = _azar.nextDouble() < .3 ? 3.4 : .9;
+      // Tres de cada diez salpican bien abiertas a los lados: que no quede una orilla limpia por donde mirar.
       // El propio se ve salir, pero más bajo y claro: la cámara va detrás, y el que debe quedar ciego es el otro.
       _nubes[_turnoNube = (_turnoNube + 1) % _nubesMax]
         ..x = v.x - sr * 2.1 + cr * l
         ..y = v.y + .12
         ..z = v.z + cr * 2.1 + sr * l
-        ..vx = a.vx * .46 + cr * l * .9 + _r(.9)
+        ..vx = a.vx * .46 + cr * l * abre + _r(.9)
         ..vy = (2.3 + _azar.nextDouble() * 2.3) * (.45 + .55 * fuerza) * (mio ? .62 : 1)
-        ..vz = a.vz * .46 + sr * l * .9 + _r(.9)
+        ..vz = a.vz * .46 + sr * l * abre + _r(.9)
         ..tam = .42
         ..crece = (1.75 + _azar.nextDouble() * .9) * const [1.25, 1.12, 1.0][calidad]
         ..vida = vida
@@ -445,11 +446,27 @@ class Escena {
         ..r = .74 * claro
         ..g = .80 * claro
         ..b = .85 * claro
-        ..a = (.34 + .42 * fuerza) * (mio ? .5 : 1)
+        ..a = (.50 + .44 * fuerza) * (mio ? .36 : 1)
         ..clase = .1
         ..cae = 3.4
         ..giro = _azar.nextDouble() * 6.28;
     }
+  }
+
+  /// Cuánta del agua que levantan los de adelante le cae en el vidrio a [yo] (0 a 1): pegado detrás de otro, mucha; a [_rocioLejos]
+  /// metros, o por otro lado del camino, nada. La nieve moja menos.
+  static const _rocioLejos = 32.0;
+  double _rocio(Auto yo) {
+    if (solo || light || camara != null) return 0;
+    final sr = sin(yo.rumbo), cr = cos(yo.rumbo);
+    var cae = 0.0;
+    for (final a in autos) {
+      if (identical(a, yo)) continue;
+      final dx = a.x - yo.x, dz = a.z - yo.z, delante = dx * sr - dz * cr, lado = (dx * cr + dz * sr).abs();
+      if (delante < 2 || delante > _rocioLejos || lado > 5) continue;
+      cae += max(_espesorAgua(a), .4 * _espesorNieve(a)) * (1 - delante / _rocioLejos) * min(1, (5 - lado) / 2.5) * 1.5;
+    }
+    return min(1, cae);
   }
 
   final _debeNieve = [0.0, 0.0, 0.0, 0.0];
@@ -477,7 +494,7 @@ class Escena {
       ..r = .90
       ..g = .94
       ..b = 1
-      ..a = (.24 + .30 * fuerza) * (light ? .62 : 1) * (mio ? .7 : 1)
+      ..a = (.40 + .40 * fuerza) * (light ? .62 : 1) * (mio ? .5 : 1)
       ..clase = .1
       ..cae = .7
       ..giro = _azar.nextDouble() * 6.28;
@@ -744,6 +761,7 @@ class Escena {
     f[37] = ll * (1 - techo);
     // Las gotas de la pantalla (menos con nieve), y cuánto se nota el turbo.
     f[40] = camara == null ? _abre : 0;
+    f[43] += (_rocio(yoA) - f[43]) * min(1, dt * 3);
     f[38] += (max(max(f[37], nieva * .3), _moja * .7) - f[38]) * min(1, dt * 1.5);
     f[31] = solo ? 1 : autos.length.toDouble();
     f[34] = solo ? 0 : mira.toDouble();

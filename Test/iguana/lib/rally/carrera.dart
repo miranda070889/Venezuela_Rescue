@@ -327,6 +327,7 @@ class Carrera {
         ..aLaParrilla(lugar[i])
         ..calor = calores[i]
         ..calienta = hoy;
+      if (dondeRevienta(semilla, k, i) case final parte?) a.revientaEn = Pista.salida + (pista.meta - Pista.salida) * parte;
       _lejanos[i]
         ..hay = false
         ..ex = 0

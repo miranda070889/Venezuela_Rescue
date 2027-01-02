@@ -833,7 +833,8 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     e.prepararPista(c.mio.s, cuantos: 20);
     _pitos = -1;
     _copiloto = Copiloto();
-    _faltaMotor = _faltaCauchos = _hablando = 0;
+    _faltaMotor = _hablando = 0;
+    _avisoCauchos = false;
     if (c.canal != null || c.records == null) return c.estoyListo();
     unawaited(_conFantasma(e));
   }
@@ -1186,12 +1187,14 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
   bool _avisado = false;
 
   /// Lo que falta para poder repetir cada advertencia, y cuánto espera la próxima curva para no taparla (s).
-  double _faltaMotor = 0, _faltaCauchos = 0, _hablando = 0;
+  double _faltaMotor = 0, _hablando = 0;
+
+  /// Ya se le dijo que los cauchos se gastaron: una sola vez por etapa, porque gastados solo agarran un poco menos.
+  bool _avisoCauchos = false;
 
   /// El motor en rojo y los cauchos gastados se advierten siempre, también sin el copiloto y en el Ultra light.
   void _advertir(double dt) {
     _faltaMotor -= dt;
-    _faltaCauchos -= dt;
     _hablando -= dt;
     final a = c.mio;
     if (!widget.sonido || c.momento != Momento.corre || c.llegue || a.fundido || _hablando > 0) return;
@@ -1199,9 +1202,9 @@ class PantallaCarreraState extends State<PantallaCarrera> with SingleTickerProvi
     if (a.enRojo && a.rapidez > calorFresco && _faltaMotor <= 0) {
       dice = 'Motor recalentado, reduce la velocidad';
       _faltaMotor = 9;
-    } else if (a.desgaste >= 1 && a.reventado < 0 && a.rapidez > a.neumatico.avisaDesde && _faltaCauchos <= 0) {
-      dice = 'Neumáticos degradados, reduce la velocidad';
-      _faltaCauchos = 9;
+    } else if (a.desgaste >= 1 && a.reventado < 0 && !_avisoCauchos) {
+      dice = 'Neumáticos degradados';
+      _avisoCauchos = true;
     }
     if (dice == null) return;
     _hablando = 2.4;

@@ -1053,7 +1053,7 @@ class Pista {
       for (var i = muestra(salida); i <= muestra(meta); i += 2) {
         final sup = superficie(i * paso, 0), ll = lluvia[i] * (1 - techo[i]);
         o += n.en(sup, ll, gasto);
-        gasto = min(1, gasto + n.gasta(sup, ll) * 2 * paso / 26);
+        gasto = (gasto + n.gasta(sup, ll) * 2 * paso / 26).clamp(0.0, 1.0);
       }
       return o;
     }

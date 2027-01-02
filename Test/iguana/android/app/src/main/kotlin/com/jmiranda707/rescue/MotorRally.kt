@@ -953,7 +953,14 @@ void main() {
   float g = mix(0.008 + 0.012 * h(s * 4.1), 0.022 + 0.030 * h(s * 4.1) * h(s * 6.3), grande);
   float baja = t * t * (0.05 + 0.30 * h(s * 7.7)) * mix(0.25, 1.0, grande);
   c.y -= baja; c.x += c.x * uFre.w * t * 0.06;
-  vU = q; vA = min(1.0, t * 14.0) * smoothstep(1.0, 0.65, t) * mix(0.9, 1.0, grande);
+  vA = min(1.0, t * 14.0) * smoothstep(1.0, 0.65, t) * mix(0.9, 1.0, grande);
+  if (uVar.y > 2.5) { // El agua que suelta el de adelante: goterones que pegan también en el medio, duran poco y el viento abre.
+    dura = 0.55 + 0.75 * h(i * 3.1); k = uOjo.w / dura + h(i * 5.3); n = floor(k); t = k - n; s = i * 23.0 + mod(n, 89.0);
+    c = vec2(h(s * 1.7), h(s * 2.9) * 0.95 + 0.05) * 2.0 - 1.0; c *= 1.0 + 0.30 * t * t;
+    g = 0.016 + 0.040 * h(s * 4.1) * h(s * 6.3); baja = 0.06 * t * t;
+    vA = min(1.0, t * 20.0) * smoothstep(1.0, 0.45, t) * (0.55 + 0.45 * uVar.z);
+  }
+  vU = q;
   gl_Position = vec4(c + q * g * vec2(uArr.w / uDer.w, 1.0 + baja * 1.8), 0.0, 1.0);
 }"""
         private const val F_GOTA = COMUN + """
@@ -1469,8 +1476,16 @@ void main() {
         if (f[38] > .05f) {
             glDisable(GL_DEPTH_TEST)
             glUseProgram(gota.id)
+            varia(0f, 0f)
             // Al cuadrado: con lluvia cerrada se llena de gotas; con nieve o salpicones siguen siendo pocas.
             glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (f[38] * f[38] * if (liviano) 420 else 600).toInt())
+            glEnable(GL_DEPTH_TEST)
+        }
+        if (f[43] > .04f && !minimo) {
+            glDisable(GL_DEPTH_TEST)
+            glUseProgram(gota.id)
+            varia(3f, f[43])
+            glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (f[43] * if (liviano) 130 else 190).toInt())
             glEnable(GL_DEPTH_TEST)
         }
         glDepthMask(true)

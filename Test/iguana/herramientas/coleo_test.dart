@@ -1,5 +1,6 @@
 // Lo que se siente con cada caucho: las mismas maniobras, a la misma velocidad, sin nadie que corrija.
-// flutter test herramientas/coleo_test.dart
+// flutter test herramientas/coleo_test.dart   (DESGASTE=1: con los cauchos ya gastados)
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,7 @@ void main() => test('coleo', () {
           Auto pon(double v) {
             final a = Auto(0, p)
               ..ponerEn(i * 2.0, 0)
+              ..desgaste = double.parse(Platform.environment['DESGASTE'] ?? '0')
               ..neumatico = n;
             return a
               ..avance = a.s
